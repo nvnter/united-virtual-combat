@@ -308,8 +308,8 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/auth/discord'){
    const id=process.env.DISCORD_CLIENT_ID;
    if(!id)return send(res,200,layout('Discord sign-in',user,`<div class="card narrow"><h1>Discord sign-in</h1>
-    <p>OAuth is wired. It activates when the host sets <code>DISCORD_CLIENT_ID</code>, <code>DISCORD_CLIENT_SECRET</code>, <code>DISCORD_REDIRECT_URI</code>.</p>
-    <p>Beta now: <a href="/signup">sign up with your Discord username</a> — sync is still mandatory.</p></div>`));
+    <p>Discord sync is mandatory. One Discord, one fighter.</p>
+    <p><a class="btn" href="/signup">Sign up with your Discord username</a></p></div>`));
    const state=crypto.randomBytes(8).toString('hex');
    return redirect(res,`https://discord.com/oauth2/authorize?client_id=${id}&response_type=code&scope=identify&state=${state}&redirect_uri=${encodeURIComponent(process.env.DISCORD_REDIRECT_URI||'')}`,
      {'Set-Cookie':`uvc_oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`});
