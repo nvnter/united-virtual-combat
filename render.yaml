@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: united-virtual-combat
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: ADMIN_EMAIL
+        value: itsjayspacely1@gmail.com
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DISCORD_INVITE
+        value: https://discord.gg/gUhCv7b8h
