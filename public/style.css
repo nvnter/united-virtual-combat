@@ -1,0 +1,20 @@
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0e0e14;color:#f2f0e9}
+header{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem 1.25rem;background:#16161f;border-bottom:3px solid #f5a623;flex-wrap:wrap}
+.logo{font-weight:900;letter-spacing:.04em;color:#f5c542;text-decoration:none;font-size:1.1rem}
+nav{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}nav a{color:#f2f0e9;text-decoration:none}
+main{max-width:1000px;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+.hero{display:grid;grid-template-columns:1.6fr 1fr;gap:2rem;align-items:center}@media(max-width:700px){.hero{grid-template-columns:1fr}}
+.hero-art{text-align:center;background:#1b1b28;border:1px solid #33334a;border-radius:16px;padding:1.5rem}
+.pixel{width:168px;height:222px;image-rendering:pixelated}
+h1{font-size:2.4rem;margin:.2em 0}.lead{font-size:1.2rem;line-height:1.5}
+.btn{display:inline-block;background:#f5a623;color:#161006;font-weight:800;padding:.6rem 1.1rem;border-radius:10px;text-decoration:none;border:0;cursor:pointer}
+.btn.big{font-size:1.1rem;padding:.85rem 1.5rem}.btn.ghost{background:transparent;color:#f5c542;border:2px solid #f5a623}
+.btn[disabled]{opacity:.5;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;margin-top:2rem}
+.card{background:#1b1b28;border:1px solid #33334a;border-radius:14px;padding:1.1rem;margin:.6rem 0}
+.form{display:grid;gap:1rem;max-width:440px}.form label{display:grid;gap:.35rem;font-weight:600}
+input,select{padding:.7rem;border-radius:8px;border:1px solid #44445e;background:#12121c;color:#fff;font-size:1rem}
+.inline{display:inline} .muted{color:#a9a7b8}.err{color:#ff7b7b}
+table{width:100%;border-collapse:collapse}td,th{padding:.5rem;border-bottom:1px solid #33334a;text-align:left}
+footer{padding:1.5rem;text-align:center;color:#a9a7b8;border-top:1px solid #26263a}footer a{color:#f5c542}
+code{background:#26263a;padding:.1rem .35rem;border-radius:5px}
