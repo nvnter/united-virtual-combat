@@ -88,6 +88,10 @@ function phaseOf(f){const m=(Date.now()-new Date(f.createdAt))/ (30.44*864e5);
  return f.retired?'Retired / Legacy':m<1.5?'The Climb':m<3.5?'The Peak':m<5?'The Craft':'The Farewell';}
 function stars(r){const full=Math.floor(r),half=r-full>=0.5;return '★'.repeat(full)+(half?'½':'')+'☆'.repeat(Math.max(0,5-full-(half?1:0)))+` ${Number(r).toFixed(1)}`;}
 function foundingCount(div){return db.fighters.filter(f=>f.founding&&f.division===div).length;}
+const chip=(t,c='')=>`<span class="chip ${c}">${t}</span>`;
+const ovrRing=f=>`<div class="ovr-ring" style="--p:${f.ovr||43}"><div><b>${f.ovr||43}</b><br><span>OVR</span></div></div>`;
+const empty=(icon,title,sub,cta='')=>`<div class="empty"><div class="bigicon">${icon}</div><h3>${title}</h3><p class="muted">${sub}</p>${cta}</div>`;
+const wireFeed=(n=6)=>db.wire.slice(0,n).map(w=>`<p class="wire"><span>${esc(w.text)}</span><time>${new Date(w.at).toLocaleDateString()}</time></p>`).join('')||empty('📣','No announcements yet','The League Wire lights up when fighters sign.');
 
 /* pixel fighter SVG (server cards) — canvas version in /app.js for studio */
 function pixelSVG(f,size=150){
@@ -115,16 +119,23 @@ function pixelSVG(f,size=150){
 
 function layout(title,user,body){
  const f=fighterOf(user);
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a>`;
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07070c"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
 <div class="arena-glow"></div>
-<header><a class="logo" href="/"><span class="logo-mark">UVC</span> UNITED VIRTUAL COMBAT</a>
-<nav><a href="/gyms">Gyms</a><a href="/rankings">Rankings</a><a href="/card">Saturday Card</a><a href="/showdown">Showdown</a><a href="/league">League</a><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Discord</a>
-${user?`<a href="/dashboard">${f?esc(f.name):'My Fighter'}</a>${user.isAdmin?'<a href="/admin">Control Room</a>':''}<form method="post" action="/logout" class="inline"><button class="linkbtn">Log out</button></form>`
-:'<a href="/login">Log in</a><a class="btn small" href="/signup">Join Free</a>'}</nav></header>
+<div class="topstrip"><span>Founding class open</span><span>Showdown 11:30 AM &amp; 6 PM CST</span><span>Saturday card 8 PM CST</span></div>
+<header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Money never buys wins</small></span></a>
+<nav class="topnav">${nav}<a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Discord</a>
+${user?`<a href="/dashboard" data-nav="/dashboard">${f?esc(f.name):'My Fighter'}</a>${user.isAdmin?'<a href="/admin" data-nav="/admin">Control Room</a>':''}<form method="post" action="/logout" class="inline"><button class="linkbtn">Log out</button></form>`
+:'<a href="/login" data-nav="/login">Log in</a><a class="btn small" href="/signup">Join Free</a>'}</nav></header>
 <main>${body}</main>
-<footer><b>United Virtual Combat</b> · Money never buys wins. The cage decides.<br>
-Daily practice 5:00 AM CST · Showdown 11:30 AM &amp; 6:00 PM CST · Saturday card 8:00 PM CST · <a href="${DISCORD_INVITE}">Join the Discord</a></footer>
+<footer><div class="footer-grid"><div><b>United Virtual Combat</b><p class="muted">One fighter. One Discord. Start at The Local Gym, survive the invitational, earn a gym of your own. The cage decides.</p><div class="chips">${chip('Free to play','gold')}${chip('Discord-synced')}${chip('Founding class 30','red')}</div></div>
+<div><b>Play</b><a href="/signup">Create fighter</a><a href="/dashboard">My fighter</a><a href="/card">Saturday card</a><a href="/showdown">Showdown</a></div>
+<div><b>League</b><a href="/gyms">Gyms</a><a href="/rankings">Rankings</a><a href="/league">Invitational &amp; draft</a></div>
+<div><b>Community</b><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a><p class="muted">Practice 5 AM CST<br>Showdown 11:30 AM &amp; 6 PM CST<br>Card Sat 8 PM CST</p></div></div></footer>
+<nav class="bottomnav" aria-label="Primary">
+<a href="/" data-nav="/"><span>🏟️</span>Home</a><a href="/dashboard" data-nav="/dashboard"><span>🥊</span>Fighter</a><a href="/card" data-nav="/card"><span>📺</span>Card</a><a href="/gyms" data-nav="/gyms"><span>🏋️</span>Gyms</a><a href="/showdown" data-nav="/showdown"><span>🎲</span>Showdown</a></nav>
 </body></html>`;}
 function send(res,code,html,headers={}){res.writeHead(code,{'Content-Type':'text/html; charset=utf-8',...headers});res.end(html);}
 function redirect(res,to,headers={}){res.writeHead(302,{Location:to,...headers});res.end();}
@@ -180,7 +191,8 @@ function recordBout(f,oppName,r,kind,purse=0){
  return summary;
 }
 function boutPage(user,title,summary,r,meName,oppName){
- return layout(title,user,`<div class="card"><p class="eyebrow">${esc(title)}</p><h1>${esc(summary)}</h1>
+ return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(summary)}</h1>
+ <div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div><p style="text-align:center" class="muted">${esc(meName)} vs ${esc(oppName)} · judges' total · 10-9 rounds, 10-8 for multiple knockdowns</p>
  ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${esc(meName)} ${x.judges[0]} — ${x.judges[1]} ${esc(oppName)} <span class="muted">(knockdowns ${x.kd[0]}-${x.kd[1]}${x.ded[0]||x.ded[1]?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
  ${x.lines.map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
  <p><a class="btn" href="/dashboard">Back to my fighter</a></p></div>`);
@@ -204,24 +216,33 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/'&&req.method==='GET'){
    const jay=db.fighters.find(f=>f.name==='Jay Spacely')||{name:'Jay Spacely',division:"Men's Lightweight",style:'Hybrid/Counter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}};
    const rival={name:'CPU Crusher',build:'Powerful',look:{skin:'#e0aa72',hairStyle:'mohawk',hairColor:'#b03a2e',kit:'#1450b4',gloves:'#c8102e',tattoo:'skull'}};
+   const signed=db.fighters.filter(f=>!f.retired).length, slotsLeft=Math.max(0,30-db.fighters.filter(f=>f.founding).length);
    return send(res,200,layout('Home',user,`
-   <section class="hero">
+   <section class="hero-arena reveal"><div class="beams"></div><div class="hero">
     <div class="hero-copy"><p class="eyebrow">Free to play · Freemium · Discord-synced</p>
-    <h1>UNITED<br>VIRTUAL<br><span>COMBAT</span></h1>
-    <p class="lead">One fighter. One Discord. Start independent at <b>The Local Gym</b>, grind the Regional circuit, survive the invitational, and earn a gym of your own.</p>
+    <h1>United<br>Virtual<br><span>Combat</span></h1>
+    <p class="lead">One fighter. One Discord. Start independent at <b>The Local Gym</b>, grind the Regional circuit, survive the invitational, and <b>earn a gym of your own</b>.</p>
     <div class="cta"><a class="btn big" href="${user?'/dashboard':'/signup'}">${user?'Enter the gym':'Create your fighter — free'}</a>
-    <a class="btn ghost big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a></div>
-    <div class="ticker"><span>🥋 Practice 5 AM CST</span><span>🎲 Showdown 11:30 AM &amp; 6 PM</span><span>🥊 Saturday card 8 PM</span><span>🏆 Founding class 30</span></div></div>
-    <div class="versus"><div class="vs-card gold">${pixelSVG(jay,170)}<b>Fighter #1</b><span>Jay Spacely · Men's Lightweight</span></div>
-    <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,170)}<b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
+    <a class="btn discord big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a></div>
+    <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${slotsLeft}">${slotsLeft}</b><span>Founding slots left</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms earned</span></div></div>
+    <div class="ticker"><span>🥋 Practice 5 AM CST</span><span>🎲 Showdown 11:30 AM &amp; 6 PM</span><span>🥊 Saturday card 8 PM</span><span>🏆 Top 4 earn gyms</span></div></div>
+    <div><div class="versus"><div class="vs-card gold">${pixelSVG(jay,210)}<div class="chips">${chip('Fighter #1','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
+    <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,210)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
+    <div class="tape"><span>Hybrid / Counter</span><b>Style</b><span>Pressure</span><span>Local Gym</span><b>Home</b><span>CPU Pool</span><span>Founding Class</span><b>Status</b><span>Gatekeeper</span></div></div>
+   </div></section>
+   <div class="section-head reveal"><div><p class="eyebrow">Your career</p><h2>From walk-on to gym owner</h2></div></div>
+   <section class="steps reveal">
+    <div class="step"><i>1</i><div><h3>Sync &amp; sign</h3><p class="muted">Discord mandatory. Build your pixel fighter, allocate 25 attributes, start at The Local Gym.</p></div></div>
+    <div class="step"><i>2</i><div><h3>Grind the week</h3><p class="muted">Daily practice, training, recovery, Showdown FXP. One official bout every Saturday.</p></div></div>
+    <div class="step"><i>3</i><div><h3>Earn the gym</h3><p class="muted">Top 4 in the invitational — or $75k earned purse money — and the gym is yours to brand.</p></div></div>
    </section>
-   <section class="grid">
-    <div class="card feature"><h3>🥋 The Climb</h3><p>Daily practice, 3 training sessions, recovery, approach gameplans. One official bout a week — grind, don't spam fights.</p></div>
-    <div class="card feature"><h3>🏟️ Invitational → Gyms</h3><p>Open-weight men's &amp; women's brackets. <b>Top 4 each earn a pro gym to brand.</b> $20k show / $20k win purses.</p><a href="/league">How gyms are earned →</a></div>
+   <section class="grid reveal">
+    <div class="card feature"><h3>🥋 The Climb</h3><p>Daily practice resets 5 AM CST, 3 training sessions, recovery, approach gameplans. Grind, don't spam fights.</p></div>
+    <div class="card feature"><h3>🏟️ Invitational → Gyms</h3><p>Open-weight men's &amp; women's brackets. <b>Top 4 each earn a pro gym.</b> $20k show / $20k win.</p><a href="/league">How gyms are earned →</a></div>
     <div class="card feature"><h3>🎲 Showdown</h3><p>Discord live draft, 3 one-vs-one fights, real 10-9 judging, bet points, earn <b>FXP</b>.</p><a href="/showdown">How Showdown works →</a></div>
-    <div class="card feature"><h3>👑 Founding Class</h3>${DIVISIONS.map(d=>`<div class="slotrow"><span>${d}</span><b>${foundingCount(d)} of 5</b><div class="bar"><i style="width:${foundingCount(d)*20}%"></i></div></div>`).join('')}</div>
+    <div class="card feature"><h3>👑 Founding Class</h3>${DIVISIONS.map(d=>`<div class="slotrow"><span>${d}</span><b>${foundingCount(d)} of 5</b><div class="bar"><i data-w="${foundingCount(d)*20}"></i></div></div>`).join('')}</div>
    </section>
-   <section class="card"><h2>📣 League Wire</h2>${db.wire.slice(0,6).map(w=>`<p class="wire">${esc(w.text)} <span class="muted">${new Date(w.at).toLocaleDateString()}</span></p>`).join('')}</section>`));
+   <section class="card reveal"><div class="section-head" style="margin:0"><h2>📣 League Wire</h2><a href="/league">Full league →</a></div>${wireFeed(6)}</section>`));
   }
 
   if(p==='/showdown')return send(res,200,layout('Showdown',user,`<div class="card hero-card"><p class="eyebrow">Discord engagement builder</p><h1>🎲 UVC Showdown</h1>
@@ -239,7 +260,7 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/card'){
    const ranked=[...db.fighters.filter(f=>!f.retired)].sort((a,b)=>(b.elo||1000)-(a.elo||1000)).slice(0,8);
    const slots=['Main Event','Co-Main Event','Undercard','Preliminaries'];
-   let cardHtml='<p class="muted">Card fills as founding fighters sign. Regional walk-ons book from your dashboard.</p>';
+   let cardHtml=empty('🥊','Card forming','Founding fighters are signing. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    if(ranked.length>=2){cardHtml=slots.map((s,i)=>{const a=ranked[i*2],b=ranked[i*2+1];if(!a)return'';
      return `<div class="boutrow"><span class="slot">${s}</span><b>${esc(a.name)}</b><span class="muted">${esc(a.division)} · ${a.wins}-${a.losses}-${a.draws}</span><span class="vs-sm">VS</span><b>${b?esc(b.name):'TBA — walk-on'}</b></div>`;}).join('');}
    return send(res,200,layout('Saturday Card',user,`<div class="card hero-card"><p class="eyebrow">Weekly official card</p><h1>🥊 Saturday Card</h1>
@@ -254,13 +275,13 @@ const server=http.createServer(async(req,res)=>{
     return `<div class="card gym"><h3>${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>
     <p>${g.local?'Independent home base for every newcomer.':`Specialty: <b>${esc(g.specialty)}</b> · Treasury ${money(g.treasury)}`}</p>
     <p class="muted">Roster ${roster.length}/16 · Facilities: ${esc((g.facilities||[]).join(', ')||'Basic')}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
-    ${roster.slice(0,6).map(f=>`<div class="slotrow"><span>${esc(f.name)}</span><b>OVR ${f.ovr}</b></div>`).join('')}</div>`;}).join('')}</section>
+    ${roster.length?roster.slice(0,6).map(f=>`<div class="slotrow"><span>${esc(f.name)}</span><b>OVR ${f.ovr}</b></div>`).join(''):empty('🥋','Roster open','Fighters join through the draft and gym recruiting.')}</div>`;}).join('')}</section>
    <div class="card"><h2>Road to Gym Ownership</h2><p>Top 4 in each invitational bracket earn a gym. Or bank <b>${money(75000)}</b> in earned purse money — $50,000 founding stake into your treasury + $25,000 league founding fee — and apply. Earned in-game only. Money never buys attributes, wins, or draft points.</p></div>`));
   }
 
   if(p==='/rankings'){
    const sections=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
-    return `<div class="card"><h3>${d}</h3>${list.length?list.map((f,i)=>`<div class="slotrow"><span>${i===0?'👑 ':''}#${i+1} ${esc(f.name)} <span class="muted">${esc(f.style)}</span></span><b>${f.wins}-${f.losses}-${f.draws} · ${f.elo||1000}</b></div>`).join(''):'<p class="muted">No fighters signed yet. Belt vacant.</p>'}</div>`;}).join('');
+    return `<div class="card"><h3>${d}</h3>${list.length?list.map((f,i)=>`<div class="slotrow"><span>${i===0?'👑 ':''}#${i+1} ${esc(f.name)} <span class="muted">${esc(f.style)}</span></span><b>${f.wins}-${f.losses}-${f.draws} · ${f.elo||1000}</b></div>`).join(''):empty('🏆','Belt vacant','No fighters signed in this division yet. First signature takes the top spot.')}</div>`;}).join('');
    return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1><p class="lead">Built from scratch. Elo-style ratings from official results; six belts, one champion per division.</p><section class="grid">${sections}</section>`));
   }
 
@@ -273,18 +294,18 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🤝 Founding Sponsors</h3><p>Five sponsors battle on gym tendencies — never assigned by members. Pros only, through gym association, three-fight terms. Camp-first boosts, never bought wins.</p>
    ${SPONSORS.map(s=>`<div class="slotrow"><span><b>${s.name}</b> · ${s.tendency}</span><span class="muted">${s.boost}</span></div>`).join('')}</div>
    <div class="card"><h3>🔁 Career &amp; Retirement</h3><p>6-month careers: The Climb → The Peak → The Craft → The Farewell. Retire early or at the end, legacy preserved, then remake a next-generation fighter on the same Discord. Gym ownership is protected across remake unless delegated to a successor coach.</p></div>
-   </section><section class="card"><h2>📣 League Wire</h2>${db.wire.slice(0,10).map(w=>`<p class="wire">${esc(w.text)}</p>`).join('')}</section>`));
+   </section><section class="card"><h2>📣 League Wire</h2>${wireFeed(10)}</section>`));
   }
 
   /* auth */
-  if(p==='/signup'&&req.method==='GET')return send(res,200,layout('Join Free',user,`<div class="card narrow hero-card"><p class="eyebrow">Founding class open</p><h1>Join United Virtual Combat</h1>
+  if(p==='/signup'&&req.method==='GET')return send(res,200,layout('Join Free',user,`<div class="auth-split"><div class="auth-art">${pixelSVG({name:'Fighter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'wings'}},220)}<h2>Your fighter.<br>Your gym.<br>Your legacy.</h2><div class="chips">${chip('Founding class','gold')}${chip('29 slots left','red')}</div></div><div class="card hero-card"><p class="eyebrow">Founding class open</p><h1>Join UVC</h1>
    <form method="post" class="form"><label>Your name<input name="name" required autocomplete="name"></label>
    <label>Email<input name="email" type="email" required autocomplete="email"></label>
    <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
    <label>Discord username — mandatory<input name="discord" required placeholder="yourname"></label>
    <p class="muted">No Discord synced, no fighter. One Discord, one active fighter.</p>
    <button class="btn big">Create account — free</button></form>
-   <p class="muted">Prefer Discord login? <a href="/auth/discord">Continue with Discord</a></p></div>`));
+   <div class="divider">or</div><p><a class="btn discord big" style="width:100%" href="/auth/discord">Continue with Discord</a></p></div></div>`));
   if(p==='/signup'&&req.method==='POST'){
    const b=await body(req),email=(b.email||'').toLowerCase().trim(),discord=(b.discord||'').trim().replace(/^@/,'');
    if(!b.name||!email||!b.password||!discord)return errPage(res,null,'All fields required, Discord username included.','/signup');
@@ -295,7 +316,7 @@ const server=http.createServer(async(req,res)=>{
      isAdmin:email===ADMIN_EMAIL||db.users.length===0,createdAt:new Date().toISOString()};
    db.users.push(u);audit(u.email,'signup');saveDB();return redirect(res,'/create-fighter',cookie(u));
   }
-  if(p==='/login'&&req.method==='GET')return send(res,200,layout('Log in',user,`<div class="card narrow hero-card"><h1>Log in</h1>
+  if(p==='/login'&&req.method==='GET')return send(res,200,layout('Log in',user,`<div class="card narrow hero-card"><p class="eyebrow">Welcome back, fighter</p><h1>Log in</h1><p><a class="btn discord big" style="width:100%" href="/auth/discord">Continue with Discord</a></p><div class="divider">or email</div>
    <form method="post" class="form"><label>Email<input name="email" type="email" required></label>
    <label>Password<input name="password" type="password" required></label><button class="btn big">Log in</button></form>
    <p class="muted">New here? <a href="/signup">Join free</a> · <a href="/auth/discord">Continue with Discord</a></p></div>`));
@@ -316,7 +337,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==='/auth/discord/callback'){
    const code=url.searchParams.get('code');
-   if(!code||!process.env.DISCORD_CLIENT_SECRET)return errPage(res,null,'Discord OAuth not fully configured on host yet.','/signup');
+   if(!code||!process.env.DISCORD_CLIENT_SECRET)return errPage(res,null,'Discord sign-in was cancelled. Try again, or sign up with your Discord username.','/signup');
    try{
     const tok=await(await fetch('https://discord.com/api/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
       body:new URLSearchParams({client_id:process.env.DISCORD_CLIENT_ID,client_secret:process.env.DISCORD_CLIENT_SECRET,grant_type:'authorization_code',code,redirect_uri:process.env.DISCORD_REDIRECT_URI})})).json();
@@ -339,7 +360,7 @@ const server=http.createServer(async(req,res)=>{
      <input name="attr_${a}" value="30" min="10" max="60" readonly><button type="button" data-step="1">+</button></div></div>`).join('')}</fieldset>`).join('');
    const swatches=(name,vals)=>vals.map(v=>`<label class="swatch"><input type="radio" name="${name}" value="${v}" ${v===vals[0]?'checked':''}><i style="background:${v}"></i></label>`).join('');
    return send(res,200,layout('Create Fighter',user,`<div class="card hero-card"><p class="eyebrow">Fighter creation · Discord @${esc(user.discord)} synced</p>
-   <h1>Create your fighter</h1><p class="lead">One account, one active fighter. You start at The Local Gym, Regional circuit.</p>
+   <h1>Create your fighter</h1><div class="wizard-steps"><span class="on">1 Identity</span><span class="on">2 Frame</span><span class="on">3 Fighter Studio</span><span class="on">4 Attributes</span><span>5 Sign</span></div><p class="lead">One account, one active fighter. You start at The Local Gym, Regional circuit.</p>
    <form method="post" id="wizard" class="form">
    <div class="wizard-grid"><div>
    <label>Fighter name<input name="name" required placeholder="Your fighter name"></label>
@@ -403,16 +424,23 @@ const server=http.createServer(async(req,res)=>{
    const trainLeft=3-(f.trainDay===today?f.trainCount||0:0),gym=gymOf(f);
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));
    return send(res,200,layout('My Fighter',user,`
-   <section class="hero dash"><div class="vs-card gold">${pixelSVG(f,190)}<b>${esc(f.name)}</b><span>${esc(f.division)} · ${esc(f.style)}</span>
+   <section class="hero dash"><div class="fighter-hero">${pixelSVG(f,240)}${ovrRing(f)}<b>${esc(f.name)}</b><span>${esc(f.division)} · ${esc(f.style)}</span>
    <span class="muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(f.build)}</span></div>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
    <h1 class="dash-name">${esc(f.name)}</h1>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div></div>
-   <p class="muted">Discord @${esc(user.discord)} · Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h)</p>
+   <div class="chips">${chip(phaseOf(f),'gold')}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
+   <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
+   <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🥊 Saturday Card · 8:00 PM CST</h3><p class="muted">Approach locks 6:00 PM CST. Regional walk-on available now from the hub below.</p></div>
+   <div class="card"><h3>Today's camp</h3><div class="checklist">
+   <div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>
+   <div class="check ${trainLeft<=0?'done':''}"><span>🏋️ Training sessions</span><b>${3-trainLeft} / 3</b></div>
+   <div class="check ${f.recoverDay===today?'done':''}"><span>🧊 Recovery block</span><b>${f.recoverDay===today?'✓ Done':'Available'}</b></div>
+   <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div></div></div>
    <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
-   <div class="bar big-bar"><i style="width:${road}%"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)</p>
+   <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)</p>
    ${f.gymEligible?`<form method="post" action="/apply-gym" class="form"><label>Gym name<input name="gymName" required></label>
      <label>Specialty<select name="specialty">${GYM_SPECIALTIES.map(s=>`<option>${s}</option>`).join('')}</select></label>
      <button class="btn">Apply to Own a Gym</button></form>`:''}</div>
@@ -431,8 +459,8 @@ const server=http.createServer(async(req,res)=>{
    <button class="btn small ghost">Save approach (locks Sat 6 PM CST)</button></form>
    </div></section>
    <section class="grid"><div class="card"><h2>📊 Attributes</h2>
-   ${Object.entries(ATTRS).map(([g,list])=>`<h4>${g} <span class="muted">${Math.round(attrAvg(f,g))}</span></h4>${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}</b><div class="bar"><i style="width:${f.attrs[a]}%"></i></div></div>`).join('')}`).join('')}</div>
-   <div><div class="card"><h2>🥊 Recent bouts</h2>${db.bouts.filter(b=>b.fighterId===f.id).slice(0,6).map(b=>`<p class="wire">${esc(b.summary)}</p>`).join('')||'<p class="muted">No bouts yet. Book a Regional walk-on.</p>'}</div>
+   ${Object.entries(ATTRS).map(([g,list])=>`<h4>${g} <span class="muted">${Math.round(attrAvg(f,g))}</span></h4>${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}</b><div class="bar"><i data-w="${f.attrs[a]}"></i></div></div>`).join('')}`).join('')}</div>
+   <div><div class="card"><h2>🥊 Recent bouts</h2>${db.bouts.filter(b=>b.fighterId===f.id).slice(0,6).map(b=>`<p class="wire">${esc(b.summary)}</p>`).join('')||empty('🥊','No bouts yet','Book a Regional walk-on and make your debut.')}</div>
    <div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
    <div class="card danger"><h3>Retirement</h3><p class="muted">Retire this fighter, preserve legacy, remake next-gen on same Discord. Gym ownership protected unless delegated.</p>
    <form method="post" action="/retire" onsubmit="return confirm('Retire '+${JSON.stringify(f.name)}+'?')"><button class="btn ghost small">Retire fighter</button></form></div></div></section>`));
@@ -484,7 +512,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🏟️ Gym applications</h3>
    ${db.applications.filter(a=>a.status==='pending').map(a=>{const f=db.fighters.find(x=>x.id===a.fighterId);
      return `<p><b>${esc(a.gymName)}</b> (${esc(a.specialty)}) by ${esc(f?.name||'')} — ${money(a.reserved)} reserved</p>
-     <form method="post" action="/admin/approve-gym" class="inline"><input type="hidden" name="id" value="${a.id}"><button class="btn small">Approve &amp; launch gym</button></form>`;}).join('')||'<p class="muted">None pending.</p>'}</div>
+     <form method="post" action="/admin/approve-gym" class="inline"><input type="hidden" name="id" value="${a.id}"><button class="btn small">Approve &amp; launch gym</button></form>`;}).join('')||empty('🏟️','No applications','Gym applications appear here for founder review.')}</div>
    <div class="card"><h3>🏆 Invitational</h3><p class="muted">Runs open-weight brackets from active fighters, $20k show/$20k win, top 4 per gender earn gyms.</p>
    <form method="post" action="/admin/invitational"><button class="btn">Run invitational</button></form>
    <form method="post" action="/admin/sponsors" style="margin-top:.6rem"><button class="btn ghost">Run sponsor battle</button></form></div>
