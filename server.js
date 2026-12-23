@@ -1,238 +1,569 @@
 #!/usr/bin/env node
-// United Virtual Combat — beta web app. Zero dependencies (Node >=18 built-ins only).
-// JSON-file DB (data/db.json). Swap for SQLite/Postgres when scaling.
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const { URL } = require('url');
+// United Virtual Combat — full-game launch candidate. Zero required dependencies.
+// Persistence: Postgres when DATABASE_URL set + pg installed (optionalDependency),
+// otherwise atomic JSON file at DB_PATH. See README launch checklist.
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
+const {URL}=require('url');
+const PORT=process.env.PORT||3000;
+const DB_PATH=process.env.DB_PATH||path.join(__dirname,'data','db.json');
+const DATABASE_URL=process.env.DATABASE_URL||'';
+const SESSION_SECRET=process.env.SESSION_SECRET||'dev-only-change-me';
+const DISCORD_INVITE=process.env.DISCORD_INVITE||'https://discord.gg/gUhCv7b8h';
+const ADMIN_EMAIL=(process.env.ADMIN_EMAIL||'').toLowerCase();
+const TZ='America/Chicago';
 
-const PORT = process.env.PORT || 3000;
-const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'db.json');
-const SESSION_SECRET = process.env.SESSION_SECRET || 'dev-only-change-me';
-const DISCORD_INVITE = process.env.DISCORD_INVITE || 'https://discord.gg/gUhCv7b8h';
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').toLowerCase();
+/* ---------- domain constants ---------- */
+const DIVISIONS=["Men's Flyweight","Men's Lightweight","Men's Heavyweight","Women's Flyweight","Women's Lightweight","Women's Heavyweight"];
+// realistic frame bounds: height in, weight lb, reach in
+const FRAME={"Men's Flyweight":{h:[60,70],w:[115,140],r:[58,72]},"Men's Lightweight":{h:[64,74],w:[140,170],r:[62,78]},"Men's Heavyweight":{h:[68,80],w:[205,285],r:[68,86]},
+"Women's Flyweight":{h:[58,68],w:[105,130],r:[56,70]},"Women's Lightweight":{h:[61,71],w:[130,160],r:[60,76]},"Women's Heavyweight":{h:[65,76],w:[175,250],r:[64,82]}};
+const ATTRS={Striking:['Punch Technique','Punch Power','Kick Technique','Kick Power','Combinations'],
+Grappling:['Takedowns','Takedown Defense','Top Control','Ground Escapes','Submissions','Submission Defense'],
+Clinch:['Clinch Control','Clinch Striking','Clinch Escapes'],
+'Defense & Movement':['Blocking','Head Movement','Footwork','Counter Timing'],
+Conditioning:['Endurance','Energy Efficiency','Recovery','Head Resilience','Body Resilience','Leg Resilience','Explosiveness']};
+const ALL_ATTRS=Object.values(ATTRS).flat();
+const STYLES={'Hybrid/Counter':{boost:{'Counter Timing':8,Blocking:6,Combinations:5},cap:92},
+'Striking':{boost:{'Punch Technique':8,'Punch Power':7,Combinations:7},cap:94},
+'Kickboxing':{boost:{'Kick Technique':8,'Kick Power':7,Combinations:6},cap:94},
+'Muay Thai':{boost:{'Clinch Striking':8,'Kick Power':7,'Clinch Control':6},cap:94},
+'Wrestling':{boost:{Takedowns:9,'Top Control':8,'Takedown Defense':6},cap:94},
+'BJJ':{boost:{Submissions:9,'Ground Escapes':7,'Submission Defense':7},cap:94},
+'Sambo/Grappling':{boost:{Takedowns:7,Submissions:7,'Top Control':6},cap:93},
+'Clinch':{boost:{'Clinch Control':9,'Clinch Striking':7,'Body Resilience':5},cap:93},
+'Counter Fighting':{boost:{'Counter Timing':9,'Head Movement':7,Blocking:6},cap:93}};
+const WALKONS=[{name:'Hank Keller',style:'BJJ'},{name:'Rudy Pence',style:'Wrestling'},{name:'Milo Tran',style:'Striking'},{name:'Deshawn Cole',style:'Clinch'},{name:'Ana Ruiz',style:'Kickboxing'},{name:'Tess Malone',style:'Muay Thai'}]
+ .map(w=>({...w,ovr:28+Math.floor(Math.random()*4),attrs:Object.fromEntries(ALL_ATTRS.map(a=>[a,24+Math.floor(Math.random()*12)]))}));
+const SPONSORS=[{name:'Apex Fuel',tendency:'Striking',boost:'Camp striking + exposure'},{name:'IronWorks Recovery',tendency:'Conditioning',boost:'Recovery + camp conditioning'},
+{name:'Mat Kings',tendency:'Grappling',boost:'Grappling camp boost'},{name:'Clinch Culture',tendency:'Clinch',boost:'Clinch camp boost'},{name:'Ghost Step Athletics',tendency:'Defense & Movement',boost:'Defense/movement camp boost'}];
+const GYM_SPECIALTIES=Object.keys(ATTRS).concat(['Counter Fighting']);
+const LOOK={skin:['#f2c79b','#e0aa72','#c07f4a','#8a5527','#5d3a1e'],hairStyle:['short','slick','afro','dreads','ponytail','mohawk','braid','bald'],
+hairColor:['#14141c','#3a2415','#7a4a21','#c9a227','#b03a2e','#2e5fb0','#e8e8e8'],kit:['#c8102e','#f5c542','#1450b4','#0a7a42','#6a1bb0','#111318','#e8e8e8','#ff6a00'],
+gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull','koi','tribal','barbed']};
 
-fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-function loadDB() {
-  try { return JSON.parse(fs.readFileSync(DB_PATH, 'utf8')); }
-  catch { return { users: [], fighters: [], bouts: [], seq: 1 }; }
-}
-let db = loadDB();
-function saveDB() { const t = DB_PATH + '.tmp'; fs.writeFileSync(t, JSON.stringify(db, null, 2)); fs.renameSync(t, DB_PATH); }
-
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString('hex');
-function signSession(uid) {
-  const payload = Buffer.from(JSON.stringify({ uid, exp: Date.now() + 30*864e5 })).toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
-  return payload + '.' + sig;
-}
-function readSession(req) {
-  const m = (req.headers.cookie || '').match(/uvc_session=([^;]+)/);
-  if (!m) return null;
-  const [payload, sig] = m[1].split('.');
-  if (!payload || !sig) return null;
-  const expect = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
-  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) return null;
-  try { const d = JSON.parse(Buffer.from(payload, 'base64url').toString()); return d.exp > Date.now() ? db.users.find(u => u.id === d.uid) || null : null; }
-  catch { return null; }
-}
-function chicagoDay() { // practice reset 5:00 AM America/Chicago
-  const now = new Date(Date.now() - 5*3600e3);
-  return now.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
-}
-const DIVISIONS = ["Men's Flyweight","Men's Lightweight","Men's Heavyweight","Women's Flyweight","Women's Lightweight","Women's Heavyweight"];
-const STYLES = ['Hybrid/Counter','Striking','Kickboxing','Muay Thai','Wrestling','BJJ','Sambo/Grappling','Clinch','Counter Fighting'];
-const WALKONS = [{name:'Hank Keller',style:'BJJ',ovr:30},{name:'Rudy Pence',style:'Wrestling',ovr:28},{name:'Milo Tran',style:'Striking',ovr:31},{name:'Deshawn Cole',style:'Clinch',ovr:29}];
-
-function pixelFighter(seed, hue) { // simplified premium pixel fighter (SVG blocks)
-  let r = 0; for (const c of seed) r = (r*31 + c.charCodeAt(0)) % 997;
-  const skin = ['#f2c79b','#d99e6a','#a96b3f','#7a4a2b'][r % 4];
-  const kit = `hsl(${hue ?? (r*7)%360} 75% 45%)`;
-  const px = (x,y,w,h,f) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
-  return `<svg viewBox="0 0 56 74" class="pixel" shape-rendering="crispEdges" aria-label="pixel fighter">
-    ${px(22,2,12,4,'#1a1a22')}${px(20,6,16,12,skin)}${px(24,12,3,3,'#111')}${px(30,12,3,3,'#111')}${px(25,16,7,2,'#8a4b3a')}
-    ${px(18,18,20,18,skin)}${px(18,30,20,6,kit)}${px(8,20,8,16,skin)}${px(40,20,8,16,skin)}
-    ${px(6,14,10,10,'#c22')}${px(40,14,10,10,'#c22')}${px(18,36,20,10,kit)}${px(18,36,20,3,'#f5c542')}
-    ${px(19,46,7,20,skin)}${px(30,46,7,20,skin)}${px(17,66,10,4,'#222')}${px(29,66,10,4,'#222')}</svg>`;
-}
-function layout(title, user, body) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css"></head><body>
-<header><a class="logo" href="/">🥊 UNITED VIRTUAL COMBAT</a><nav>
-<a href="/showdown">Showdown</a><a href="/card">Saturday Card</a><a href="${DISCORD_INVITE}">Discord</a>
-${user ? `<a href="/dashboard">My Fighter</a>${user.isAdmin?'<a href="/admin">Admin</a>':''}<form method="post" action="/logout" class="inline"><button>Log out (${esc(user.name)})</button></form>`
-       : '<a href="/login">Log in</a><a class="btn" href="/signup">Join Beta</a>'}
-</nav></header><main>${body}</main>
-<footer>United Virtual Combat beta · Money never buys wins. The cage decides. · <a href="${DISCORD_INVITE}">Join the Discord</a></footer></body></html>`;
-}
-function send(res, code, html, headers={}) { res.writeHead(code, {'Content-Type':'text/html; charset=utf-8', ...headers}); res.end(html); }
-function redirect(res, to, headers={}) { res.writeHead(302, {Location: to, ...headers}); res.end(); }
-function body(req) { return new Promise(r => { let d=''; req.on('data',c=>d+=c); req.on('end',()=>r(Object.fromEntries(new URLSearchParams(d)))); }); }
-const fighterOf = u => db.fighters.find(f => f.userId === u.id);
-
-function simBout(f, opp) { // 3 rounds, 10 turns each, 10-9 / 10-8 multi-KD, eye poke warning then deduction
-  const rounds = []; let pokes = { me:0, opp:0 }, total = [0,0];
-  for (let round=1; round<=3; round++) {
-    let score=[0,0], kd=[0,0], ded=[0,0]; const lines=[];
-    for (let turn=0; turn<10; turn++) for (const side of [0,1]) {
-      const ovr = side===0 ? f.ovr : opp.ovr;
-      const roll = Math.random()*100 + (ovr-40);
-      if (Math.random() < 0.004) { const k = side===0?'me':'opp'; pokes[k]++;
-        if (pokes[k]===1) lines.push(`⚠️ Eye poke by ${side===0?f.name:opp.name} — referee warning, recovery time.`);
-        else { ded[side]++; lines.push(`👁️ Second eye poke by ${side===0?f.name:opp.name} — point deduction!`); } continue; }
-      if (roll > 88) { kd[side]++; score[side]+=5; lines.push(`💥 ${side===0?f.name:opp.name} drops them — knockdown!`); }
-      else if (roll > 62) score[side]+=3; else if (roll > 38) score[side]+=2; else score[side]+=1;
-    }
-    let judges;
-    if (score[0]===score[1]) judges=[10,10];
-    else { const w = score[0]>score[1]?0:1; const margin = Math.abs(score[0]-score[1]);
-      judges = (kd[w]>=2 || (kd[w]>=1 && margin>=14)) ? (w===0?[10,8]:[8,10]) : (w===0?[10,9]:[9,10]); }
-    judges[0]=Math.max(7,judges[0]-ded[0]); judges[1]=Math.max(7,judges[1]-ded[1]);
-    total[0]+=judges[0]; total[1]+=judges[1];
-    rounds.push({round, judges, kd, lines});
+/* ---------- DB abstraction ---------- */
+function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
+bouts:[],applications:[],draftLots:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
+audit:[],seq:100,settings:{season:1,week:1,invitationalRun:false}};}
+let db=emptyDB(),pgPool=null,saveTimer=null;
+async function initDB(){
+  if(DATABASE_URL){
+    try{const {Pool}=require('pg');pgPool=new Pool({connectionString:DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false}});
+      await pgPool.query('CREATE TABLE IF NOT EXISTS uvc_state(id INT PRIMARY KEY,data JSONB NOT NULL)');
+      const r=await pgPool.query('SELECT data FROM uvc_state WHERE id=1');
+      if(r.rows[0])db={...emptyDB(),...r.rows[0].data};else await pgPool.query('INSERT INTO uvc_state(id,data) VALUES(1,$1)',[JSON.stringify(db)]);
+      console.log('DB: Postgres via DATABASE_URL');return;
+    }catch(e){console.error('Postgres unavailable, falling back to JSON:',e.message);pgPool=null;}
   }
-  return { rounds, total, winner: total[0]===total[1] ? 'draw' : total[0]>total[1] ? 'me' : 'opp' };
+  fs.mkdirSync(path.dirname(DB_PATH),{recursive:true});
+  try{db={...emptyDB(),...JSON.parse(fs.readFileSync(DB_PATH,'utf8'))};}catch{}
+  console.log('DB: JSON file at',DB_PATH);
+}
+function saveDB(){
+  if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
+  fs.mkdirSync(path.dirname(DB_PATH),{recursive:true});
+  const t=DB_PATH+'.tmp';fs.writeFileSync(t,JSON.stringify(db,null,2));fs.renameSync(t,DB_PATH);
+}
+const nid=()=>db.seq++;
+function audit(actor,action){db.audit.push({id:nid(),actor,action,at:new Date().toISOString()});}
+function wire(text){db.wire.unshift({id:nid(),text,at:new Date().toISOString()});db.wire=db.wire.slice(0,50);}
+
+/* ---------- helpers ---------- */
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+Number(n||0).toLocaleString();
+const hashPw=(pw,salt)=>crypto.scryptSync(pw,salt,64).toString('hex');
+function signSession(uid){const p=Buffer.from(JSON.stringify({uid,exp:Date.now()+30*864e5})).toString('base64url');
+ return p+'.'+crypto.createHmac('sha256',SESSION_SECRET).update(p).digest('base64url');}
+function readSession(req){const m=(req.headers.cookie||'').match(/uvc_session=([^;]+)/);if(!m)return null;
+ const[p,sig]=m[1].split('.');if(!p||!sig)return null;
+ const exp=crypto.createHmac('sha256',SESSION_SECRET).update(p).digest('base64url');
+ try{if(sig.length!==exp.length||!crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(exp)))return null;
+ const d=JSON.parse(Buffer.from(p,'base64url').toString());return d.exp>Date.now()?db.users.find(u=>u.id===d.uid)||null:null;}catch{return null;}}
+function chicagoDay(offsetH=5){return new Date(Date.now()-offsetH*3600e3).toLocaleDateString('en-CA',{timeZone:TZ});}
+function chicagoNow(){return new Date(new Date().toLocaleString('en-US',{timeZone:TZ}));}
+const fighterOf=u=>u?db.fighters.find(f=>f.userId===u.id&&!f.retired):null;
+const gymOf=f=>db.gyms.find(g=>g.id===f.gymId)||db.gyms[0];
+function ovrOf(attrs){return Math.round(ALL_ATTRS.reduce((s,a)=>s+(attrs[a]||30),0)/ALL_ATTRS.length);}
+function phaseOf(f){const m=(Date.now()-new Date(f.createdAt))/ (30.44*864e5);
+ return f.retired?'Retired / Legacy':m<1.5?'The Climb':m<3.5?'The Peak':m<5?'The Craft':'The Farewell';}
+function stars(r){const full=Math.floor(r),half=r-full>=0.5;return '★'.repeat(full)+(half?'½':'')+'☆'.repeat(Math.max(0,5-full-(half?1:0)))+` ${Number(r).toFixed(1)}`;}
+function foundingCount(div){return db.fighters.filter(f=>f.founding&&f.division===div).length;}
+
+/* pixel fighter SVG (server cards) — canvas version in /app.js for studio */
+function pixelSVG(f,size=150){
+ const L=f.look||{skin:LOOK.skin[1],hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'};
+ const px=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+ let hair='';const hc=L.hairColor;
+ if(L.hairStyle==='afro')hair=px(18,0,20,10,hc)+px(16,4,24,6,hc);
+ else if(L.hairStyle==='mohawk')hair=px(25,0,6,12,hc);
+ else if(L.hairStyle==='ponytail')hair=px(20,2,16,6,hc)+px(36,4,5,20,hc);
+ else if(L.hairStyle==='dreads')hair=px(19,1,18,7,hc)+px(17,6,4,18,hc)+px(35,6,4,18,hc);
+ else if(L.hairStyle==='braid')hair=px(20,2,16,6,hc)+px(37,6,4,24,hc);
+ else if(L.hairStyle==='slick')hair=px(20,2,16,5,hc)+px(20,2,4,10,hc);
+ else if(L.hairStyle!=='bald')hair=px(20,2,16,7,hc);
+ let tat='';if(L.tattoo!=='none')tat=px(23,24,10,3,'#22242e')+px(26,27,4,6,'#22242e');
+ const build=f.build==='Powerful'?3:f.build==='Lean'?-2:0;
+ return `<svg viewBox="0 0 56 76" width="${size}" class="pixel" shape-rendering="crispEdges" role="img" aria-label="${esc(f.name||'fighter')} pixel fighter">
+ <ellipse cx="28" cy="72" rx="18" ry="3" fill="rgba(0,0,0,.45)"/>${hair}
+ ${px(20,7,16,13,L.skin)}${px(23,13,3,3,'#101016')}${px(30,13,3,3,'#101016')}${px(25,17,6,2,'#7a3b2e')}${px(20,19,16,2,'rgba(0,0,0,.18)')}
+ ${px(18-build,20,20+build*2,16,L.skin)}${tat}${px(18-build,32,20+build*2,5,L.kit)}
+ ${px(9-build,21,8,15,L.skin)}${px(39+build,21,8,15,L.skin)}${px(6-build,13,11,11,L.gloves)}${px(39+build,13,11,11,L.gloves)}
+ ${px(8-build,13,11,3,'rgba(255,255,255,.25)')}${px(41+build,13,11,3,'rgba(255,255,255,.25)')}
+ ${px(18-build,37,20+build*2,11,L.kit)}${px(18-build,37,20+build*2,3,'#f5c542')}${px(26,40,4,8,'rgba(0,0,0,.25)')}
+ ${px(19,48,7,19,L.skin)}${px(30,48,7,19,L.skin)}${px(17,67,10,4,'#15151d')}${px(29,67,10,4,'#15151d')}</svg>`;
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x'); const p = url.pathname; const user = readSession(req);
-  try {
-    if (p === '/style.css') { res.writeHead(200,{'Content-Type':'text/css'}); return res.end(fs.readFileSync(path.join(__dirname,'public','style.css'))); }
-    if (p === '/health') { res.writeHead(200,{'Content-Type':'application/json'}); return res.end(JSON.stringify({ok:true,users:db.users.length,fighters:db.fighters.length})); }
+function layout(title,user,body){
+ const f=fighterOf(user);
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
+<div class="arena-glow"></div>
+<header><a class="logo" href="/"><span class="logo-mark">UVC</span> UNITED VIRTUAL COMBAT</a>
+<nav><a href="/gyms">Gyms</a><a href="/rankings">Rankings</a><a href="/card">Saturday Card</a><a href="/showdown">Showdown</a><a href="/league">League</a><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Discord</a>
+${user?`<a href="/dashboard">${f?esc(f.name):'My Fighter'}</a>${user.isAdmin?'<a href="/admin">Control Room</a>':''}<form method="post" action="/logout" class="inline"><button class="linkbtn">Log out</button></form>`
+:'<a href="/login">Log in</a><a class="btn small" href="/signup">Join Free</a>'}</nav></header>
+<main>${body}</main>
+<footer><b>United Virtual Combat</b> · Money never buys wins. The cage decides.<br>
+Daily practice 5:00 AM CST · Showdown 11:30 AM &amp; 6:00 PM CST · Saturday card 8:00 PM CST · <a href="${DISCORD_INVITE}">Join the Discord</a></footer>
+</body></html>`;}
+function send(res,code,html,headers={}){res.writeHead(code,{'Content-Type':'text/html; charset=utf-8',...headers});res.end(html);}
+function redirect(res,to,headers={}){res.writeHead(302,{Location:to,...headers});res.end();}
+function body(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>2e6)req.destroy();});req.on('end',()=>r(Object.fromEntries(new URLSearchParams(d))));});}
+const cookie=u=>({'Set-Cookie':`uvc_session=${signSession(u.id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30*86400}`});
+function errPage(res,user,msg,back='/'){return send(res,400,layout('Hold on',user,`<div class="card narrow"><h1>⚠️ Hold on</h1><p class="err">${esc(msg)}</p><p><a class="btn" href="${back}">Back</a></p></div>`));}
 
-    if (p === '/' && req.method==='GET') {
-      const taken = {}; DIVISIONS.forEach(d=>taken[d]=db.fighters.filter(f=>f.division===d).length);
-      return send(res,200,layout('Beta',user,`
-      <section class="hero"><div><h1>United Virtual Combat</h1>
-      <p class="lead">A virtual MMA league. Create one fighter, start independent at <b>The Local Gym</b>, grind the Regional circuit, and earn your way to a gym of your own.</p>
-      <p>Top 4 in each inaugural invitational bracket earn a professional gym to brand. Not given. <b>Earned.</b></p>
-      <p><a class="btn big" href="/signup">Play the Beta</a> <a class="btn ghost" href="${DISCORD_INVITE}">Join Discord</a></p>
-      <p class="muted">Discord sync is mandatory. No Discord, no fighter. One Discord, one fighter.</p></div>
-      <div class="hero-art">${pixelFighter('Jay Spacely',45)}<p>Fighter #1 · Jay Spacely<br>Men's Lightweight · Hybrid/Counter</p></div></section>
-      <section class="grid">
-        <div class="card"><h3>🥋 Start at The Local Gym</h3><p>Daily practice resets 5:00 AM CST. Regional walk-ons, then the Saturday card at 8:00 PM CST.</p></div>
-        <div class="card"><h3>🎲 Showdown in Discord</h3><p>Live drafts 11:30 AM &amp; 6:00 PM CST. 3 one-vs-one fights, 3 rounds, real 10-9 scoring. Earn FXP.</p><a href="/showdown">How Showdown works →</a></div>
-        <div class="card"><h3>🏆 Founding Class: 30</h3><p>5 per division/gender group.</p><ul>${DIVISIONS.map(d=>`<li>${d}: ${taken[d]} of 5</li>`).join('')}</ul></div>
-      </section>`));
-    }
-    if (p === '/showdown') return send(res,200,layout('Showdown',user,`<h1>🎲 UVC Showdown</h1>
-      <p class="lead">Draft. Bet. Compete. Earn FXP.</p>
-      <p>Showdown lives in Discord as our community engagement builder. Live drafts at <b>11:30 AM and 6:00 PM CST</b> daily.</p>
-      <ul><li>Community drafts 3 fighters, one per fight. CPU counters.</li>
-      <li>3 fights, one fighter vs one fighter each. 3 rounds, 10 attribute dice turns per fighter per round.</li>
-      <li>Judges score 10-9, 10-8 for multiple knockdowns. Eye poke: warning first, point deduction second.</li>
-      <li>Bet the card winner (win 2 of 3), 2x payout, fold between fights for half back.</li>
-      <li>Weekly FXP (Fighter Exposure Points) paid Mondays 5:00 AM CST.</li></ul>
-      <p><a class="btn big" href="${DISCORD_INVITE}">Join Discord to play Showdown</a></p>
-      <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> <code>!sd fold</code> <code>!sd next</code> <code>!sd leaders</code></p>`));
-    if (p === '/card') return send(res,200,layout('Saturday Card',user,`<h1>🥊 Saturday Card</h1>
-      <p class="lead">Approach locks Saturday 6:00 PM CST. First bell 8:00 PM CST.</p>
-      <p>Preliminaries → Undercard → Co-Main Event → Main Event, ordered by rankings. Only Admin/Founder and Commissioner run the card.</p>
-      <div class="card"><h3>This week (beta placeholder)</h3><p>Regional walk-on bouts book from your dashboard. Official card matchmaking opens with the founding class.</p>
-      <p>Fighter #1 Jay Spacely vs Hank Keller is the first Regional walk-on on the books.</p></div>`));
+/* ---------- fight engine: 1v1, 3 rounds, 10 turns each, 10-point must ---------- */
+const TURN_LINES={Striking:['lands a clean three-piece','touches them up with jabs and leg kicks','rips a body shot'],
+Grappling:['scores the takedown, settles on top','wins the scramble','threatens a deep submission'],
+Clinch:['unloads knees in the clinch','controls against the fence','lands a short elbow inside'],
+'Defense & Movement':['slips and counters','stuffs the attack, resets','escapes and reverses'],
+Conditioning:['pushes a brutal pace','surges late in the exchange','outworks them in the pocket']};
+function attrAvg(f,group){const a=ATTRS[group];return a.reduce((s,x)=>s+(f.attrs?.[x]??30),0)/a.length;}
+function simBout(me,opp,opts={}){
+ const rounds=[];let pokes=[0,0],total=[0,0];
+ const fighters=[me,opp];
+ for(let round=1;round<=3;round++){
+  let score=[0,0],kd=[0,0],ded=[0,0];const lines=[];
+  for(let turn=0;turn<10;turn++)for(const side of[0,1]){
+   const f=fighters[side],groups=Object.keys(ATTRS);
+   const group=groups[Math.floor(Math.random()*groups.length)];
+   const skill=attrAvg(f,group),defSkill=attrAvg(fighters[1-side],'Defense & Movement');
+   // eye poke: low rate, sloppy technique raises risk
+   const pokeP=0.002+Math.max(0,45-(f.attrs?.['Punch Technique']??30))*0.0004;
+   if(Math.random()<pokeP){pokes[side]++;
+     if(pokes[side]===1)lines.push(`⚠️ Eye poke by ${f.name} — referee warning, recovery time.`);
+     else{ded[side]++;lines.push(`👁️ Eye poke #${pokes[side]} by ${f.name} — point deduction!`);}continue;}
+   const roll=Math.random()*100+(skill-38)-(defSkill-38)*0.35+((f.height||70)-(fighters[1-side].height||70))*0.15;
+   if(roll>90){kd[side]++;score[side]+=5;lines.push(`💥 ${f.name} drops them — knockdown!`);}
+   else if(roll>64){score[side]+=3;if(turn%3===0)lines.push(`${f.name} ${TURN_LINES[group][Math.floor(Math.random()*3)]}.`);}
+   else if(roll>40)score[side]+=2;else score[side]+=1;
+  }
+  let judges;
+  if(score[0]===score[1])judges=[10,10];
+  else{const w=score[0]>score[1]?0:1,margin=Math.abs(score[0]-score[1]);
+   judges=(kd[w]>=2||(kd[w]>=1&&margin>=14))?(w===0?[10,8]:[8,10]):(w===0?[10,9]:[9,10]);}
+  judges[0]=Math.max(7,judges[0]-ded[0]);judges[1]=Math.max(7,judges[1]-ded[1]);
+  total[0]+=judges[0];total[1]+=judges[1];
+  rounds.push({round,judges,kd,ded,lines});
+ }
+ const winner=total[0]===total[1]?'draw':total[0]>total[1]?'me':'opp';
+ return{rounds,total,winner,pokes};
+}
+function recordBout(f,oppName,r,kind,purse=0){
+ const won=r.winner==='me';
+ if(won)f.wins++;else if(r.winner==='opp')f.losses++;else f.draws++;
+ f.elo=(f.elo||1000)+(won?24:r.winner==='draw'?0:-18);
+ if(purse){f.purse=(f.purse||0)+purse;f.careerEarnings=(f.careerEarnings||0)+purse;}
+ const summary=`${f.name} ${won?'def.':r.winner==='opp'?'lost to':'drew'} ${oppName} — judges ${r.total[0]}-${r.total[1]} [${r.rounds.map(x=>x.judges.join('-')).join(', ')}]${purse?` · purse ${money(purse)}`:''}`;
+ db.bouts.unshift({id:nid(),fighterId:f.id,kind,summary,rounds:r.rounds,total:r.total,at:new Date().toISOString()});
+ if((f.purse||0)>=75000&&!f.gymEligible){f.gymEligible=true;wire(`🏆 ${f.name} crossed ${money(75000)} in earned purse money — Gym Owner Eligible!`);}
+ return summary;
+}
+function boutPage(user,title,summary,r,meName,oppName){
+ return layout(title,user,`<div class="card"><p class="eyebrow">${esc(title)}</p><h1>${esc(summary)}</h1>
+ ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${esc(meName)} ${x.judges[0]} — ${x.judges[1]} ${esc(oppName)} <span class="muted">(knockdowns ${x.kd[0]}-${x.kd[1]}${x.ded[0]||x.ded[1]?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
+ ${x.lines.map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
+ <p><a class="btn" href="/dashboard">Back to my fighter</a></p></div>`);
+}
+function recomputeGymRep(g){
+ if(g.local){g.reputation=2.5;return;}
+ const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
+ const wins=roster.reduce((s,f)=>s+f.wins,0);
+ let rep=0.5+Math.min(2,wins*0.1)+Math.min(1,(g.facilities?.length||0)*0.2)+Math.min(0.5,(g.treasury||0)/200000)+(g.sponsor?0.5:0)-((g.arrears||0)*0.5);
+ g.reputation=Math.max(0.5,Math.min(5,Math.round(rep*2)/2));
+}
 
-    if (p === '/signup' && req.method==='GET') return send(res,200,layout('Join Beta',user,`<h1>Join the Beta</h1>
-      <form method="post" class="form"><label>Your name<input name="name" required></label>
-      <label>Email<input name="email" type="email" required></label>
-      <label>Password<input name="password" type="password" required minlength="8"></label>
-      <label>Discord username (mandatory)<input name="discord" required placeholder="yourname"></label>
-      <button class="btn big">Create account</button></form>
-      <p class="muted">Or <a href="/auth/discord">continue with Discord</a> (OAuth activates when DISCORD_CLIENT_ID/SECRET are set on the host).</p>`));
-    if (p === '/signup' && req.method==='POST') {
-      const b = await body(req); const email = (b.email||'').toLowerCase().trim();
-      if (!b.name || !email || !b.password || !b.discord) return send(res,400,layout('Join Beta',null,'<p class="err">All fields required, Discord username included.</p><a href="/signup">Back</a>'));
-      if (db.users.some(u=>u.email===email)) return send(res,400,layout('Join Beta',null,'<p class="err">Email already registered.</p><a href="/login">Log in</a>'));
-      if (db.users.some(u=>u.discord.toLowerCase()===b.discord.toLowerCase())) return send(res,400,layout('Join Beta',null,'<p class="err">That Discord is already synced to a fighter. One Discord, one fighter.</p>'));
-      const salt = crypto.randomBytes(16).toString('hex');
-      const u = { id: db.seq++, name:b.name.trim(), email, discord:b.discord.trim(), salt, pw:hashPw(b.password,salt),
-                  isAdmin: email===ADMIN_EMAIL || db.users.length===0, createdAt:new Date().toISOString() };
-      db.users.push(u); saveDB();
-      return redirect(res,'/dashboard',{'Set-Cookie':`uvc_session=${signSession(u.id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30*86400}`});
-    }
-    if (p === '/login' && req.method==='GET') return send(res,200,layout('Log in',user,`<h1>Log in</h1>
-      <form method="post" class="form"><label>Email<input name="email" type="email" required></label>
-      <label>Password<input name="password" type="password" required></label><button class="btn big">Log in</button></form>`));
-    if (p === '/login' && req.method==='POST') {
-      const b = await body(req); const u = db.users.find(x=>x.email===(b.email||'').toLowerCase().trim());
-      if (!u || hashPw(b.password||'',u.salt)!==u.pw) return send(res,401,layout('Log in',null,'<p class="err">Wrong email or password.</p><a href="/login">Try again</a>'));
-      return redirect(res,'/dashboard',{'Set-Cookie':`uvc_session=${signSession(u.id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30*86400}`});
-    }
-    if (p === '/logout' && req.method==='POST') return redirect(res,'/',{'Set-Cookie':'uvc_session=; Path=/; Max-Age=0'});
+/* ---------- routes ---------- */
+const server=http.createServer(async(req,res)=>{
+ const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);
+ try{
+  if(p==='/style.css'){res.writeHead(200,{'Content-Type':'text/css','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','style.css')));}
+  if(p==='/app.js'){res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','app.js')));}
+  if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,users:db.users.length,fighters:db.fighters.filter(f=>!f.retired).length,gyms:db.gyms.length,db:pgPool?'postgres':'json'}));}
 
-    // Discord OAuth-ready stub
-    if (p === '/auth/discord') {
-      const id = process.env.DISCORD_CLIENT_ID;
-      if (!id) return send(res,200,layout('Discord sign-in',user,`<h1>Discord sign-in</h1>
-        <p>OAuth is wired and ready. It activates when the host sets <code>DISCORD_CLIENT_ID</code>, <code>DISCORD_CLIENT_SECRET</code>, and <code>DISCORD_REDIRECT_URI</code> from the UVC Discord application.</p>
-        <p>For beta now, <a href="/signup">create an account with your Discord username</a> — sync is still mandatory.</p>`));
-      const redirectUri = encodeURIComponent(process.env.DISCORD_REDIRECT_URI || '');
-      return redirect(res,`https://discord.com/oauth2/authorize?client_id=${id}&response_type=code&scope=identify&redirect_uri=${redirectUri}`);
-    }
-    if (p === '/auth/discord/callback') return send(res,200,layout('Discord sign-in',user,'<h1>Discord callback</h1><p>Token exchange lands here once OAuth env vars are set (see README).</p>'));
+  if(p==='/'&&req.method==='GET'){
+   const jay=db.fighters.find(f=>f.name==='Jay Spacely')||{name:'Jay Spacely',division:"Men's Lightweight",style:'Hybrid/Counter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}};
+   const rival={name:'CPU Crusher',build:'Powerful',look:{skin:'#e0aa72',hairStyle:'mohawk',hairColor:'#b03a2e',kit:'#1450b4',gloves:'#c8102e',tattoo:'skull'}};
+   return send(res,200,layout('Home',user,`
+   <section class="hero">
+    <div class="hero-copy"><p class="eyebrow">Free to play · Freemium · Discord-synced</p>
+    <h1>UNITED<br>VIRTUAL<br><span>COMBAT</span></h1>
+    <p class="lead">One fighter. One Discord. Start independent at <b>The Local Gym</b>, grind the Regional circuit, survive the invitational, and earn a gym of your own.</p>
+    <div class="cta"><a class="btn big" href="${user?'/dashboard':'/signup'}">${user?'Enter the gym':'Create your fighter — free'}</a>
+    <a class="btn ghost big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a></div>
+    <div class="ticker"><span>🥋 Practice 5 AM CST</span><span>🎲 Showdown 11:30 AM &amp; 6 PM</span><span>🥊 Saturday card 8 PM</span><span>🏆 Founding class 30</span></div></div>
+    <div class="versus"><div class="vs-card gold">${pixelSVG(jay,170)}<b>Fighter #1</b><span>Jay Spacely · Men's Lightweight</span></div>
+    <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,170)}<b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
+   </section>
+   <section class="grid">
+    <div class="card feature"><h3>🥋 The Climb</h3><p>Daily practice, 3 training sessions, recovery, approach gameplans. One official bout a week — grind, don't spam fights.</p></div>
+    <div class="card feature"><h3>🏟️ Invitational → Gyms</h3><p>Open-weight men's &amp; women's brackets. <b>Top 4 each earn a pro gym to brand.</b> $20k show / $20k win purses.</p><a href="/league">How gyms are earned →</a></div>
+    <div class="card feature"><h3>🎲 Showdown</h3><p>Discord live draft, 3 one-vs-one fights, real 10-9 judging, bet points, earn <b>FXP</b>.</p><a href="/showdown">How Showdown works →</a></div>
+    <div class="card feature"><h3>👑 Founding Class</h3>${DIVISIONS.map(d=>`<div class="slotrow"><span>${d}</span><b>${foundingCount(d)} of 5</b><div class="bar"><i style="width:${foundingCount(d)*20}%"></i></div></div>`).join('')}</div>
+   </section>
+   <section class="card"><h2>📣 League Wire</h2>${db.wire.slice(0,6).map(w=>`<p class="wire">${esc(w.text)} <span class="muted">${new Date(w.at).toLocaleDateString()}</span></p>`).join('')}</section>`));
+  }
 
-    if (!user && ['/dashboard','/create-fighter','/practice','/walkon','/admin'].includes(p)) return redirect(res,'/login');
+  if(p==='/showdown')return send(res,200,layout('Showdown',user,`<div class="card hero-card"><p class="eyebrow">Discord engagement builder</p><h1>🎲 UVC Showdown</h1>
+   <p class="lead">Draft. Bet. Compete. Earn FXP.</p>
+   <div class="grid"><div class="mini"><b>11:30 AM &amp; 6:00 PM CST</b><span>Live draft daily</span></div>
+   <div class="mini"><b>3 fights · 1 vs 1</b><span>Never tag-team</span></div><div class="mini"><b>3 rounds · 10 turns</b><span>Per fighter, per round</span></div>
+   <div class="mini"><b>10-9 / 10-8</b><span>Real MMA judging</span></div></div>
+   <ul class="rules"><li>Community drafts 3 fighters (45s picks), CPU counters division-matched.</li>
+   <li>Bet the card winner (win 2 of 3) for 2x. Fold between fights for half back.</li>
+   <li>Eye poke: warning first, point deduction second.</li>
+   <li>Weekly FXP tiers paid Mondays 5:00 AM CST. FXP develops your fighter — never buys wins.</li></ul>
+   <p><a class="btn big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord to play</a></p>
+   <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> <code>!sd fold</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
 
-    if (p === '/dashboard') {
-      const f = fighterOf(user);
-      if (!f) return send(res,200,layout('Dashboard',user,`<h1>Welcome, ${esc(user.name)}</h1>
-        <p>Discord synced: <b>@${esc(user.discord)}</b>. Now create your one fighter.</p>
-        <p><a class="btn big" href="/create-fighter">Create my fighter</a></p>`));
-      const practiced = f.lastPracticeDay === chicagoDay();
-      return send(res,200,layout('My Fighter',user,`<section class="hero"><div class="hero-art">${pixelFighter(f.name)}<p>${esc(f.division)} · ${esc(f.style)}</p></div>
-      <div><h1>${esc(f.name)}</h1><p class="lead">OVR ${f.ovr} · ${f.wins}-${f.losses}-${f.draws} · The Local Gym · Regional circuit</p>
-      <p>Discord: @${esc(user.discord)} · Practice streak: ${f.streak} day(s) · FXP: ${f.fxp}</p>
-      <form method="post" action="/practice" class="inline"><button class="btn" ${practiced?'disabled':''}>${practiced?'Practice done today (resets 5 AM CST)':'Daily practice'}</button></form>
-      <form method="post" action="/walkon" class="inline"><button class="btn ghost">Regional walk-on bout</button></form>
-      <p class="muted">Saturday card: approach locks 6 PM CST, first bell 8 PM CST. Showdown drafts 11:30 AM &amp; 6 PM CST in <a href="${DISCORD_INVITE}">Discord</a>.</p>
-      </div></section>
-      <h2>Recent bouts</h2>${db.bouts.filter(b=>b.fighterId===f.id).slice(-5).reverse().map(b=>`<div class="card">${esc(b.summary)}</div>`).join('')||'<p class="muted">No bouts yet.</p>'}`));
-    }
-    if (p === '/create-fighter' && req.method==='GET') {
-      if (fighterOf(user)) return redirect(res,'/dashboard');
-      return send(res,200,layout('Create Fighter',user,`<h1>Create your fighter</h1>
-      <p class="muted">One account, one active fighter. Discord @${esc(user.discord)} synced.</p>
-      <form method="post" class="form"><label>Fighter name<input name="name" required></label>
-      <label>Division<select name="division">${DIVISIONS.map(d=>`<option>${d}</option>`).join('')}</select></label>
-      <label>Style<select name="style">${STYLES.map(s=>`<option>${s}</option>`).join('')}</select></label>
-      <label>Height (inches)<input name="height" type="number" min="60" max="80" value="70"></label>
-      <label>Reach (inches)<input name="reach" type="number" min="58" max="86" value="71"></label>
-      <button class="btn big">Sign fighter — start at The Local Gym</button></form>`));
-    }
-    if (p === '/create-fighter' && req.method==='POST') {
-      if (fighterOf(user)) return redirect(res,'/dashboard');
-      const b = await body(req);
-      const f = { id: db.seq++, userId:user.id, name:(b.name||'Fighter').trim(), division:DIVISIONS.includes(b.division)?b.division:DIVISIONS[1],
-        style:STYLES.includes(b.style)?b.style:STYLES[0], height:+b.height||70, reach:+b.reach||71,
-        ovr:43, wins:0, losses:0, draws:0, streak:0, fxp:0, gym:'The Local Gym', lastPracticeDay:null, createdAt:new Date().toISOString() };
-      db.fighters.push(f); saveDB(); return redirect(res,'/dashboard');
-    }
-    if (p === '/practice' && req.method==='POST') {
-      const f = fighterOf(user); if (!f) return redirect(res,'/create-fighter');
-      const today = chicagoDay();
-      if (f.lastPracticeDay !== today) { f.lastPracticeDay=today; f.streak=(f.streak||0)+1; f.fxp+=2; if (f.streak%7===0 && f.ovr<99) f.ovr++; saveDB(); }
-      return redirect(res,'/dashboard');
-    }
-    if (p === '/walkon' && req.method==='POST') {
-      const f = fighterOf(user); if (!f) return redirect(res,'/create-fighter');
-      const opp = WALKONS[Math.floor(Math.random()*WALKONS.length)];
-      const r = simBout(f, opp);
-      if (r.winner==='me') f.wins++; else if (r.winner==='opp') f.losses++; else f.draws++;
-      const summary = `${f.name} ${r.winner==='me'?'def.':r.winner==='opp'?'lost to':'drew'} ${opp.name} (${opp.style}) — judges ${r.total[0]}-${r.total[1]} [${r.rounds.map(x=>x.judges.join('-')).join(', ')}]`;
-      db.bouts.push({ id:db.seq++, fighterId:f.id, summary, rounds:r.rounds, at:new Date().toISOString() }); saveDB();
-      return send(res,200,layout('Walk-on result',user,`<h1>Regional walk-on</h1><p class="lead">${esc(summary)}</p>
-        ${r.rounds.map(x=>`<div class="card"><h3>Round ${x.round}: ${x.judges[0]} — ${x.judges[1]} (knockdowns ${x.kd[0]}-${x.kd[1]})</h3>${x.lines.map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round, judges lean one way.</p>'}</div>`).join('')}
-        <p><a class="btn" href="/dashboard">Back to my fighter</a></p>`));
-    }
-    if (p === '/admin') {
-      if (!user.isAdmin) return send(res,403,layout('Admin',user,'<h1>Admin only</h1>'));
-      return send(res,200,layout('Admin',user,`<h1>Admin — Founder Control (beta)</h1>
-      <p>${db.users.length} accounts · ${db.fighters.length} fighters · ${db.bouts.length} bouts</p>
-      <table><tr><th>Fighter</th><th>Division</th><th>Style</th><th>OVR</th><th>Record</th><th>Discord</th></tr>
-      ${db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);return `<tr><td>${esc(f.name)}</td><td>${esc(f.division)}</td><td>${esc(f.style)}</td><td>${f.ovr}</td><td>${f.wins}-${f.losses}-${f.draws}</td><td>@${esc(u?.discord||'')}</td></tr>`}).join('')}</table>`));
-    }
-    return send(res,404,layout('Not found',user,'<h1>404</h1><p>That page tapped out.</p>'));
-  } catch (e) { console.error(e); return send(res,500,layout('Error',user,'<h1>Something broke</h1>')); }
+  if(p==='/card'){
+   const ranked=[...db.fighters.filter(f=>!f.retired)].sort((a,b)=>(b.elo||1000)-(a.elo||1000)).slice(0,8);
+   const slots=['Main Event','Co-Main Event','Undercard','Preliminaries'];
+   let cardHtml='<p class="muted">Card fills as founding fighters sign. Regional walk-ons book from your dashboard.</p>';
+   if(ranked.length>=2){cardHtml=slots.map((s,i)=>{const a=ranked[i*2],b=ranked[i*2+1];if(!a)return'';
+     return `<div class="boutrow"><span class="slot">${s}</span><b>${esc(a.name)}</b><span class="muted">${esc(a.division)} · ${a.wins}-${a.losses}-${a.draws}</span><span class="vs-sm">VS</span><b>${b?esc(b.name):'TBA — walk-on'}</b></div>`;}).join('');}
+   return send(res,200,layout('Saturday Card',user,`<div class="card hero-card"><p class="eyebrow">Weekly official card</p><h1>🥊 Saturday Card</h1>
+   <p class="lead">Approach locks <b>Saturday 6:00 PM CST</b>. First bell <b>8:00 PM CST</b>. One official bout per fighter per week.</p>
+   <p class="muted">Only Admin/Founder + Commissioner build and run the card. Fighters set approach and accept bookings.</p>${cardHtml}</div>`));
+  }
+
+  if(p==='/gyms'){
+   db.gyms.forEach(recomputeGymRep);
+   return send(res,200,layout('Gyms',user,`<h1 class="page-title">🏟️ Gyms</h1><p class="lead">Gyms are earned, never given. Reputation is earned, never bought.</p>
+   <section class="grid">${db.gyms.map(g=>{const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
+    return `<div class="card gym"><h3>${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>
+    <p>${g.local?'Independent home base for every newcomer.':`Specialty: <b>${esc(g.specialty)}</b> · Treasury ${money(g.treasury)}`}</p>
+    <p class="muted">Roster ${roster.length}/16 · Facilities: ${esc((g.facilities||[]).join(', ')||'Basic')}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
+    ${roster.slice(0,6).map(f=>`<div class="slotrow"><span>${esc(f.name)}</span><b>OVR ${f.ovr}</b></div>`).join('')}</div>`;}).join('')}</section>
+   <div class="card"><h2>Road to Gym Ownership</h2><p>Top 4 in each invitational bracket earn a gym. Or bank <b>${money(75000)}</b> in earned purse money — $50,000 founding stake into your treasury + $25,000 league founding fee — and apply. Earned in-game only. Money never buys attributes, wins, or draft points.</p></div>`));
+  }
+
+  if(p==='/rankings'){
+   const sections=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
+    return `<div class="card"><h3>${d}</h3>${list.length?list.map((f,i)=>`<div class="slotrow"><span>${i===0?'👑 ':''}#${i+1} ${esc(f.name)} <span class="muted">${esc(f.style)}</span></span><b>${f.wins}-${f.losses}-${f.draws} · ${f.elo||1000}</b></div>`).join(''):'<p class="muted">No fighters signed yet. Belt vacant.</p>'}</div>`;}).join('');
+   return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1><p class="lead">Built from scratch. Elo-style ratings from official results; six belts, one champion per division.</p><section class="grid">${sections}</section>`));
+  }
+
+  if(p==='/league'){
+   return send(res,200,layout('League',user,`<h1 class="page-title">👑 The League</h1>
+   <section class="grid">
+   <div class="card"><h3>🏟️ Inaugural Invitational</h3><p>Open weight, men's and women's brackets separate, ahead of the pro draft. Purse <b>$20,000 show / $20,000 win</b>. Top 4 of each bracket earn a gym to brand; declining passes to the next fighter.</p></div>
+   <div class="card"><h3>📝 Pro Draft Auction</h3><p><b>2 points per open roster spot</b>, +1 bid increments, up to 2 protections. Roster cap 16 per gym.</p>
+   ${db.draftLots.length?db.draftLots.slice(-8).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>`).join(''):'<p class="muted">No lots open yet. Draft follows gym establishment.</p>'}</div>
+   <div class="card"><h3>🤝 Founding Sponsors</h3><p>Five sponsors battle on gym tendencies — never assigned by members. Pros only, through gym association, three-fight terms. Camp-first boosts, never bought wins.</p>
+   ${SPONSORS.map(s=>`<div class="slotrow"><span><b>${s.name}</b> · ${s.tendency}</span><span class="muted">${s.boost}</span></div>`).join('')}</div>
+   <div class="card"><h3>🔁 Career &amp; Retirement</h3><p>6-month careers: The Climb → The Peak → The Craft → The Farewell. Retire early or at the end, legacy preserved, then remake a next-generation fighter on the same Discord. Gym ownership is protected across remake unless delegated to a successor coach.</p></div>
+   </section><section class="card"><h2>📣 League Wire</h2>${db.wire.slice(0,10).map(w=>`<p class="wire">${esc(w.text)}</p>`).join('')}</section>`));
+  }
+
+  /* auth */
+  if(p==='/signup'&&req.method==='GET')return send(res,200,layout('Join Free',user,`<div class="card narrow hero-card"><p class="eyebrow">Founding class open</p><h1>Join United Virtual Combat</h1>
+   <form method="post" class="form"><label>Your name<input name="name" required autocomplete="name"></label>
+   <label>Email<input name="email" type="email" required autocomplete="email"></label>
+   <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+   <label>Discord username — mandatory<input name="discord" required placeholder="yourname"></label>
+   <p class="muted">No Discord synced, no fighter. One Discord, one active fighter.</p>
+   <button class="btn big">Create account — free</button></form>
+   <p class="muted">Prefer Discord login? <a href="/auth/discord">Continue with Discord</a></p></div>`));
+  if(p==='/signup'&&req.method==='POST'){
+   const b=await body(req),email=(b.email||'').toLowerCase().trim(),discord=(b.discord||'').trim().replace(/^@/,'');
+   if(!b.name||!email||!b.password||!discord)return errPage(res,null,'All fields required, Discord username included.','/signup');
+   if(db.users.some(u=>u.email===email))return errPage(res,null,'Email already registered. Log in instead.','/login');
+   if(db.users.some(u=>u.discord.toLowerCase()===discord.toLowerCase()))return errPage(res,null,'That Discord is already synced to a fighter. One Discord, one fighter.','/signup');
+   const salt=crypto.randomBytes(16).toString('hex');
+   const u={id:nid(),name:b.name.trim(),email,discord,salt,pw:hashPw(b.password,salt),
+     isAdmin:email===ADMIN_EMAIL||db.users.length===0,createdAt:new Date().toISOString()};
+   db.users.push(u);audit(u.email,'signup');saveDB();return redirect(res,'/create-fighter',cookie(u));
+  }
+  if(p==='/login'&&req.method==='GET')return send(res,200,layout('Log in',user,`<div class="card narrow hero-card"><h1>Log in</h1>
+   <form method="post" class="form"><label>Email<input name="email" type="email" required></label>
+   <label>Password<input name="password" type="password" required></label><button class="btn big">Log in</button></form>
+   <p class="muted">New here? <a href="/signup">Join free</a> · <a href="/auth/discord">Continue with Discord</a></p></div>`));
+  if(p==='/login'&&req.method==='POST'){
+   const b=await body(req),u=db.users.find(x=>x.email===(b.email||'').toLowerCase().trim());
+   if(!u||!u.pw||hashPw(b.password||'',u.salt)!==u.pw)return errPage(res,null,'Wrong email or password.','/login');
+   return redirect(res,'/dashboard',cookie(u));
+  }
+  if(p==='/logout'&&req.method==='POST')return redirect(res,'/',{'Set-Cookie':'uvc_session=; Path=/; Max-Age=0'});
+  if(p==='/auth/discord'){
+   const id=process.env.DISCORD_CLIENT_ID;
+   if(!id)return send(res,200,layout('Discord sign-in',user,`<div class="card narrow"><h1>Discord sign-in</h1>
+    <p>OAuth is wired. It activates when the host sets <code>DISCORD_CLIENT_ID</code>, <code>DISCORD_CLIENT_SECRET</code>, <code>DISCORD_REDIRECT_URI</code>.</p>
+    <p>Beta now: <a href="/signup">sign up with your Discord username</a> — sync is still mandatory.</p></div>`));
+   const state=crypto.randomBytes(8).toString('hex');
+   return redirect(res,`https://discord.com/oauth2/authorize?client_id=${id}&response_type=code&scope=identify&state=${state}&redirect_uri=${encodeURIComponent(process.env.DISCORD_REDIRECT_URI||'')}`,
+     {'Set-Cookie':`uvc_oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`});
+  }
+  if(p==='/auth/discord/callback'){
+   const code=url.searchParams.get('code');
+   if(!code||!process.env.DISCORD_CLIENT_SECRET)return errPage(res,null,'Discord OAuth not fully configured on host yet.','/signup');
+   try{
+    const tok=await(await fetch('https://discord.com/api/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({client_id:process.env.DISCORD_CLIENT_ID,client_secret:process.env.DISCORD_CLIENT_SECRET,grant_type:'authorization_code',code,redirect_uri:process.env.DISCORD_REDIRECT_URI})})).json();
+    const me=await(await fetch('https://discord.com/api/users/@me',{headers:{Authorization:`Bearer ${tok.access_token}`}})).json();
+    if(!me.username)throw new Error('no discord user');
+    let u=db.users.find(x=>x.discord.toLowerCase()===me.username.toLowerCase());
+    if(!u){u={id:nid(),name:me.global_name||me.username,email:`discord-${me.id}@uvc.local`,discord:me.username,discordId:me.id,isAdmin:false,createdAt:new Date().toISOString()};db.users.push(u);}
+    u.discordId=me.id;saveDB();return redirect(res,fighterOf(u)?'/dashboard':'/create-fighter',cookie(u));
+   }catch(e){return errPage(res,null,'Discord sign-in failed. Try username signup.','/signup');}
+  }
+
+  const protectedPaths=['/dashboard','/create-fighter','/practice','/train','/recover','/walkon','/approach','/apply-gym','/retire','/admin'];
+  if(!user&&protectedPaths.includes(p))return redirect(res,'/login');
+
+  /* fighter creation wizard */
+  if(p==='/create-fighter'&&req.method==='GET'){
+   if(fighterOf(user))return redirect(res,'/dashboard');
+   const attrInputs=Object.entries(ATTRS).map(([g,list])=>`<fieldset><legend>${g}</legend>${list.map(a=>`
+     <div class="stepper-row"><span>${a}</span><div class="stepper"><button type="button" data-step="-1">−</button>
+     <input name="attr_${a}" value="30" min="10" max="60" readonly><button type="button" data-step="1">+</button></div></div>`).join('')}</fieldset>`).join('');
+   const swatches=(name,vals)=>vals.map(v=>`<label class="swatch"><input type="radio" name="${name}" value="${v}" ${v===vals[0]?'checked':''}><i style="background:${v}"></i></label>`).join('');
+   return send(res,200,layout('Create Fighter',user,`<div class="card hero-card"><p class="eyebrow">Fighter creation · Discord @${esc(user.discord)} synced</p>
+   <h1>Create your fighter</h1><p class="lead">One account, one active fighter. You start at The Local Gym, Regional circuit.</p>
+   <form method="post" id="wizard" class="form">
+   <div class="wizard-grid"><div>
+   <label>Fighter name<input name="name" required placeholder="Your fighter name"></label>
+   <label>Division<select name="division" id="division">${DIVISIONS.map(d=>`<option>${d}</option>`).join('')}</select></label>
+   <label>Style archetype<select name="style">${Object.keys(STYLES).map(s=>`<option>${s}</option>`).join('')}</select></label>
+   <label>Build<select name="build"><option>Lean</option><option selected>Athletic</option><option>Powerful</option></select></label>
+   <div class="stepper-row"><span>Height (in)</span><div class="stepper"><button type="button" data-step="-1">−</button><input name="height" id="height" value="70" readonly><button type="button" data-step="1">+</button></div></div>
+   <div class="stepper-row"><span>Reach (in)</span><div class="stepper"><button type="button" data-step="-1">−</button><input name="reach" id="reach" value="71" readonly><button type="button" data-step="1">+</button></div></div>
+   <div class="stepper-row"><span>Fight weight (lb)</span><div class="stepper"><button type="button" data-step="-1">−</button><input name="weight" id="weight" value="155" readonly><button type="button" data-step="1">+</button></div></div>
+   <p class="muted" id="frame-note">Realistic class limits enforced. Taller/longer helps range, costs footwork and gas. Heavier helps power, costs speed.</p>
+   <h3>🎨 Fighter Studio</h3>
+   <label>Skin tone</label><div class="swatches">${swatches('skin',LOOK.skin)}</div>
+   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(h=>`<option>${h}</option>`).join('')}</select></label>
+   <label>Hair color</label><div class="swatches">${swatches('hairColor',LOOK.hairColor)}</div>
+   <label>Kit color</label><div class="swatches">${swatches('kit',LOOK.kit)}</div>
+   <label>Gloves</label><div class="swatches">${swatches('gloves',LOOK.gloves)}</div>
+   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(t=>`<option>${t}</option>`).join('')}</select></label>
+   </div><div class="studio"><canvas id="pixelCanvas" width="224" height="304"></canvas><p class="muted">Premium 2D pixel fighter · live preview</p>
+   <h3>Attributes <span class="muted">(25 · <span id="points-left">60</span> points to allocate)</span></h3>
+   <p class="muted">Base 30 everywhere. Spend 60 points, max 60 per attribute at creation. Archetype boosts apply on top. Cap 99 career.</p>
+   ${attrInputs}</div></div>
+   <button class="btn big">Sign fighter — start at The Local Gym</button></form></div>
+   <script>window.UVC_FRAME=${JSON.stringify(FRAME)};</script>`));
+  }
+  if(p==='/create-fighter'&&req.method==='POST'){
+   if(fighterOf(user))return redirect(res,'/dashboard');
+   const b=await body(req),division=DIVISIONS.includes(b.division)?b.division:DIVISIONS[1],fr=FRAME[division];
+   const clamp=(v,[lo,hi])=>Math.max(lo,Math.min(hi,Math.round(+v||lo)));
+   const height=clamp(b.height,fr.h),reach=clamp(b.reach,fr.r),weight=clamp(b.weight,fr.w);
+   const style=STYLES[b.style]?b.style:'Hybrid/Counter';
+   let spent=0;const attrs={};
+   for(const a of ALL_ATTRS){const v=Math.max(10,Math.min(60,Math.round(+b['attr_'+a]||30)));attrs[a]=v;spent+=Math.max(0,v-30);}
+   if(spent>60)return errPage(res,user,`Attribute allocation over by ${spent-60} points. 60 max at creation.`,'/create-fighter');
+   for(const[a,boost]of Object.entries(STYLES[style].boost))attrs[a]=Math.min(STYLES[style].cap,attrs[a]+boost);
+   // frame tradeoffs
+   const tall=height-(fr.h[0]+fr.h[1])/2,heavy=weight-(fr.w[0]+fr.w[1])/2;
+   attrs['Punch Technique']+=Math.round(tall*0.4);attrs.Footwork-=Math.round(tall*0.4);
+   attrs['Punch Power']+=Math.round(heavy*0.08);attrs.Endurance-=Math.round(heavy*0.06);
+   for(const a of ALL_ATTRS)attrs[a]=Math.max(5,Math.min(99,attrs[a]));
+   const founding=foundingCount(division)<5;
+   const f={id:nid(),userId:user.id,name:(b.name||'Fighter').trim().slice(0,40),division,style,build:b.build||'Athletic',
+     height,reach,weight,attrs,ovr:ovrOf(attrs),wins:0,losses:0,draws:0,elo:1000,streak:0,fxp:0,purse:0,careerEarnings:0,
+     gymId:1,founding,retired:false,energy:100,credits:1,lastCreditAt:Date.now(),approach:{pace:'Balanced',range:'Mixed',grappling:'Opportunistic'},
+     look:{skin:LOOK.skin.includes(b.skin)?b.skin:LOOK.skin[0],hairStyle:LOOK.hairStyle.includes(b.hairStyle)?b.hairStyle:'short',
+       hairColor:LOOK.hairColor.includes(b.hairColor)?b.hairColor:LOOK.hairColor[0],kit:LOOK.kit.includes(b.kit)?b.kit:LOOK.kit[0],
+       gloves:LOOK.gloves.includes(b.gloves)?b.gloves:LOOK.gloves[0],tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'},
+     trainDay:null,trainCount:0,recoverDay:null,lastPracticeDay:null,createdAt:new Date().toISOString()};
+   db.fighters.push(f);wire(`🥊 ${f.name} signed ${founding?'as a Founding Class fighter':''} — ${division}, ${style}. Discord @${user.discord}.`);
+   audit(user.email,'create fighter '+f.name);saveDB();return redirect(res,'/dashboard');
+  }
+
+  if(p==='/dashboard'){
+   const f=fighterOf(user);
+   if(!f)return send(res,200,layout('Dashboard',user,`<div class="card narrow hero-card"><h1>Welcome, ${esc(user.name)}</h1>
+     <p>Discord synced: <b>@${esc(user.discord)}</b>. ${db.fighters.some(x=>x.userId===user.id&&x.retired)?'Your legacy fighter is retired. Remake a next-generation fighter on the same Discord.':'Now create your one fighter.'}</p>
+     <p><a class="btn big" href="/create-fighter">Create my fighter</a></p></div>`));
+   // dev credits: free 1 per 6h
+   const elapsed=Date.now()-(f.lastCreditAt||Date.now()),earned=Math.floor(elapsed/(6*3600e3));
+   if(earned>0){f.credits=Math.min(10,(f.credits||0)+earned);f.lastCreditAt=Date.now();saveDB();}
+   const today=chicagoDay(),practiced=f.lastPracticeDay===today;
+   const trainLeft=3-(f.trainDay===today?f.trainCount||0:0),gym=gymOf(f);
+   const road=Math.min(100,Math.round((f.purse||0)/75000*100));
+   return send(res,200,layout('My Fighter',user,`
+   <section class="hero dash"><div class="vs-card gold">${pixelSVG(f,190)}<b>${esc(f.name)}</b><span>${esc(f.division)} · ${esc(f.style)}</span>
+   <span class="muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(f.build)}</span></div>
+   <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
+   <h1 class="dash-name">${esc(f.name)}</h1>
+   <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
+   <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
+   <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div></div>
+   <p class="muted">Discord @${esc(user.discord)} · Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h)</p>
+   <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
+   <div class="bar big-bar"><i style="width:${road}%"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)</p>
+   ${f.gymEligible?`<form method="post" action="/apply-gym" class="form"><label>Gym name<input name="gymName" required></label>
+     <label>Specialty<select name="specialty">${GYM_SPECIALTIES.map(s=>`<option>${s}</option>`).join('')}</select></label>
+     <button class="btn">Apply to Own a Gym</button></form>`:''}</div>
+   <div class="actions">
+   <form method="post" action="/practice"><button class="btn" ${practiced?'disabled':''}>${practiced?'✓ Practice done — resets 5 AM CST':'🥋 Daily practice'}</button></form>
+   <form method="post" action="/recover"><button class="btn ghost" ${f.recoverDay===today?'disabled':''}>🧊 Recovery block</button></form>
+   <form method="post" action="/walkon"><button class="btn red">🥊 Regional walk-on bout</button></form>
+   </div>
+   <form method="post" action="/train" class="card"><h3>🏋️ Training (${trainLeft} sessions left today)</h3>
+   <label>Focus group<select name="group">${Object.keys(ATTRS).map(g=>`<option>${g}</option>`).join('')}</select></label>
+   <button class="btn small" ${trainLeft<=0?'disabled':''}>Train (uses 1 dev credit if available)</button></form>
+   <form method="post" action="/approach" class="card"><h3>🎯 Fight approach</h3>
+   <label>Pace<select name="pace">${['Patient','Balanced','Pressure'].map(o=>`<option ${f.approach?.pace===o?'selected':''}>${o}</option>`).join('')}</select></label>
+   <label>Range<select name="range">${['Outside','Mixed','Clinch'].map(o=>`<option ${f.approach?.range===o?'selected':''}>${o}</option>`).join('')}</select></label>
+   <label>Grappling<select name="grappling">${['Avoid','Opportunistic','Wrestle-heavy'].map(o=>`<option ${f.approach?.grappling===o?'selected':''}>${o}</option>`).join('')}</select></label>
+   <button class="btn small ghost">Save approach (locks Sat 6 PM CST)</button></form>
+   </div></section>
+   <section class="grid"><div class="card"><h2>📊 Attributes</h2>
+   ${Object.entries(ATTRS).map(([g,list])=>`<h4>${g} <span class="muted">${Math.round(attrAvg(f,g))}</span></h4>${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}</b><div class="bar"><i style="width:${f.attrs[a]}%"></i></div></div>`).join('')}`).join('')}</div>
+   <div><div class="card"><h2>🥊 Recent bouts</h2>${db.bouts.filter(b=>b.fighterId===f.id).slice(0,6).map(b=>`<p class="wire">${esc(b.summary)}</p>`).join('')||'<p class="muted">No bouts yet. Book a Regional walk-on.</p>'}</div>
+   <div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
+   <div class="card danger"><h3>Retirement</h3><p class="muted">Retire this fighter, preserve legacy, remake next-gen on same Discord. Gym ownership protected unless delegated.</p>
+   <form method="post" action="/retire" onsubmit="return confirm('Retire '+${JSON.stringify(f.name)}+'?')"><button class="btn ghost small">Retire fighter</button></form></div></div></section>`));
+  }
+  if(p==='/practice'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   const today=chicagoDay();if(f.lastPracticeDay!==today){f.lastPracticeDay=today;f.streak=(f.streak||0)+1;f.fxp=(f.fxp||0)+2;f.energy=Math.min(100,(f.energy??100)+5);saveDB();}
+   return redirect(res,'/dashboard');}
+  if(p==='/recover'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   const today=chicagoDay();if(f.recoverDay!==today){f.recoverDay=today;f.energy=100;saveDB();}return redirect(res,'/dashboard');}
+  if(p==='/train'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   const b=await body(req),today=chicagoDay();
+   if(f.trainDay!==today){f.trainDay=today;f.trainCount=0;}
+   if(f.trainCount>=3)return errPage(res,user,'Training done for today: 3 sessions max. Recovery and practice still count.','/dashboard');
+   const group=ATTRS[b.group]?b.group:'Striking',list=ATTRS[group];
+   const target=list.reduce((lo,a)=>f.attrs[a]<f.attrs[lo]?a:lo,list[0]);
+   const gym=gymOf(f),specialtyBonus=gym.specialty===group?1:0;
+   f.trainCount++;f.energy=Math.max(0,(f.energy??100)-12);
+   if((f.credits||0)>0&&f.attrs[target]<(STYLES[f.style]?.cap||92)){f.credits--;f.attrs[target]=Math.min(99,f.attrs[target]+1+specialtyBonus);}
+   else f.fxp=(f.fxp||0)+1;
+   f.ovr=ovrOf(f.attrs);saveDB();return redirect(res,'/dashboard');}
+  if(p==='/approach'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   const b=await body(req);f.approach={pace:b.pace,range:b.range,grappling:b.grappling};saveDB();return redirect(res,'/dashboard');}
+  if(p==='/walkon'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   if((f.energy??100)<20)return errPage(res,user,'Energy too low. Use your recovery block first.','/dashboard');
+   const opp=WALKONS[Math.floor(Math.random()*WALKONS.length)];
+   const r=simBout(f,opp);f.energy=Math.max(0,(f.energy??100)-25);f.fxp=(f.fxp||0)+3;
+   const summary=recordBout(f,opp.name+' (walk-on)',r,'regional',0);saveDB();
+   return send(res,200,boutPage(user,'Regional walk-on · 1 vs 1 · 3 rounds · 10 turns each',summary,r,f.name,opp.name));}
+  if(p==='/apply-gym'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   if(!f.gymEligible||(f.purse||0)<75000)return errPage(res,user,'Gym ownership gate is $75,000 earned purse money. Keep grinding.','/dashboard');
+   const b=await body(req);
+   if(db.applications.some(a=>a.fighterId===f.id&&a.status==='pending'))return errPage(res,user,'Application already pending founder review. Funds reserved.','/dashboard');
+   db.applications.push({id:nid(),fighterId:f.id,gymName:(b.gymName||'New Gym').slice(0,50),specialty:b.specialty,status:'pending',reserved:75000,at:new Date().toISOString()});
+   audit(user.email,'gym application '+b.gymName);saveDB();
+   return send(res,200,layout('Application sent',user,`<div class="card narrow"><h1>🏟️ Application sent</h1><p>${money(75000)} reserved during founder review: $50,000 founding stake + $25,000 league fee on approval.</p><a class="btn" href="/dashboard">Back</a></div>`));}
+  if(p==='/retire'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/dashboard');
+   f.retired=true;f.retiredAt=new Date().toISOString();wire(`🏛️ ${f.name} retired at ${f.wins}-${f.losses}-${f.draws}. Legacy preserved.`);
+   audit(user.email,'retired '+f.name);saveDB();return redirect(res,'/dashboard');}
+
+  /* admin Control Room */
+  if(p==='/admin'){
+   if(!user.isAdmin)return send(res,403,layout('Control Room',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const active=db.fighters.filter(f=>!f.retired);
+   return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1>
+   <div class="statgrid"><div class="mini"><b>${db.users.length}</b><span>Accounts</span></div><div class="mini"><b>${active.length}</b><span>Active fighters</span></div>
+   <div class="mini"><b>${db.gyms.length-1}/8</b><span>Pro gyms</span></div><div class="mini"><b>${db.bouts.length}</b><span>Bouts</span></div>
+   <div class="mini"><b>${pgPool?'Postgres':'JSON'}</b><span>Database</span></div><div class="mini"><b>S${db.settings.season} W${db.settings.week}</b><span>Season/week</span></div></div>
+   <section class="grid">
+   <div class="card"><h3>🏟️ Gym applications</h3>
+   ${db.applications.filter(a=>a.status==='pending').map(a=>{const f=db.fighters.find(x=>x.id===a.fighterId);
+     return `<p><b>${esc(a.gymName)}</b> (${esc(a.specialty)}) by ${esc(f?.name||'')} — ${money(a.reserved)} reserved</p>
+     <form method="post" action="/admin/approve-gym" class="inline"><input type="hidden" name="id" value="${a.id}"><button class="btn small">Approve &amp; launch gym</button></form>`;}).join('')||'<p class="muted">None pending.</p>'}</div>
+   <div class="card"><h3>🏆 Invitational</h3><p class="muted">Runs open-weight brackets from active fighters, $20k show/$20k win, top 4 per gender earn gyms.</p>
+   <form method="post" action="/admin/invitational"><button class="btn">Run invitational</button></form>
+   <form method="post" action="/admin/sponsors" style="margin-top:.6rem"><button class="btn ghost">Run sponsor battle</button></form></div>
+   <div class="card"><h3>📝 Draft auction</h3><form method="post" action="/admin/draft-lot" class="form">
+   <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}</option>`).join('')}</select></label>
+   <button class="btn small">Open lot (2 pts/spot, +1 bids)</button></form>
+   ${db.draftLots.slice(-6).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>`).join('')}</div>
+   <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
+   <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form></div>
+   <div class="card"><h3>💰 Award purse (testing/admin)</h3><form method="post" action="/admin/purse" class="form">
+   <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · bank ${money(f.purse)}</option>`).join('')}</select></label>
+   <label>Amount<input name="amount" type="number" value="20000"></label><button class="btn small ghost">Award</button></form></div>
+   <div class="card danger"><h3>🧹 Beta wipe</h3><p class="muted">Clears fighters, bouts, applications, lots. Keeps accounts. Type WIPE BETA.</p>
+   <form method="post" action="/admin/wipe" class="form"><label>Confirm<input name="confirm" placeholder="WIPE BETA"></label>
+   <button class="btn red small">Wipe beta data</button></form></div>
+   </section>
+   <div class="card"><h2>Fighters</h2><div class="tablewrap"><table><tr><th>Fighter</th><th>Division</th><th>Style</th><th>OVR</th><th>Record</th><th>Purse</th><th>Gym</th><th>Discord</th><th>Phase</th></tr>
+   ${db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);return `<tr><td>${esc(f.name)}${f.founding?' 👑':''}${f.retired?' (retired)':''}</td><td>${esc(f.division)}</td><td>${esc(f.style)}</td><td>${f.ovr}</td><td>${f.wins}-${f.losses}-${f.draws}</td><td>${money(f.purse)}</td><td>${esc(gymOf(f).name)}</td><td>@${esc(u?.discord||'')}</td><td>${phaseOf(f)}</td></tr>`;}).join('')}</table></div></div>
+   <div class="card"><h2>Audit log</h2>${db.audit.slice(-12).reverse().map(a=>`<p class="wire">${esc(a.at.slice(0,16).replace('T',' '))} · ${esc(a.actor)} · ${esc(a.action)}</p>`).join('')||'<p class="muted">Empty.</p>'}</div>`));
+  }
+  if(p.startsWith('/admin/')&&req.method==='POST'){
+   if(!user.isAdmin)return send(res,403,layout('Admin',user,'<h1>Admin only</h1>'));
+   const b=await body(req);
+   if(p==='/admin/approve-gym'){
+     const a=db.applications.find(x=>x.id===+b.id&&x.status==='pending');if(!a)return errPage(res,user,'Application not found.','/admin');
+     const f=db.fighters.find(x=>x.id===a.fighterId);
+     if(!f||(f.purse||0)<75000)return errPage(res,user,'Fighter no longer meets $75k gate.','/admin');
+     f.purse-=75000;a.status='approved';
+     const g={id:nid(),name:a.gymName,ownerId:f.userId,ownerFighterId:f.id,specialty:a.specialty,reputation:1,treasury:50000,roster:[f.id],sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats','Film room'],arrears:0};
+     db.gyms.push(g);f.gymId=g.id;f.gymEligible=false;
+     wire(`🏟️ ${g.name} launched by ${f.name}! $50,000 founding stake in treasury, $25,000 league fee paid.`);
+     audit(user.email,'approved gym '+g.name);
+   }
+   if(p==='/admin/invitational'){
+     const results=[];
+     for(const gender of["Men's","Women's"]){
+       let bracket=db.fighters.filter(f=>!f.retired&&f.division.startsWith(gender)).sort((a,b2)=>b2.ovr-a.ovr).slice(0,16);
+       let round=1;
+       while(bracket.length>1){const next=[];
+         for(let i=0;i+1<bracket.length;i+=2){const A=bracket[i],B=bracket[i+1],r=simBout(A,B);
+           recordBout(A,B.name,r,'invitational',20000+(r.winner==='me'?20000:0));
+           const r2={rounds:r.rounds,total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw'};
+           recordBout(B,A.name,r2,'invitational',20000+(r.winner==='opp'?20000:0));
+           next.push(r.winner==='opp'?B:A);}
+         if(bracket.length%2)next.push(bracket[bracket.length-1]);
+         bracket=next;round++;if(round>5)break;}
+       const top4=db.fighters.filter(f=>!f.retired&&f.division.startsWith(gender)).sort((a,b2)=>(b2.careerEarnings||0)-(a.careerEarnings||0)).slice(0,4);
+       top4.forEach(f=>{f.gymEarned=true;results.push(`${f.name} (${gender})`);});
+     }
+     db.settings.invitationalRun=true;wire(`🏆 Invitational complete. Gym-earned: ${results.join(', ')||'not enough fighters yet'}.`);
+     audit(user.email,'ran invitational');
+   }
+   if(p==='/admin/sponsors'){
+     for(const g of db.gyms.filter(g=>!g.local)){
+       const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
+       const tendency=SPONSORS.map(s=>({s,score:roster.reduce((sum,f)=>sum+attrAvg(f,s.tendency==='Defense & Movement'?'Defense & Movement':s.tendency),0)+Math.random()*20}))
+         .sort((a,b2)=>b2.score-a.score)[0];
+       if(tendency){g.sponsor=tendency.s.name;g.sponsorFightsLeft=3;g.treasury=(g.treasury||0)+5000;}
+       recomputeGymRep(g);
+     }
+     wire('🤝 Sponsor battle settled: five founding sponsors claimed gyms on tendencies. Three-fight terms.');
+     audit(user.email,'ran sponsor battle');
+   }
+   if(p==='/admin/draft-lot'){
+     const f=db.fighters.find(x=>x.id===+b.fighterId);if(f){db.draftLots.push({id:nid(),fighterId:f.id,fighterName:f.name,currentBid:1,status:'open',bids:[],at:new Date().toISOString()});audit(user.email,'draft lot '+f.name);}
+   }
+   if(p==='/admin/wire'){if(b.text)wire(b.text.slice(0,280));audit(user.email,'wire post');}
+   if(p==='/admin/purse'){const f=db.fighters.find(x=>x.id===+b.fighterId);
+     if(f){const amt=Math.max(0,+b.amount||0);f.purse=(f.purse||0)+amt;f.careerEarnings=(f.careerEarnings||0)+amt;
+       if(f.purse>=75000)f.gymEligible=true;audit(user.email,`purse ${amt} to ${f.name}`);}}
+   if(p==='/admin/wipe'){
+     if(b.confirm!=='WIPE BETA')return errPage(res,user,'Type WIPE BETA exactly to wipe.','/admin');
+     db.fighters=[];db.bouts=[];db.applications=[];db.draftLots=[];db.gyms=db.gyms.filter(g=>g.local);
+     db.settings.invitationalRun=false;wire('🧹 Beta data wiped. Founding class reset.');audit(user.email,'WIPE BETA');
+   }
+   saveDB();return redirect(res,'/admin');
+  }
+
+  return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
+ }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-server.listen(PORT, () => console.log(`UVC beta listening on :${PORT}`));
+initDB().then(()=>server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${pgPool?'postgres':'json'}`)));

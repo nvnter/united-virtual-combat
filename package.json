@@ -1,1 +1,15 @@
-{"description":"United Virtual Combat beta - virtual MMA league","engines":{"node":">=18"},"name":"united-virtual-combat","private":true,"scripts":{"start":"node server.js"},"version":"0.1.0-beta"}
+{
+  "description": "United Virtual Combat \u2014 virtual MMA league (full-game launch candidate)",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "united-virtual-combat",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "version": "1.0.0-launch-candidate",
+  "optionalDependencies": {
+    "pg": "^8.13.0"
+  }
+}

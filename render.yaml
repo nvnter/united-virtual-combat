@@ -1,3 +1,4 @@
+# Render blueprint — free beta now; upgrade path in README (persistent disk or Postgres).
 services:
   - type: web
     name: united-virtual-combat
@@ -15,3 +16,15 @@ services:
         generateValue: true
       - key: DISCORD_INVITE
         value: https://discord.gg/gUhCv7b8h
+      # Production persistence (choose ONE, see README):
+      #  A) Persistent disk (paid instance): mount /data, set DB_PATH=/data/db.json
+      #  B) Postgres: create Render Postgres, set DATABASE_URL from its connection string
+      # - key: DB_PATH
+      #   value: /data/db.json
+      # - key: DATABASE_URL
+      #   fromDatabase:
+      #     name: uvc-db
+      #     property: connectionString
+# databases:
+#   - name: uvc-db
+#     plan: free
