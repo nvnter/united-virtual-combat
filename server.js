@@ -54,7 +54,7 @@ gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull',
 
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
-bouts:[],applications:[],draftLots:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
+bouts:[],applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
 audit:[],botKeys:{},discordEvents:[],bracket:null,seq:100,settings:{season:1,week:1,invitationalRun:false}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false};
@@ -217,7 +217,7 @@ async function initDB(){
   console.log('DB: JSON file at',DB_PATH);
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.settings={...e.settings,...(db.settings||{})};db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.settings={...e.settings,...(db.settings||{})};db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -262,7 +262,63 @@ function discordEvent(type,f,text,extraRoles=[],extra={}){
  if(db.discordEvents.length>300)db.discordEvents=db.discordEvents.slice(-300);
 }
 function audit(actor,action){db.audit.push({id:nid(),actor,action,at:new Date().toISOString()});}
-function wire(text){db.wire.unshift({id:nid(),text,at:new Date().toISOString()});db.wire=db.wire.slice(0,50);db.discordEvents=db.discordEvents||[];db.discordEvents.push({id:nid(),type:'league_wire',discord:null,fighter:'UVC',roles:[],text,at:new Date().toISOString(),delivered:false});}
+function wire(text){const w={id:nid(),text,at:new Date().toISOString()};db.wire.unshift(w);db.wire=db.wire.slice(0,50);db.discordEvents=db.discordEvents||[];db.discordEvents.push({id:nid(),type:'league_wire',discord:null,fighter:'UVC',roles:[],text,at:new Date().toISOString(),delivered:false});try{logCalloutFromWire(w);}catch(e){}return w;}
+/* ---------- Callout log: every callout, press/Reps-stake, accept/decline ----------
+   db.callouts is the permanent log (wire only keeps 50). Entries are created
+   directly by the callout/press/respond routes AND parsed out of any League
+   Wire text as it posts, so nothing on the wire is missing from /callouts.
+   Old wire entries are backfilled on view. Dedupe by wireId, then signature. */
+function fighterByName(name){if(!name)return null;const n=String(name).trim().toLowerCase();
+ return db.fighters.filter(f=>f.name.toLowerCase()===n).sort((a,b)=>(a.retired?1:0)-(b.retired?1:0))[0]||null;}
+function parseCalloutWire(text){
+ const t=String(text||'').trim();let m;
+ if(m=t.match(/CALLOUT\s*[—-]\s*(.+?)\s+called out\s+(.+?)(?::\s*"([\s\S]*)"\s*$|!.*$|\.\s.*$|$)/))
+   return{kind:'callout',fromName:m[1].trim(),toName:m[2].trim(),message:(m[3]||'').trim(),status:'open'};
+ if(m=t.match(/RIVALRY ACCEPTED\s*[—-]\s*(.+?)\s+accepted\s+(.+?)'s callout/))
+   return{kind:'accepted',fromName:m[1].trim(),toName:m[2].trim(),message:'Accepted the callout — rivalry is on.',status:'accepted'};
+ if(m=t.match(/(?:^|\s)(.+?)\s+declined\s+(.+?)'s callout/))
+   return{kind:'declined',fromName:m[1].replace(/^[^A-Za-z0-9"']+/,'').trim(),toName:m[2].trim(),message:'Declined the callout. -2 Rep.',status:'declined'};
+ if(m=t.match(/PRESS CONFERENCE\s*[—-]\s*(.+?)\s+(torched|talked at)\s+(.+?):\s*"([\s\S]*?)"\s*([\s\S]*)$/)){
+   const stake=(t.match(/([+-]?\d+)\s*Rep/)||[])[1];
+   return{kind:'press',fromName:m[1].trim(),toName:m[3].trim(),message:m[4].trim(),
+     status:m[2]==='torched'?'won the room':'lost the room',stake:stake?Math.abs(+stake):null,detail:(m[5]||'').trim()};}
+ if(m=t.match(/(.+?)\s+called out\s+(.+?)(?::\s*"([\s\S]*)"\s*$|!.*$|\.\s.*$|$)/))
+   return{kind:'callout',fromName:m[1].replace(/^[^A-Za-z0-9"']+/,'').trim(),toName:m[2].trim(),message:(m[3]||'').trim(),status:'open'};
+ if(/REP STAKE/i.test(t)&&/stak/i.test(t))
+   return{kind:'press',fromName:'',toName:'',message:t,status:'rep stake',stake:+(t.match(/stak\w*\s*(\d+)\s*Rep/i)||[])[1]||null};
+ return null;}
+function calloutSig(c){return [c.kind||'callout',(c.fromName||'').toLowerCase(),(c.toName||'').toLowerCase(),(c.message||'').trim().toLowerCase()].join('|');}
+function logCallout(entry){
+ db.callouts=db.callouts||[];
+ const from=entry.fromId?db.fighters.find(f=>f.id===entry.fromId):fighterByName(entry.fromName);
+ const to=entry.toId?db.fighters.find(f=>f.id===entry.toId):fighterByName(entry.toName);
+ const e={kind:'callout',status:'open',message:'',at:new Date().toISOString(),...entry,
+   fromId:from?from.id:(entry.fromId||null),toId:to?to.id:(entry.toId||null),
+   fromName:entry.fromName||from?.name||'Fighter',toName:entry.toName||to?.name||'Fighter'};
+ if(e.wireId&&db.callouts.some(c=>c.wireId===e.wireId))return null;
+ const sig=calloutSig(e);
+ const twin=db.callouts.find(c=>calloutSig({...c,fromName:c.fromName||db.fighters.find(f=>f.id===c.fromId)?.name||'',toName:c.toName||db.fighters.find(f=>f.id===c.toId)?.name||''})===sig&&(!c.wireId||c.wireId===e.wireId));
+ if(twin){if(e.wireId&&!twin.wireId)twin.wireId=e.wireId;return null;}
+ e.id=e.id||nid();db.callouts.push(e);
+ if(e.kind==='accepted'||e.kind==='declined'){ /* close the original open callout */
+   const orig=[...db.callouts].reverse().find(c=>c!==e&&(c.kind||'callout')==='callout'&&c.status==='open'&&
+     ((c.fromId&&e.toId&&c.fromId===e.toId&&c.toId===e.fromId)||
+      ((c.fromName||'').toLowerCase()===(e.toName||'').toLowerCase()&&(c.toName||'').toLowerCase()===(e.fromName||'').toLowerCase())));
+   if(orig)orig.status=e.kind;}
+ if(db.callouts.length>500)db.callouts=db.callouts.slice(-500);
+ return e;}
+function logCalloutFromWire(w){const parsed=parseCalloutWire(w.text);if(!parsed)return null;
+ return logCallout({...parsed,at:w.at||new Date().toISOString(),wireId:w.id,source:'league-wire'});}
+function backfillCalloutsFromWire(){let added=0;
+ for(const w of [...(db.wire||[])].reverse())if(logCalloutFromWire(w))added++;
+ if(added)saveDB();return added;}
+function christmasRepHtml(me){
+ if(!me)return `<div class="card gold"><h2>🎄 FREE +5 CHRISTMAS REP</h2><p>Create your fighter (Discord sign-in), then claim your free +5 Reputation for callouts right here.</p><p><a class="btn big" href="/auth/discord">Continue with Discord</a></p></div>`;
+ const day=chicagoDate()==='2026-12-25'&&christmasGoalMet()&&!me.christmasDayRepClaimed;
+ return `<div class="card gold"><h2>🎄 FREE +5 CHRISTMAS REP ${me.christmasRepClaimed?'— claimed ✅':''}</h2>
+ <p>${me.christmasRepClaimed?`Claimed, ${esc(me.name)}. Your Rep: <b>${me.reputation||0}</b>. Put it where your mouth is below.`:`${esc(me.name)}, claim your free <b>+5 Reputation</b> for your first callouts tonight. Best callouts fill the Christmas Card Dec 25, 8 PM CT. Your Rep now: <b>${me.reputation||0}</b>.`}</p>
+ ${me.christmasRepClaimed?'':'<form method="post" action="/christmas-rep"><button class="btn huge" style="width:100%">🎄 CLAIM +5 FREE REP</button></form>'}
+ ${day?'<form method="post" action="/christmas-day-rep"><button class="btn huge red" style="width:100%">🎄 CLAIM CHRISTMAS DAY +5 REP</button></form>':''}</div>`;}
 
 /* ---------- helpers ---------- */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -396,7 +452,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-fight-by-fight';
+const SITE_VERSION='2026-12-24-callout-log-rep';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Christmas Card</a><a href="/bracket" data-nav="/bracket">🎄 Bracket</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -1372,12 +1428,18 @@ const server=http.createServer(async(req,res)=>{
    ${cardHtml}${gymHtml}<div class="card gold"><h2>🎄 Christmas Bracket — 8 fighters, open weight</h2>${bracketTreeHtml(db.bracket,true)}<p><a class="btn" href="/bracket">View full bracket</a></p></div></div>`));
   }
 
-  if(p==='/callouts'){
-   const me=fighterOf(user);db.callouts=db.callouts||[];
-   const list=db.callouts.slice().reverse().map(c=>{const a=db.fighters.find(f=>f.id===c.fromId),b=db.fighters.find(f=>f.id===c.toId);
-     return `<div class="card"><b>${esc(a?.name||'Fighter')}</b> called out <b>${esc(b?.name||'Fighter')}</b> <span class="muted">${esc(c.status)} · ${new Date(c.at).toLocaleDateString()}</span><p>${esc(c.message)}</p>
-     ${me&&c.toId===me.id&&c.status==='open'?`<form method="post" action="/callouts/respond" class="inline"><input type="hidden" name="id" value="${c.id}"><button name="action" value="accept" class="btn small">Accept</button><button name="action" value="decline" class="btn small ghost">Decline (-Rep)</button></form>`:''}</div>`;}).join('');
-   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1><div class="card gold"><h2>⭐ REP STAKE — Put your reputation where your mouth is</h2><p>Stake 1-5 Rep at press conference. Win the trash talk, double your Rep and gain Fans. Lose, your Rep is gone and they gain Fans. Duck a callout, lose Rep. Accept, gain Rep. Reputation unlocks main events, title shots and sponsor interest. Viewers watch fighters with something to lose.</p></div><p class="lead">In-game rivalries. Call out a fighter, winner takes Reputation, Fans and FXP bonus. Ducking costs Rep.</p>
+  if(p==='/callouts'&&req.method==='GET'){
+   const me=fighterOf(user);db.callouts=db.callouts||[];backfillCalloutsFromWire();
+   const KIND={'callout':'📣 CALLOUT','press':'🎤 PRESS / REP STAKE','accepted':'🔥 ACCEPTED','declined':'🦆 DECLINED'};
+   const feed=[...db.callouts].sort((x,y)=>String(y.at||'').localeCompare(String(x.at||''))||(y.id||0)-(x.id||0));
+   const list=feed.map(c=>{const a=db.fighters.find(f=>f.id===c.fromId),b=db.fighters.find(f=>f.id===c.toId);
+     const from=c.fromName||a?.name||'Fighter',to=c.toName||b?.name||'Fighter',kind=c.kind||'callout';
+     const verb=kind==='press'?'talked at':kind==='accepted'?'accepted the callout from':kind==='declined'?'declined the callout from':'called out';
+     return `<div class="card${kind==='press'?' gold':''}"><p class="eyebrow">${KIND[kind]||'📣 CALLOUT'}${c.stake?' · ⭐ '+c.stake+' Rep staked':''}${c.source==='league-wire'?' · League Wire':''}</p>
+     <b>${esc(from)}</b> ${verb} <b>${esc(to)}</b> <span class="muted">${esc(c.status||'open')} · ${new Date(c.at).toLocaleString('en-US',{timeZone:TZ,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} CT</span>
+     ${c.message?`<p>${esc(c.message)}</p>`:''}${c.detail?`<p class="muted">${esc(c.detail)}</p>`:''}
+     ${me&&kind==='callout'&&c.toId===me.id&&c.status==='open'?`<form method="post" action="/callouts/respond" class="inline"><input type="hidden" name="id" value="${c.id}"><button name="action" value="accept" class="btn small">Accept (+Rep)</button><button name="action" value="decline" class="btn small ghost">Decline (-2 Rep)</button></form>`:''}</div>`;}).join('');
+   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1>${christmasRepHtml(me)}<div class="card gold"><h2>⭐ REP STAKE — Put your reputation where your mouth is</h2><p>Stake 1-5 Rep at press conference. Win the trash talk, double your Rep and gain Fans. Lose, your Rep is gone and they gain Fans. Duck a callout, lose Rep. Accept, gain Rep. Reputation unlocks main events, title shots and sponsor interest. Viewers watch fighters with something to lose.</p></div><p class="lead">In-game rivalries. Call out a fighter, winner takes Reputation, Fans and FXP bonus. Ducking costs Rep.</p>
    ${me?`<form method="post" action="/callouts" class="card form"><h3>Call out a fighter</h3><label>Fighter<select name="toId">${db.fighters.filter(f=>!f.retired&&f.id!==me.id).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws}</option>`).join('')}</select></label>
    <label>Message<input name="message" maxlength="180" placeholder="Christmas Card. You and me."></label><button class="btn">Post callout</button></form>`:'<div class="card"><p>Sign in and create a fighter to call someone out.</p></div>'}
    ${me?`<form method="post" action="/callouts/press" class="card form"><h3>🎤 Press conference trash talk — Rep gamble</h3>
@@ -1385,20 +1447,24 @@ const server=http.createServer(async(req,res)=>{
    <label>Stake Rep (1-5, you have ${me.reputation||0})<input type="number" name="stake" min="1" max="5" value="2"></label>
    <label>Line<input name="message" maxlength="180" placeholder="He folds in round two."></label>
    <p class="muted">Win the room: +double stake Rep and Fans. Lose the room: stake gone. Once per day.</p><button class="btn red">Talk trash</button></form>`:''}
+   <h2 class="page-title">📜 Callout log (${feed.length})</h2><p class="lead">Every callout, press-conference Rep stake, accept and decline — logged as it happens, League Wire included.</p>
    <section class="grid">${list||empty('📣','No callouts yet','First callout starts the first rivalry.')}</section>`));
   }
   if(p==='/callouts'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
    const target=db.fighters.find(f=>f.id===+b.toId&&!f.retired);if(!target)return errPage(res,user,'Fighter not found.','/callouts');
-   db.callouts=db.callouts||[];const c={id:nid(),fromId:me.id,toId:target.id,message:String(b.message||'Christmas Card. You and me.').slice(0,180),status:'open',at:new Date().toISOString()};
-   db.callouts.push(c);me.reputation=(me.reputation||0)+1;me.fans=(me.fans||0)+10;
+   const c=logCallout({kind:'callout',fromId:me.id,toId:target.id,fromName:me.name,toName:target.name,message:String(b.message||'Christmas Card. You and me.').slice(0,180),status:'open'});
+   me.reputation=(me.reputation||0)+1;me.fans=(me.fans||0)+10;
    wire(`📣 CALLOUT — ${me.name} called out ${target.name}: "${c.message}"`);discordEvent('major_fight',me,`📣 CALLOUT — ${me.name} called out ${target.name}! Accept in-game on Callouts page.`,[]);
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/callouts/respond'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
    const c=(db.callouts||[]).find(x=>x.id===+b.id&&x.toId===me.id&&x.status==='open');if(!c)return errPage(res,user,'Callout not found.','/callouts');
    const from=db.fighters.find(f=>f.id===c.fromId);
    if(b.action==='accept'){c.status='accepted';me.reputation=(me.reputation||0)+2;me.fans=(me.fans||0)+25;if(from){from.fans=(from.fans||0)+25;}
+     logCallout({kind:'accepted',fromId:me.id,toId:from?.id||null,fromName:me.name,toName:from?.name||'',message:'Accepted the callout — rivalry is on.',status:'accepted'});
      wire(`🔥 RIVALRY ACCEPTED — ${me.name} accepted ${from?.name||''}'s callout. Book it for the Christmas Card Dec 25!`);discordEvent('major_fight',me,`🔥 RIVALRY ACCEPTED — ${from?.name||''} vs ${me.name} is ON for the Christmas Card Dec 25!`,[]);}
-   else{c.status='declined';me.reputation=Math.max(0,(me.reputation||0)-2);wire(`🦆 ${me.name} declined ${from?.name||''}'s callout. -2 Rep.`);}
+   else{c.status='declined';me.reputation=Math.max(0,(me.reputation||0)-2);
+     logCallout({kind:'declined',fromId:me.id,toId:from?.id||null,fromName:me.name,toName:from?.name||'',message:'Declined the callout. -2 Rep.',status:'declined'});
+     wire(`🦆 ${me.name} declined ${from?.name||''}'s callout. -2 Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
 
   if(p==='/callouts/press'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
@@ -1410,8 +1476,10 @@ const server=http.createServer(async(req,res)=>{
    const chance=0.45+Math.min(.2,((me.fans||0)-(target.fans||0))/2000)+Math.min(.1,(me.reputation-(target.reputation||0))/100);
    const line=String(b.message||'He folds in round two.').slice(0,180);
    if(Math.random()<chance){me.reputation+=stake*2;me.fans=(me.fans||0)+stake*25;
+     logCallout({kind:'press',fromId:me.id,toId:target.id,fromName:me.name,toName:target.name,message:line,status:'won the room',stake,detail:`Room won. +${stake} Rep net, +${stake*25} Fans.`});
      wire(`🎤 PRESS CONFERENCE — ${me.name} torched ${target.name}: "${line}" Room won. +${stake} Rep net, +${stake*25} Fans.`);}
    else{target.fans=(target.fans||0)+stake*15;
+     logCallout({kind:'press',fromId:me.id,toId:target.id,fromName:me.name,toName:target.name,message:line,status:'lost the room',stake,detail:`Room turned. -${stake} Rep.`});
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world.</p><section class="grid">
@@ -1775,14 +1843,14 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const f=fighterOf(user);
    if(!f)return send(res,200,layout('Dashboard',user,`<div class="card narrow hero-card"><h1>Welcome, ${esc(user.name)}</h1>
      <p>Discord synced: <b>@${esc(user.discord)}</b>. ${db.fighters.some(x=>x.userId===user.id&&x.retired)?'Your legacy fighter is retired. Remake a next-generation fighter on the same Discord.':'Now create your one fighter.'}</p>
-     ${onboardSteps()}<p><a class="btn huge" href="/create-fighter">Create my fighter</a></p><p class="cta-note">Name, division, style. About a minute, then you are in the Regional market.</p>${syncPanel(user,null)}</div>`));
+     ${christmasRepHtml(null)}${onboardSteps()}<p><a class="btn huge" href="/create-fighter">Create my fighter</a></p><p class="cta-note">Name, division, style. About a minute, then you are in the Regional market.</p>${syncPanel(user,null)}</div>`));
    // dev credits: free 1 per 6h
    const elapsed=Date.now()-(f.lastCreditAt||Date.now()),earned=Math.floor(elapsed/(6*3600e3));
    if(earned>0){f.credits=Math.min(10,(f.credits||0)+earned);f.lastCreditAt=Date.now();saveDB();}
    const today=chicagoDay(),practiced=f.lastPracticeDay===today;
    const trainLeft=3-(f.trainDay===today?f.trainCount||0:0),gym=gymOf(f);
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
-   return send(res,200,layout('My Fighter',user,`
+   return send(res,200,layout('My Fighter',user,`${christmasRepHtml(f)}
    <section class="hero dash"><div class="fighter-hero">${pixelSVG(f,240)}${ovrRing(f)}<b>${esc(f.name)}</b><span>${esc(f.division)} · ${esc(f.style)}</span>
    <span class="muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(f.build)}</span></div>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
