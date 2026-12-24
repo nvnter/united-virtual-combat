@@ -334,7 +334,7 @@ function layout(title,user,body){
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
 <div class="arena-glow"></div>
 <div class="topstrip"><span>Founding class open</span><span>Showdown 11:30 AM &amp; 6 PM CST</span><span>Saturday card 8 PM CST</span></div>
-<header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Money never buys wins</small></span></a>
+<header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
 <nav class="topnav">${nav}<a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Discord</a>
 ${user?`<a href="/dashboard" data-nav="/dashboard">${f?esc(f.name):'My Fighter'}</a>${user.isAdmin?'<a href="/admin" data-nav="/admin">Control Room</a>':''}<form method="post" action="/logout" class="inline"><button class="linkbtn">Log out</button></form>`
 :'<a href="/login" data-nav="/login">Log in</a><a class="btn small" href="/signup">Join Free</a>'}</nav></header>
@@ -777,7 +777,7 @@ function recomputeGymRep(g){
 function rolesFor(f,u){
  const roles=['Fighter',f.division,phaseOf(f)];
  if(f.founding)roles.push('Founding Class');
- if(u&&isAdminUser(u))roles.push('Admin/Founder','Fighter #1');
+ if(u&&isAdminUser(u))roles.push('Admin/Founder');
  roles.push(f.pro||f.gymId!==1?'Pro Fighter':'Local Gym Independent');
  if((f.wins+f.losses+f.draws)===0||f.gymId===1)roles.push('Regional Fighter');
  if(f.gymEarned)roles.push('Invitational Semifinalist');
@@ -838,7 +838,7 @@ const server=http.createServer(async(req,res)=>{
      saveDB();return json(res,200,{ok:true,acked});}
    if(p==='/api/bot/reset'&&req.method==='POST'){
      const b=await jsonBody(req);if(b.confirm!=='RESET ALL')return json(res,400,{error:'confirm RESET ALL'});
-     db=emptyDB();migrateDB();wire('🧹 Full reset. Founding class open. Fighter #1 spot is open.');audit('founder','FULL RESET');await saveCritical();
+     db=emptyDB();migrateDB();wire('🧹 Full reset. Founding class open.');audit('founder','FULL RESET');await saveCritical();
      return json(res,200,{ok:true,users:0,fighters:0});}
    return json(res,404,{error:'unknown bot endpoint'});
   }
@@ -864,7 +864,7 @@ const server=http.createServer(async(req,res)=>{
     <a class="btn discord big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a></div>
     <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${slotsLeft}">${slotsLeft}</b><span>Founding slots left</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms earned</span></div></div>
     <div class="ticker"><span>🥋 Practice 5 AM CST</span><span>🎲 Showdown 11:30 AM &amp; 6 PM</span><span>🥊 Saturday card 8 PM</span><span>🏆 Top 4 earn gyms</span></div></div>
-    <div><div class="versus"><div class="vs-card gold">${pixelSVG(jay,210)}<div class="chips">${chip('Fighter #1','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
+    <div><div class="versus"><div class="vs-card gold">${pixelSVG(jay,210)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
     <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,210)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
     <div class="tape"><span>Hybrid / Counter</span><b>Style</b><span>Pressure</span><span>Local Gym</span><b>Home</b><span>CPU Pool</span><span>Founding Class</span><b>Status</b><span>Gatekeeper</span></div></div>
    </div></section>
@@ -891,7 +891,7 @@ const server=http.createServer(async(req,res)=>{
    <ul class="rules"><li>Community drafts 3 fighters (45s picks), CPU counters division-matched.</li>
    <li>Bet the card winner (win 2 of 3) for 2x. Fold between fights for half back.</li>
    <li>Eye poke: warning first, point deduction second.</li>
-   <li>Weekly FXP tiers paid Mondays 5:00 AM CST. FXP develops your fighter — never buys wins.</li></ul>
+   <li>Weekly FXP tiers paid Mondays 5:00 AM CST. FXP develops your fighter.</li></ul>
    <p><a class="btn big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord to play</a></p>
    <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> <code>!sd fold</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
 
@@ -914,7 +914,7 @@ const server=http.createServer(async(req,res)=>{
     <p>${g.local?'Independent home base for every newcomer.':`Specialty: <b>${esc(g.specialty)}</b> · Treasury ${money(g.treasury)}`}</p>
     <p class="muted">Roster ${roster.length}/16 · Facilities: ${esc((g.facilities||[]).join(', ')||'Basic')}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
     ${roster.length?roster.slice(0,6).map(f=>`<div class="slotrow"><span>${esc(f.name)}</span><b>OVR ${f.ovr}</b></div>`).join(''):empty('🥋','Roster open','Fighters join through the draft and gym recruiting.')}</div>`;}).join('')}</section>
-   <div class="card"><h2>Road to Gym Ownership</h2><p>Top 4 in each invitational bracket earn a gym. Or bank <b>${money(75000)}</b> in earned purse money — $50,000 founding stake into your treasury + $25,000 league founding fee — and apply. Earned in-game only. Money never buys attributes, wins, or draft points.</p></div>`));
+   <div class="card"><h2>Road to Gym Ownership</h2><p>Top 4 in each invitational bracket earn a gym. Or bank <b>${money(75000)}</b> in earned purse money — $50,000 founding stake into your treasury + $25,000 league founding fee — and apply. Earned in-game only.</p></div>`));
   }
 
   if(p==='/rankings'){
