@@ -48,7 +48,7 @@ const WALKONS=[{name:'Hank Keller',style:'BJJ'},{name:'Rudy Pence',style:'Wrestl
 const SPONSORS=[{name:'Apex Fuel',tendency:'Striking',boost:'Camp striking + exposure'},{name:'IronWorks Recovery',tendency:'Conditioning',boost:'Recovery + camp conditioning'},
 {name:'Mat Kings',tendency:'Grappling',boost:'Grappling camp boost'},{name:'Clinch Culture',tendency:'Clinch',boost:'Clinch camp boost'},{name:'Ghost Step Athletics',tendency:'Defense & Movement',boost:'Defense/movement camp boost'}];
 const GYM_SPECIALTIES=Object.keys(ATTRS).concat(['Counter Fighting']);
-/* Five template gyms built and on standby for the Christmas winners.
+/* Six template gyms built and on standby for the Christmas winners.
    Each is a ready shell (specialty, facilities, founding treasury on
    handover). A winner submits Name + Logo + Color and gets the keys:
    the template becomes their branded gym, no build wait. */
@@ -57,7 +57,8 @@ const GYM_TEMPLATES=[
  {key:'template-2',templateName:'Template Gym 2 · Grappling Den',specialty:'Grappling',logo:'🤼',color:'#1450b4',facilities:['Mats','Cage wall','Recovery tubs'],tagline:'Wrestling and BJJ room. Mats for days.'},
  {key:'template-3',templateName:'Template Gym 3 · Clinch Works',specialty:'Clinch',logo:'🧱',color:'#ff6a00',facilities:['Clinch cage','Heavy bags','Strength corner'],tagline:'Dirty-boxing factory against the fence.'},
  {key:'template-4',templateName:'Template Gym 4 · Ghost Defense Lab',specialty:'Defense & Movement',logo:'👻',color:'#6a1bb0',facilities:['Footwork lab','Film room','Mats'],tagline:'Hit and do not get hit. Movement first.'},
- {key:'template-5',templateName:'Template Gym 5 · Conditioning Foundry',specialty:'Conditioning',logo:'⚙️',color:'#0a7a42',facilities:['Strength & conditioning','Recovery tubs','Heavy bags'],tagline:'Gas tank wins fights. Engine room.'}];
+ {key:'template-5',templateName:'Template Gym 5 · Conditioning Foundry',specialty:'Conditioning',logo:'⚙️',color:'#0a7a42',facilities:['Strength & conditioning','Recovery tubs','Heavy bags'],tagline:'Gas tank wins fights. Engine room.'},
+ {key:'template-6',templateName:'Template Gym 6 · Counter Lab',specialty:'Counter Fighting',logo:'🎯',color:'#c9a227',facilities:['Film room','Footwork lab','Reaction wall'],tagline:'Make them miss, make them pay. Timing first.'}];
 const GYM_LOGOS=['🥊','🤼','🧱','👻','⚙️','🔥','🐺','🦁','🐉','⚡','👑','🏴‍☠️','🦅','🐂','💀'];
 const LOOK={skin:['#f2c79b','#e0aa72','#c07f4a','#8a5527','#5d3a1e'],hairStyle:['short','slick','afro','dreads','ponytail','mohawk','braid','bald'],
 hairColor:['#14141c','#3a2415','#7a4a21','#c9a227','#b03a2e','#2e5fb0','#e8e8e8'],kit:['#c8102e','#f5c542','#1450b4','#0a7a42','#6a1bb0','#111318','#e8e8e8','#ff6a00'],
@@ -414,7 +415,7 @@ const fighterOf=u=>{if(!u)return null;const f=db.fighters.find(x=>x.userId===u.i
 /* ---------- Pro transition, contracts, Regional journey ----------
    Christmas Card: every participant turns Pro when the card completes.
    Winners are gifted gyms; losers enter a 12-hour sealed silent
-   auction (NOT free agency): the 5 gym owners bid purse money from
+   auction (NOT free agency): the gym owners bid purse money from
    gym treasury, $500 min / $5,000 max / $500 steps, one fighter per
    gym, gym owners themselves are never in the pool. Winning bid is
    the fighter's signing bonus. A signed Pro is tied to that gym for
@@ -470,8 +471,9 @@ function countContractFight(f,kind){
 
 /* ---------- Christmas silent auction (replaces free agency for losers) ----------
    Opens the moment Christmas winners are announced, closes 12 hours
-   later (admin can close early). The 5 losers are the pool; the 5
-   winners/gym owners bid and are never in the pool. Sealed bids:
+   later (admin can close early). The losers are the pool (6 at a
+   12-fighter card); the winners/gym owners (6) bid and are never
+   in the pool. Sealed bids:
    nobody sees another gym's amount or bid count until close. Purse
    money only, from gym treasury, held in escrow the moment a bid is
    placed: $500 minimum, $5,000 maximum, $500 increments. A winner who
@@ -480,7 +482,7 @@ function countContractFight(f,kind){
    Allocation: highest bids first, ties to the earliest bid, then the
    higher-Rep gym owner; strictly one fighter per gym. Anyone left
    unbid/unmatched is auto-assigned to a remaining gym at the $500
-   minimum so all 5 gyms leave with a fighter. Winning bid (or the
+   minimum so every gym leaves with a fighter. Winning bid (or the
    $500 auto minimum) is paid to the fighter as a signing bonus on a
    3-fight, 10%-cut contract. Losing escrow refunds to treasury. */
 const AUCTION_MIN=500,AUCTION_MAX=5000,AUCTION_STEP=500,AUCTION_HOURS=12;
@@ -739,7 +741,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-showdown-active-fighters';
+const SITE_VERSION='2026-12-24-christmas-12-jay-in-6-gyms';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -1292,12 +1294,44 @@ function blankBracketMatch(slot,round,advanceTo,advanceSide){
 }
 const isJayFighter=f=>{const u=db.users.find(x=>x.id===f.userId);
  return normName(f.name)==='jay spacely'||(ADMIN_DISCORD&&u?.discord?.toLowerCase()===ADMIN_DISCORD);};
-function bracketSeededFighters(){
- /* Jay excluded himself from the Christmas card — he runs it, he does
-    not fight on it. Everyone else signed is in the field. */
- return db.fighters.filter(f=>!f.retired&&!isJayFighter(f)).sort((a,b)=>(b.elo||1000)-(a.elo||1000)||(b.wins||0)-(a.wins||0)||(a.losses||0)-(b.losses||0)||String(a.createdAt||'').localeCompare(String(b.createdAt||''))||a.name.localeCompare(b.name))
-  .map((f,i)=>({fighter:f,seed:i+1,elo:f.elo||1000,division:f.division,name:f.name}));
+const seedSort=(a,b)=>(b.elo||1000)-(a.elo||1000)||(b.wins||0)-(a.wins||0)||(a.losses||0)-(b.losses||0)||String(a.createdAt||'').localeCompare(String(b.createdAt||''))||a.name.localeCompare(b.name);
+const toSeeded=(list)=>list.map((f,i)=>({fighter:f,seed:i+1,elo:f.elo||1000,division:f.division,name:f.name}));
+/* Jay in/out is dynamic on the signed total: an EVEN total (12 today)
+   puts Jay IN — 12 fighters, 6 matches, 6 winners, 6 gyms. An ODD
+   total sits Jay out so the field stays even (11 signed -> 10 fight,
+   5 matches, 5 gyms). No Jay signed: everyone fights, odd field
+   keeps the bye path. */
+function christmasFieldInfo(){
+ const all=db.fighters.filter(f=>!f.retired).sort(seedSort);
+ const jay=all.find(f=>isJayFighter(f))||null;
+ const jayIn=!!jay&&all.length%2===0;
+ const eligible=jay&&!jayIn?all.filter(f=>f!==jay):all;
+ return{all,totalSigned:all.length,jay,jayIn,jayOut:!!jay&&!jayIn,eligible};
 }
+function bracketSeededFighters(){
+ return toSeeded(christmasFieldInfo().eligible);
+}
+const ordinal=n=>n+(['th','st','nd','rd'][(n%100>10&&n%100<14)?0:Math.min(n%10,4)]||'th');
+/* Live card shape for copy: seeded bracket wins, else the preview
+   plan from whoever is signed right now. */
+function christmasCardSummary(){
+ const br=db.bracket;
+ if(br&&(br.matches||[]).length)return{fighterCount:br.fighterCount??br.matches.length*2,
+  matchCount:br.matchCount??br.matches.length,gymCount:br.gymCount??br.matches.length,
+  winnerCount:br.winnerCount??br.gymCount??br.matches.length,
+  loserCount:br.loserCount??br.matchCount??br.matches.length,
+  totalSigned:br.totalSigned??br.fighterCount??br.matches.length*2,
+  jayIn:!!br.jayIn,jayOut:!!br.excludedJay,bye:br.bye||null};
+ const plan=bracketPlan();
+ if(plan.ok)return{fighterCount:plan.fighterCount,matchCount:plan.matchCount,
+  gymCount:plan.gymCount,winnerCount:plan.winnerCount,loserCount:plan.loserCount,
+  totalSigned:plan.totalSigned,jayIn:plan.jayIn,jayOut:plan.jayOut,bye:plan.bye};
+ const info=christmasFieldInfo();
+ return{fighterCount:info.eligible.length,matchCount:0,gymCount:0,winnerCount:0,
+  loserCount:0,totalSigned:info.totalSigned,jayIn:info.jayIn,jayOut:info.jayOut,bye:null};
+}
+const jayCardText=sum=>sum.jayIn?'Jay is IN — even field, he fights on the card he runs'
+ :(sum.jayOut||sum.excludedJay)?'Jay is out — odd signed total, he sits so the field stays even':'Jay runs the card';
 function bestPairings(items,costFn){
  if(items.length<2)return[[]];
  let best=null,bestCost=Infinity;
@@ -1379,23 +1413,24 @@ function acceptedCalloutPairs(field){
       fight opening bouts, winners enter QF; press/callout heat bends
       the leftover pairings. Open weight only where unavoidable. */
 function bracketPlan(){
- /* Christmas Card, 5 winners / 5 gyms. Jay is OUT (runs the card).
-    Field = everyone else signed, capped at 10 so the card is at most
-    5 matches. Accepted callouts booked together FIRST (that smoke),
-    then ranking (Elo) + weight class. Even field: that many matches,
-    every winner gifted a gym. Odd field (9 today): one bye — chosen
-    with the pairings so weight classes stay clean, preferring the
-    higher seed — and the bye counts as the 5th gym recipient, so it
-    is still 5 gyms; a 10th non-Jay fighter turns the bye into a 5th
-    real match: 5 winners, 5 gyms. */
+ /* Christmas Card, dynamic even/odd. Even signed total: Jay is IN
+    (12 fighters -> 6 matches -> 6 winners -> 6 template gyms -> 6
+    losers into the silent auction for the 6 gyms). Odd signed total:
+    Jay sits out so the field stays even (11 -> 10 fight, 5/5/5).
+    Field capped at 12 (six template gyms on standby). Accepted
+    callouts booked together FIRST (that smoke), then ranking (Elo)
+    + weight class; placement by total Rep on the line. Odd field
+    (only if Jay is not signed): one bye, gifted a gym at card end. */
+ const info=christmasFieldInfo();
  const seeded=bracketSeededFighters(),n=seeded.length;
- if(n<2)return{ok:false,missing:['at least 2 signed fighters besides Jay'],seeded};
- const field=seeded.slice(0,10),excluded=seeded.slice(10);
+ if(n<2)return{ok:false,missing:['at least 2 signed fighters'],seeded,
+  totalSigned:info.totalSigned,jayIn:info.jayIn,jayOut:info.jayOut};
+ const field=seeded.slice(0,12),excluded=seeded.slice(12);
  const accepted=acceptedCalloutPairs(field);
  const booked=new Set(),forced=[];
  for(const pr of accepted){
   if(booked.has(pr.a.fighter.id)||booked.has(pr.b.fighter.id))continue;
-  if(forced.length>=5)continue;
+  if(forced.length>=6)continue;
   forced.push(pr);booked.add(pr.a.fighter.id);booked.add(pr.b.fighter.id);
  }
  const heatBonus=(a,b)=>Math.max(0,pairHeat(a.fighter?.id,b.fighter?.id,a.name,b.name).heat)*120;
@@ -1439,11 +1474,17 @@ function bracketPlan(){
   ||((x.smoke?1:0)-(y.smoke?1:0))
   ||(x.heat.heat-y.heat.heat)
   ||(x.a.name+' vs '+x.b.name).localeCompare(y.a.name+' vs '+y.b.name));
- const labels=['Opening fight','Prelim','Undercard','Co-main event','Main event'];
- matches.forEach((m,i)=>{m.slot='MATCH '+(i+1);m.placement=i+1;
-  m.cardLabel=matches.length===1?'Main event':labels[Math.max(0,labels.length-matches.length+i)];});
+ const labelSets={1:['Main event'],2:['Co-main event','Main event'],
+  3:['Undercard','Co-main event','Main event'],
+  4:['Prelim','Undercard','Co-main event','Main event'],
+  5:['Opening fight','Prelim','Undercard','Co-main event','Main event'],
+  6:['Opening fight','Prelim','Undercard','Featured bout','Co-main event','Main event']};
+ const labels=labelSets[matches.length]||matches.map((_,i)=>'Match '+(i+1));
+ matches.forEach((m,i)=>{m.slot='MATCH '+(i+1);m.placement=i+1;m.cardLabel=labels[i];});
  return{ok:true,seeded:field,excluded,matches,bye,fighterCount:field.length,
   matchCount:matches.length,gymCount:matches.length+(bye?1:0),
+  winnerCount:matches.length+(bye?1:0),loserCount:matches.length,
+  totalSigned:info.totalSigned,jayIn:info.jayIn,jayOut:info.jayOut,
   smokePairs:forced.map(pr=>({a:pr.a.name,b:pr.b.name}))};
 }
 function buildChristmasBracket(){
@@ -1455,17 +1496,20 @@ function buildChristmasBracket(){
   m.bId=mo.b.fighter.id;m.bName=mo.b.fighter.name;m.bSeed=mo.b.seed;return m;});
  const bye=plan.bye?{id:plan.bye.fighter.id,name:plan.bye.fighter.name,seed:plan.bye.seed,
   division:plan.bye.division,gifted:false}:null;
- db.bracket={name:'Christmas Card — 5 Winners, 5 Gyms',format:'christmas-card-5-gyms',
-  date:'Fri Dec 25, 8:00 PM CT',openWeight:true,excludedJay:true,
+ db.bracket={name:'Christmas Card — '+plan.winnerCount+' Winners, '+plan.gymCount+' Gyms',
+  format:'christmas-card-'+plan.gymCount+'-gyms',
+  date:'Fri Dec 25, 8:00 PM CT',openWeight:true,excludedJay:plan.jayOut,jayIn:plan.jayIn,
   status:'seeded',builtAt:new Date().toISOString(),runAt:null,completedAt:null,
-  fighterCount:plan.fighterCount,matchCount:plan.matchCount,gymCount:plan.gymCount,
+  totalSigned:plan.totalSigned,fighterCount:plan.fighterCount,matchCount:plan.matchCount,
+  gymCount:plan.gymCount,winnerCount:plan.winnerCount,loserCount:plan.loserCount,
   seeds:plan.seeded.map(x=>({id:x.fighter.id,name:x.fighter.name,seed:x.seed,elo:x.elo,division:x.division})),
   matches,bye,opening:[],qf:[],sf:[],final:[],
   semifinalistIds:[],giftedGymIds:[],winnerIds:[],finalWinnerId:null,finalWinnerName:null};
  const smokeTxt=plan.smokePairs?.length?'🔥 SMOKE seeded first — accepted callouts booked together: '+plan.smokePairs.map(pr=>pr.a+' vs '+pr.b).join(' · ')+'. ':'';
- const txt='🎄 CHRISTMAS CARD SEEDED — Jay is out, he runs the card. '+plan.fighterCount+' fighters, '+plan.matchCount+' match'+(plan.matchCount===1?'':'es')
-  +(bye?' + a bye for '+bye.name+' (odd field — the bye is the '+plan.gymCount+'th gym recipient; one more fighter turns it into a real match)':'')
-  +'. 5 WINNERS, 5 GYMS: every match winner is gifted a template gym with keys ready (Name, Logo and Color submission, no $75k gate). No belt, no champion crowned. '
+ const txt='🎄 CHRISTMAS CARD SEEDED — '+(plan.jayIn?'Jay is IN, even field, he fights on the card he runs':plan.jayOut?'Jay is out, odd signed total, he sits so the field stays even':'Jay runs the card')
+  +'. '+plan.fighterCount+' fighters, '+plan.matchCount+' match'+(plan.matchCount===1?'':'es')
+  +(bye?' + a bye for '+bye.name+' (odd field — the bye is the '+ordinal(plan.gymCount)+' gym recipient)':'')
+  +'. '+plan.winnerCount+' WINNERS, '+plan.gymCount+' GYMS: every match winner is gifted a template gym with keys ready (Name, Logo and Color submission, no $75k gate). No belt, no champion crowned. '
   +smokeTxt+'Ranking + weight class after the smoke; open weight only where unavoidable. Card placement by total callout Rep on the line (higher Rep = higher placement, main event last), ranking breaks Rep ties. '
   +matches.map(m=>m.slot+' ('+m.cardLabel+', ⭐ '+(m.repOnLine||0)+' Rep on the line): '+m.aName+' vs '+m.bName).join(' · ')
   +'. Fight by fight Christmas Fri Dec 25, 8 PM CT — announce, run ONE, replay, next bell.';
@@ -1481,7 +1525,7 @@ function giftBracketGym(f,reason){
  const already=!!f.giftedGym;f.giftedGym=true;
  if(!already){
   const why=reason||'won their Christmas Card match';
-  wire(`🏟️ GIFTED GYM — ${f.name} ${why} and is gifted a template gym with the keys ready: submit Name, Logo and Color on your dashboard and the keys hand over instantly, no $75k gate. 5 winners, 5 gyms.`);
+  wire(`🏟️ GIFTED GYM — ${f.name} ${why} and is gifted a template gym with the keys ready: submit Name, Logo and Color on your dashboard and the keys hand over instantly, no $75k gate. ${db.bracket?.gymCount||''} winners, ${db.bracket?.gymCount||''} gyms.`);
   discordEvent('pro_promotion',f,`🏟️ GIFTED GYM — ${f.name} ${why} and is gifted a template gym — keys ready on Name, Logo and Color submission.`,['Pro Fighter','Gym Owner Eligible']);
  }
  return!already;
@@ -1511,7 +1555,7 @@ function completeChristmasProTransition(br){
   freeAgents:[],auctionPool:auctionPool.map(f=>f.name),
   auctionClosesAt:auction?auction.closesAt:null,at:now};
  db.settings.christmasProTransitionAt=now;
- activateSponsorWars('Christmas Card winners announced — 5 gifted gyms, keys ready for Name, Logo and Color submissions',winners[0]||participants[0]);
+ activateSponsorWars('Christmas Card winners announced — '+winners.length+' gifted gyms, keys ready for Name, Logo and Color submissions',winners[0]||participants[0]);
  wire(`⬆️ CHRISTMAS CARD PRO TRANSITION — All ${participants.length} participants are now professional fighters. Winners gifted gyms: ${winners.map(f=>f.name).join(' · ')||'none'}. Losers enter the 12-hour SILENT AUCTION pool (no free agency): ${auctionPool.map(f=>f.name).join(' · ')||'none'}. Regional circuit goes back to newcomers, who complete their Regional journey before applying to become Pro. Auction winners sign for ${PRO_CONTRACT_FIGHTS} fights, ${PRO_GYM_CUT}% of every purse to their gym treasury, then re-sign or head back to the independent market.`);
  return br.proTransition;
 }
@@ -1582,13 +1626,13 @@ function runBracketMatch(br,m){
   /* Card done: the bye (odd field) is gifted last, so re-seeding
      before the first bell can never gift two different byes. */
   if(br.bye&&!br.bye.gifted){const bf=db.fighters.find(f=>f.id===br.bye.id);
-   if(bf){giftBracketGym(bf,'took the Christmas Card bye (odd field, Jay out)');
+   if(bf){giftBracketGym(bf,'took the Christmas Card bye (odd field)');
     if(!br.giftedGymIds.includes(bf.id))br.giftedGymIds.push(bf.id);
     if(!br.winnerIds.includes(bf.id))br.winnerIds.push(bf.id);br.bye.gifted=true;}}
   br.status='complete';br.completedAt=new Date().toISOString();
   const transition=completeChristmasProTransition(br);
   const gymNames=br.giftedGymIds.map(id=>db.fighters.find(f=>f.id===id)?.name).filter(Boolean);
-  const txt=`🎄 CHRISTMAS CARD COMPLETE — ${gymNames.length} gym${gymNames.length===1?'':'s'} gifted: ${gymNames.join(' · ')}. 5 winners, 5 gyms${br.bye?' (4 match winners + the bye)':''}. No belt, no champion crowned — every winner leaves with template gym keys ready — Name, Logo and Color submission hands them over.${transition?` All ${transition.participants.length} participants are now Pro fighters; losers (${transition.auctionPool.join(' · ')||'none'}) enter the 12-hour silent auction — sealed bids at /auction, no free agency.`:''}`;
+  const txt=`🎄 CHRISTMAS CARD COMPLETE — ${gymNames.length} gym${gymNames.length===1?'':'s'} gifted: ${gymNames.join(' · ')}. ${br.winnerCount||gymNames.length} winners, ${br.gymCount||gymNames.length} gyms${br.bye?' ('+(br.matchCount||gymNames.length-1)+' match winners + the bye)':''}. No belt, no champion crowned — every winner leaves with template gym keys ready — Name, Logo and Color submission hands them over.${transition?` All ${transition.participants.length} participants are now Pro fighters; losers (${transition.auctionPool.join(' · ')||'none'}) enter the 12-hour silent auction — sealed bids at /auction, no free agency.`:''}`;
   wire(txt);discordEvent('major_fight',advancer,txt.slice(0,280),[]);
  }else if(m.round==='F'){
   br.status='complete';br.completedAt=new Date().toISOString();
@@ -1638,12 +1682,15 @@ function bracketPreview(){
   aSeed:a?.seed,bSeed:b?.seed,winnerId:null,winnerName:null,result:null,
   smoke:!!heat?.smoke,heat:heat?.heat||0,pressStake:heat?.pressStake||0,repOnLine:heat?.repOnLine||0});
  if(!plan.ok)return{matches:[],opening:[],qf:[],sf:[],final:[],bye:null,
-  semifinalistIds:[],giftedGymIds:[],status:'preview',fighterCount:plan.seeded.length,matchCount:0,gymCount:0};
+  semifinalistIds:[],giftedGymIds:[],status:'preview',fighterCount:plan.seeded.length,
+  matchCount:0,gymCount:0,winnerCount:0,loserCount:0,totalSigned:plan.totalSigned,
+  jayIn:plan.jayIn,jayOut:plan.jayOut};
  return{matches:plan.matches.map(mo=>({...mk(mo.slot,'CARD',mo.a,mo.b,mo.heat,mo.cardLabel),placement:mo.placement,rankingScore:mo.rankingScore,placementScore:mo.placementScore})),
   opening:[],qf:[],sf:[],final:[],
   bye:plan.bye?{id:plan.bye.fighter.id,name:plan.bye.fighter.name,seed:plan.bye.seed,division:plan.bye.division,gifted:false}:null,
   semifinalistIds:[],giftedGymIds:[],status:'preview',fighterCount:plan.fighterCount,
-  matchCount:plan.matchCount,gymCount:plan.gymCount};}
+  matchCount:plan.matchCount,gymCount:plan.gymCount,winnerCount:plan.winnerCount,
+  loserCount:plan.loserCount,totalSigned:plan.totalSigned,jayIn:plan.jayIn,jayOut:plan.jayOut};}
 
 /* Live pacing: ONE fight at a time. Admin announces next fight (5-min
    countdown), runs it, replay goes prominent, then announce the next. */
@@ -1675,14 +1722,15 @@ function bracketTreeHtml(brIn,mini=false){const br=brIn||bracketPreview();
   ${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}${repOnLineHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
   ${fighter(m,m.aId,m.aName)}<div class="bt-vs">VS</div>${fighter(m,m.bId,m.bName)}
   ${m.result?`<div class="bt-result">${esc(m.result)}${m.boutId?`<br><a class="btn small red" href="/replay/${m.boutId}">▶ Watch replay</a>`:''}</div>`:''}</div>`;
- const byeHtml=br.bye?`<div class="bt-match"><div class="bt-slot">BYE · odd field (Jay out) · ${br.bye.gifted?'gifted gym':'5th gym recipient'}</div>
+ const gymTotal=br.gymCount??((br.matches||[]).length+(br.bye?1:0));
+ const byeHtml=br.bye?`<div class="bt-match"><div class="bt-slot">BYE · odd field · ${br.bye.gifted?'gifted gym':ordinal(gymTotal)+' gym recipient'}</div>
   ${fighter(null,br.bye.id,br.bye.name)}
-  <div class="bt-result">${br.bye.gifted?'🏟️ Gym gifted.':'No fight needed tonight — gifted the 5th gym when the card completes. One more fighter before seeding turns this bye into a 5th match.'}</div></div>`:'';
+  <div class="bt-result">${br.bye.gifted?'🏟️ Gym gifted.':'No fight needed tonight — gifted the '+ordinal(gymTotal)+' gym when the card completes.'}</div></div>`:'';
  const ms=br.matches||[];
  return `${BRACKET_CSS}<div class="bt-wrap ${mini?'bt-mini':''}"><div class="bt" style="min-width:${mini?520:760}px">
   <div class="bt-col"><h3>🎄 Christmas Card — ${br.matchCount??ms.length} match${(br.matchCount??ms.length)===1?'':'es'}${br.bye?' + bye':''} · ${br.gymCount??(ms.length+(br.bye?1:0))} gyms</h3>
-  ${ms.map(match).join('')}${byeHtml}${!ms.length&&!br.bye?'<p class="muted">Card forms once fighters sign (Jay excluded).</p>':''}</div></div></div>
- <p class="muted">Jay is out — he runs the card. 🔥 Accepted callouts seed first, that smoke is booked together. Then ranking + weight class. <b>Placement:</b> higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. <b>5 winners, 5 gyms:</b> every winner is gifted a gym of their own to brand. No champion crowned.</p>`;}
+  ${ms.map(match).join('')}${byeHtml}${!ms.length&&!br.bye?'<p class="muted">Card forms once fighters sign.</p>':''}</div></div></div>
+ <p class="muted">${jayCardText(br)}. 🔥 Accepted callouts seed first, that smoke is booked together. Then ranking + weight class. <b>Placement:</b> higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. <b>${br.winnerCount??gymTotal} winners, ${gymTotal} gyms:</b> every winner is gifted a gym of their own to brand. No champion crowned.</p>`;}
 
 function bracketMatchHtml(m){
  const A=db.fighters.find(f=>f.id===m.aId),B=db.fighters.find(f=>f.id===m.bId);
@@ -1972,33 +2020,33 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,layout('Sponsor Wars',user,`<h1 class="page-title">⚔️ Sponsor Wars</h1><p class="lead">Five founding sponsors battle automatically on gym tendency, fans, Rep and star rating. No manual assignment, ever. Pros only through gym association, 3-fight terms, then reset and battle again.</p><div class="card ${active?'gold':''}"><h3>${active?'⚔️ Sponsor Wars ACTIVE':'⏸️ Sponsor Wars on STANDBY'}</h3><p>${active?'Activated '+(db.settings.sponsorWarsActivatedAt?new Date(db.settings.sponsorWarsActivatedAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT':'')+(db.settings.sponsorWarsReason?' — '+esc(db.settings.sponsorWarsReason):'')+'. Sponsors claim gyms automatically on card runs.':'The five sponsors are signed and waiting. The moment the Christmas Card winners are announced, Sponsor Wars switches itself on — winners brand their template gyms (Name, Logo, Color), keys hand over, and sponsors start battling for those gyms. Nothing for anyone to remember to flip.'}</p></div><section class="grid">${secs}</section>`));
   }
   if(p==='/bracket'){
-   const br=db.bracket;
+   const br=db.bracket,sum=christmasCardSummary();
    const adminHtml=user?.isAdmin?`<div class="card gold"><h3>👑 Admin/Founder only — Jay runs the bracket</h3>
-   <p class="muted">Seed/build: Jay is OUT, he runs the card. 🔥 accepted callouts booked together FIRST, then live Elo rankings + weight class for pairings. Placement order: higher total callout Rep on the line = higher placement (main event last), ranking breaks Rep ties. 5 winners, 5 gyms — odd field gets a bye as the 5th gym recipient. Re-seed before first result if more fighters join (a 10th non-Jay fighter turns the bye into a 5th match). Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, first bell 8:00 PM CT.</p>
+   <p class="muted">Seed/build: dynamic even/odd — even signed total puts Jay IN (12 fighters, 6 matches, 6 winners, 6 gyms), odd total sits Jay out so the field stays even (11 signed, 5 matches, 5 gyms). Right now: ${sum.totalSigned} signed, ${sum.fighterCount} on the card, ${sum.matchCount} matches, ${sum.gymCount} gyms. 🔥 accepted callouts booked together FIRST, then live Elo rankings + weight class for pairings. Placement order: higher total callout Rep on the line = higher placement (main event last), ranking breaks Rep ties. Re-seed before first result if more fighters join. Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, first bell 8:00 PM CT.</p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small">${br?'Re-seed bracket':'Seed / build bracket'}</button></form>
    ${br&&nextBracketMatch(br)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next (5-min countdown)</button></form>
    <form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(br).slot)}</button></form>`:''}
-   ${br?.status==='complete'?'<p>✅ Christmas Card complete. Winners gifted gyms — 5 winners, 5 gyms.'+(br.proTransitionAt?' All participants are Pro; losers are in the silent auction pool.':'')+'</p>':''}${br?.status==='complete'&&!br.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition (all Pro, losers to silent auction)</button></form>':''}</div>`:'';
-   if(!br)return send(res,200,layout('Christmas Card — 5 Winners, 5 Gyms',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.filter(f=>!f.retired).length} fighters · ranking seeds · weight class where possible</p><h1>🎄 Christmas Card — 5 Winners, 5 Gyms</h1>
+   ${br?.status==='complete'?'<p>✅ Christmas Card complete. Winners gifted gyms — '+(br.winnerCount||br.gymCount||'')+' winners, '+(br.gymCount||'')+' gyms.'+(br.proTransitionAt?' All participants are Pro; losers are in the silent auction pool.':'')+'</p>':''}${br?.status==='complete'&&!br.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition (all Pro, losers to silent auction)</button></form>':''}</div>`:'';
+   if(!br)return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${sum.totalSigned} signed · ${sum.fighterCount} on the card · ranking seeds · weight class where possible</p><h1>🎄 Christmas Card — ${sum.winnerCount} Winners, ${sum.gymCount} Gyms</h1>
    <p><b>${christmasCountdown()}</b></p>
-   <p class="lead">One night, fight by fight Christmas Day. Jay is out — he runs the card. 🔥 Accepted callouts seed first, that smoke is booked together, then ranking by Elo + weight class. Placement: higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. Weight classes kept where possible; open weight only where unavoidable.</p>
-   <p><b>🏟️ 5 winners, 5 gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo and Color, no $75k gate. Odd field? The bye is the 5th gym recipient. There is <b>no belt and no champion crowned</b>.</p>
+   <p class="lead">One night, fight by fight Christmas Day. ${jayCardText(sum)}. 🔥 Accepted callouts seed first, that smoke is booked together, then ranking by Elo + weight class. Placement: higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. Weight classes kept where possible; open weight only where unavoidable.</p>
+   <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo and Color, no $75k gate.${sum.bye?' Odd field: the bye is the '+ordinal(sum.gymCount)+' gym recipient.':''} There is <b>no belt and no champion crowned</b>.</p>
    ${bracketTreeHtml(null)}${adminHtml||'<p class="muted">Bracket seeds once Admin/Founder builds it.</p>'}</div>`));
    const semiNames=(br.giftedGymIds||br.semifinalistIds||[]).map(id=>db.fighters.find(f=>f.id===id)?.name).filter(Boolean);
-   return send(res,200,layout('Christmas Card — 5 Winners, 5 Gyms',user,`<div class="card hero-card"><p class="eyebrow">${br.fighterCount||8} fighters · ranking seeds · ${esc(br.status)}</p><h1>🎄 Christmas Card — 5 Winners, 5 Gyms</h1>
+   return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${br.fighterCount||sum.fighterCount} fighters · ranking seeds · ${esc(br.status)}</p><h1>🎄 Christmas Card — ${sum.winnerCount} Winners, ${sum.gymCount} Gyms</h1>
    <p><b>${christmasCountdown()}</b></p>
-   <p class="lead">One night, Christmas Fri Dec 25, first bell 8:00 PM CT, fight by fight. Jay is out — he runs the card. 🔥 Accepted callouts seeded first, then ranking + weight class; open weight only where unavoidable. Placement by total callout Rep on the line — higher Rep, higher placement, main event last; ranking breaks Rep ties.</p>
-   <p><b>🏟️ 5 winners, 5 gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo and Color, no $75k gate.${br.bye?' Odd field: <b>'+esc(br.bye.name)+'</b> has the bye and is the 5th gym recipient.':''} <b>No belt, no champion crowned.</b></p>
+   <p class="lead">One night, Christmas Fri Dec 25, first bell 8:00 PM CT, fight by fight. ${jayCardText(sum)}. 🔥 Accepted callouts seeded first, then ranking + weight class; open weight only where unavoidable. Placement by total callout Rep on the line — higher Rep, higher placement, main event last; ranking breaks Rep ties.</p>
+   <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo and Color, no $75k gate.${br.bye?' Odd field: <b>'+esc(br.bye.name)+'</b> has the bye and is the '+ordinal(sum.gymCount)+' gym recipient.':''} <b>No belt, no champion crowned.</b></p>
    <p class="muted">Purse: ${money(10000)} show / ${money(10000)} win every match, plus FXP and Rep. Win and the gym is yours to brand. <b>When the card completes, all participants turn Pro</b> — winners gifted gyms, losers into a 12-hour sealed silent auction (no free agency). Regional returns to newcomers.</p>${br.proTransitionAt?`<p>⬆️ <b>Pro transition complete:</b> ${(br.proParticipantIds||[]).length} participants are Pro fighters; ${(br.auctionPoolIds||[]).length} losers are in the <a href="/auction">12-hour silent auction</a> (sealed bids ${money(AUCTION_MIN)}–${money(AUCTION_MAX)}, one fighter per gym, ${PRO_CONTRACT_FIGHTS}-fight contracts, ${PRO_GYM_CUT}% purse to gym treasury).</p>`:''}
-   ${semiNames.length?`<p>🏟️ <b>Gifted gyms (${semiNames.length}/${br.gymCount||5}):</b> ${semiNames.map(esc).join(' · ')}</p>`:''}
+   ${semiNames.length?`<p>🏟️ <b>Gifted gyms (${semiNames.length}/${br.gymCount||sum.gymCount}):</b> ${semiNames.map(esc).join(' · ')}</p>`:''}
    </div>
    ${(()=>{const nx=nextBracketMatch(br),last=lastBracketMatch(br);
      const nm=m=>m?[db.fighters.find(f=>f.id===m.aId)?.name||m.aName,db.fighters.find(f=>f.id===m.bId)?.name||m.bName].join(' vs '):'';
      return pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
       nextAt:br.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/bracket-announce-next',
-      runAction:'/admin/bracket-run-next',runLabel:nx?.slot,doneText:'Christmas Card complete — 5 winners, 5 gyms gifted.'});})()}
+      runAction:'/admin/bracket-run-next',runLabel:nx?.slot,doneText:'Christmas Card complete — '+sum.winnerCount+' winners, '+sum.gymCount+' gyms gifted.'});})()}
    ${adminHtml}
-   <h2 class="page-title">🎄 Christmas Card — 5 winners, 5 gyms</h2>${bracketTreeHtml(br)}`));
+   <h2 class="page-title">🎄 Christmas Card — ${sum.winnerCount} winners, ${sum.gymCount} gyms</h2>${bracketTreeHtml(br)}`));
   }
 
   if(p==='/card'){
@@ -2017,7 +2065,7 @@ const server=http.createServer(async(req,res)=>{
      return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
       nextAt:card.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/card-announce-next',
       runAction:'/admin/card-run-next',runLabel:nx?.slot,doneText:'Card complete. Every replay is above.'}):'';})()}
-   ${cardHtml}${gymHtml}<div class="card gold"><h2>🎄 Christmas Card — 5 winners, 5 gyms · Jay out, 🔥 accepted callouts first, then ranking + weight class</h2>${bracketTreeHtml(db.bracket,true)}<p><a class="btn" href="/bracket">View full card</a></p></div></div>`));
+   ${cardHtml}${gymHtml}<div class="card gold"><h2>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · ${jayCardText(christmasCardSummary())}, 🔥 accepted callouts first, then ranking + weight class</h2>${bracketTreeHtml(db.bracket,true)}<p><a class="btn" href="/bracket">View full card</a></p></div></div>`));
   }
 
   if(p==='/callouts'&&req.method==='GET'){
@@ -2076,7 +2124,7 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world.</p><section class="grid">
-  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms','/gyms','Gym economy and stars'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['📣 Callouts','/callouts','Rep Stake rivalries'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · Dec 25 raised wheel unlocks at 10 fighters'],['🎄 Christmas Card','/bracket','5 winners, 5 gyms · Jay out, accepted callouts first, then ranking + weight class'],['❓ FAQ','/faq','Regional journey, Pro purse, 3-fight contracts, gyms']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}</section>`));}
+  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms','/gyms','Gym economy and stars'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['📣 Callouts','/callouts','Rep Stake rivalries'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · Dec 25 raised wheel unlocks at 10 fighters'],['🎄 Christmas Card','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['❓ FAQ','/faq','Regional journey, Pro purse, 3-fight contracts, gyms']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}</section>`));}
   if(p==='/wheel'&&req.method==='GET'){
    const me=fighterOf(user),today=chicagoDate(),signed=signedFighters(),goal=christmasGoalMet(),locked25=today==='2026-12-25'&&!goal,open=WHEEL_DAYS.includes(today)&&!locked25,prizes=wheelPrizesFor(today==='2026-12-25'?'2026-12-25':'2026-12-24');
    const spun=me?.wheelSpins?.[today];
@@ -2128,11 +2176,12 @@ const server=http.createServer(async(req,res)=>{
    wire(`🎄 CHRISTMAS DAY REP — ${me.name} claimed +5 free Reputation. 10-fighter goal met!`);
    audit(user.email,'christmas day rep +5');await saveCritical();return redirect(res,'/callouts');}
   if(p==='/faq'){
+   const sum=christmasCardSummary();
    return send(res,200,layout('FAQ',user,`<h1 class="page-title">❓ UVC FAQ</h1>
    <p class="lead">Regional is the newcomer journey. Pro is show/win money, gyms, and ${PRO_CONTRACT_FIGHTS}-fight contracts.</p>
    <section class="grid">
    <div class="card gold"><h3>🎄 What happens after the Christmas Card?</h3>
-   <p>All 10 Christmas Card participants become <b>professional fighters</b> when the card completes. The 5 winners are gifted gyms of their own to brand. The losers enter a <b>12-hour silent auction</b> — no free agency. The 5 gym owners place sealed bids from gym treasury (${money(AUCTION_MIN)} min, ${money(AUCTION_MAX)} max, ${money(AUCTION_STEP)} steps, escrow held), one fighter per gym, gym owners never in the pool. Highest bid wins (ties: earliest bid, then higher Rep), unbid fighters auto-assign at the ${money(AUCTION_MIN)} minimum, and the winning amount is the fighter's signing bonus. Bid at <a href="/auction">Silent Auction</a>.</p></div>
+   <p>All ${sum.fighterCount} Christmas Card participants become <b>professional fighters</b> when the card completes. The ${sum.winnerCount} winners are gifted gyms of their own to brand. The ${sum.loserCount} losers enter a <b>12-hour silent auction</b> — no free agency. The ${sum.gymCount} gym owners place sealed bids from gym treasury (${money(AUCTION_MIN)} min, ${money(AUCTION_MAX)} max, ${money(AUCTION_STEP)} steps, escrow held), one fighter per gym, gym owners never in the pool. Highest bid wins (ties: earliest bid, then higher Rep), unbid fighters auto-assign at the ${money(AUCTION_MIN)} minimum, and the winning amount is the fighter's signing bonus. Bid at <a href="/auction">Silent Auction</a>.</p></div>
    <div class="card"><h3>🥋 I am new. How do I become Pro?</h3>
    <p>Regional goes back to newcomers. Complete your Regional journey first: <b>${REGIONAL_JOURNEY_BOUTS} Regional walk-on bouts</b> and <b>${REGIONAL_JOURNEY_WINS} Regional win</b> (one Regional bout per day, resets 5:00 PM CT). Then apply to become Pro from your dashboard. Founder review approves the application, and you enter Pro as a free agent.</p></div>
    <div class="card"><h3>💰 How does Pro purse work?</h3>
@@ -2143,7 +2192,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>${PRO_CONTRACT_FIGHTS} fights.</b> Sign with a gym and you are theirs for ${PRO_CONTRACT_FIGHTS} official Pro fights. After fight ${PRO_CONTRACT_FIGHTS}, re-sign with that gym, sign somewhere else, or head back into the independent free-agent market. Gym owners are not tied down by a fighter contract — it is their gym.</p></div>
    <div class="card"><h3>🏆 How do I own a gym?</h3>
    <p>Win a gifted-gym match, earn it in the invitational, or bank <b>${money(75000)}</b> in earned purse money (${money(50000)} founding stake into treasury + ${money(25000)} league founding fee) and apply.</p>
-   <p><b>🔑 Five template gyms are already built and on standby</b> — Striking, Grappling, Clinch, Defense &amp; Movement and Conditioning shells with facilities ready. A Christmas winner picks a template and submits their <b>Name, Logo and Color</b> on their dashboard, and the keys hand over on the spot: branded gym, $50,000 treasury, silent auction escrow settles against the treasury. No build wait.</p></div>
+   <p><b>🔑 Six template gyms are already built and on standby</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning and Counter Fighting shells with facilities ready. A Christmas winner picks a template and submits their <b>Name, Logo and Color</b> on their dashboard, and the keys hand over on the spot: branded gym, $50,000 treasury, silent auction escrow settles against the treasury. No build wait.</p></div>
    <div class="card"><h3>⚔️ When do Sponsor Wars start?</h3>
    <p>Sponsor Wars sits on <b>standby</b> until the Christmas winners are announced, then it <b>activates automatically</b>. The five founding sponsors battle for the new gyms on tendency, fans, Rep and star rating — 3-fight terms, $2,500 treasury camp support per card, camp boost for signed fighters. Nobody assigns a sponsor by hand.</p></div>
    <div class="card"><h3>⚡ How does energy work?</h3>
@@ -2160,7 +2209,7 @@ const server=http.createServer(async(req,res)=>{
     <p class="muted">Roster ${roster.length}/16 · Facilities: ${esc((g.facilities||[]).join(', ')||'Basic')}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
     ${roster.length?roster.slice(0,8).map(f=>`<div class="slotrow"><span>${esc(f.name)} <span class="muted">${esc(proStatusLabel(f))}</span></span><b>OVR ${f.ovr}</b></div>`).join(''):empty('🥋','Roster open','Christmas losers arrive by silent auction — one fighter per gym, '+PRO_CONTRACT_FIGHTS+'-fight contracts.')}</div>`;}).join('')}</section>
    <div class="card gold"><h2>🔑 Template Gyms — Keys Ready (${availableGymTemplates().length} on standby)</h2>
-   <p>Five gyms are built and waiting for the Christmas winners. Win your match, submit your <b>Name, Logo and Color</b>, and the keys hand over instantly — branded gym, $50,000 founding treasury, Sponsor Wars ${sponsorWarsActive()?'active and battling for gyms':'switches on automatically when winners are announced'}.</p>
+   <p>${GYM_TEMPLATES.length} gyms are built and waiting for the Christmas winners. Win your match, submit your <b>Name, Logo and Color</b>, and the keys hand over instantly — branded gym, $50,000 founding treasury, Sponsor Wars ${sponsorWarsActive()?'active and battling for gyms':'switches on automatically when winners are announced'}.</p>
    <section class="grid">${ensureGymTemplates().map(t=>`<div class="card gym" style="border-top:4px solid ${esc(t.brandedColor||t.color)}"><h3>${esc(t.brandedLogo||t.logo)} ${esc(t.brandedName||t.templateName)}</h3>
    <p>${esc(t.tagline)}</p><p class="muted">Specialty <b>${esc(t.specialty)}</b> · Facilities: ${esc(t.facilities.join(', '))}<br>
    ${t.status==='handed-over'?'🔑 Keys handed over'+(t.ownerFighterId?' to <b>'+esc(db.fighters.find(f=>f.id===t.ownerFighterId)?.name||'its winner')+'</b>':''):t.status==='reserved'?'⏳ Reserved — application in founder review':'⏸️ Standby — keys ready for a winner'}</p></div>`).join('')}</section></div>
@@ -2220,20 +2269,22 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/auction'){
    const me=fighterOf(user),a=db.auction;
    const amounts=[];for(let v=AUCTION_MIN;v<=AUCTION_MAX;v+=AUCTION_STEP)amounts.push(v);
+   const sum=christmasCardSummary();
+   const poolCount=a?a.poolIds.length:sum.loserCount,ownerCount=a?a.ownerIds.length:sum.gymCount;
    const rules=`<div class="card gold"><h2>🔨 How the silent auction works</h2>
-   <p><b>No free agency for Christmas Card losers.</b> When winners are announced, the 5 losers enter this pool and the 5 gym owners bid for <b>12 hours</b>. Gym owners are never in the pool.</p>
+   <p><b>No free agency for Christmas Card losers.</b> When winners are announced, the ${poolCount} losers enter this pool and the ${ownerCount} gym owners bid for <b>12 hours</b> — one fighter per gym. Gym owners are never in the pool.</p>
    <p>Sealed bids, purse money from gym treasury: <b>${money(AUCTION_MIN)} minimum · ${money(AUCTION_MAX)} maximum · ${money(AUCTION_STEP)} increments</b>. Escrow is held the moment you bid (against your $50,000 founding treasury if your keys are not claimed yet). Nobody sees another gym's amount or bid count until close.</p>
    <p><b>One fighter per gym.</b> Highest bids win first; ties go to the earliest bid, then the higher-Rep gym owner. Unbid/unmatched fighters auto-assign to a remaining gym at the ${money(AUCTION_MIN)} minimum. Winning amount is paid to the fighter as a signing bonus on a <b>${PRO_CONTRACT_FIGHTS}-fight, ${PRO_GYM_CUT}%-cut contract</b>. Losing escrow refunds to treasury.</p></div>`;
    if(!a)return send(res,200,layout('Silent Auction',user,`<h1 class="page-title">🔨 Silent Auction</h1>
    <p class="lead">Opens the moment Christmas Card winners are announced. Closes 12 hours later.</p>${rules}
-   <div class="card"><p class="muted">⏸️ Not open yet — the Christmas Card decides the 5 gym owners and the 5-fighter pool first. Fri Dec 25, 8 PM CT, fight by fight.</p></div>`));
+   <div class="card"><p class="muted">⏸️ Not open yet — the Christmas Card decides the ${ownerCount} gym owners and the ${poolCount}-fighter pool first. Fri Dec 25, 8 PM CT, fight by fight.</p></div>`));
    const owners=a.ownerIds.map(id=>db.fighters.find(f=>f.id===id)).filter(Boolean);
    const pool=a.poolIds.map(id=>db.fighters.find(f=>f.id===id)).filter(Boolean);
    const myOwnerId=me&&a.ownerIds.includes(me.id)?me.id:null;
    const bidOwnerId=myOwnerId||(user?.isAdmin?a.ownerIds[0]:null);
    const myBids=bidOwnerId?a.bids.filter(b=>b.ownerFighterId===bidOwnerId&&b.status==='sealed'):[];
    const statusHtml=a.status==='open'
-    ?`<div class="card gold"><h2>🔨 AUCTION OPEN — sealed bids</h2><p>Closes <b>${esc(auctionClosesText(a))}</b> (12 hours from winners announced). ${me&&a.poolIds.includes(me.id)?'You are in the pool — gym owners are bidding sealed right now.':myOwnerId?'Place or raise your sealed bids below. You can bid on multiple fighters, but you will win exactly one.':'Only the 5 Christmas winners / gym owners can bid.'}</p>
+    ?`<div class="card gold"><h2>🔨 AUCTION OPEN — sealed bids</h2><p>Closes <b>${esc(auctionClosesText(a))}</b> (12 hours from winners announced). ${me&&a.poolIds.includes(me.id)?'You are in the pool — gym owners are bidding sealed right now.':myOwnerId?'Place or raise your sealed bids below. You can bid on multiple fighters, but you will win exactly one.':'Only the '+ownerCount+' Christmas winners / gym owners can bid.'}</p>
     ${myBids.length?`<p>Your sealed escrow: ${myBids.map(b=>esc(db.fighters.find(f=>f.id===b.fighterId)?.name||'Fighter')+' '+money(b.amount)).join(' · ')} <span class="muted">(only you${user?.isAdmin?' and admin':''} can see this)</span></p>`:'<p class="muted">No sealed bids from your gym yet. Unbid fighters auto-assign at the '+money(AUCTION_MIN)+' minimum — bid if you want your pick.</p>'}</div>`
     :`<div class="card gold"><h2>🔨 AUCTION CLOSED — results revealed</h2><p>Closed ${esc(new Date(a.closedAt).toLocaleString('en-US',{timeZone:TZ}))} CT (${esc(a.closeReason||'12 hours elapsed')}). One fighter per gym; amounts paid as signing bonuses.</p>
     ${(a.assignments||[]).map(x=>`<div class="slotrow"><span><b>${esc(x.fighterName)}</b> → ${esc(x.gymName||x.ownerName+' (keys pending)')}${x.auto?' <span class="muted">auto-assigned at minimum</span>':''}</span><b>${money(x.amount)}</b></div>`).join('')||'<p class="muted">No assignments.</p>'}</div>`;
@@ -2258,7 +2309,7 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,layout('Silent Auction',user,`<h1 class="page-title">🔨 Silent Auction</h1>
    <p class="lead">Christmas Card losers, sealed treasury bids, one fighter per gym. No free agency.</p>
    ${statusHtml}${rules}
-   <div class="card"><h3>🏟️ The 5 gyms bidding</h3>${ownersHtml}</div>
+   <div class="card"><h3>🏟️ The ${owners.length} gyms bidding</h3>${ownersHtml}</div>
    <h2>🥊 Auction pool (${pool.length})</h2><section class="grid">${poolHtml}</section>${adminHtml}`));
   }
   if(p==='/auction/bid'&&req.method==='POST'){
@@ -2349,7 +2400,7 @@ const server=http.createServer(async(req,res)=>{
    ${db.draftLots.length?db.draftLots.slice(-8).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>`).join(''):'<p class="muted">No lots open yet. Draft follows gym establishment.</p>'}</div>
    <div class="card"><h3>🤝 Founding Sponsors</h3><p>Five sponsors battle on gym tendencies — never assigned by members. Pros only, through gym association, three-fight terms. Camp-first boosts, never bought wins.</p>
    ${SPONSORS.map(s=>`<div class="slotrow"><span><b>${s.name}</b> · ${s.tendency}</span><span class="muted">${s.boost}</span></div>`).join('')}</div>
-   <div class="card gold"><h3>⬆️ Regional → Pro</h3><p>All 10 Christmas Card participants turn Pro at completion: winners gifted gyms, losers into the 12-hour silent auction. Regional returns to newcomers — ${REGIONAL_JOURNEY_BOUTS} Regional bouts and ${REGIONAL_JOURNEY_WINS} win, then apply to become Pro. Signed Pros earn show/win purse, ${PRO_GYM_CUT}% to gym treasury, ${PRO_CONTRACT_FIGHTS}-fight contracts, then re-sign or free agency. <a href="/faq">FAQ →</a></p></div>
+   <div class="card gold"><h3>⬆️ Regional → Pro</h3><p>All ${christmasCardSummary().fighterCount} Christmas Card participants turn Pro at completion: winners gifted gyms, losers into the 12-hour silent auction. Regional returns to newcomers — ${REGIONAL_JOURNEY_BOUTS} Regional bouts and ${REGIONAL_JOURNEY_WINS} win, then apply to become Pro. Signed Pros earn show/win purse, ${PRO_GYM_CUT}% to gym treasury, ${PRO_CONTRACT_FIGHTS}-fight contracts, then re-sign or free agency. <a href="/faq">FAQ →</a></p></div>
    <div class="card"><h3>🔁 Career &amp; Retirement</h3><p>6-month careers: The Climb → The Peak → The Craft → The Farewell. Retire early or at the end, legacy preserved, then remake a next-generation fighter on the same Discord. Gym ownership is protected across remake unless delegated to a successor coach.</p></div>
    </section><section class="card"><h2>🥊 Recent Results</h2>${recentResultsHtml(10)}</section>
    <section class="card"><h2>📣 League Wire</h2>${wireFeed(10)}</section>`));
@@ -2584,10 +2635,10 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="check ${f.energy>=100?'done':''}"><span>⚡ Energy ${f.energy??100}%</span><b>${energyText(f)}</b></div>
    <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${f.pro||regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${f.pro?'Pro — Regional is for newcomers':regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
    <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
-   ${f.giftedGym&&!f.giftedGymClaimed?'<p><b>🔑 You won on the Christmas Card — a template gym is on standby with your keys ready. 5 winners, 5 gyms.</b> Pick your template, submit your Name, Logo and Color below, and the keys hand over instantly: no $75,000 purse gate, nothing reserved from your purse, $50,000 founding treasury inside.</p>':''}
+   ${f.giftedGym&&!f.giftedGymClaimed?'<p><b>🔑 You won on the Christmas Card — a template gym is on standby with your keys ready.</b> Pick your template, submit your Name, Logo and Color below, and the keys hand over instantly: no $75,000 purse gate, nothing reserved from your purse, $50,000 founding treasury inside.</p>':''}
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)${f.giftedGym?' · gate waived for your gifted gym':''}</p>
    ${(f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)?`<form method="post" action="/apply-gym" class="form">
-     <label>Template gym (keys ready)<select name="templateKey">${availableGymTemplates().map(t=>`<option value="${t.key}">${t.logo} ${esc(t.templateName)} — ${esc(t.facilities.join(', '))}</option>`).join('')||'<option value="">All 5 templates claimed — standard shell</option>'}</select></label>
+     <label>Template gym (keys ready)<select name="templateKey">${availableGymTemplates().map(t=>`<option value="${t.key}">${t.logo} ${esc(t.templateName)} — ${esc(t.facilities.join(', '))}</option>`).join('')||'<option value="">All '+GYM_TEMPLATES.length+' templates claimed — standard shell</option>'}</select></label>
      <label>Gym name<input name="gymName" required maxlength="50" placeholder="Your gym name"></label>
      <label>Logo<select name="logo">${GYM_LOGOS.map(l=>`<option>${l}</option>`).join('')}</select></label>
      <label>Color<input type="color" name="color" value="#f5c542"></label>
@@ -2772,7 +2823,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/admin/card-run-next" class="inline"><button class="btn small red">▶ Run ONE fight (next)</button></form>
    <p class="muted">Fight by fight only — no run-all. Replay posts after each fight, then announce the next.</p></div>
    <div class="card"><h3>🔨 Silent Auction</h3><p class="muted">${db.auction?`Status <b>${esc(db.auction.status)}</b> · pool ${(db.auction.poolIds||[]).length} · gyms ${(db.auction.ownerIds||[]).length} · sealed bids ${(db.auction.bids||[]).length} · closes ${esc(auctionClosesText(db.auction))}`:'Opens when Christmas winners are announced; closes 12 hours later. Sealed bids $500–$5,000, one fighter per gym.'}</p><p><a class="btn small" href="/auction">Open auction</a></p>${auctionOpen()?'<form method="post" action="/auction/close" onsubmit="return confirm(\'Close silent auction early?\')"><button class="btn small red">Close auction early</button></form>':''}</div>
-   <div class="card"><h3>🎄 Christmas Card — 5 winners, 5 gyms · Fri Dec 25, 8 PM CT</h3><p class="muted">Status: <b>${esc(db.bracket?.status||'not seeded')}</b>${db.bracket?` · ${db.bracket.matchCount??db.bracket.matches?.length??0} matches${db.bracket.bye?' + bye ('+esc(db.bracket.bye.name)+')':''} · gifted gyms: ${(db.bracket.giftedGymIds||[]).length}/${db.bracket.gymCount||5} · Jay excluded${db.bracket.proTransitionAt?' · ⬆️ Pro transition done ('+(db.bracket.proParticipantIds||[]).length+' Pro, '+(db.bracket.auctionPoolIds||[]).length+' silent auction pool)':''}`:' · Jay out; accepted callouts first, then ranking + weight class; every winner gifted a gym, odd field bye is 5th recipient.'}</p>
+   <div class="card"><h3>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · Fri Dec 25, 8 PM CT</h3><p class="muted">Status: <b>${esc(db.bracket?.status||'not seeded')}</b>${db.bracket?` · ${db.bracket.matchCount??db.bracket.matches?.length??0} matches${db.bracket.bye?' + bye ('+esc(db.bracket.bye.name)+')':''} · gifted gyms: ${(db.bracket.giftedGymIds||[]).length}/${db.bracket.gymCount||christmasCardSummary().gymCount} · ${db.bracket.jayIn?'Jay IN':'Jay out'}${db.bracket.proTransitionAt?' · ⬆️ Pro transition done ('+(db.bracket.proParticipantIds||[]).length+' Pro, '+(db.bracket.auctionPoolIds||[]).length+' silent auction pool)':''}`:' · '+christmasCardSummary().totalSigned+' signed; '+(christmasCardSummary().jayIn?'Jay IN (even field)':'Jay out (odd total, field stays even)')+'; accepted callouts first, then ranking + weight class; every winner gifted a gym.'}</p>
    <p><a class="btn small" href="/bracket">Open card</a></p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small ghost">Seed / build</button></form>
    ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next</button></form><form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(db.bracket).slot)}</button></form>`:''}
@@ -2975,7 +3026,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        if(!nx)return errPage(res,user,'No next match to announce.','/bracket');
        db.bracket.nextFightAt=new Date(Date.now()+5*60000).toISOString();
        const a=db.fighters.find(f=>f.id===nx.aId),bb=db.fighters.find(f=>f.id===nx.bId);
-       const txt=`📣 NEXT FIGHT IN 5 MINUTES — Christmas Card ${nx.slot}${nx.cardLabel?' ('+nx.cardLabel+')':''}: ${a?.name||nx.aName||'TBA'} vs ${bb?.name||nx.bName||'TBA'}! ⭐ ${pairHeat(nx.aId,nx.bId,nx.aName,nx.bName).repOnLine} Rep on the line. Winner is gifted a gym. 5 winners, 5 gyms. Get to the Card tab.`;
+       const txt=`📣 NEXT FIGHT IN 5 MINUTES — Christmas Card ${nx.slot}${nx.cardLabel?' ('+nx.cardLabel+')':''}: ${a?.name||nx.aName||'TBA'} vs ${bb?.name||nx.bName||'TBA'}! ⭐ ${pairHeat(nx.aId,nx.bId,nx.aName,nx.bName).repOnLine} Rep on the line. Winner is gifted a gym. ${db.bracket.winnerCount||db.bracket.gymCount||''} winners, ${db.bracket.gymCount||''} gyms. Get to the Card tab.`;
        wire(txt);if(a)discordEvent('major_fight',a,txt,[]);audit(user.email,'bracket announce next '+nx.slot);
      }
      if(p==='/admin/bracket-run-next'){
