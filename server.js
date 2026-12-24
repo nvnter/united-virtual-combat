@@ -341,6 +341,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
+const SITE_VERSION='2026-12-24-look-backup';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a>`;
@@ -353,7 +354,7 @@ function layout(title,user,body){
 <nav class="topnav">${nav}<a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Discord</a>
 ${user?`<a href="/dashboard" data-nav="/dashboard">${f?esc(f.name):'My Fighter'}</a>${user.isAdmin?'<a href="/admin" data-nav="/admin">Control Room</a>':''}<form method="post" action="/logout" class="inline"><button class="linkbtn">Log out</button></form>`
 :'<a href="/login" data-nav="/login">Log in</a><a class="btn small" href="/signup">Join Free</a>'}</nav></header>
-<main>${body}</main>
+<div id="update-banner" hidden style="background:#f5c542;color:#111;padding:.7rem;text-align:center;font-weight:700">🔄 UVC updated. <button onclick="location.reload()">Check again / Refresh</button></div><main>${body}</main><script>window.UVC_VERSION=''+SITE_VERSION+'';</script>
 <footer><div class="footer-grid"><div><b>United Virtual Combat</b><p class="muted">One fighter. One Discord. Start at The Local Gym, survive the invitational, earn a gym of your own. The cage decides.</p><div class="chips">${chip('Free to play','gold')}${chip('Discord-synced')}${chip('Founding class 30','red')}</div></div>
 <div><b>Play</b><a href="/signup">Create fighter</a><a href="/dashboard">My fighter</a><a href="/card">Saturday card</a><a href="/showdown">Showdown</a></div>
 <div><b>League</b><a href="/gyms">Gyms</a><a href="/rankings">Rankings</a><a href="/league">Invitational &amp; draft</a></div>
@@ -926,7 +927,7 @@ const server=http.createServer(async(req,res)=>{
      saveDB();return json(res,200,{ok:true,queued:made.length,ids:made});}
    if(p==='/api/bot/reset'&&req.method==='POST'){
      const b=await jsonBody(req);if(b.confirm!=='RESET ALL')return json(res,400,{error:'confirm RESET ALL'});
-     db=emptyDB();migrateDB();wire('🧹 Full reset. Founding class open.');audit('founder','FULL RESET');await saveCritical();
+     db.backups=[...(db.backups||[]),{at:new Date().toISOString(),users:db.users,fighters:db.fighters,bouts:db.bouts}].slice(-5);const keepBackups=db.backups;db=emptyDB();db.backups=keepBackups;migrateDB();wire('🧹 Full reset. Founding class open.');audit('founder','FULL RESET');await saveCritical();
      return json(res,200,{ok:true,users:0,fighters:0});}
    return json(res,404,{error:'unknown bot endpoint'});
   }
@@ -937,6 +938,7 @@ const server=http.createServer(async(req,res)=>{
    audit(user.email,'backup export');saveDB();await flushDrive(5000);
    res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':`attachment; filename="uvc-backup-${new Date().toISOString().slice(0,10)}.json"`});
    return res.end(JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:db.schemaVersion||2,db},null,2));}
+  if(p==='/version'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({version:SITE_VERSION,users:db.users.length,fighters:db.fighters.filter(f=>!f.retired).length}));}
   if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,users:db.users.length,fighters:db.fighters.filter(f=>!f.retired).length,gyms:db.gyms.length,db:dbKind(),driveSync:driveConfigured()?{configured:true,space:driveSync.space,lastOk:driveSync.lastOk,lastAttempt:driveSync.lastAttempt,error:driveSync.error,pending:driveSync.pending||driveUploading,blocked:driveSync.blocked}:{configured:false}}));}
 
   if(p==='/'&&req.method==='GET'){
