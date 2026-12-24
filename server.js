@@ -948,6 +948,7 @@ const server=http.createServer(async(req,res)=>{
     <a class="btn ghost big" href="/signup">Sign up with email instead</a>
     <p class="cta-note">New here? Discord is the fastest way in. One tap, then create your fighter.</p></div>`}
     <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${slotsLeft}">${slotsLeft}</b><span>Founding slots left</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms earned</span></div></div>
+    <div class="chips">${DIVISIONS.map(d=>chip(d+': '+Math.max(0,5-db.fighters.filter(f=>f.founding&&f.division===d).length)+'/5 founding left')).join('')}</div>
     <div class="ticker"><span>🥋 Practice 5 AM CST</span><span>🎲 Showdown 11:30 AM &amp; 6 PM</span><span>🥊 Saturday card 8 PM</span><span>🏆 Top 4 earn gyms</span></div></div>
     <div><div class="versus"><div class="vs-card gold">${pixelSVG(jay,210)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
     <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,210)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
@@ -981,14 +982,13 @@ const server=http.createServer(async(req,res)=>{
    <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> <code>!sd fold</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
 
   if(p==='/card'){
-   const ranked=[...db.fighters.filter(f=>!f.retired)].sort((a,b)=>(b.elo||1000)-(a.elo||1000)).slice(0,8);
-   const slots=['Main Event','Co-Main Event','Undercard','Preliminaries'];
-   let cardHtml=empty('🥊','Card forming','Founding fighters are signing. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
-   if(ranked.length>=2){cardHtml=slots.map((s,i)=>{const a=ranked[i*2],b=ranked[i*2+1];if(!a)return'';
-     return `<div class="boutrow"><span class="slot">${s}</span><b>${esc(a.name)}</b><span class="muted">${esc(a.division)} · ${a.wins}-${a.losses}-${a.draws}</span><span class="vs-sm">VS</span><b>${b?esc(b.name):'TBA — walk-on'}</b></div>`;}).join('');}
-   return send(res,200,layout('Saturday Card',user,`<div class="card hero-card"><p class="eyebrow">Weekly official card</p><h1>🥊 Saturday Card</h1>
+   const card=db.card||{status:'forming',bouts:[]};
+   let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);
+     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>`:''}</div>`;}).join('')
+     :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
+   return send(res,200,layout('Saturday Card',user,`<div class="card hero-card"><p class="eyebrow">Weekly official card · ${esc(card.status)}</p><h1>🥊 Saturday Card</h1>
    <p class="lead">Approach locks <b>Saturday 6:00 PM CST</b>. First bell <b>8:00 PM CST</b>. One official bout per fighter per week.</p>
-   <p class="muted">Only Admin/Founder + Commissioner build and run the card. Fighters set approach and accept bookings.</p>${cardHtml}</div>`));
+   <p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order.</p>${cardHtml}</div>`));
   }
 
   if(p==='/gyms'){
@@ -1339,7 +1339,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="card"><h3>📝 Draft auction</h3><form method="post" action="/admin/draft-lot" class="form">
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}</option>`).join('')}</select></label>
    <button class="btn small">Open lot (2 pts/spot, +1 bids)</button></form>
-   ${db.draftLots.slice(-6).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>`).join('')}</div>
+   ${db.draftLots.slice(-6).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>${l.status==='open'?`<form method="post" action="/admin/draft-bid" class="inline"><input type="hidden" name="lotId" value="${l.id}"><select name="gymId">${db.gyms.filter(g=>!g.local).map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select><button class="btn small ghost">Bid +1</button></form><form method="post" action="/admin/draft-close" class="inline"><input type="hidden" name="lotId" value="${l.id}"><button class="btn small">Close lot</button></form>`:''}`).join('')}</div>
    <div class="card"><h3>⬆️ Promote to pro / major fight</h3><form method="post" action="/admin/promote" class="form">
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}${f.pro?' · PRO':''}</option>`).join('')}</select></label>
    <button class="btn small">Promote to pro (Discord announce + roles)</button></form>
@@ -1347,6 +1347,11 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></label>
    <label>Announcement<input name="text" placeholder="Saturday Card MAIN EVENT: ..."></label>
    <button class="btn small ghost">Announce major fight</button></form></div>
+   <div class="card"><h3>🥊 Saturday Card</h3><p class="muted">Status: <b>${esc(db.card?.status||'forming')}</b> · ${db.card?.bouts?.length||0} bouts. Build pairs by ranking, publish, lock approaches, run in order Prelims to Main.</p>
+   <form method="post" action="/admin/card-build" class="inline"><button class="btn small">Build card</button></form>
+   <form method="post" action="/admin/card-publish" class="inline"><button class="btn small ghost">Publish</button></form>
+   <form method="post" action="/admin/card-lock" class="inline"><button class="btn small ghost">Lock</button></form>
+   <form method="post" action="/admin/card-run" class="inline"><button class="btn small red">Run card</button></form></div>
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
    <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form></div>
    <div class="card"><h3>💰 Award purse (testing/admin)</h3><form method="post" action="/admin/purse" class="form">
@@ -1423,6 +1428,30 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(p==='/admin/purse'){const f=db.fighters.find(x=>x.id===+b.fighterId);
      if(f){const amt=Math.max(0,+b.amount||0);f.purse=(f.purse||0)+amt;f.careerEarnings=(f.careerEarnings||0)+amt;
        if(f.purse>=75000)f.gymEligible=true;audit(user.email,`purse ${amt} to ${f.name}`);}}
+   if(p.startsWith('/admin/card-')){
+     db.card=db.card||{status:'forming',bouts:[]};
+     if(p==='/admin/card-build'){const ranked=[...db.fighters.filter(f=>!f.retired)].sort((a,b)=>(b.elo||1000)-(a.elo||1000));
+       const slots=['Preliminaries','Undercard','Co-Main Event','Main Event'];const pairs=[];
+       for(let i=0;i+1<ranked.length&&pairs.length<4;i+=2)pairs.push({slot:slots[pairs.length],aId:ranked[i].id,bId:ranked[i+1].id,result:null});
+       db.card={status:'built',bouts:pairs,at:new Date().toISOString()};wire(`🥊 Saturday Card built: ${pairs.length} bouts. Publish to announce.`);audit(user.email,'card build');}
+     if(p==='/admin/card-publish'){db.card.status='published';const txt='🥊 SATURDAY CARD PUBLISHED — '+db.card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);return bt.slot+': '+(a?.name||'TBA')+' vs '+(b?.name||'TBA');}).join(' · ')+' · Approach lock Sat 6 PM CT, first bell 8 PM CT.';
+       wire(txt);const f0=db.fighters.find(f=>f.id===db.card.bouts[0]?.aId);if(f0)discordEvent('major_fight',f0,txt.slice(0,280),[]);audit(user.email,'card publish');}
+     if(p==='/admin/card-lock'){db.card.status='locked';wire('🔒 Saturday Card approaches locked.');audit(user.email,'card lock');}
+     if(p==='/admin/card-run'){for(const bt of db.card.bouts){if(bt.result)continue;const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);if(!A||!B)continue;
+       const r=simBout(A,B),fightKey='sat-'+A.id+'-'+B.id+'-'+Date.now();
+       recordBout(A,B.name,r,'saturday',10000+(r.winner==='me'?10000:0),{opponent:B,announce:false,fightKey});
+       const sw=a=>Array.isArray(a)?[a[1],a[0]]:a;
+       const r2={rounds:r.rounds.map(x=>({...x,judges:sw(x.judges),kd:sw(x.kd),ded:sw(x.ded),judgePoints:sw(x.judgePoints),criteria:sw(x.criteria),momentum:100-(x.momentum||50)})),total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw',finish:r.finish?{...r.finish,winner:r.finish.winner==='me'?'opp':'me'}:null,method:r.method,stats:r.stats?sw(r.stats):null,events:(r.events||[]).map(e=>({...e,side:e.side===0?1:e.side===1?0:e.side}))};
+       recordBout(B,A.name,r2,'saturday',10000+(r.winner==='opp'?10000:0),{opponent:A,announce:false,fightKey});
+       bt.result=announceFightResult(A,B,r,'saturday');A.pro=B.pro=true;}
+       db.card.status='complete';db.settings.week++;wire('🥊 Saturday Card complete. Results in Pro Results.');audit(user.email,'card run');}
+   }
+   if(p==='/admin/draft-bid'){const lot=db.draftLots.find(l=>l.id===+b.lotId&&l.status==='open');const g=db.gyms.find(x=>x.id===+b.gymId);
+     if(lot&&g&&!g.local){lot.currentBid=(lot.currentBid||1)+1;lot.leaderGymId=g.id;lot.bids.push({gymId:g.id,bid:lot.currentBid,at:new Date().toISOString()});audit(user.email,'draft bid '+lot.fighterName);}}
+   if(p==='/admin/draft-close'){const lot=db.draftLots.find(l=>l.id===+b.lotId&&l.status==='open');
+     if(lot){lot.status='closed';const f=db.fighters.find(x=>x.id===lot.fighterId),g=db.gyms.find(x=>x.id===lot.leaderGymId);
+       if(f&&g){f.gymId=g.id;f.pro=true;g.roster=[...new Set([...(g.roster||[]),f.id])];wire(`📝 DRAFT — ${f.name} drafted to ${g.name} for ${lot.currentBid} pts.`);discordEvent('pro_promotion',f,`📝 DRAFTED — ${f.name} joins ${g.name} (${lot.currentBid} pts) as a professional fighter!`,['Pro Fighter']);}
+       audit(user.email,'draft close '+lot.fighterName);}}
    if(p==='/admin/wipe'){
      if(b.confirm!=='WIPE BETA')return errPage(res,user,'Type WIPE BETA exactly to wipe.','/admin');
      db.fighters=[];db.bouts=[];db.applications=[];db.draftLots=[];db.gyms=db.gyms.filter(g=>g.local);
