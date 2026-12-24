@@ -396,7 +396,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-bracket-visual';
+const SITE_VERSION='2026-12-24-fight-by-fight';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Christmas Card</a><a href="/bracket" data-nav="/bracket">🎄 Bracket</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -1003,6 +1003,25 @@ const BRACKET_CSS=`<style>
 function bracketPreview(){const mk=(slot,aName,bName)=>({slot,round:slot.slice(0,2)==='QF'?'QF':slot.slice(0,2),aId:null,bId:null,aName,bName,winnerId:null,winnerName:null,result:null});
  return{qf:[mk('QF1','Jay Spacely','Spider Webb'),mk('QF2','Dylan Woods','Chad "MFM" McBeth'),mk('QF3','Mason Jaxon','Bobby Bangers'),mk('QF4','Devon','James Carpenter')],
  sf:[mk('SF1','Winner QF1','Winner QF2'),mk('SF2','Winner QF3','Winner QF4')],final:[mk('FINAL','Winner SF1','Winner SF2')],semifinalistIds:[],status:'preview'};}
+
+/* Live pacing: ONE fight at a time. Admin announces next fight (5-min
+   countdown), runs it, replay goes prominent, then announce the next. */
+function pacingHtml(opts){
+ const {nextLabel,nextNames,lastResult,lastBoutId,nextAt,admin,announceAction,runAction,runLabel,doneText}=opts;
+ const cd=nextAt?`<p class="gold-text" style="font-size:1.3rem"><b>⏳ Next fight in <span class="uvc-countdown" data-at="${esc(nextAt)}">--:--</span></b></p>
+ <script>(function(){var el=document.currentScript.previousElementSibling.querySelector('.uvc-countdown');var at=new Date(el.dataset.at).getTime();
+ function tick(){var d=Math.max(0,at-Date.now());var m=Math.floor(d/60000),sec=Math.floor(d%60000/1000);
+ el.textContent=d<=0?'NOW — first bell!':m+':'+String(sec).padStart(2,'0');if(d>0)setTimeout(tick,500);}tick();})();</script>`:'';
+ return `<div class="card gold" id="live-pacing"><h2>🔴 LIVE — fight by fight</h2>
+ ${lastResult?`<p><b>Just finished:</b> ${esc(lastResult)}</p>${lastBoutId?`<p><a class="btn red" style="font-size:1.1rem" href="/replay/${lastBoutId}">▶▶ WATCH THE REPLAY — exchange by exchange</a></p>`:''}`:''}
+ ${nextLabel?`<p style="font-size:1.15rem"><b>Next up: ${esc(nextLabel)}</b>${nextNames?' — '+esc(nextNames):''}</p>${cd}
+ <p class="muted">One fight at a time. Watch the replay, talk it up in Discord, then the next bell.</p>
+ ${admin?`<form method="post" action="${announceAction}" class="inline"><button class="btn small ghost">📣 Announce next fight (5-min countdown)</button></form>
+ <form method="post" action="${runAction}" class="inline"><button class="btn small red">▶ Run this ONE fight: ${esc(runLabel||nextLabel)}</button></form>`:''}`
+ :`<p><b>${esc(doneText||'All fights complete.')}</b></p>`}
+ </div>`;}
+function lastBracketMatch(br){const done=bracketMatches(br).filter(m=>m.result);return done[done.length-1]||null;}
+
 function bracketTreeHtml(brIn,mini=false){const br=brIn||bracketPreview();const semis=new Set(br.semifinalistIds||[]);
  const fighter=(m,id,name)=>{const f=id?db.fighters.find(x=>x.id===id):db.fighters.find(x=>x.name===name);
   const won=m.winnerId&&id&&m.winnerId===id, lost=m.winnerId&&id&&m.winnerId!==id;
@@ -1012,7 +1031,7 @@ function bracketTreeHtml(brIn,mini=false){const br=brIn||bracketPreview();const 
   ${gifted?'<br><span class="bt-badge">🏟️ GIFTED GYM · TOP 4</span>':''}${won?'<br><span class="bt-badge">➡️ ADVANCES</span>':''}</div>`;};
  const match=m=>`<div class="bt-match"><div class="bt-slot">${esc(m.slot)}${m.round==='QF'?' · win = gifted gym':m.round==='F'||m.slot==='FINAL'?' · biggest purse/Rep · no belt':''}</div>
   ${fighter(m,m.aId,m.aName)}<div class="bt-vs">VS</div>${fighter(m,m.bId,m.bName)}
-  ${m.result?`<div class="bt-result">${esc(m.result)}${m.boutId?` <a href="/replay/${m.boutId}">▶ Replay</a>`:''}</div>`:''}</div>`;
+  ${m.result?`<div class="bt-result">${esc(m.result)}${m.boutId?`<br><a class="btn small red" href="/replay/${m.boutId}">▶ Watch replay</a>`:''}</div>`:''}</div>`;
  const col=(title,ms)=>`<div class="bt-col"><h3>${title}</h3>${ms.map(match).join('')}</div>`;
  return `${BRACKET_CSS}<div class="bt-wrap ${mini?'bt-mini':''}"><div class="bt">${col('Quarterfinals',br.qf)}${col('Semifinals 🏟️',br.sf)}${col('Final',br.final)}</div></div>
  <p class="muted">➡️ Win your quarterfinal and you are top 4: gifted a gym of your own to brand. No champion crowned, final winner takes biggest purse/Rep.</p>`;}
@@ -1064,32 +1083,69 @@ function boutPage(user,title,summary,r,me,opp){
   <tr><td><b>${r.stats[0].subAtt}</b></td><th>Submission attempts</th><td><b>${r.stats[1].subAtt}</b></td></tr>
   <tr><td><b>${r.stats[0].kd}</b></td><th>Knockdowns</th><td><b>${r.stats[1].kd}</b></td></tr>`:'';
  const replayData=JSON.stringify(r.events||[]).replace(/</g,'\\u003c');
- return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(summary)}</h1>
- <div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div>
- <p style="text-align:center" class="muted">${esc(meName)} vs ${esc(oppName)} · ${r.finish?esc(r.finish.method)+' R'+r.finish.round+' '+clockFmt(r.finish.clock):'Decision'} · Plan A effective striking/grappling (damage, dominance, duration) first; Plan B aggressiveness, Plan C area control only if even. Knockdown is damage only — never automatic 10-8.</p>
+ return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(meName)} vs ${esc(oppName)}</h1>
+ <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. Result, scorecards and stats stay hidden until you finish or open the spoiler. Plan A effective striking/grappling first; knockdown is damage only, never automatic 10-8.</p>
  ${r.events&&r.events.length?`<section class="replay" id="fightReplay">
   <div class="replay-stage">
    <div class="replay-fighter" id="replayMe">${pixelSVG(meF,170)}<b>${esc(meName)}</b></div>
-   <div class="replay-center"><div class="replay-clock" id="replayClock">R1 0:00</div>
-   <div class="replay-state" id="replayState">distance</div>
-   <div class="momentum"><i id="momentumBar" style="width:50%"></i></div>
+   <div class="replay-center"><div class="replay-clock" id="rpClock">R1 5:00</div>
+   <div class="replay-state" id="rpState">distance</div>
+   <div class="momentum"><i id="rpMomentum" style="width:50%"></i></div>
+   <p class="muted" id="rpProgress">Exchange 0 / ${(r.events||[]).length}</p>
    <div class="replay-controls">
-    <button class="btn small" id="replayPlay" type="button">▶ Play replay</button>
-    <button class="btn small ghost" id="replaySlower" type="button">− Speed</button>
-    <span id="replaySpeed">1x</span>
-    <button class="btn small ghost" id="replayFaster" type="button">+ Speed</button>
+    <button class="btn small ghost" id="rpPrev" type="button">⏮ Prev exchange</button>
+    <button class="btn small red" id="rpPlay" type="button">▶ Play</button>
+    <button class="btn small ghost" id="rpNext" type="button">Next exchange ⏭</button>
+    <button class="btn small ghost" id="rpRestart" type="button">↻ Restart</button>
+    <label>Speed <select id="rpSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
    </div></div>
    <div class="replay-fighter" id="replayOpp">${pixelSVG(oppF,170)}<b>${esc(oppName)}</b></div>
   </div>
-  <div class="replay-feed" id="replayFeed"><p class="muted">Press play — timestamped commentary, momentum and states update live. Full feed below.</p></div>
+  <div class="replay-feed" id="rpFeed" style="max-height:320px;overflow:auto"><p class="muted">Press ▶ Play or step exchange by exchange. Nothing spoils ahead — rounds reveal as they happen.</p></div>
  </section>
- <script>window.UVC_REPLAY=${replayData};window.UVC_REPLAY_NAMES=[${JSON.stringify(meName)},${JSON.stringify(oppName)}];</script>`:'<p class="muted" style="text-align:center">Replay was not recorded for this older bout — result summary and scorecards below.</p>'}
+ <script>(function(){var events=${replayData};var i=0,timer=null,momentum=50,lastRound=0;
+ var feed=document.getElementById('rpFeed'),clock=document.getElementById('rpClock'),stateEl=document.getElementById('rpState'),
+ bar=document.getElementById('rpMomentum'),play=document.getElementById('rpPlay'),prog=document.getElementById('rpProgress'),
+ speedEl=document.getElementById('rpSpeed'),me=document.getElementById('replayMe'),opp=document.getElementById('replayOpp');
+ var stateClass={distance:'st-distance',pocket:'st-pocket',clinch:'st-clinch',cage:'st-clinch',top:'st-ground',guard:'st-ground',mount:'st-ground',back:'st-ground',scramble:'st-scramble',corner:'st-corner'};
+ function render(e){clock.textContent='R'+e.round+' '+e.clockFmt;stateEl.textContent=e.state;
+  if(e.side===0)momentum=Math.min(96,momentum+4);else if(e.side===1)momentum=Math.max(4,momentum-4);
+  if(e.kind==='knockdown')momentum=e.side===0?Math.min(97,momentum+16):Math.max(3,momentum-16);
+  bar.style.width=momentum+'%';
+  [me,opp].forEach(function(el){el.className='replay-fighter '+(stateClass[e.state]||'');});
+  if(e.side===0)me.classList.add('acting');if(e.side===1)opp.classList.add('acting');
+  if(e.kind==='knockdown')(e.side===0?opp:me).classList.add('dropped');
+  if(e.kind==='finish')(e.side===0?opp:me).classList.add('finished');
+  if(i===1)feed.innerHTML='';
+  if(e.round!==lastRound){lastRound=e.round;var h=document.createElement('p');h.innerHTML='<b>— ROUND '+e.round+' —</b>';feed.appendChild(h);}
+  var p=document.createElement('p');p.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> ';
+  p.appendChild(document.createTextNode(e.text));feed.appendChild(p);feed.scrollTop=feed.scrollHeight;
+  prog.textContent='Exchange '+i+' / '+events.length+' · Round '+e.round;}
+ function rebuild(){feed.innerHTML='';momentum=50;lastRound=0;var target=i;i=0;
+  if(!target){feed.innerHTML='<p class="muted">Press ▶ Play or step exchange by exchange.</p>';prog.textContent='Exchange 0 / '+events.length;clock.textContent='R1 5:00';return;}
+  while(i<target){i++;render(events[i-1]);}}
+ function pause(){if(timer)clearTimeout(timer);timer=null;play.textContent=i>=events.length?'↻ Replay again':'▶ Play';}
+ function step(){if(i>=events.length){pause();var d=document.getElementById('rpSpoiler');if(d)d.open=true;return;}
+  i++;render(events[i-1]);
+  if(i>=events.length){pause();var d2=document.getElementById('rpSpoiler');if(d2)d2.open=true;return;}
+  timer=setTimeout(step,1400/parseFloat(speedEl.value));}
+ play.addEventListener('click',function(){if(timer){pause();return;}
+  if(i>=events.length){i=0;rebuild();}
+  play.textContent='⏸ Pause';step();});
+ document.getElementById('rpNext').addEventListener('click',function(){pause();if(i<events.length){i++;render(events[i-1]);}});
+ document.getElementById('rpPrev').addEventListener('click',function(){pause();if(i>0){i--;rebuild();}});
+ document.getElementById('rpRestart').addEventListener('click',function(){pause();i=0;rebuild();});
+ speedEl.addEventListener('change',function(){if(timer){clearTimeout(timer);timer=setTimeout(step,1400/parseFloat(speedEl.value));}});
+ })();</script>`:'<p class="muted" style="text-align:center">Replay was not recorded for this older bout — result summary and scorecards below.</p>'}
+ <details id="rpSpoiler"><summary><b>🏁 Result, scorecards &amp; stats (spoiler — opens when replay finishes)</b></summary>
+ <p><b>${esc(summary)}</b></p><div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div>
+ <p class="muted">${r.finish?esc(r.finish.method)+' R'+r.finish.round+' '+clockFmt(r.finish.clock):'Decision'}</p>
  <h2>Fight stats</h2><div class="tablewrap"><table>${sigRow}</table></div>
  ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${esc(meName)} ${x.judges[0]} — ${x.judges[1]} ${esc(oppName)} <span class="muted">(knockdowns ${(x.kd||[0,0])[0]}-${(x.kd||[0,0])[1]}${x.ded&&(x.ded[0]||x.ded[1])?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
- <p><a class="btn" href="/dashboard">Back to my fighter</a></p></div>`);
+ </details><p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/bracket">Bracket</a> <a class="btn ghost" href="/dashboard">My fighter</a></p></div>`);
 }
 
 function recomputeGymRep(g){
@@ -1268,10 +1324,10 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/bracket'){
    const br=db.bracket;
    const adminHtml=user?.isAdmin?`<div class="card gold"><h3>👑 Admin/Founder only — Jay runs the bracket</h3>
-   <p class="muted">Seed/build pairs Jay vs Spider, Dylan vs Chad, Mason vs Bobby, Devon vs James (name lookup). Run matches in order QF1-QF4, SF1-SF2, Final — one at a time live, or the full bracket sequentially. Christmas Fri Dec 25, first bell 8:00 PM CT.</p>
+   <p class="muted">Seed/build pairs Jay vs Spider, Dylan vs Chad, Mason vs Bobby, Devon vs James (name lookup). Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, first bell 8:00 PM CT.</p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small">${br?'Re-seed bracket':'Seed / build bracket'}</button></form>
-   ${br&&nextBracketMatch(br)?`<form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run next: ${esc(nextBracketMatch(br).slot)}</button></form>
-   <form method="post" action="/admin/bracket-run-all" class="inline"><button class="btn small ghost">Run full bracket</button></form>`:''}
+   ${br&&nextBracketMatch(br)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next (5-min countdown)</button></form>
+   <form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(br).slot)}</button></form>`:''}
    ${br?.status==='complete'?'<p>✅ Bracket complete. Final winner took the biggest purse/Rep; top 4 semifinalists gifted gyms.</p>':''}</div>`:'';
    if(!br)return send(res,200,layout('Christmas Bracket',user,`<div class="card hero-card"><p class="eyebrow">8 fighters · open weight</p><h1>🎄 Christmas Bracket</h1>
    <p><b>${christmasCountdown()}</b></p>
@@ -1288,6 +1344,11 @@ const server=http.createServer(async(req,res)=>{
    ${semiNames.length?`<p>🏟️ <b>Gifted-gym semifinalists (${semiNames.length}/4):</b> ${semiNames.map(esc).join(' · ')}</p>`:''}
    ${br.finalWinnerName?`<p class="gold-text"><b>🎄 Final winner: ${esc(br.finalWinnerName)}</b> — biggest purse and Rep of the night. Top 4 leave gifted a gym to brand.</p>`:''}
    </div>
+   ${(()=>{const nx=nextBracketMatch(br),last=lastBracketMatch(br);
+     const nm=m=>m?[db.fighters.find(f=>f.id===m.aId)?.name||m.aName,db.fighters.find(f=>f.id===m.bId)?.name||m.bName].join(' vs '):'';
+     return pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
+      nextAt:br.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/bracket-announce-next',
+      runAction:'/admin/bracket-run-next',runLabel:nx?.slot,doneText:'Bracket complete — top 4 gifted gyms, final winner took biggest purse/Rep.'});})()}
    ${adminHtml}
    <h2 class="page-title">🎄 Bracket tree</h2>${bracketTreeHtml(br)}`));
   }
@@ -1299,11 +1360,16 @@ const server=http.createServer(async(req,res)=>{
      if(lg&&lg.name!==wg.name){gymScore[lg.name]=gymScore[lg.name]||{w:0,l:0,pts:0};gymScore[lg.name].l++;}}
    const gymHtml=Object.keys(gymScore).length?`<div class="card"><h3>🏟️ Gym vs Gym — Christmas Card team score</h3>${Object.entries(gymScore).sort((a,b)=>b[1].pts-a[1].pts).map(([n,v])=>`<div class="slotrow"><span>${esc(n)}</span><b>${v.w}W-${v.l}L · ${v.pts} pts</b></div>`).join('')}<p class="muted">Win 3 pts, finish +1. Winning gym draws sponsor heat.</p></div>`:'';
    let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);
-     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>`:''}</div>`;}).join('')
+     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    return send(res,200,layout('Christmas Card',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.some(f=>f.pro)?'Weekly official pro card':'Regional Showcase Card'} · ${esc(card.status)}</p><h1>🎄 ${db.fighters.some(f=>f.pro)?'Christmas Card':'Christmas Regional Showcase'}</h1><p><b>${christmasCountdown()}</b></p>
    <p class="lead">Moved up from Saturday as our Christmas gift. Approach locks <b>Fri Dec 25, 6:00 PM CT</b>. First bell <b>Fri Dec 25, 8:00 PM CT</b>. Best callouts from tonight fill this card.</p>
-   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Christmas strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy.</p>${cardHtml}${gymHtml}<div class="card gold"><h2>🎄 Christmas Bracket — 8 fighters, open weight</h2>${bracketTreeHtml(db.bracket,true)}<p><a class="btn" href="/bracket">View full bracket</a></p></div></div>`));
+   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card — <b>one fight at a time</b>, Preliminaries to Main Event. Announce, run one, replay, next bell. Christmas strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
+     const nm=bt=>bt?[db.fighters.find(f=>f.id===bt.aId)?.name||'TBA',db.fighters.find(f=>f.id===bt.bId)?.name||'TBA'].join(' vs '):'';
+     return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
+      nextAt:card.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/card-announce-next',
+      runAction:'/admin/card-run-next',runLabel:nx?.slot,doneText:'Card complete. Every replay is above.'}):'';})()}
+   ${cardHtml}${gymHtml}<div class="card gold"><h2>🎄 Christmas Bracket — 8 fighters, open weight</h2>${bracketTreeHtml(db.bracket,true)}<p><a class="btn" href="/bracket">View full bracket</a></p></div></div>`));
   }
 
   if(p==='/callouts'){
@@ -1880,11 +1946,13 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/admin/card-build" class="inline"><button class="btn small">Build card</button></form>
    <form method="post" action="/admin/card-publish" class="inline"><button class="btn small ghost">Publish</button></form>
    <form method="post" action="/admin/card-lock" class="inline"><button class="btn small ghost">Lock</button></form>
-   <form method="post" action="/admin/card-run" class="inline"><button class="btn small red">Run card</button></form></div>
+   <form method="post" action="/admin/card-announce-next" class="inline"><button class="btn small ghost">📣 Announce next fight</button></form>
+   <form method="post" action="/admin/card-run-next" class="inline"><button class="btn small red">▶ Run ONE fight (next)</button></form>
+   <p class="muted">Fight by fight only — no run-all. Replay posts after each fight, then announce the next.</p></div>
    <div class="card"><h3>🎄 Christmas Bracket — Fri Dec 25, 8 PM CT</h3><p class="muted">Status: <b>${esc(db.bracket?.status||'not seeded')}</b>${db.bracket?` · semifinalists gifted gyms: ${db.bracket.semifinalistIds.length}/4${db.bracket.finalWinnerName?' · final winner '+esc(db.bracket.finalWinnerName):''}`:' · 8 fighters, open weight, top 4 semifinalists gifted a gym to brand, no belt/champion.'}</p>
    <p><a class="btn small" href="/bracket">Open bracket</a></p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small ghost">Seed / build</button></form>
-   ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">Run next: ${esc(nextBracketMatch(db.bracket).slot)}</button></form><form method="post" action="/admin/bracket-run-all" class="inline"><button class="btn small">Run full bracket</button></form>`:''}</div>
+   ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next</button></form><form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(db.bracket).slot)}</button></form>`:''}</div>
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
    <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form></div>
    <div class="card"><h3>💰 Award purse (testing/admin)</h3><form method="post" action="/admin/purse" class="form">
@@ -1971,7 +2039,13 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      if(p==='/admin/card-publish'){db.card.status='published';const txt='🥊 SATURDAY CARD PUBLISHED — '+db.card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);return bt.slot+': '+(a?.name||'TBA')+' vs '+(b?.name||'TBA');}).join(' · ')+' · Approach lock Sat 6 PM CT, first bell 8 PM CT.';
        wire(txt);const f0=db.fighters.find(f=>f.id===db.card.bouts[0]?.aId);if(f0)discordEvent('major_fight',f0,txt.slice(0,280),[]);audit(user.email,'card publish');}
      if(p==='/admin/card-lock'){db.card.status='locked';wire('🔒 Christmas Card approaches locked.');audit(user.email,'card lock');}
-     if(p==='/admin/card-run'){for(const bt of db.card.bouts){if(bt.result)continue;const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);if(!A||!B)continue;
+     if(p==='/admin/card-announce-next'){const nx=db.card.bouts.find(bt=>!bt.result);
+       if(!nx)return errPage(res,user,'No next fight to announce — card complete or not built.','/card');
+       db.card.nextFightAt=new Date(Date.now()+5*60000).toISOString();db.card.status='live';
+       const a=db.fighters.find(f=>f.id===nx.aId),bb=db.fighters.find(f=>f.id===nx.bId);
+       const txt=`📣 NEXT FIGHT IN 5 MINUTES — ${nx.slot}: ${a?.name||'TBA'} vs ${bb?.name||'TBA'}! Get to the Card tab, viewers earn fighters PPV FXP win or lose.`;
+       wire(txt);if(a)discordEvent('major_fight',a,txt,[]);audit(user.email,'card announce next '+nx.slot);}
+     if(p==='/admin/card-run'||p==='/admin/card-run-next'){let ranCard=0;for(const bt of db.card.bouts){if(bt.result)continue;const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);if(!A||!B)continue;
        const r=simBout(A,B),fightKey='sat-'+A.id+'-'+B.id+'-'+Date.now();
        const missA=A.weight>(FRAME[A.division]?.w[1]??999),missB=B.weight>(FRAME[B.division]?.w[1]??999);
        let purseA=10000+(r.winner==='me'?10000:0),purseB=10000+(r.winner==='opp'?10000:0);
@@ -1999,8 +2073,14 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        bt.result=announceFightResult(A,B,r,'saturday');A.pro=B.pro=true;const views=db.card.totalViews||0;const bonus=views>=100?10:views>=25?5:1;A.fxp=(A.fxp||0)+bonus;B.fxp=(B.fxp||0)+bonus;bt.viewers=views;bt.ppvBonus=bonus;wire(`👀 PPV BONUS — ${A.name} and ${B.name} +${bonus} FXP (${views} card views).`);
        const gate=views*100,totalFans=Math.max(1,(A.fans||0)+(B.fans||0));
        for(const F of[A,B]){const g=gymOf(F);if(g&&!g.local){const share=Math.round(gate*((F.fans||0)/totalFans));g.treasury=(g.treasury||0)+share;if(share)wire(`🎟️ GATE — ${g.name} +${money(share)} gate share (${F.name} fans).`);}}
-       runSponsorWars();}
-       db.card.status='complete';db.settings.week++;wire('🎄 Christmas Card complete. Results in Pro Results.');audit(user.email,'card run');}
+       bt.boutId=db.bouts.find(x=>x.fightKey===fightKey&&x.fighterId===A.id)?.id||null;bt.at=new Date().toISOString();
+       db.card.nextFightAt=null;ranCard++;runSponsorWars();break;}
+       if(!ranCard)return errPage(res,user,'No runnable fight left on the card.','/card');
+       if(db.card.bouts.every(bt=>bt.result)){db.card.status='complete';db.settings.week++;wire('🎄 Christmas Card complete. Results in Pro Results.');}
+       else{db.card.status='live';const nx=db.card.bouts.find(bt=>!bt.result);
+         wire(`⏭️ NEXT UP — ${nx.slot}: ${db.fighters.find(f=>f.id===nx.aId)?.name||'TBA'} vs ${db.fighters.find(f=>f.id===nx.bId)?.name||'TBA'}. Watch the replay, next bell announced soon.`);}
+       audit(user.email,'card run ONE fight');}
+     await saveCritical();return redirect(res,'/card#live-pacing');
    }
    if(p==='/admin/draft-bid'){const lot=db.draftLots.find(l=>l.id===+b.lotId&&l.status==='open');const g=db.gyms.find(x=>x.id===+b.gymId);
      if(lot&&g&&!g.local){lot.currentBid=(lot.currentBid||1)+1;lot.leaderGymId=g.id;lot.bids.push({gymId:g.id,bid:lot.currentBid,at:new Date().toISOString()});audit(user.email,'draft bid '+lot.fighterName);}}
@@ -2021,15 +2101,25 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        if(!built.ok)return errPage(res,user,'Could not seed bracket — fighter not found by name: '+built.missing.join(', ')+'. Check signed fighter names, then seed again.','/bracket');
        audit(user.email,'bracket seed/build');
      }
-     if(p==='/admin/bracket-run-next'||p==='/admin/bracket-run-all'){
+     if(p==='/admin/bracket-run-all')
+       return errPage(res,user,'Run-all is disabled. Bracket runs fight by fight: announce next, run ONE, replay, repeat.','/bracket');
+     if(p==='/admin/bracket-announce-next'){
        if(!db.bracket)return errPage(res,user,'Seed the bracket first.','/bracket');
-       let ran=0,next;
-       while((next=nextBracketMatch(db.bracket))){
-         runBracketMatch(db.bracket,next);ran++;
-         if(p==='/admin/bracket-run-next')break;
-       }
-       if(!ran)return errPage(res,user,db.bracket.status==='complete'?'Bracket already complete.':'No runnable match — waiting on fighters to advance.','/bracket');
-       audit(user.email,(p==='/admin/bracket-run-all'?'bracket run all ('+ran+' matches)':'bracket run next'));
+       const nx=nextBracketMatch(db.bracket);
+       if(!nx)return errPage(res,user,'No next match to announce.','/bracket');
+       db.bracket.nextFightAt=new Date(Date.now()+5*60000).toISOString();
+       const a=db.fighters.find(f=>f.id===nx.aId),bb=db.fighters.find(f=>f.id===nx.bId);
+       const txt=`📣 NEXT FIGHT IN 5 MINUTES — Christmas Bracket ${nx.slot}: ${a?.name||nx.aName||'TBA'} vs ${bb?.name||nx.bName||'TBA'}!${nx.round==='QF'?' Winner is top 4 and gifted a gym.':''} Get to the Card tab.`;
+       wire(txt);if(a)discordEvent('major_fight',a,txt,[]);audit(user.email,'bracket announce next '+nx.slot);
+     }
+     if(p==='/admin/bracket-run-next'){
+       if(!db.bracket)return errPage(res,user,'Seed the bracket first.','/bracket');
+       const next=nextBracketMatch(db.bracket);
+       if(!next)return errPage(res,user,db.bracket.status==='complete'?'Bracket already complete.':'No runnable match — waiting on fighters to advance.','/bracket');
+       runBracketMatch(db.bracket,next);db.bracket.nextFightAt=null;
+       const nx2=nextBracketMatch(db.bracket);
+       if(nx2)wire(`⏭️ NEXT UP — Christmas Bracket ${nx2.slot}: ${db.fighters.find(f=>f.id===nx2.aId)?.name||nx2.aName||'TBA'} vs ${db.fighters.find(f=>f.id===nx2.bId)?.name||nx2.bName||'TBA'}. Watch the replay, next bell announced soon.`);
+       audit(user.email,'bracket run ONE fight '+next.slot);
      }
      await saveCritical();return redirect(res,'/bracket');
    }
