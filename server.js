@@ -48,17 +48,26 @@ const WALKONS=[{name:'Hank Keller',style:'BJJ'},{name:'Rudy Pence',style:'Wrestl
 const SPONSORS=[{name:'Apex Fuel',tendency:'Striking',boost:'Camp striking + exposure'},{name:'IronWorks Recovery',tendency:'Conditioning',boost:'Recovery + camp conditioning'},
 {name:'Mat Kings',tendency:'Grappling',boost:'Grappling camp boost'},{name:'Clinch Culture',tendency:'Clinch',boost:'Clinch camp boost'},{name:'Ghost Step Athletics',tendency:'Defense & Movement',boost:'Defense/movement camp boost'}];
 const GYM_SPECIALTIES=Object.keys(ATTRS).concat(['Counter Fighting']);
+/* The owner elects the specialty — facilities follow THEIR election,
+   never the template shell they happened to claim. */
+const GYM_SPECIALTY_FACILITIES={Striking:['Heavy bags','Boxing ring','Film room'],
+ Grappling:['Mats','Cage wall','Recovery tubs'],Clinch:['Clinch cage','Heavy bags','Strength corner'],
+ 'Defense & Movement':['Footwork lab','Film room','Mats'],
+ Conditioning:['Strength & conditioning','Recovery tubs','Heavy bags'],
+ 'Counter Fighting':['Film room','Footwork lab','Reaction wall']};
+const gymFacilitiesFor=specialty=>[...(GYM_SPECIALTY_FACILITIES[specialty]||['Open mat','Cage','Film room'])];
+const gymSpecialtyMatches=(gym,group,attr)=>!!gym&&(gym.specialty===group||(gym.specialty==='Counter Fighting'&&attr==='Counter Timing'));
 /* Six template gyms built and on standby for the Christmas winners.
-   Each is a ready shell (specialty, facilities, founding treasury on
-   handover). A winner submits Name + Logo + Color and gets the keys:
-   the template becomes their branded gym, no build wait. */
-const GYM_TEMPLATES=[
- {key:'template-1',templateName:'Template Gym 1 · Striking Forge',specialty:'Striking',logo:'🥊',color:'#c8102e',facilities:['Heavy bags','Boxing ring','Film room'],tagline:'Hands-first camp. Bags, ring, film.'},
- {key:'template-2',templateName:'Template Gym 2 · Grappling Den',specialty:'Grappling',logo:'🤼',color:'#1450b4',facilities:['Mats','Cage wall','Recovery tubs'],tagline:'Wrestling and BJJ room. Mats for days.'},
- {key:'template-3',templateName:'Template Gym 3 · Clinch Works',specialty:'Clinch',logo:'🧱',color:'#ff6a00',facilities:['Clinch cage','Heavy bags','Strength corner'],tagline:'Dirty-boxing factory against the fence.'},
- {key:'template-4',templateName:'Template Gym 4 · Ghost Defense Lab',specialty:'Defense & Movement',logo:'👻',color:'#6a1bb0',facilities:['Footwork lab','Film room','Mats'],tagline:'Hit and do not get hit. Movement first.'},
- {key:'template-5',templateName:'Template Gym 5 · Conditioning Foundry',specialty:'Conditioning',logo:'⚙️',color:'#0a7a42',facilities:['Strength & conditioning','Recovery tubs','Heavy bags'],tagline:'Gas tank wins fights. Engine room.'},
- {key:'template-6',templateName:'Template Gym 6 · Counter Lab',specialty:'Counter Fighting',logo:'🎯',color:'#c9a227',facilities:['Film room','Footwork lab','Reaction wall'],tagline:'Make them miss, make them pay. Timing first.'}];
+   Each is ONLY a ready shell — no specialty, no direction baked in.
+   The keys are the winner's: they elect the gym's specialty/strength
+   themselves at handover (Name + Logo + Color + Specialty) and can
+   change it later from their dashboard. Nobody is forced into a
+   category they did not choose. */
+const GYM_TEMPLATES=[1,2,3,4,5,6].map(n=>({key:'template-'+n,
+ templateName:'Template Gym '+n+' · Open Shell',specialty:null,logo:'🏟️',
+ color:['#c8102e','#1450b4','#ff6a00','#6a1bb0','#0a7a42','#c9a227'][n-1],
+ facilities:['Open mat','Cage','Film room'],
+ tagline:'Open shell, keys ready. Owner elects the specialty — the direction is yours.'}));
 const GYM_LOGOS=['🥊','🤼','🧱','👻','⚙️','🔥','🐺','🦁','🐉','⚡','👑','🏴‍☠️','🦅','🐂','💀'];
 const LOOK={skin:['#f2c79b','#e0aa72','#c07f4a','#8a5527','#5d3a1e'],hairStyle:['short','slick','afro','dreads','ponytail','mohawk','braid','bald'],
 hairColor:['#14141c','#3a2415','#7a4a21','#c9a227','#b03a2e','#2e5fb0','#e8e8e8'],kit:['#c8102e','#f5c542','#1450b4','#0a7a42','#6a1bb0','#111318','#e8e8e8','#ff6a00'],
@@ -663,13 +672,16 @@ const GAMEPLANS=['Target head','Target body','Target legs','Defend takedown','Cl
 const WALKOUT_SONGS=['Arena Rock Anthem','Heavy Bass Walkout','Old School Hip-Hop','Metal Entrance','Cinematic Orchestra','Reggaeton Energy','Country Grit','Silent Assassin (no music)'];
 function sponsorScore(g,sp){const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
  const tendency=roster.filter(f=>f.campFocus===sp.tendency||(ATTRS[sp.tendency]&&attrAvg(f,sp.tendency)>=35)).length;
- return Math.round(tendency*15+roster.reduce((a,f)=>a+(f.fans||0),0)/50+roster.reduce((a,f)=>a+(f.reputation||0),0)*2+(g.reputation||0)*20+roster.reduce((a,f)=>a+f.wins,0)*3);}
+ return Math.round((g.specialty===sp.tendency||(g.specialty==='Counter Fighting'&&sp.tendency==='Defense & Movement')?25:0)+tendency*15+roster.reduce((a,f)=>a+(f.fans||0),0)/50+roster.reduce((a,f)=>a+(f.reputation||0),0)*2+(g.reputation||0)*20+roster.reduce((a,f)=>a+f.wins,0)*3);}
 function sponsorStandings(sp){return db.gyms.filter(g=>!g.local).map(g=>({g,score:sponsorScore(g,sp)})).sort((a,b)=>b.score-a.score);}
 function ensureGymTemplates(){
  db.gymTemplates=db.gymTemplates||[];
  for(const def of GYM_TEMPLATES){
-  if(!db.gymTemplates.some(t=>t.key===def.key))
-   db.gymTemplates.push({...def,facilities:[...def.facilities],status:'standby',ownerFighterId:null,reservedForFighterId:null,gymId:null});}
+  const t=db.gymTemplates.find(x=>x.key===def.key);
+  if(!t)db.gymTemplates.push({...def,facilities:[...def.facilities],status:'standby',ownerFighterId:null,reservedForFighterId:null,gymId:null});
+  else{/* shell only: strip any baked-in specialty/direction from older seeds */
+   t.templateName=def.templateName;t.specialty=null;t.facilities=[...def.facilities];t.tagline=def.tagline;
+   if(t.status!=='handed-over')t.logo=def.logo;}}
  return db.gymTemplates;}
 const availableGymTemplates=()=>ensureGymTemplates().filter(t=>t.status==='standby');
 function sponsorWarsActive(){return db.settings.sponsorWarsStatus==='active';}
@@ -682,7 +694,7 @@ function activateSponsorWars(reason,fighter){
  wire(txt);if(fighter)discordEvent('major_fight',fighter,txt.slice(0,280),[]);
  return true;}
 /* Keys handover: a template shell becomes the winner's branded gym the
-   moment Name + Logo + Color are submitted (gifted winners) or the
+   moment Name + Logo + Color + elected Specialty are submitted (gifted winners) or the
    founder approves a paid/earned application. Seamless: treasury,
    roster, owner contract and Sponsor Wars activation in one step. */
 function launchGymFromTemplate(f,opts={}){
@@ -692,10 +704,10 @@ function launchGymFromTemplate(f,opts={}){
  const name=String(opts.name||'New Gym').trim().slice(0,50)||'New Gym';
  const logo=String(opts.logo||tpl?.logo||'🏟️').trim().slice(0,8)||'🏟️';
  const color=/^#[0-9a-fA-F]{6}$/.test(opts.color||'')?opts.color:(tpl?.color||'#f5c542');
- const specialty=GYM_SPECIALTIES.includes(opts.specialty)?opts.specialty:(tpl?.specialty||'Striking');
+ const specialty=GYM_SPECIALTIES.includes(opts.specialty)?opts.specialty:'Striking'; /* owner-elected; template never decides */
  const g={id:nid(),name,logo,color,templateKey:tpl?.key||null,templateName:tpl?.templateName||null,
   ownerId:f.userId,ownerFighterId:f.id,specialty,reputation:1,treasury:50000,roster:[f.id],
-  sponsor:null,sponsorFightsLeft:0,facilities:tpl?[...tpl.facilities]:['Heavy bags','Mats','Film room'],
+  sponsor:null,sponsorFightsLeft:0,facilities:gymFacilitiesFor(specialty),specialtyElectedAt:new Date().toISOString(),
   arrears:0,keysHandedOverAt:new Date().toISOString()};
  removeFromGymRosters(f);db.gyms.push(g);
  f.gymId=g.id;f.gymEligible=false;f.freeAgent=false;f.pro=true;
@@ -704,9 +716,9 @@ function launchGymFromTemplate(f,opts={}){
  if(opts.gifted)f.giftedGymClaimed=true;
  const auctionSettle=settleAuctionOnGymLaunch(g);
  if(tpl){tpl.status='handed-over';tpl.ownerFighterId=f.id;tpl.gymId=g.id;
-  tpl.brandedName=name;tpl.brandedLogo=logo;tpl.brandedColor=color;tpl.handedOverAt=g.keysHandedOverAt;}
- wire(`🔑 KEYS HANDOVER — ${logo} ${name} is open! ${f.name} ${opts.gifted?'won a Christmas Card gym':'earned gym ownership'} and branded ${tpl?tpl.templateName:'a new gym'} in ${color}. Specialty ${specialty}, $50,000 founding stake in treasury${auctionSettle.escrow?` (${money(auctionSettle.escrow)} silent-auction escrow held, ${money(g.treasury)} available)`:''}. ${auctionOpen()?'Christmas losers are in the 12-hour silent auction at /auction — sealed bids, one fighter per gym, no free agency.':auctionSettle.signed.length?'Auction fighter signed on handover.':'Recruiting open.'}`);
- discordEvent('major_fight',f,`🔑 KEYS HANDOVER — ${logo} ${name} launched by ${f.name}! ${specialty} gym, treasury funded, silent auction at /auction.`,['Gym Owner','Head Coach','Pro Fighter']);
+  tpl.brandedName=name;tpl.brandedLogo=logo;tpl.brandedColor=color;tpl.electedSpecialty=specialty;tpl.handedOverAt=g.keysHandedOverAt;}
+ wire(`🔑 KEYS HANDOVER — ${logo} ${name} is open! ${f.name} ${opts.gifted?'won a Christmas Card gym':'earned gym ownership'} and branded ${tpl?tpl.templateName:'a new gym'} in ${color}. Owner-elected specialty ${specialty} (the keys are theirs — changeable anytime), $50,000 founding stake in treasury${auctionSettle.escrow?` (${money(auctionSettle.escrow)} silent-auction escrow held, ${money(g.treasury)} available)`:''}. ${auctionOpen()?'Christmas losers are in the 12-hour silent auction at /auction — sealed bids, one fighter per gym, no free agency.':auctionSettle.signed.length?'Auction fighter signed on handover.':'Recruiting open.'}`);
+ discordEvent('major_fight',f,`🔑 KEYS HANDOVER — ${logo} ${name} launched by ${f.name}! Owner-elected ${specialty} gym, treasury funded, silent auction at /auction.`,['Gym Owner','Head Coach','Pro Fighter']);
  discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} is now a professional gym owner with ${logo} ${name}.`,['Pro Fighter','Gym Owner']);
  activateSponsorWars('first pro gym keys handed over',f);
  return g;}
@@ -741,7 +753,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-christmas-12-jay-in-6-gyms';
+const SITE_VERSION='2026-12-24-gym-owner-elects-specialty';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -1509,7 +1521,7 @@ function buildChristmasBracket(){
  const txt='🎄 CHRISTMAS CARD SEEDED — '+(plan.jayIn?'Jay is IN, even field, he fights on the card he runs':plan.jayOut?'Jay is out, odd signed total, he sits so the field stays even':'Jay runs the card')
   +'. '+plan.fighterCount+' fighters, '+plan.matchCount+' match'+(plan.matchCount===1?'':'es')
   +(bye?' + a bye for '+bye.name+' (odd field — the bye is the '+ordinal(plan.gymCount)+' gym recipient)':'')
-  +'. '+plan.winnerCount+' WINNERS, '+plan.gymCount+' GYMS: every match winner is gifted a template gym with keys ready (Name, Logo and Color submission, no $75k gate). No belt, no champion crowned. '
+  +'. '+plan.winnerCount+' WINNERS, '+plan.gymCount+' GYMS: every match winner is gifted a template gym with keys ready (Name, Logo, Color and Specialty submission, no $75k gate). No belt, no champion crowned. '
   +smokeTxt+'Ranking + weight class after the smoke; open weight only where unavoidable. Card placement by total callout Rep on the line (higher Rep = higher placement, main event last), ranking breaks Rep ties. '
   +matches.map(m=>m.slot+' ('+m.cardLabel+', ⭐ '+(m.repOnLine||0)+' Rep on the line): '+m.aName+' vs '+m.bName).join(' · ')
   +'. Fight by fight Christmas Fri Dec 25, 8 PM CT — announce, run ONE, replay, next bell.';
@@ -1525,8 +1537,8 @@ function giftBracketGym(f,reason){
  const already=!!f.giftedGym;f.giftedGym=true;
  if(!already){
   const why=reason||'won their Christmas Card match';
-  wire(`🏟️ GIFTED GYM — ${f.name} ${why} and is gifted a template gym with the keys ready: submit Name, Logo and Color on your dashboard and the keys hand over instantly, no $75k gate. ${db.bracket?.gymCount||''} winners, ${db.bracket?.gymCount||''} gyms.`);
-  discordEvent('pro_promotion',f,`🏟️ GIFTED GYM — ${f.name} ${why} and is gifted a template gym — keys ready on Name, Logo and Color submission.`,['Pro Fighter','Gym Owner Eligible']);
+  wire(`🏟️ GIFTED GYM — ${f.name} ${why} and is gifted a template gym with the keys ready: submit Name, Logo, Color and your elected Specialty on your dashboard and the keys hand over instantly, no $75k gate. ${db.bracket?.gymCount||''} winners, ${db.bracket?.gymCount||''} gyms.`);
+  discordEvent('pro_promotion',f,`🏟️ GIFTED GYM — ${f.name} ${why} and is gifted a template gym — keys ready on Name, Logo, Color and Specialty submission.`,['Pro Fighter','Gym Owner Eligible']);
  }
  return!already;
 }
@@ -1555,7 +1567,7 @@ function completeChristmasProTransition(br){
   freeAgents:[],auctionPool:auctionPool.map(f=>f.name),
   auctionClosesAt:auction?auction.closesAt:null,at:now};
  db.settings.christmasProTransitionAt=now;
- activateSponsorWars('Christmas Card winners announced — '+winners.length+' gifted gyms, keys ready for Name, Logo and Color submissions',winners[0]||participants[0]);
+ activateSponsorWars('Christmas Card winners announced — '+winners.length+' gifted gyms, keys ready for Name, Logo, Color and Specialty submissions',winners[0]||participants[0]);
  wire(`⬆️ CHRISTMAS CARD PRO TRANSITION — All ${participants.length} participants are now professional fighters. Winners gifted gyms: ${winners.map(f=>f.name).join(' · ')||'none'}. Losers enter the 12-hour SILENT AUCTION pool (no free agency): ${auctionPool.map(f=>f.name).join(' · ')||'none'}. Regional circuit goes back to newcomers, who complete their Regional journey before applying to become Pro. Auction winners sign for ${PRO_CONTRACT_FIGHTS} fights, ${PRO_GYM_CUT}% of every purse to their gym treasury, then re-sign or head back to the independent market.`);
  return br.proTransition;
 }
@@ -1632,7 +1644,7 @@ function runBracketMatch(br,m){
   br.status='complete';br.completedAt=new Date().toISOString();
   const transition=completeChristmasProTransition(br);
   const gymNames=br.giftedGymIds.map(id=>db.fighters.find(f=>f.id===id)?.name).filter(Boolean);
-  const txt=`🎄 CHRISTMAS CARD COMPLETE — ${gymNames.length} gym${gymNames.length===1?'':'s'} gifted: ${gymNames.join(' · ')}. ${br.winnerCount||gymNames.length} winners, ${br.gymCount||gymNames.length} gyms${br.bye?' ('+(br.matchCount||gymNames.length-1)+' match winners + the bye)':''}. No belt, no champion crowned — every winner leaves with template gym keys ready — Name, Logo and Color submission hands them over.${transition?` All ${transition.participants.length} participants are now Pro fighters; losers (${transition.auctionPool.join(' · ')||'none'}) enter the 12-hour silent auction — sealed bids at /auction, no free agency.`:''}`;
+  const txt=`🎄 CHRISTMAS CARD COMPLETE — ${gymNames.length} gym${gymNames.length===1?'':'s'} gifted: ${gymNames.join(' · ')}. ${br.winnerCount||gymNames.length} winners, ${br.gymCount||gymNames.length} gyms${br.bye?' ('+(br.matchCount||gymNames.length-1)+' match winners + the bye)':''}. No belt, no champion crowned — every winner leaves with template gym keys ready — Name, Logo, Color and Specialty submission hands them over.${transition?` All ${transition.participants.length} participants are now Pro fighters; losers (${transition.auctionPool.join(' · ')||'none'}) enter the 12-hour silent auction — sealed bids at /auction, no free agency.`:''}`;
   wire(txt);discordEvent('major_fight',advancer,txt.slice(0,280),[]);
  }else if(m.round==='F'){
   br.status='complete';br.completedAt=new Date().toISOString();
@@ -2017,7 +2029,7 @@ const server=http.createServer(async(req,res)=>{
     return `<div class="card"><h3>🤝 ${esc(sp.name)}</h3><p>Tendency <b>${esc(sp.tendency)}</b> · Camp boost: ${esc(sp.boost)}<br>
     <span class="muted">${holder?`With <b>${esc(holder.name)}</b> · ${holder.sponsorFightsLeft} fights left on 3-fight term · $2,500 treasury payment per card`:active?'Open — battling now, winner picked automatically on card run':'⏸️ Standby — activates automatically when the Christmas winners are announced'}</span></p>
     ${stand.length?stand.slice(0,4).map((x,i)=>`<div class="slotrow"><span>#${i+1} ${esc(x.g.name)} ${stars(x.g.reputation)}</span><b>Score ${x.score}</b></div>`).join(''):empty('🏟️','No pro gyms yet','Sponsors battle once gyms launch. Local Gym is not eligible.')}</div>`;}).join('');
-   return send(res,200,layout('Sponsor Wars',user,`<h1 class="page-title">⚔️ Sponsor Wars</h1><p class="lead">Five founding sponsors battle automatically on gym tendency, fans, Rep and star rating. No manual assignment, ever. Pros only through gym association, 3-fight terms, then reset and battle again.</p><div class="card ${active?'gold':''}"><h3>${active?'⚔️ Sponsor Wars ACTIVE':'⏸️ Sponsor Wars on STANDBY'}</h3><p>${active?'Activated '+(db.settings.sponsorWarsActivatedAt?new Date(db.settings.sponsorWarsActivatedAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT':'')+(db.settings.sponsorWarsReason?' — '+esc(db.settings.sponsorWarsReason):'')+'. Sponsors claim gyms automatically on card runs.':'The five sponsors are signed and waiting. The moment the Christmas Card winners are announced, Sponsor Wars switches itself on — winners brand their template gyms (Name, Logo, Color), keys hand over, and sponsors start battling for those gyms. Nothing for anyone to remember to flip.'}</p></div><section class="grid">${secs}</section>`));
+   return send(res,200,layout('Sponsor Wars',user,`<h1 class="page-title">⚔️ Sponsor Wars</h1><p class="lead">Five founding sponsors battle automatically on gym tendency, fans, Rep and star rating. No manual assignment, ever. Pros only through gym association, 3-fight terms, then reset and battle again.</p><div class="card ${active?'gold':''}"><h3>${active?'⚔️ Sponsor Wars ACTIVE':'⏸️ Sponsor Wars on STANDBY'}</h3><p>${active?'Activated '+(db.settings.sponsorWarsActivatedAt?new Date(db.settings.sponsorWarsActivatedAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT':'')+(db.settings.sponsorWarsReason?' — '+esc(db.settings.sponsorWarsReason):'')+'. Sponsors claim gyms automatically on card runs.':'The five sponsors are signed and waiting. The moment the Christmas Card winners are announced, Sponsor Wars switches itself on — winners brand their template gyms (Name, Logo, Color) and elect the specialty themselves, keys hand over, and sponsors start battling for those gyms. Nothing for anyone to remember to flip.'}</p></div><section class="grid">${secs}</section>`));
   }
   if(p==='/bracket'){
    const br=db.bracket,sum=christmasCardSummary();
@@ -2030,13 +2042,13 @@ const server=http.createServer(async(req,res)=>{
    if(!br)return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${sum.totalSigned} signed · ${sum.fighterCount} on the card · ranking seeds · weight class where possible</p><h1>🎄 Christmas Card — ${sum.winnerCount} Winners, ${sum.gymCount} Gyms</h1>
    <p><b>${christmasCountdown()}</b></p>
    <p class="lead">One night, fight by fight Christmas Day. ${jayCardText(sum)}. 🔥 Accepted callouts seed first, that smoke is booked together, then ranking by Elo + weight class. Placement: higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. Weight classes kept where possible; open weight only where unavoidable.</p>
-   <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo and Color, no $75k gate.${sum.bye?' Odd field: the bye is the '+ordinal(sum.gymCount)+' gym recipient.':''} There is <b>no belt and no champion crowned</b>.</p>
+   <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo, Color and your elected Specialty, no $75k gate.${sum.bye?' Odd field: the bye is the '+ordinal(sum.gymCount)+' gym recipient.':''} There is <b>no belt and no champion crowned</b>.</p>
    ${bracketTreeHtml(null)}${adminHtml||'<p class="muted">Bracket seeds once Admin/Founder builds it.</p>'}</div>`));
    const semiNames=(br.giftedGymIds||br.semifinalistIds||[]).map(id=>db.fighters.find(f=>f.id===id)?.name).filter(Boolean);
    return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${br.fighterCount||sum.fighterCount} fighters · ranking seeds · ${esc(br.status)}</p><h1>🎄 Christmas Card — ${sum.winnerCount} Winners, ${sum.gymCount} Gyms</h1>
    <p><b>${christmasCountdown()}</b></p>
    <p class="lead">One night, Christmas Fri Dec 25, first bell 8:00 PM CT, fight by fight. ${jayCardText(sum)}. 🔥 Accepted callouts seeded first, then ranking + weight class; open weight only where unavoidable. Placement by total callout Rep on the line — higher Rep, higher placement, main event last; ranking breaks Rep ties.</p>
-   <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo and Color, no $75k gate.${br.bye?' Odd field: <b>'+esc(br.bye.name)+'</b> has the bye and is the '+ordinal(sum.gymCount)+' gym recipient.':''} <b>No belt, no champion crowned.</b></p>
+   <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo, Color and your elected Specialty, no $75k gate.${br.bye?' Odd field: <b>'+esc(br.bye.name)+'</b> has the bye and is the '+ordinal(sum.gymCount)+' gym recipient.':''} <b>No belt, no champion crowned.</b></p>
    <p class="muted">Purse: ${money(10000)} show / ${money(10000)} win every match, plus FXP and Rep. Win and the gym is yours to brand. <b>When the card completes, all participants turn Pro</b> — winners gifted gyms, losers into a 12-hour sealed silent auction (no free agency). Regional returns to newcomers.</p>${br.proTransitionAt?`<p>⬆️ <b>Pro transition complete:</b> ${(br.proParticipantIds||[]).length} participants are Pro fighters; ${(br.auctionPoolIds||[]).length} losers are in the <a href="/auction">12-hour silent auction</a> (sealed bids ${money(AUCTION_MIN)}–${money(AUCTION_MAX)}, one fighter per gym, ${PRO_CONTRACT_FIGHTS}-fight contracts, ${PRO_GYM_CUT}% purse to gym treasury).</p>`:''}
    ${semiNames.length?`<p>🏟️ <b>Gifted gyms (${semiNames.length}/${br.gymCount||sum.gymCount}):</b> ${semiNames.map(esc).join(' · ')}</p>`:''}
    </div>
@@ -2192,7 +2204,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>${PRO_CONTRACT_FIGHTS} fights.</b> Sign with a gym and you are theirs for ${PRO_CONTRACT_FIGHTS} official Pro fights. After fight ${PRO_CONTRACT_FIGHTS}, re-sign with that gym, sign somewhere else, or head back into the independent free-agent market. Gym owners are not tied down by a fighter contract — it is their gym.</p></div>
    <div class="card"><h3>🏆 How do I own a gym?</h3>
    <p>Win a gifted-gym match, earn it in the invitational, or bank <b>${money(75000)}</b> in earned purse money (${money(50000)} founding stake into treasury + ${money(25000)} league founding fee) and apply.</p>
-   <p><b>🔑 Six template gyms are already built and on standby</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning and Counter Fighting shells with facilities ready. A Christmas winner picks a template and submits their <b>Name, Logo and Color</b> on their dashboard, and the keys hand over on the spot: branded gym, $50,000 treasury, silent auction escrow settles against the treasury. No build wait.</p></div>
+   <p><b>🔑 Six template gyms are already built and on standby</b> — open shells only, no specialty baked in. The keys are the winner's: they submit <b>Name, Logo and Color</b> and <b>elect the gym's specialty/strength themselves</b> (Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting) on their dashboard, and the keys hand over on the spot: branded gym, facilities fitted to their election, $50,000 treasury. Owners can change specialty later anytime — nobody is forced into a category they did not choose.</p></div>
    <div class="card"><h3>⚔️ When do Sponsor Wars start?</h3>
    <p>Sponsor Wars sits on <b>standby</b> until the Christmas winners are announced, then it <b>activates automatically</b>. The five founding sponsors battle for the new gyms on tendency, fans, Rep and star rating — 3-fight terms, $2,500 treasury camp support per card, camp boost for signed fighters. Nobody assigns a sponsor by hand.</p></div>
    <div class="card"><h3>⚡ How does energy work?</h3>
@@ -2209,9 +2221,9 @@ const server=http.createServer(async(req,res)=>{
     <p class="muted">Roster ${roster.length}/16 · Facilities: ${esc((g.facilities||[]).join(', ')||'Basic')}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
     ${roster.length?roster.slice(0,8).map(f=>`<div class="slotrow"><span>${esc(f.name)} <span class="muted">${esc(proStatusLabel(f))}</span></span><b>OVR ${f.ovr}</b></div>`).join(''):empty('🥋','Roster open','Christmas losers arrive by silent auction — one fighter per gym, '+PRO_CONTRACT_FIGHTS+'-fight contracts.')}</div>`;}).join('')}</section>
    <div class="card gold"><h2>🔑 Template Gyms — Keys Ready (${availableGymTemplates().length} on standby)</h2>
-   <p>${GYM_TEMPLATES.length} gyms are built and waiting for the Christmas winners. Win your match, submit your <b>Name, Logo and Color</b>, and the keys hand over instantly — branded gym, $50,000 founding treasury, Sponsor Wars ${sponsorWarsActive()?'active and battling for gyms':'switches on automatically when winners are announced'}.</p>
+   <p>${GYM_TEMPLATES.length} open shells are built and waiting for the Christmas winners — template is only a shell, no specialty forced. Win your match, submit your <b>Name, Logo and Color</b>, <b>elect your specialty</b>, and the keys hand over instantly — the keys are yours, branded gym, $50,000 founding treasury, Sponsor Wars ${sponsorWarsActive()?'active and battling for gyms':'switches on automatically when winners are announced'}. Owners can change specialty later from their dashboard.</p>
    <section class="grid">${ensureGymTemplates().map(t=>`<div class="card gym" style="border-top:4px solid ${esc(t.brandedColor||t.color)}"><h3>${esc(t.brandedLogo||t.logo)} ${esc(t.brandedName||t.templateName)}</h3>
-   <p>${esc(t.tagline)}</p><p class="muted">Specialty <b>${esc(t.specialty)}</b> · Facilities: ${esc(t.facilities.join(', '))}<br>
+   <p>${esc(t.tagline)}</p><p class="muted">Specialty <b>${t.electedSpecialty?esc(t.electedSpecialty)+' (owner-elected)':'Owner elects at handover'}</b> · Shell facilities: ${esc(t.facilities.join(', '))}<br>
    ${t.status==='handed-over'?'🔑 Keys handed over'+(t.ownerFighterId?' to <b>'+esc(db.fighters.find(f=>f.id===t.ownerFighterId)?.name||'its winner')+'</b>':''):t.status==='reserved'?'⏳ Reserved — application in founder review':'⏸️ Standby — keys ready for a winner'}</p></div>`).join('')}</section></div>
    <div class="card gold"><h2>🔨 Silent Auction Pool / Pro Free Agents (${freeAgents.length})</h2>
    <p>Christmas Card losers are <b>not free agents</b> — they go through the <a href="/auction">12-hour silent auction</a>: sealed treasury bids ${money(AUCTION_MIN)}–${money(AUCTION_MAX)}, one fighter per gym. Unsigned Pros outside the auction live here. After ${PRO_CONTRACT_FIGHTS} fights a signed fighter can re-sign or head back to the independent market.</p>
@@ -2601,7 +2613,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const elapsed=Date.now()-(f.lastCreditAt||Date.now()),earned=Math.floor(elapsed/(6*3600e3));
    if(earned>0){f.credits=Math.min(10,(f.credits||0)+earned);f.lastCreditAt=Date.now();saveDB();}
    const today=chicagoDay(),practiced=f.lastPracticeDay===today;
-   const trainLeft=3-(f.trainDay===today?f.trainCount||0:0),gym=gymOf(f);
+   const trainLeft=3-(f.trainDay===today?f.trainCount||0:0),gym=gymOf(f),myGym=db.gyms.find(g=>!g.local&&g.ownerFighterId===f.id)||null;
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
    const journey=regionalJourney(f),proApp=(db.proApplications||[]).find(a=>a.fighterId===f.id&&a.status==='pending');
    return send(res,200,layout('My Fighter',user,`${christmasRepHtml(f)}
@@ -2618,7 +2630,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="card gold"><h3>${f.pro?'⬆️ Professional Fighter':'🥋 Regional Journey → Apply Pro'}</h3>
    <p><b>${esc(proStatusLabel(f))}</b> · ${esc(gym.name)}</p>
    ${f.pro?`<p>${ownsGym(f)?'You own your gym. Signed fighters send '+PRO_GYM_CUT+'% of purse to your treasury for equipment, facilities and reputation. Your Christmas fighter arrives by silent auction — sealed bids at /auction, one fighter per gym.'
-     :f.giftedGym&&!f.giftedGymClaimed?'Christmas Card winner — your gym is gifted and a template shell is on standby with the keys ready. Pick your template below and submit your Name, Logo and Color: keys hand over on the spot. Losers from the card enter the 12-hour silent auction — bid sealed at /auction, one fighter per gym, no free agency.'
+     :f.giftedGym&&!f.giftedGymClaimed?'Christmas Card winner — your gym is gifted and a template shell is on standby with the keys ready. Pick a shell below, submit your Name, Logo and Color, and elect your gym specialty yourself — the template forces nothing, the keys are yours: keys hand over on the spot. Losers from the card enter the 12-hour silent auction — bid sealed at /auction, one fighter per gym, no free agency.'
      :hasActiveContract(f)?'Tied to '+esc(gym.name)+' for '+contractFightsLeft(f)+' more fight'+(contractFightsLeft(f)===1?'':'s')+'. Show/win purse per card, '+PRO_GYM_CUT+'% to gym treasury, 90% in your pocket toward gym ownership. After fight '+PRO_CONTRACT_FIGHTS+': re-sign or independent market.'
      :f.auctionPool?'You are in the 12-hour silent auction pool. Gym owners are bidding sealed from treasury ('+money(AUCTION_MIN)+'–'+money(AUCTION_MAX)+'); winning bid is your signing bonus on a '+PRO_CONTRACT_FIGHTS+'-fight, '+PRO_GYM_CUT+'%-cut contract. No free agency, no offers to accept — the auction decides.':f.auctionPendingGym?'Auction assigned: your signing bonus is paid and you sign the moment your gym owner claims their keys. '+PRO_CONTRACT_FIGHTS+' fights, '+PRO_GYM_CUT+'% of purse to gym treasury.':'You are on the independent market. Gym owners can offer you a '+PRO_CONTRACT_FIGHTS+'-fight contract. Signed Pros earn show/win purse with '+PRO_GYM_CUT+'% to the gym treasury.'}</p>
    <p><a class="btn small" href="/auction">🔨 Silent Auction</a><a class="btn small ghost" href="/free-agency">🤝 Free Agency</a> <a class="btn small ghost" href="/gyms">🏟️ Gyms</a> <a class="btn small ghost" href="/faq">❓ Pro FAQ</a></p>`
@@ -2635,15 +2647,19 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="check ${f.energy>=100?'done':''}"><span>⚡ Energy ${f.energy??100}%</span><b>${energyText(f)}</b></div>
    <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${f.pro||regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${f.pro?'Pro — Regional is for newcomers':regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
    <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
-   ${f.giftedGym&&!f.giftedGymClaimed?'<p><b>🔑 You won on the Christmas Card — a template gym is on standby with your keys ready.</b> Pick your template, submit your Name, Logo and Color below, and the keys hand over instantly: no $75,000 purse gate, nothing reserved from your purse, $50,000 founding treasury inside.</p>':''}
+   ${f.giftedGym&&!f.giftedGymClaimed?'<p><b>🔑 You won on the Christmas Card — a template gym is on standby with your keys ready.</b> Pick a shell, submit your Name, Logo and Color below and elect your specialty yourself — template is only a shell, the keys are yours — and the keys hand over instantly: no $75,000 purse gate, nothing reserved from your purse, $50,000 founding treasury inside.</p>':''}
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)${f.giftedGym?' · gate waived for your gifted gym':''}</p>
    ${(f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)?`<form method="post" action="/apply-gym" class="form">
-     <label>Template gym (keys ready)<select name="templateKey">${availableGymTemplates().map(t=>`<option value="${t.key}">${t.logo} ${esc(t.templateName)} — ${esc(t.facilities.join(', '))}</option>`).join('')||'<option value="">All '+GYM_TEMPLATES.length+' templates claimed — standard shell</option>'}</select></label>
+     <label>Template shell (keys ready — specialty is yours to elect)<select name="templateKey">${availableGymTemplates().map(t=>`<option value="${t.key}">${t.logo} ${esc(t.templateName)} — open shell, no specialty forced</option>`).join('')||'<option value="">All '+GYM_TEMPLATES.length+' shells claimed — standard shell</option>'}</select></label>
      <label>Gym name<input name="gymName" required maxlength="50" placeholder="Your gym name"></label>
      <label>Logo<select name="logo">${GYM_LOGOS.map(l=>`<option>${l}</option>`).join('')}</select></label>
      <label>Color<input type="color" name="color" value="#f5c542"></label>
-     <label>Specialty<select name="specialty">${GYM_SPECIALTIES.map(s=>`<option>${s}</option>`).join('')}</select></label>
-     <button class="btn">${f.giftedGym&&!f.giftedGymClaimed?'🔑 Submit Name, Logo &amp; Color — hand me the keys':'Apply to Own a Gym'}</button></form>`:''}</div>
+     <label>Elect your gym specialty / strength (your call — changeable later)<select name="specialty" required><option value="" disabled selected>Elect your specialty — keys are yours</option>${GYM_SPECIALTIES.map(s=>`<option>${s}</option>`).join('')}</select></label>
+     <button class="btn">${f.giftedGym&&!f.giftedGymClaimed?'🔑 Submit Name, Logo, Color &amp; Specialty — hand me the keys':'Apply to Own a Gym'}</button></form>`:''}
+   ${myGym?`<form method="post" action="/gym-specialty" class="form"><h3>🔑 ${esc(myGym.logo||'🏟️')} ${esc(myGym.name)} — your keys, your direction</h3>
+     <p class="muted">Current specialty <b>${esc(myGym.specialty)}</b> · Facilities: ${esc((myGym.facilities||[]).join(', '))}. The template was only a shell — elect a new specialty/strength anytime and facilities + training bonus follow your election.</p>
+     <label>Elect gym specialty<select name="specialty" required>${GYM_SPECIALTIES.map(s=>`<option ${s===myGym.specialty?'selected':''}>${s}</option>`).join('')}</select></label>
+     <button class="btn small">Change my gym specialty</button></form>`:''}</div>
    <div class="actions">
    <form method="post" action="/practice"><button class="btn" ${practiced?'disabled':''}>${practiced?'✓ Practice done — resets 5 AM CST':'🥋 Daily practice'}</button></form>
    <form method="post" action="/recover"><button class="btn ghost" ${f.recoverDay===today?'disabled':''}>${f.recoverDay===today?'🧊 Recovery used — +5%/hr passive':'🧊 Recovery block — instant refill to 100%'}</button></form>
@@ -2716,7 +2732,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(!target)return errPage(res,user,'Pick a specific attribute to train — all 25 are listed by group on your dashboard.','/dashboard');
    const group=attrGroupOf(target),cap=attrCapOf(f);
    if((f.attrs[target]??30)>=cap)return errPage(res,user,target+' is already at your '+f.style+' cap of '+cap+'. Pick another attribute — session not used.','/dashboard');
-   const gym=gymOf(f),sponsorBoost=SPONSORS.some(sp=>sp.name===gym.sponsor&&sp.tendency===group)?1:0,specialtyBonus=(gym.specialty===group?1:0)+(f.campFocus===group?1:0)+sponsorBoost;
+   const gym=gymOf(f),sponsorBoost=SPONSORS.some(sp=>sp.name===gym.sponsor&&sp.tendency===group)?1:0,specialtyBonus=(gymSpecialtyMatches(gym,group,target)?1:0)+(f.campFocus===group?1:0)+sponsorBoost;
    f.trainCount++;spendEnergy(f,12);
    let gain=0;
    if((f.credits||0)>0){f.credits--;const before=f.attrs[target]??30;
@@ -2754,24 +2770,35 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const r=simBout(f,opp);spendEnergy(f,25);f.fxp=(f.fxp||0)+3;
    f.lastRegionalDay=regWin.key;const summary=recordBout(f,opp.name+' (walk-on)',r,'regional',0,{opponent:opp});await saveCritical();
    return send(res,200,boutPage(user,'Regional walk-on · dynamic simulation · 3 x 5:00',summary,r,f,opp));}
+  if(p==='/gym-specialty'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   const g=db.gyms.find(x=>!x.local&&x.ownerFighterId===f.id);
+   if(!g)return errPage(res,user,'Only a gym owner can elect a gym specialty — win or earn your keys first.','/gyms');
+   const b=await body(req);
+   if(!GYM_SPECIALTIES.includes(b.specialty))return errPage(res,user,'Elect a specialty: Striking, Grappling, Clinch, Defense & Movement, Conditioning or Counter Fighting.','/dashboard');
+   const from=g.specialty;g.specialty=b.specialty;g.facilities=gymFacilitiesFor(b.specialty);
+   g.specialtyElectedAt=new Date().toISOString();g.specialtyChanges=(g.specialtyChanges||0)+1;
+   const tpl=ensureGymTemplates().find(t=>t.key===g.templateKey);if(tpl)tpl.electedSpecialty=b.specialty;
+   wire(`🔑 ${g.name} direction change — owner ${f.name} elected ${b.specialty} specialty${from&&from!==b.specialty?' (was '+from+')':''}. The keys are theirs; facilities and training bonus follow the election.`);
+   audit(user.email,'gym specialty elected '+g.name+' '+b.specialty);await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/apply-gym'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    if(ownsGym(f))return errPage(res,user,'You already own a gym. One set of keys per fighter.','/gyms');
    if(!f.giftedGym&&!f.earlyGymAdoption&&(!f.gymEligible||(f.purse||0)<75000))return errPage(res,user,'Gym ownership gate is $75,000 earned purse money. Keep grinding.','/dashboard');
    const b=await body(req);
    const gymName=String(b.gymName||'').trim().slice(0,50);
-   if(!gymName)return errPage(res,user,'Your gym needs a name — Name, Logo and Color get you the keys.','/dashboard');
+   if(!gymName)return errPage(res,user,'Your gym needs a name — Name, Logo, Color and your elected Specialty get you the keys.','/dashboard');
+   if(!GYM_SPECIALTIES.includes(b.specialty))return errPage(res,user,'Elect your gym specialty yourself — the template is only a shell and forces no category. Pick Striking, Grappling, Clinch, Defense & Movement, Conditioning or Counter Fighting.','/dashboard');
    const templates=ensureGymTemplates();
    const tpl=templates.find(t=>t.key===b.templateKey)||null;
    if(tpl&&tpl.status!=='standby')return errPage(res,user,tpl.templateName+' was just claimed. Pick another template — keys are first come.','/dashboard');
    const branding={name:gymName,logo:String(b.logo||tpl?.logo||'🏟️').slice(0,8),
      color:/^#[0-9a-fA-F]{6}$/.test(b.color||'')?b.color:(tpl?.color||'#f5c542'),
-     specialty:GYM_SPECIALTIES.includes(b.specialty)?b.specialty:(tpl?.specialty||'Striking'),
+     specialty:b.specialty, /* owner-elected, validated above */
      templateKey:tpl?.key||null};
    if(f.giftedGym&&!f.giftedGymClaimed){
      const g=launchGymFromTemplate(f,{...branding,gifted:true});
      audit(user.email,'keys handover '+g.name);await saveCritical();
      return send(res,200,layout('Keys handed over',user,`<div class="card narrow" style="border-top:6px solid ${esc(g.color)}"><h1>🔑 ${esc(g.logo)} ${esc(g.name)}</h1>
-     <p><b>The keys are yours, ${esc(f.name)}.</b> ${esc(g.templateName||'Your gym')} is now branded your way: ${esc(g.specialty)} specialty, facilities ${esc(g.facilities.join(', '))}, <b>${money(g.treasury)} founding treasury</b>.</p>
+     <p><b>The keys are yours, ${esc(f.name)}.</b> ${esc(g.templateName||'Your gym')} was only a shell — now branded your way with your elected <b>${esc(g.specialty)}</b> specialty, facilities ${esc(g.facilities.join(', '))}, <b>${money(g.treasury)} founding treasury</b>. Change specialty anytime from your dashboard.</p>
      <p>Losers from the Christmas Card are in the 12-hour silent auction. Bid sealed (${money(AUCTION_MIN)}–${money(AUCTION_MAX)} treasury escrow) for exactly one fighter on a ${PRO_CONTRACT_FIGHTS}-fight contract (${PRO_GYM_CUT}% of purse to your treasury) and Sponsor Wars ${sponsorWarsActive()?'is active — sponsors are battling for gyms like yours':'activates automatically when winners are announced'}.</p>
      <p><a class="btn" href="/auction">🔨 Bid in the silent auction</a> <a class="btn ghost" href="/gyms">🏟️ See the gyms</a></p></div>`));}
    if(db.applications.some(a=>a.fighterId===f.id&&a.status==='pending'))return errPage(res,user,'Application already pending founder review. Funds reserved.','/dashboard');
