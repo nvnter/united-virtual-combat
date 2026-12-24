@@ -449,7 +449,7 @@ function scoreCriteria(a,b,dedA=0,dedB=0){
 }
 function simBout(me,opp,opts={}){
  const F=[me,opp];
- const rt=F.map(f=>({stamina:100,head:0,body:0,leg:0,hurt:0,corner:{}}));
+ const rt=F.map(f=>({stamina:Math.max(35,Math.min(100,f.energy??100)),head:0,body:0,leg:0,hurt:0,corner:{}}));
  const rounds=[],events=[];let pokes=[0,0],total=[0,0],finish=null;
  const totals=[blankCriteria(),blankCriteria()];
  const ev=(round,clock,state,side,text,kind='action')=>{
@@ -986,9 +986,9 @@ const server=http.createServer(async(req,res)=>{
    let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);
      return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>`:''}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
-   return send(res,200,layout('Saturday Card',user,`<div class="card hero-card"><p class="eyebrow">Weekly official card · ${esc(card.status)}</p><h1>🥊 Saturday Card</h1>
+   return send(res,200,layout('Saturday Card',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.some(f=>f.pro)?'Weekly official pro card':'Regional Showcase Card'} · ${esc(card.status)}</p><h1>🥊 ${db.fighters.some(f=>f.pro)?'Saturday Card':'Regional Showcase'}</h1>
    <p class="lead">Approach locks <b>Saturday 6:00 PM CST</b>. First bell <b>8:00 PM CST</b>. One official bout per fighter per week.</p>
-   <p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order.</p>${cardHtml}</div>`));
+   <p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Saturday strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy. Manual Regional bout Saturday costs 25 energy before the card.</p>${cardHtml}</div>`));
   }
 
   if(p==='/gyms'){
@@ -1255,7 +1255,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>
    <div class="check ${trainLeft<=0?'done':''}"><span>🏋️ Training sessions</span><b>${3-trainLeft} / 3</b></div>
    <div class="check ${f.recoverDay===today?'done':''}"><span>🧊 Recovery block</span><b>${f.recoverDay===today?'✓ Done':'Available'}</b></div>
-   <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
+   <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'+(new Date().toLocaleDateString('en-US',{timeZone:'America/Chicago',weekday:'short'})==='Sat'?' · ⚠️ Saturday: costs energy before Showcase':'')}</b></div></div></div>
    <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)</p>
    ${f.gymEligible?`<form method="post" action="/apply-gym" class="form"><label>Gym name<input name="gymName" required></label>
