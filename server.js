@@ -365,7 +365,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-rep-stake';
+const SITE_VERSION='2026-12-24-nav-callouts';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -384,7 +384,7 @@ ${user?`<a href="/dashboard" data-nav="/dashboard">${f?esc(f.name):'My Fighter'}
 <div><b>League</b><a href="/gyms">Gyms</a><a href="/rankings">Rankings</a><a href="/league">Invitational &amp; draft</a></div>
 <div><b>Community</b><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a><p class="muted">Practice 5 AM CST<br>Showdown 11:30 AM &amp; 6 PM CST<br>Card Sat 8 PM CST</p></div></div></footer>
 <nav class="bottomnav" aria-label="Primary">
-<a href="/" data-nav="/"><span>🏟️</span>Home</a><a href="/dashboard" data-nav="/dashboard"><span>🥊</span>Fighter</a><a href="/card" data-nav="/card"><span>📺</span>Card</a><a href="/gyms" data-nav="/gyms"><span>🏋️</span>Gyms</a><a href="/showdown" data-nav="/showdown"><span>🎲</span>Showdown</a></nav>
+<a href="/" data-nav="/"><span>🏟️</span>Home</a><a href="/dashboard" data-nav="/dashboard"><span>🥊</span>Fighter</a><a href="/card" data-nav="/card"><span>📺</span>Card</a><a href="/gyms" data-nav="/gyms"><span>🏋️</span>Gyms</a><a href="/callouts" data-nav="/callouts"><span>📣</span>Callouts</a></nav>
 </body></html>`;}
 function send(res,code,html,headers={}){res.writeHead(code,{'Content-Type':'text/html; charset=utf-8',...headers});res.end(html);}
 function redirect(res,to,headers={}){res.writeHead(302,{Location:to,...headers});res.end();}
