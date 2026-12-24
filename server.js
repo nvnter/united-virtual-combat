@@ -55,7 +55,7 @@ gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull',
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
 bouts:[],applications:[],draftLots:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
-audit:[],botKeys:{},seq:100,settings:{season:1,week:1,invitationalRun:false}};}
+audit:[],botKeys:{},discordEvents:[],seq:100,settings:{season:1,week:1,invitationalRun:false}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false};
 let driveAccessToken=null,driveTokenExp=0,driveTimer=null,driveUploading=false,driveDirty=false,driveInitPromise=null;
@@ -217,7 +217,7 @@ async function initDB(){
   console.log('DB: JSON file at',DB_PATH);
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.settings={...e.settings,...(db.settings||{})};db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.discordEvents=db.discordEvents||[];db.settings={...e.settings,...(db.settings||{})};db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -253,6 +253,14 @@ function syncPanel(user,f){
 }
 const dbKind=()=>pgPool?'postgres':driveConfigured()?'drive':'json';
 const nid=()=>db.seq++;
+function discordEvent(type,f,text,extraRoles=[]){
+ const u=db.users.find(x=>x.id===f.userId);
+ const roles=[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
+ db.discordEvents=db.discordEvents||[];
+ db.discordEvents.push({id:nid(),type,discord:u?.discord||null,fighter:f.name,division:f.division,
+  style:f.style,roles,text,at:new Date().toISOString(),delivered:false});
+ if(db.discordEvents.length>300)db.discordEvents=db.discordEvents.slice(-300);
+}
 function audit(actor,action){db.audit.push({id:nid(),actor,action,at:new Date().toISOString()});}
 function wire(text){db.wire.unshift({id:nid(),text,at:new Date().toISOString()});db.wire=db.wire.slice(0,50);}
 
@@ -269,6 +277,19 @@ function readSession(req){const m=(req.headers.cookie||'').match(/uvc_session=([
  const d=JSON.parse(Buffer.from(p,'base64url').toString());return d.exp>Date.now()?db.users.find(u=>u.id===d.uid)||null:null;}catch{return null;}}
 function chicagoDay(offsetH=5){return new Date(Date.now()-offsetH*3600e3).toLocaleDateString('en-CA',{timeZone:TZ});}
 function chicagoNow(){return new Date(new Date().toLocaleString('en-US',{timeZone:TZ}));}
+/* Regional gate: ONE walk-on per day, reset 5:00 PM America/Chicago.
+   Window key = Chicago date of (now - 17h), so 4:59 PM and 5:01 PM CT
+   fall in different windows. Saturday card is separate, unaffected. */
+function regionalWindow(now=new Date()){
+ const shifted=new Date(now.getTime()-17*3600e3);
+ const key=shifted.toLocaleDateString('en-CA',{timeZone:TZ});
+ // next 5pm CT: probe forward hour by hour (DST-safe enough for display)
+ let next=new Date(now.getTime()+3600e3);
+ for(let i=0;i<30;i++){const h=+next.toLocaleString('en-US',{timeZone:TZ,hour:'numeric',hour12:false});
+  if(h===17){next=new Date(next.getTime()- (next.getMinutes()*60+next.getSeconds())*1000);break;}
+  next=new Date(next.getTime()+3600e3);}
+ return{key,nextReset:next};}
+const regionalResetText=()=>regionalWindow().nextReset.toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT';
 const fighterOf=u=>u?db.fighters.find(f=>f.userId===u.id&&!f.retired):null;
 const gymOf=f=>db.gyms.find(g=>g.id===f.gymId)||db.gyms[0];
 function ovrOf(attrs){return Math.round(ALL_ATTRS.reduce((s,a)=>s+(attrs[a]||30),0)/ALL_ATTRS.length);}
@@ -331,113 +352,418 @@ function body(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.l
 const cookie=u=>({'Set-Cookie':`uvc_session=${signSession(u.id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30*86400}`});
 function errPage(res,user,msg,back='/'){return send(res,400,layout('Hold on',user,`<div class="card narrow"><h1>⚠️ Hold on</h1><p class="err">${esc(msg)}</p><p><a class="btn" href="${back}">Back</a></p></div>`));}
 
-/* ---------- fight engine: 1v1, 3 rounds, 10 turns each, 10-point must ---------- */
-const TURN_LINES={Striking:['lands a clean three-piece','touches them up with jabs and leg kicks','rips a body shot'],
-Grappling:['scores the takedown, settles on top','wins the scramble','threatens a deep submission'],
-Clinch:['unloads knees in the clinch','controls against the fence','lands a short elbow inside'],
-'Defense & Movement':['slips and counters','stuffs the attack, resets','escapes and reverses'],
-Conditioning:['pushes a brutal pace','surges late in the exchange','outworks them in the pocket']};
+/* ---------- WEBSITE fight engine: dynamic state-machine simulation ----------
+   Completely separate from Discord Showdown (3 fights, 10 dice turns per
+   fighter per round — that format lives in the bot and is unchanged here).
+   Website bouts are exchange-by-exchange over 3 x 5:00 rounds: distance,
+   pocket, clinch, cage, takedown attempts, top control, guard, mount/back,
+   scrambles and standups, driven by archetype tendencies, approach
+   (pace/range/grappling), all 25 attributes in context, frame, fatigue and
+   accumulated damage, with corner adjustments between rounds.
+
+   Judging — Unified Rules order:
+   Plan A: effective striking/grappling first, judged on impact of damage,
+           dominance and duration. A knockdown is a damage event inside
+           Plan A only: it usually wins a CLOSE round 10-9, it is never an
+           automatic 10-8, and it can lose the round when the other
+           fighter's Plan A damage/dominance/duration outweighs it.
+   Plan B: effective aggressiveness — ONLY if Plan A is even.
+   Plan C: fighting-area control — ONLY if Plan A and B are even.
+   10-8 = large-margin round: damage + dominance + duration together
+          (knockdowns are nowhere in the criteria; positional control
+          without damage is not a 10-8). 10-7 = total domination.
+   Knockdowns are rare: tuned ~0.4-0.6 per bout in even matchups
+   (heavyweight higher, flyweight lower), in line with real MMA
+   (~0.44/bout, ~36% of bouts have one). Eye poke: warning, then deduction. */
+const clampN=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+const logistic=x=>1/(1+Math.exp(-x));
+const pickW=pairs=>{let tot=0;for(const[,w]of pairs)tot+=Math.max(0,w);let r=Math.random()*tot;
+ for(const[k,w]of pairs){r-=Math.max(0,w);if(r<=0)return k;}return pairs[pairs.length-1][0];};
+const clockFmt=sec=>`${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,'0')}`;
 function attrAvg(f,group){const a=ATTRS[group];return a.reduce((s,x)=>s+(f.attrs?.[x]??30),0)/a.length;}
-/* Professional MMA judging (Unified Rules order):
-   1) Effective striking + effective grappling (primary)
-   2) Damage (knockdowns, wobbles, deep sub threats) — a knockdown is a major
-      damage event and usually wins a CLOSE round, but it is NOT automatic
-      10-8 and does NOT steal a round the other fighter otherwise dominated
-      with effective offense + control time.
-   3) Control time (top/clinch/cage) — breaks close rounds, can outweigh a
-      flash knockdown.
-   4) Aggression, then defense (last).
-   Judge points = 1.0*(striking+grappling) + 0.9*damage + controlSec/30
-   (cap 5 min) + 0.25*aggression + 0.2*defense.
-   10-8 only: 2+ knockdowns, OR knockdown + sustained dominance, OR
-   overwhelming damage/control with opponent offering little offense. */
-const blankCriteria=()=>({striking:0,grappling:0,damage:0,controlSec:0,aggression:0,defense:0,kd:0,wobbles:0,takedowns:0,subThreats:0});
-const judgePoints=c=>Math.round(((c.striking+c.grappling)+0.9*c.damage+Math.min(c.controlSec,300)/30+0.25*c.aggression+0.2*c.defense)*10)/10;
-function scoreCriteria(a,b,dedA=0,dedB=0){
- const pa=judgePoints(a),pb=judgePoints(b),margin=Math.abs(pa-pb);
- let judges;
- if(margin<1)judges=[10,10];
- else{const w=pa>pb?0:1,W=w===0?a:b,L=w===0?b:a;
-  const loserOffense=L.striking+L.grappling, winnerOffense=W.striking+W.grappling;
-  const overwhelming=margin>=24&&loserOffense<=0.45*Math.max(1,winnerOffense);
-  const kdDominance=W.kd>=1&&margin>=16&&W.controlSec>=60;
-  const controlDominance=W.controlSec>=180&&margin>=20&&loserOffense<=0.6*Math.max(1,winnerOffense);
-  const ten8=W.kd>=2||kdDominance||overwhelming||controlDominance;
-  judges=w===0?[10,ten8?8:9]:[ten8?8:9,10];}
- judges[0]=Math.max(7,judges[0]-dedA);judges[1]=Math.max(7,judges[1]-dedB);
- return{judges,points:[pa,pb],margin:Math.round(margin*10)/10};
+const A=(f,name)=>f.attrs?.[name]??30;
+/* Archetype tendency profile: how often this fighter chooses each lane. */
+const ARCH={
+ 'Striking':        {strike:1.5,kick:0.8,clinch:0.5,takedown:0.35,counter:0.8,pressure:1.0,sub:0.4,topStrike:0.8},
+ 'Kickboxing':      {strike:1.25,kick:1.7,clinch:0.7,takedown:0.3,counter:0.7,pressure:1.05,sub:0.35,topStrike:0.8},
+ 'Muay Thai':       {strike:0.92,kick:1.05,clinch:1.18,takedown:0.5,counter:0.6,pressure:1.15,sub:0.4,topStrike:0.9},
+ 'Clinch':          {strike:0.8,kick:0.5,clinch:2.1,takedown:0.9,counter:0.5,pressure:1.3,sub:0.6,topStrike:1.0},
+ 'Wrestling':       {strike:0.75,kick:0.35,clinch:1.0,takedown:2.3,counter:0.5,pressure:1.25,sub:0.7,topStrike:1.35},
+ 'BJJ':             {strike:0.65,kick:0.4,clinch:0.8,takedown:1.5,counter:0.7,pressure:0.85,sub:2.2,topStrike:0.7},
+ 'Sambo/Grappling': {strike:0.85,kick:0.55,clinch:1.15,takedown:1.9,counter:0.6,pressure:1.15,sub:1.5,topStrike:1.1},
+ 'Counter Fighting':{strike:1.05,kick:0.75,clinch:0.45,takedown:0.4,counter:2.4,pressure:0.8,sub:0.5,topStrike:0.8},
+ 'Hybrid/Counter':  {strike:1.05,kick:0.75,clinch:0.7,takedown:0.85,counter:1.5,pressure:0.9,sub:0.9,topStrike:1.0}};
+const archOf=f=>ARCH[f.style]||ARCH['Hybrid/Counter'];
+/* Approach strongly bends tendencies, stamina cost and risk. */
+function approachMods(f,corner){
+ const ap={...(f.approach||{}),...(corner||{})};
+ const m={volume:1,stamina:1,risk:1,takedown:1,clinch:1,outside:1,counter:1,aggression:1};
+ if(ap.pace==='Pressure'){m.volume=1.35;m.stamina=1.35;m.risk=1.2;m.aggression=1.5;m.counter=0.7;}
+ if(ap.pace==='Patient'){m.volume=0.72;m.stamina=0.72;m.risk=0.8;m.aggression=0.65;m.counter=1.35;}
+ if(ap.range==='Outside'){m.outside=1.5;m.clinch=0.55;m.takedown=0.75;}
+ if(ap.range==='Clinch'){m.outside=0.6;m.clinch=1.8;m.takedown=1.15;m.aggression=1.15;}
+ if(ap.grappling==='Avoid'){m.takedown=0.3;m.clinch*=0.7;}
+ if(ap.grappling==='Wrestle-heavy'){m.takedown=2.1;m.clinch*=1.25;m.stamina*=1.15;}
+ return m;
 }
+const weightFactor=f=>{const d=f.division||'';return d.includes('Heavyweight')?1.28:d.includes('Flyweight')?0.8:1;};
+const blankCriteria=()=>({striking:0,grappling:0,damage:0,controlSec:0,aggression:0,defense:0,kd:0,wobbles:0,
+ takedowns:0,subThreats:0,sigAtt:0,sigLand:0,powerLand:0,tdAtt:0,subAtt:0,impact:0,dominanceSec:0,cageSec:0,planA:0});
 const fmtControl=sec=>`${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,'0')}`;
-function applyTurn(c,group,tier,roll){
- // tier: spectacular|major|success ; maps action to judging criteria
- c.aggression+=tier==='spectacular'?2:1;
- if(group==='Grappling'){
-   if(tier==='spectacular'){c.grappling+=5;c.damage+=2;c.subThreats++;c.controlSec+=45;}
-   else if(tier==='major'){c.grappling+=3;c.takedowns++;c.controlSec+=75;}
-   else{c.grappling+=2;c.controlSec+=60;}
- }else if(group==='Clinch'){
-   if(tier==='spectacular'){c.grappling+=4;c.damage+=2;c.takedowns++;c.controlSec+=60;}
-   else if(tier==='major'){c.striking+=2;c.controlSec+=45;}
-   else{c.grappling+=1;c.controlSec+=75;}
- }else if(group==='Defense & Movement'){
-   if(tier==='spectacular'){c.striking+=4;if(roll>96){c.damage+=6;c.kd++;}else{c.damage+=3;c.wobbles++;}}
-   else if(tier==='major'){c.defense+=3;c.grappling+=1;c.controlSec+=15;}
-   else{c.defense+=2;}
- }else if(group==='Conditioning'){
-   if(tier==='spectacular'){c.striking+=4;if(roll>96){c.damage+=6;c.kd++;}else{c.damage+=3;c.wobbles++;}}
-   else if(tier==='major'){c.striking+=2;c.controlSec+=30;}
-   else{c.striking+=1;c.controlSec+=15;}
- }else{ // Striking
-   if(tier==='spectacular'){c.striking+=4;if(roll>96){c.damage+=6;c.kd++;}else{c.damage+=3;c.wobbles++;}}
-   else if(tier==='major'){c.striking+=3;if(roll>80){c.damage+=2;c.wobbles++;}}
-   else c.striking+=2;
- }
+/* Plan A points: impact (damage) + effective grappling + dominance/duration.
+   Positional control alone contributes only through active dominance time,
+   capped, so control without damage cannot manufacture a 10-8. */
+function planAPoints(c){
+ return Math.round((c.impact+c.grappling+Math.min(c.dominanceSec,300)/55)*10)/10;
+}
+const judgePoints=c=>planAPoints(c);
+function scoreCriteria(a,b,dedA=0,dedB=0){
+ const pa=planAPoints(a),pb=planAPoints(b);a.planA=pa;b.planA=pb;
+ const margin=Math.abs(pa-pb);let judges,basis;
+ if(margin>=1.2){basis='Plan A — effective striking/grappling (damage, dominance, duration)';
+  const w=pa>pb?0:1,W=w===0?a:b,L=w===0?b:a;
+  const ratio=Math.max(pa,pb)>0?Math.min(pa,pb)/Math.max(pa,pb):1;
+  const damageMargin=W.damage-L.damage;
+  const ten7=margin>=17&&ratio<=0.38&&W.dominanceSec>=170&&damageMargin>=7;
+  const ten8=!ten7&&margin>=8&&ratio<=0.62&&W.dominanceSec>=70&&damageMargin>=3.2;
+  judges=w===0?[10,ten7?7:ten8?8:9]:[ten7?7:ten8?8:9,10];
+ }else if(Math.abs(a.aggression-b.aggression)>=2){
+  basis='Plan B — effective aggressiveness (Plan A even)';
+  judges=a.aggression>b.aggression?[10,9]:[9,10];
+ }else if(Math.abs((a.cageSec+a.controlSec)-(b.cageSec+b.controlSec))>=45){
+  basis='Plan C — fighting-area control (Plan A and B even)';
+  judges=(a.cageSec+a.controlSec)>(b.cageSec+b.controlSec)?[10,9]:[9,10];
+ }else{basis='Even round — no Plan A, B or C edge';judges=[10,10];}
+ judges[0]=Math.max(7,judges[0]-dedA);judges[1]=Math.max(7,judges[1]-dedB);
+ return{judges,points:[pa,pb],margin:Math.round(margin*10)/10,basis};
 }
 function simBout(me,opp,opts={}){
- const rounds=[];let pokes=[0,0],total=[0,0];
- const fighters=[me,opp];
- for(let round=1;round<=3;round++){
-  const crit=[blankCriteria(),blankCriteria()];let ded=[0,0];const lines=[];
-  for(let turn=0;turn<10;turn++)for(const side of[0,1]){
-   const f=fighters[side],groups=Object.keys(ATTRS);
-   const group=groups[Math.floor(Math.random()*groups.length)];
-   const skill=attrAvg(f,group),defSkill=attrAvg(fighters[1-side],'Defense & Movement');
-   const pokeP=0.002+Math.max(0,45-(f.attrs?.['Punch Technique']??30))*0.0004;
-   if(Math.random()<pokeP){pokes[side]++;
-     if(pokes[side]===1)lines.push(`⚠️ Eye poke by ${f.name} — referee warning, recovery time.`);
-     else{ded[side]++;lines.push(`👁️ Eye poke #${pokes[side]} by ${f.name} — point deduction!`);}continue;}
-   const roll=Math.random()*100+(skill-38)-(defSkill-38)*0.35+((f.height||70)-(fighters[1-side].height||70))*0.15;
-   if(roll>93){applyTurn(crit[side],group,'spectacular',roll);
-     lines.push(crit[side].kd&&group!=='Grappling'&&group!=='Clinch'?`💥 ${f.name} drops them — knockdown!`:`${f.name} ${TURN_LINES[group][2]}.`);}
-   else if(roll>68){applyTurn(crit[side],group,'major',roll);if(turn%3===0)lines.push(`${f.name} ${TURN_LINES[group][Math.floor(Math.random()*3)]}.`);}
-   else if(roll>40)applyTurn(crit[side],group,'success',roll);
-   else{crit[side].aggression+=1;crit[1-side].defense+=1;} // ineffective offense; defender credited defense
+ const F=[me,opp];
+ const rt=F.map(f=>({stamina:100,head:0,body:0,leg:0,hurt:0,corner:{}}));
+ const rounds=[],events=[];let pokes=[0,0],total=[0,0],finish=null;
+ const totals=[blankCriteria(),blankCriteria()];
+ const ev=(round,clock,state,side,text,kind='action')=>{
+  const e={round,clock:Math.round(clock),clockFmt:clockFmt(clock),state,side,text,kind};
+  events.push(e);return e;};
+ for(let round=1;round<=3&&!finish;round++){
+  const crit=[blankCriteria(),blankCriteria()];let ded=[0,0];
+  const lines=[];let state='distance',topSide=null,clock=0;
+  const say=(side,text,kind)=>{const e=ev(round,clock,state,side,text,kind);
+   lines.push(`R${round} ${e.clockFmt} — ${text}`);};
+  say(null,`Round ${round}. ${F[0].name} vs ${F[1].name}, they meet in the center.`,'round');
+  const mods=[approachMods(F[0],rt[0].corner),approachMods(F[1],rt[1].corner)];
+  const fatigue=i=>clampN((100-rt[i].stamina)/100,0,1);
+  const eff=(i,name)=>A(F[i],name)*(1-0.32*fatigue(i))-(name.includes('Resilience')?0:rt[i].head*0.06);
+  function spend(i,amt){rt[i].stamina=clampN(rt[i].stamina-amt*mods[i].stamina*(1.25-(A(F[i],'Endurance')+A(F[i],'Energy Efficiency'))/160),4,100);}
+  function hurtCheck(att,def,powerKind){
+   // Rare knockdown: only on a clean power shot, scaled by division weight,
+   // power vs chin, accumulated head damage and fatigue.
+   const power=Math.max(A(F[att],'Punch Power'),A(F[att],'Kick Power'));
+   const chin=A(F[def],'Head Resilience');
+   let p=0.034*weightFactor(F[att])*Math.exp((power-chin)/20)
+     *(1+rt[def].head/110)*(1+0.7*fatigue(def))*(powerKind==='counter'?1.35:1);
+   if(Math.random()<p){
+    crit[att].kd++;crit[att].damage+=4.2;crit[att].impact+=4.2;rt[def].head+=16;rt[def].hurt=2;
+    say(att,`💥 ${F[att].name} drops ${F[def].name} — knockdown! ${F[def].name} scrambles back up, legs unsteady.`,'knockdown');
+    state='pocket';
+    const koP=clampN(0.085+rt[def].head/260+(power-chin)/220,0.04,0.42);
+    if(Math.random()<koP){finish={winner:att===0?'me':'opp',method:'KO',round,clock:Math.round(clock),
+      text:`${F[att].name} follows up and the referee waves it off — KO!`};
+     say(att,finish.text,'finish');}
+    return true;
+   }
+   if(Math.random()<0.05*weightFactor(F[att])*Math.exp((power-chin)/24)){
+    crit[att].wobbles++;crit[att].damage+=2.1;crit[att].impact+=2.1;rt[def].head+=7;rt[def].hurt=Math.max(rt[def].hurt,1);
+    say(att,`${F[att].name} wobbles ${F[def].name} with a clean power shot!`,'wobble');return true;
+   }
+   return false;
   }
-  const {judges,points}=scoreCriteria(crit[0],crit[1],ded[0],ded[1]);
-  total[0]+=judges[0];total[1]+=judges[1];
-  rounds.push({round,judges,kd:[crit[0].kd,crit[1].kd],ded,lines,criteria:crit,judgePoints:points});
+  function strikeExchange(att,def,opts2={}){
+   const arch=archOf(F[att]);
+   const kickBias=arch.kick/(arch.strike+arch.kick);
+   const isKick=Math.random()<kickBias*(opts2.clinch?0.25:1);
+   const volume=Math.max(1,Math.round((1+Math.random()*3.2)*mods[att].volume*(opts2.clinch?0.7:1)));
+   const tech=isKick?eff(att,'Kick Technique'):eff(att,'Punch Technique');
+   const combo=eff(att,'Combinations');
+   const defSkill=(eff(def,'Blocking')+eff(def,'Head Movement')+eff(def,'Footwork'))/3;
+   const reachEdge=((F[att].reach||70)-(F[def].reach||70))*0.35;
+   const rangeEdge=opts2.clinch?0:reachEdge*(mods[att].outside>1?1.4:1);
+   let landed=0,powerLanded=0;
+   for(let s=0;s<volume;s++){
+    crit[att].sigAtt++;
+    const pLand=clampN(logistic((tech+combo*0.4-defSkill*1.15+rangeEdge-6)/13)*(rt[def].hurt?1.25:1),0.08,0.82);
+    if(Math.random()<pLand){
+     landed++;crit[att].sigLand++;
+     const powerShot=Math.random()<clampN(0.16+ (Math.max(A(F[att],'Punch Power'),A(F[att],'Kick Power'))-40)/160,0.08,0.4);
+     if(powerShot){powerLanded++;crit[att].powerLand++;}
+     const target=Math.random();
+     const dmg=(powerShot?1.55:0.62)*(0.75+Math.max(A(F[att],'Punch Power'),A(F[att],'Kick Power'))/110);
+     crit[att].impact+=dmg;crit[att].damage+=dmg*0.8;
+     if(target<0.62)rt[def].head+=dmg*2.1;else if(target<0.84)rt[def].body+=dmg*2.4;else rt[def].leg+=dmg*2.2;
+     if(powerShot&&hurtCheck(att,def,opts2.counter?'counter':'power'))return{landed,powerLanded,interrupted:true};
+    }else crit[def].defense+=0.35;
+   }
+   crit[att].striking+=landed*0.55+powerLanded*0.9;
+   crit[att].aggression+=mods[att].aggression*(landed?1:0.45);
+   spend(att,0.55*volume+(isKick?0.35:0));
+   if(landed>=2||powerLanded>=1){
+    const what=isKick?(Math.random()<0.5?'chopping leg kicks':'a thudding body kick')
+      :(powerLanded?'a clean power combination':'a crisp combination');
+    say(att,`${F[att].name} lands ${what} (${landed}/${volume} significant).`,powerLanded?'power':'strike');
+   }else if(Math.random()<0.3){
+    say(def,`${F[def].name} slips and blocks — ${F[att].name}'s shots find air.`,'defense');
+   }
+   // Counter window for counter archetypes / patient approach
+   if(!finish&&landed===0&&Math.random()<0.34*archOf(F[def]).counter*mods[def].counter){
+    say(def,`${F[def].name} counters over the top!`,'counter');
+    strikeExchangeCounter(def,att);
+   }
+   return{landed,powerLanded};
+  }
+  function strikeExchangeCounter(att,def){
+   crit[att].sigAtt++;
+   const pLand=clampN(logistic((eff(att,'Counter Timing')+eff(att,'Punch Technique')*0.5-eff(def,'Head Movement'))/12),0.15,0.8);
+   if(Math.random()<pLand){
+    crit[att].sigLand++;crit[att].powerLand++;crit[att].striking+=1.4;
+    crit[att].impact+=1.9;crit[att].damage+=1.5;rt[def].head+=4.5;crit[att].aggression+=0.6;
+    hurtCheck(att,def,'counter');
+   }
+   spend(att,0.5);
+  }
+  function takedown(att,def,fromClinch){
+   crit[att].tdAtt++;crit[att].aggression+=1.1*mods[att].aggression;
+   const chain=archOf(F[att]).takedown>1.4;
+   let p=clampN(logistic((eff(att,'Takedowns')*1.15+(fromClinch?eff(att,'Clinch Control')*0.4:0)
+     -eff(def,'Takedown Defense')*1.2-((F[def].weight||155)-(F[att].weight||155))*0.05-4)/12),0.06,0.86);
+   spend(att,2.1);spend(def,1.1);
+   if(Math.random()<p){
+    crit[att].takedowns++;crit[att].grappling+=1.8;crit[att].impact+=0.5;
+    topSide=att;state=Math.random()<0.3?'guard':'top';
+    say(att,`${F[att].name} ${fromClinch?'trips them down from the clinch':'changes levels and completes the takedown'} — ${state==='guard'?'into guard':'settles on top'}.`,'takedown');
+    return true;
+   }
+   crit[def].defense+=1.2;crit[def].grappling+=0.7;
+   say(def,`${F[def].name} sprawls and stuffs the ${chain?'first shot — chain wrestling coming':'takedown'}.`,'defense');
+   if(chain&&Math.random()<0.45&&clock<285){
+    clock+=6;say(att,`${F[att].name} re-shoots immediately, driving through the hips!`,'takedown');
+    if(Math.random()<p*0.85){crit[att].takedowns++;crit[att].grappling+=1.8;topSide=att;state='top';
+     say(att,`Second effort pays — ${F[att].name} puts ${F[def].name} on their back.`,'takedown');return true;}
+   }
+   state=Math.random()<0.4?'cage':'distance';
+   return false;
+  }
+  function groundPhase(){
+   const att=topSide,def=1-att;if(att===null){state='distance';return;}
+   const dur=10+Math.random()*22;clock+=dur;
+   crit[att].controlSec+=dur;
+   const active=Math.random()<clampN(0.45+archOf(F[att]).topStrike*0.22+archOf(F[att]).sub*0.1,0.3,0.92);
+   if(active)crit[att].dominanceSec+=dur*0.62;
+   spend(att,dur*0.045);spend(def,dur*0.07);
+   const action=pickW([
+    ['advance',0.9+archOf(F[att]).sub*0.25],['groundStrike',archOf(F[att]).topStrike],
+    ['sub',archOf(F[att]).sub*0.55],['hold',active?0.35:1.1]]);
+   if(action==='advance'){
+    const p=clampN(logistic((eff(att,'Top Control')-eff(def,'Ground Escapes'))/11),0.12,0.85);
+    if(Math.random()<p){state=state==='guard'?'top':(Math.random()<0.55?'mount':'back');
+     crit[att].grappling+=1.25;crit[att].dominanceSec+=6;
+     say(att,`${F[att].name} advances to ${state==='back'?'back control — hooks in':state} — heavy pressure.`,'advance');}
+    else say(def,`${F[def].name} frames and keeps ${F[att].name} from advancing.`,'defense');
+   }else if(action==='groundStrike'){
+    const shots=2+Math.floor(Math.random()*4);let landed=0;
+    for(let s=0;s<shots;s++){crit[att].sigAtt++;
+     if(Math.random()<clampN(logistic((eff(att,'Top Control')+eff(att,'Punch Power')*0.4-eff(def,'Blocking'))/13),0.15,0.8)){
+      landed++;crit[att].sigLand++;const dmg=state==='mount'||state==='back'?1.25:0.8;
+      crit[att].impact+=dmg;crit[att].damage+=dmg*0.85;rt[def].head+=dmg*2.3;}}
+    crit[att].striking+=landed*0.5;crit[att].aggression+=0.9;
+    if(landed)say(att,`${F[att].name} postures and lands ${landed} heavy ground strikes.`,'power');
+    if(rt[def].head>95&&Math.random()<0.16){finish={winner:att===0?'me':'opp',method:'TKO',round,clock:Math.round(clock),
+     text:`Unanswered ground strikes — referee stops it. TKO for ${F[att].name}!`};say(att,finish.text,'finish');}
+   }else if(action==='sub'){
+    crit[att].subAtt++;crit[att].aggression+=0.8;
+    const threat=clampN(logistic((eff(att,'Submissions')*1.2-eff(def,'Submission Defense')*1.15+(state==='back'?9:state==='mount'?5:0)-7)/10),0.03,0.7);
+    if(Math.random()<threat*0.30){crit[att].subThreats++;crit[att].grappling+=4.2;crit[att].damage+=2.4;crit[att].impact+=2.2;
+     finish={winner:att===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
+      text:`${F[att].name} locks it in — ${F[def].name} taps! Submission!`};say(att,finish.text,'finish');}
+    else if(Math.random()<threat){crit[att].subThreats++;crit[att].grappling+=2.6;crit[att].damage+=1.3;crit[att].impact+=1.2;
+     say(att,`Deep submission threat from ${F[att].name} — ${F[def].name} barely survives!`,'sub');state='scramble';}
+    else say(def,`${F[def].name} defends the submission and improves position.`,'defense');
+   }else{
+    crit[att].grappling+=0.35;
+    say(att,`${F[att].name} rides on top, controlling wrists — crowd wants action.`,'control');
+   }
+   if(finish)return;
+   if(!finish&&archOf(F[def]).sub>=1.5&&Math.random()<0.20){
+    crit[def].subAtt++;
+    const bt=clampN(logistic((eff(def,'Submissions')*1.15-eff(att,'Submission Defense')*1.1-6)/10),0.03,0.65);
+    if(Math.random()<bt*0.18){crit[def].subThreats++;crit[def].grappling+=4;crit[def].damage+=2.2;crit[def].impact+=2;
+     finish={winner:def===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
+      text:`${F[def].name} catches it from the bottom — tap! Submission!`};say(def,finish.text,'finish');return;}
+    if(Math.random()<bt){crit[def].subThreats++;crit[def].grappling+=2.4;crit[def].impact+=1.1;
+     say(def,`Submission threat from the bottom — ${F[def].name} nearly finishes it!`,'sub');state='scramble';topSide=null;return;}
+    say(att,`${F[att].name} stays heavy and shuts down the guard game.`,'control');
+   }
+   // Bottom escape / standup / scramble
+   const escP=clampN(logistic((eff(def,'Ground Escapes')+eff(def,'Explosiveness')*0.35-eff(att,'Top Control')*1.1+(state==='guard'?5:state==='mount'||state==='back'?-7:0))/11),0.05,0.75);
+   if(Math.random()<escP){
+    crit[def].grappling+=1.5;crit[def].defense+=0.8;spend(def,1.6);
+    if(Math.random()<0.3){state='scramble';say(def,`Scramble! ${F[def].name} explodes out and they reset in space.`,'escape');state='distance';topSide=null;}
+    else{say(def,`${F[def].name} works back to their feet.`,'escape');state='clinch';topSide=null;}
+   }
+  }
+  function clinchPhase(){
+   const att=Math.random()<0.5?0:1,def=1-att;
+   const dur=8+Math.random()*18;clock+=dur;
+   const controlEdge=eff(att,'Clinch Control')-eff(def,'Clinch Control');
+   const controller=controlEdge+ (Math.random()*16-8)>0?att:def;
+   crit[controller].controlSec+=dur*0.8;crit[controller].cageSec+=dur*0.7;
+   crit[controller].aggression+=0.8*mods[controller].aggression;
+   spend(att,dur*0.05);spend(def,dur*0.055);
+   const action=pickW([['knees',archOf(F[controller]).clinch],['trip',archOf(F[controller]).takedown*mods[controller].takedown*0.6],
+    ['break',0.9],['dirtyBox',0.8]]);
+   if(action==='knees'||action==='dirtyBox'){
+    state='clinch';
+    const before=crit[controller].sigLand;
+    strikeExchange(controller,1-controller,{clinch:true});
+    if(crit[controller].sigLand>before)crit[controller].dominanceSec+=dur*0.42;
+    if(!finish&&Math.random()<0.5){state='cage';say(controller,`${F[controller].name} pins ${F[1-controller].name} to the fence, grinding.`,'control');}
+   }else if(action==='trip'){takedown(controller,1-controller,true);}
+   else{state='distance';say(null,'They separate from the clinch and reset at range.','reset');}
+  }
+  while(clock<300&&!finish){
+   clock+=5+Math.random()*8;
+   if(clock>=300)break;
+   if(rt[0].hurt>0)rt[0].hurt--;if(rt[1].hurt>0)rt[1].hurt--;
+   // Eye poke, rare, hands-on exchanges only
+   if(['distance','pocket'].includes(state)&&Math.random()<0.0009){
+    const att=Math.random()<0.5?0:1;pokes[att]++;
+    if(pokes[att]===1)say(att,`⚠️ Eye poke by ${F[att].name} — referee warning, recovery time.`,'foul');
+    else{ded[att]++;say(att,`👁️ Eye poke #${pokes[att]} by ${F[att].name} — point deduction!`,'foul');}
+    clock+=12;continue;
+   }
+   if(['top','guard','mount','back'].includes(state)){groundPhase();continue;}
+   if(state==='clinch'||state==='cage'){clinchPhase();continue;}
+   // Standing: choose initiator by pressure/volume/archetype
+   const initW=i=>archOf(F[i]).pressure*mods[i].volume*(0.55+eff(i,'Footwork')/90)*(rt[i].hurt?0.55:1);
+   const att=Math.random()<initW(0)/(initW(0)+initW(1))?0:1,def=1-att;
+   const arch=archOf(F[att]);
+   const action=pickW([
+    ['strike',arch.strike*mods[att].volume*(state==='pocket'?1.25:1)],
+    ['kick',arch.kick*mods[att].outside],
+    ['clinch',arch.clinch*mods[att].clinch*0.62],
+    ['takedown',arch.takedown*mods[att].takedown*0.52],
+    ['pressure',0.55*mods[att].aggression]]);
+   if(action==='strike'||action==='kick'){
+    state=Math.random()<0.45?'pocket':'distance';
+    strikeExchange(att,def,{});
+    if(!finish&&Math.random()<0.22)state='pocket';
+   }else if(action==='clinch'){
+    state='clinch';crit[att].aggression+=0.7;
+    say(att,`${F[att].name} closes distance and ties up in the clinch.`,'clinch');
+   }else if(action==='takedown'){
+    say(att,`${F[att].name} shoots for the takedown!`,'takedown');
+    takedown(att,def,false);
+   }else{
+    state='cage';crit[att].cageSec+=9;crit[att].aggression+=1.1*mods[att].aggression;
+    crit[att].dominanceSec+=3;
+    say(att,`${F[att].name} walks ${F[def].name} down, cutting off the cage.`,'pressure');
+    if(Math.random()<0.55)strikeExchange(att,def,{});
+   }
+   // Doctor / corner stoppage: rare, only with severe accumulated damage
+   for(const i of[0,1])if(!finish&&rt[i].head+rt[i].body>150&&Math.random()<0.05){
+    finish={winner:i===0?'opp':'me',method:'TKO (doctor stoppage)',round,clock:Math.round(clock),
+     text:`Doctor waves it off — too much damage for ${F[i].name}.`};say(1-i,finish.text,'finish');}
+  }
+  const scored=scoreCriteria(crit[0],crit[1],ded[0],ded[1]);
+  if(!finish){total[0]+=scored.judges[0];total[1]+=scored.judges[1];}
+  else{total[0]+=scored.judges[0];total[1]+=scored.judges[1];}
+  for(const i of[0,1])for(const k of Object.keys(totals[i]))totals[i][k]+=(crit[i][k]||0);
+  const momentum=clampN(50+(scored.points[0]-scored.points[1])*2.2,4,96);
+  rounds.push({round,judges:scored.judges,kd:[crit[0].kd,crit[1].kd],ded,lines,criteria:crit,
+   judgePoints:scored.points,basis:scored.basis,momentum:Math.round(momentum),
+   stats:crit.map(c=>({sigAtt:c.sigAtt,sigLand:c.sigLand,tdAtt:c.tdAtt,tdLand:c.takedowns,
+    controlSec:Math.round(c.controlSec),subAtt:c.subAtt,kd:c.kd}))});
+  say(null,finish?`Finish in round ${round} at ${clockFmt(finish.clock)}.`:
+   `End of round ${round}. Judges lean ${scored.judges[0]}-${scored.judges[1]} (${scored.basis}).`,'round');
+  if(!finish&&round<3){
+   // Corner adjustments: trailing fighter's corner changes the plan
+   for(const i of[0,1]){
+    rt[i].stamina=clampN(rt[i].stamina+16+(A(F[i],'Recovery')-35)*0.18,5,100);
+    const losing=scored.points[i]<scored.points[1-i]-2;
+    if(losing){
+     if(crit[i].controlSec<crit[1-i].controlSec-45&&archOf(F[i]).takedown>=0.85){
+      rt[i].corner={grappling:'Wrestle-heavy'};
+      ev(round,300,'corner',i,`Corner: ${F[i].name} told to wrestle — takedowns and top time next round.`,'corner');
+      lines.push(`Corner adjustment: ${F[i].name} goes wrestle-heavy.`);}
+     else if(crit[i].sigLand<crit[1-i].sigLand-6){
+      rt[i].corner={pace:'Pressure'};
+      ev(round,300,'corner',i,`Corner: ${F[i].name} told to press — volume and cage pressure next round.`,'corner');
+      lines.push(`Corner adjustment: ${F[i].name} presses the pace.`);}
+     else if(rt[i].head>45){
+      rt[i].corner={pace:'Patient',range:'Outside'};
+      ev(round,300,'corner',i,`Corner: ${F[i].name} told to stay long and pick shots — damage management.`,'corner');
+      lines.push(`Corner adjustment: ${F[i].name} stays outside, patient.`);}
+    }
+   }
+  }
  }
- const winner=total[0]===total[1]?'draw':total[0]>total[1]?'me':'opp';
- return{rounds,total,winner,pokes};
+ const winner=finish?finish.winner:(total[0]===total[1]?'draw':total[0]>total[1]?'me':'opp');
+ return{rounds,total,winner,pokes,finish,events,
+  stats:totals.map(c=>({sigAtt:c.sigAtt,sigLand:c.sigLand,tdAtt:c.tdAtt,tdLand:c.takedowns,
+   controlSec:Math.round(c.controlSec),subAtt:c.subAtt,kd:c.kd})),
+  method:finish?finish.method:'Decision'};
 }
 function recordBout(f,oppName,r,kind,purse=0){
  const won=r.winner==='me';
  if(won)f.wins++;else if(r.winner==='opp')f.losses++;else f.draws++;
  f.elo=(f.elo||1000)+(won?24:r.winner==='draw'?0:-18);
  if(purse){f.purse=(f.purse||0)+purse;f.careerEarnings=(f.careerEarnings||0)+purse;}
- const summary=`${f.name} ${won?'def.':r.winner==='opp'?'lost to':'drew'} ${oppName} — judges ${r.total[0]}-${r.total[1]} [${r.rounds.map(x=>x.judges.join('-')).join(', ')}]${purse?` · purse ${money(purse)}`:''}`;
- db.bouts.unshift({id:nid(),fighterId:f.id,kind,summary,rounds:r.rounds,total:r.total,at:new Date().toISOString()});
+ const finishTxt=r.finish?` · ${r.finish.method} R${r.finish.round} ${clockFmt(r.finish.clock)}`:' · Decision';
+ const summary=`${f.name} ${won?'def.':r.winner==='opp'?'lost to':'drew'} ${oppName}${finishTxt} — judges ${r.total[0]}-${r.total[1]} [${r.rounds.map(x=>x.judges.join('-')).join(', ')}]${purse?` · purse ${money(purse)}`:''}`;
+ db.bouts.unshift({id:nid(),fighterId:f.id,kind,summary,rounds:r.rounds,total:r.total,finish:r.finish||null,at:new Date().toISOString()});
  if((f.purse||0)>=75000&&!f.gymEligible){f.gymEligible=true;wire(`🏆 ${f.name} crossed ${money(75000)} in earned purse money — Gym Owner Eligible!`);}
  return summary;
 }
-function boutPage(user,title,summary,r,meName,oppName){
+function boutPage(user,title,summary,r,me,opp){
+ const meName=typeof me==='string'?me:me.name,oppName=typeof opp==='string'?opp:opp.name;
+ const meF=typeof me==='string'?{name:me}:me,oppF=typeof opp==='string'?{name:opp}:opp;
+ const statRow=(label,i)=>{const a=r.stats?.[0],b=r.stats?.[1];if(!a||!b)return'';
+  const va=i==='controlSec'?fmtControl(a[i]):a[i],vb=i==='controlSec'?fmtControl(b[i]):b[i];
+  return`<tr><td>${esc(meName)}</td><th>${label}</th><td>${esc(oppName)}</td></tr>
+  <tr><td><b>${va}</b></td><td class="muted">${label==='Significant strikes'?'landed / attempted':''}</td><td><b>${vb}</b></td></tr>`;};
+ const sigRow=r.stats?`<tr><td><b>${r.stats[0].sigLand}/${r.stats[0].sigAtt}</b></td><th>Significant strikes</th><td><b>${r.stats[1].sigLand}/${r.stats[1].sigAtt}</b></td></tr>
+  <tr><td><b>${r.stats[0].tdLand}/${r.stats[0].tdAtt}</b></td><th>Takedowns</th><td><b>${r.stats[1].tdLand}/${r.stats[1].tdAtt}</b></td></tr>
+  <tr><td><b>${fmtControl(r.stats[0].controlSec)}</b></td><th>Control time</th><td><b>${fmtControl(r.stats[1].controlSec)}</b></td></tr>
+  <tr><td><b>${r.stats[0].subAtt}</b></td><th>Submission attempts</th><td><b>${r.stats[1].subAtt}</b></td></tr>
+  <tr><td><b>${r.stats[0].kd}</b></td><th>Knockdowns</th><td><b>${r.stats[1].kd}</b></td></tr>`:'';
+ const replayData=JSON.stringify(r.events||[]).replace(/</g,'\\u003c');
  return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(summary)}</h1>
- <div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div><p style="text-align:center" class="muted">${esc(meName)} vs ${esc(oppName)} · judges' total · effective striking/grappling first, damage, control time breaks close rounds; 10-8 only for multi-KD or overwhelming dominance</p>
+ <div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div>
+ <p style="text-align:center" class="muted">${esc(meName)} vs ${esc(oppName)} · ${r.finish?esc(r.finish.method)+' R'+r.finish.round+' '+clockFmt(r.finish.clock):'Decision'} · Plan A effective striking/grappling (damage, dominance, duration) first; Plan B aggressiveness, Plan C area control only if even. Knockdown is damage only — never automatic 10-8.</p>
+ <section class="replay" id="fightReplay">
+  <div class="replay-stage">
+   <div class="replay-fighter" id="replayMe">${pixelSVG(meF,170)}<b>${esc(meName)}</b></div>
+   <div class="replay-center"><div class="replay-clock" id="replayClock">R1 0:00</div>
+   <div class="replay-state" id="replayState">distance</div>
+   <div class="momentum"><i id="momentumBar" style="width:50%"></i></div>
+   <div class="replay-controls">
+    <button class="btn small" id="replayPlay" type="button">▶ Play replay</button>
+    <button class="btn small ghost" id="replaySlower" type="button">− Speed</button>
+    <span id="replaySpeed">1x</span>
+    <button class="btn small ghost" id="replayFaster" type="button">+ Speed</button>
+   </div></div>
+   <div class="replay-fighter" id="replayOpp">${pixelSVG(oppF,170)}<b>${esc(oppName)}</b></div>
+  </div>
+  <div class="replay-feed" id="replayFeed"><p class="muted">Press play — timestamped commentary, momentum and states update live. Full feed below.</p></div>
+ </section>
+ <script>window.UVC_REPLAY=${replayData};window.UVC_REPLAY_NAMES=[${JSON.stringify(meName)},${JSON.stringify(oppName)}];</script>
+ <h2>Fight stats</h2><div class="tablewrap"><table>${sigRow}</table></div>
  ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${esc(meName)} ${x.judges[0]} — ${x.judges[1]} ${esc(oppName)} <span class="muted">(knockdowns ${x.kd[0]}-${x.kd[1]}${x.ded[0]||x.ded[1]?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
- ${x.criteria?`<p class="muted">🧑‍⚖️ Criteria — Striking ${x.criteria[0].striking}-${x.criteria[1].striking} · Grappling ${x.criteria[0].grappling}-${x.criteria[1].grappling} · Damage ${x.criteria[0].damage}-${x.criteria[1].damage} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
+ <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
+ ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${x.lines.map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
  <p><a class="btn" href="/dashboard">Back to my fighter</a></p></div>`);
 }
+
 function recomputeGymRep(g){
  if(g.local){g.reputation=2.5;return;}
  const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
@@ -452,7 +778,7 @@ function rolesFor(f,u){
  const roles=['Fighter',f.division,phaseOf(f)];
  if(f.founding)roles.push('Founding Class');
  if(u&&isAdminUser(u))roles.push('Admin/Founder','Fighter #1');
- roles.push(f.gymId===1?'Local Gym Independent':'Pro Fighter');
+ roles.push(f.pro||f.gymId!==1?'Pro Fighter':'Local Gym Independent');
  if((f.wins+f.losses+f.draws)===0||f.gymId===1)roles.push('Regional Fighter');
  if(f.gymEarned)roles.push('Invitational Semifinalist');
  if(f.gymEligible)roles.push('Gym Owner Eligible');
@@ -502,6 +828,14 @@ const server=http.createServer(async(req,res)=>{
      const b=await jsonBody(req);if(!b.text)return json(res,400,{error:'text required'});
      wire(String(b.text).slice(0,280));audit('bot','announce');saveDB();
      return json(res,200,{ok:true});}
+   if(p==='/api/bot/events'&&req.method==='GET'){
+     const undelivered=url.searchParams.get('undelivered')!==null;
+     const list=(db.discordEvents||[]).filter(e=>!undelivered||!e.delivered);
+     return json(res,200,{events:list.slice(0,50)});}
+   if(p==='/api/bot/events/ack'&&req.method==='POST'){
+     const b=await jsonBody(req),ids=new Set((b.ids||[]).map(Number));let acked=0;
+     for(const e of db.discordEvents||[])if(ids.has(e.id)&&!e.delivered){e.delivered=true;e.deliveredAt=new Date().toISOString();acked++;}
+     saveDB();return json(res,200,{ok:true,acked});}
    if(p==='/api/bot/reset'&&req.method==='POST'){
      const b=await jsonBody(req);if(b.confirm!=='RESET ALL')return json(res,400,{error:'confirm RESET ALL'});
      db=emptyDB();migrateDB();wire('🧹 Full reset. Founding class open. Fighter #1 spot is open.');audit('founder','FULL RESET');await saveCritical();
@@ -781,7 +1115,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        gloves:LOOK.gloves.includes(b.gloves)?b.gloves:LOOK.gloves[0],tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'},
      trainDay:null,trainCount:0,recoverDay:null,lastPracticeDay:null,createdAt:new Date().toISOString()};
    db.fighters.push(f);wire(`🥊 ${f.name} signed ${founding?'as a Founding Class fighter':''} — ${division}, ${style}. Discord @${user.discord}.`);
-   audit(user.email,'create fighter '+f.name);await saveCritical();return redirect(res,'/dashboard');
+   discordEvent('fighter_created',f,`🥊 REGIONAL MARKET SIGNING — ${f.name} (@${user.discord}) signed ${founding?'as a Founding Class fighter ':''}in ${division}, ${style}. Welcome to United Virtual Combat!`);audit(user.email,'create fighter '+f.name);await saveCritical();return redirect(res,'/dashboard');
   }
 
   if(p==='/dashboard'){
@@ -794,7 +1128,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(earned>0){f.credits=Math.min(10,(f.credits||0)+earned);f.lastCreditAt=Date.now();saveDB();}
    const today=chicagoDay(),practiced=f.lastPracticeDay===today;
    const trainLeft=3-(f.trainDay===today?f.trainCount||0:0),gym=gymOf(f);
-   const road=Math.min(100,Math.round((f.purse||0)/75000*100));
+   const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
    return send(res,200,layout('My Fighter',user,`
    <section class="hero dash"><div class="fighter-hero">${pixelSVG(f,240)}${ovrRing(f)}<b>${esc(f.name)}</b><span>${esc(f.division)} · ${esc(f.style)}</span>
    <span class="muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(f.build)}</span></div>
@@ -805,12 +1139,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
-   <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🥊 Saturday Card · 8:00 PM CST</h3><p class="muted">Approach locks 6:00 PM CST. Regional walk-on available now from the hub below.</p></div>
+   <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🥊 Saturday Card · 8:00 PM CST</h3><p class="muted">Approach locks 6:00 PM CST. ${regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
    <div class="card"><h3>Today's camp</h3><div class="checklist">
    <div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>
    <div class="check ${trainLeft<=0?'done':''}"><span>🏋️ Training sessions</span><b>${3-trainLeft} / 3</b></div>
    <div class="check ${f.recoverDay===today?'done':''}"><span>🧊 Recovery block</span><b>${f.recoverDay===today?'✓ Done':'Available'}</b></div>
-   <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div></div></div>
+   <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
    <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)</p>
    ${f.gymEligible?`<form method="post" action="/apply-gym" class="form"><label>Gym name<input name="gymName" required></label>
@@ -819,7 +1153,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="actions">
    <form method="post" action="/practice"><button class="btn" ${practiced?'disabled':''}>${practiced?'✓ Practice done — resets 5 AM CST':'🥋 Daily practice'}</button></form>
    <form method="post" action="/recover"><button class="btn ghost" ${f.recoverDay===today?'disabled':''}>🧊 Recovery block</button></form>
-   <form method="post" action="/walkon"><button class="btn red">🥊 Regional walk-on bout</button></form>
+   <form method="post" action="/walkon"><button class="btn red" ${regUsed?'disabled':''}>${regUsed?'✓ Regional done — resets '+regionalResetText():'🥊 Regional walk-on bout (1/day)'}</button></form>
    </div>
    <form method="post" action="/train" class="card"><h3>🏋️ Training (${trainLeft} sessions left today)</h3>
    <label>Focus group<select name="group">${Object.keys(ATTRS).map(g=>`<option>${g}</option>`).join('')}</select></label>
@@ -856,11 +1190,14 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   if(p==='/approach'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const b=await body(req);f.approach={pace:b.pace,range:b.range,grappling:b.grappling};saveDB();return redirect(res,'/dashboard');}
   if(p==='/walkon'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   const regWin=regionalWindow();
+   if(f.lastRegionalDay===regWin.key&&process.env.UVC_TEST_BYPASS_REGIONAL!=='1')
+     return errPage(res,user,`Regional fighters get ONE walk-on fight per day. You already fought this window — next reset ${regionalResetText()} (5:00 PM CT). Train, practice and Showdown still count.`,'/dashboard');
    if((f.energy??100)<20)return errPage(res,user,'Energy too low. Use your recovery block first.','/dashboard');
    const opp=WALKONS[Math.floor(Math.random()*WALKONS.length)];
    const r=simBout(f,opp);f.energy=Math.max(0,(f.energy??100)-25);f.fxp=(f.fxp||0)+3;
-   const summary=recordBout(f,opp.name+' (walk-on)',r,'regional',0);saveDB();
-   return send(res,200,boutPage(user,'Regional walk-on · 1 vs 1 · 3 rounds · 10 turns each',summary,r,f.name,opp.name));}
+   f.lastRegionalDay=regWin.key;const summary=recordBout(f,opp.name+' (walk-on)',r,'regional',0);await saveCritical();
+   return send(res,200,boutPage(user,'Regional walk-on · dynamic simulation · 3 x 5:00',summary,r,f,opp));}
   if(p==='/apply-gym'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    if(!f.gymEligible||(f.purse||0)<75000)return errPage(res,user,'Gym ownership gate is $75,000 earned purse money. Keep grinding.','/dashboard');
    const b=await body(req);
@@ -892,6 +1229,13 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}</option>`).join('')}</select></label>
    <button class="btn small">Open lot (2 pts/spot, +1 bids)</button></form>
    ${db.draftLots.slice(-6).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>`).join('')}</div>
+   <div class="card"><h3>⬆️ Promote to pro / major fight</h3><form method="post" action="/admin/promote" class="form">
+   <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}${f.pro?' · PRO':''}</option>`).join('')}</select></label>
+   <button class="btn small">Promote to pro (Discord announce + roles)</button></form>
+   <form method="post" action="/admin/major-fight" class="form" style="margin-top:.7rem">
+   <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></label>
+   <label>Announcement<input name="text" placeholder="Saturday Card MAIN EVENT: ..."></label>
+   <button class="btn small ghost">Announce major fight</button></form></div>
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
    <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form></div>
    <div class="card"><h3>💰 Award purse (testing/admin)</h3><form method="post" action="/admin/purse" class="form">
@@ -917,7 +1261,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      f.purse-=75000;a.status='approved';
      const g={id:nid(),name:a.gymName,ownerId:f.userId,ownerFighterId:f.id,specialty:a.specialty,reputation:1,treasury:50000,roster:[f.id],sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats','Film room'],arrears:0};
      db.gyms.push(g);f.gymId=g.id;f.gymEligible=false;
-     wire(`🏟️ ${g.name} launched by ${f.name}! $50,000 founding stake in treasury, $25,000 league fee paid.`);
+     wire(`🏟️ ${g.name} launched by ${f.name}! $50,000 founding stake in treasury, $25,000 league fee paid.`);f.pro=true;discordEvent('major_fight',f,`🏟️ GYM LAUNCH — ${f.name} launched ${g.name} (${a.specialty})! Pro gym owner, treasury funded.`,['Gym Owner','Head Coach','Pro Fighter']);discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} is now a professional gym owner with ${g.name}.`,['Pro Fighter','Gym Owner']);
      audit(user.email,'approved gym '+g.name);
    }
    if(p==='/admin/invitational'){
@@ -934,7 +1278,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
          if(bracket.length%2)next.push(bracket[bracket.length-1]);
          bracket=next;round++;if(round>5)break;}
        const top4=db.fighters.filter(f=>!f.retired&&f.division.startsWith(gender)).sort((a,b2)=>(b2.careerEarnings||0)-(a.careerEarnings||0)).slice(0,4);
-       top4.forEach(f=>{f.gymEarned=true;results.push(`${f.name} (${gender})`);});
+       top4.forEach(f=>{if(!f.gymEarned){f.gymEarned=true;f.pro=true;discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} finished top 4 in the ${gender} invitational and earned a professional gym!`,['Pro Fighter','Invitational Semifinalist']);}results.push(`${f.name} (${gender})`);});
      }
      db.settings.invitationalRun=true;wire(`🏆 Invitational complete. Gym-earned: ${results.join(', ')||'not enough fighters yet'}.`);
      audit(user.email,'ran invitational');
@@ -953,6 +1297,11 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(p==='/admin/draft-lot'){
      const f=db.fighters.find(x=>x.id===+b.fighterId);if(f){db.draftLots.push({id:nid(),fighterId:f.id,fighterName:f.name,currentBid:1,status:'open',bids:[],at:new Date().toISOString()});audit(user.email,'draft lot '+f.name);}
    }
+   if(p==='/admin/promote'){const f=db.fighters.find(x=>x.id===+b.fighterId);
+     if(f&&!f.pro){f.pro=true;discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} (${f.division}, ${f.style}) has been promoted to the professional ranks!`,['Pro Fighter']);wire(`⬆️ ${f.name} promoted to pro.`);}audit(user.email,'promote '+(f?.name||''));}
+   if(p==='/admin/major-fight'){const f=db.fighters.find(x=>x.id===+b.fighterId);
+     if(f){const text=(b.text||`🥊 MAJOR FIGHT — ${f.name} headlines the Saturday Card!`).slice(0,280);
+      discordEvent('major_fight',f,text,[]);wire(text);}audit(user.email,'major fight announce');}
    if(p==='/admin/wire'){if(b.text)wire(b.text.slice(0,280));audit(user.email,'wire post');}
    if(p==='/admin/purse'){const f=db.fighters.find(x=>x.id===+b.fighterId);
      if(f){const amt=Math.max(0,+b.amount||0);f.purse=(f.purse||0)+amt;f.careerEarnings=(f.careerEarnings||0)+amt;
