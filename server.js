@@ -908,6 +908,17 @@ const server=http.createServer(async(req,res)=>{
      const b=await jsonBody(req),ids=new Set((b.ids||[]).map(Number));let acked=0;
      for(const e of db.discordEvents||[])if(ids.has(e.id)&&!e.delivered){e.delivered=true;e.deliveredAt=new Date().toISOString();acked++;}
      saveDB();return json(res,200,{ok:true,acked});}
+   if(p==='/api/bot/backfill-results'&&req.method==='POST'){
+     const seen=new Set(),made=[];
+     for(const b of [...(db.bouts||[])].sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')))){
+       const key=b.fightKey||b.id;if(seen.has(key))continue;seen.add(key);
+       if(b.discordAnnounced)continue;b.discordAnnounced=true;
+       const level=b.level||(b.kind==='regional'?'regional':'pro');
+       const text=b.summary?`🥊 ${level.toUpperCase()} RESULT — ${b.summary}`:`🥊 ${level.toUpperCase()} RESULT — ${b.fighterName||'Fighter'} vs ${b.opponentName||'Opponent'} · ${b.method||'Decision'} · ${b.division||''}`;
+       const f=db.fighters.find(x=>x.id===b.fighterId)||{name:b.fighterName,division:b.division};
+       discordEvent('fight_result',f,text,[],{level,kind:b.kind||level,division:b.division,backfill:true,boutId:b.id});
+       made.push(b.id);}
+     saveDB();return json(res,200,{ok:true,queued:made.length,ids:made});}
    if(p==='/api/bot/reset'&&req.method==='POST'){
      const b=await jsonBody(req);if(b.confirm!=='RESET ALL')return json(res,400,{error:'confirm RESET ALL'});
      db=emptyDB();migrateDB();wire('🧹 Full reset. Founding class open.');audit('founder','FULL RESET');await saveCritical();
