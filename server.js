@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // United Virtual Combat — full-game launch candidate. Zero required dependencies.
 // Persistence: Postgres when DATABASE_URL set + pg installed (optionalDependency),
+// else Google Drive snapshot (uvc-state.json) when GOOGLE_DRIVE_* set,
 // otherwise atomic JSON file at DB_PATH. See README launch checklist.
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const {URL}=require('url');
@@ -11,6 +12,13 @@ const SESSION_SECRET=process.env.SESSION_SECRET||'dev-only-change-me';
 const DISCORD_INVITE=process.env.DISCORD_INVITE||'https://discord.gg/gUhCv7b8h';
 const ADMIN_EMAIL=(process.env.ADMIN_EMAIL||'').toLowerCase();
 const BOT_SYNC_SECRET=process.env.BOT_SYNC_SECRET||''; // bot sync API bearer secret, set on host + bot, never chat
+const DRIVE_CLIENT_ID=process.env.GOOGLE_DRIVE_CLIENT_ID||'';
+const DRIVE_CLIENT_SECRET=process.env.GOOGLE_DRIVE_CLIENT_SECRET||'';
+const DRIVE_REFRESH_TOKEN=process.env.GOOGLE_DRIVE_REFRESH_TOKEN||'';
+const DRIVE_FILE_NAME=process.env.GOOGLE_DRIVE_FILE_NAME||'uvc-state.json';
+const DRIVE_API_BASE=(process.env.GOOGLE_DRIVE_API_BASE||'https://www.googleapis.com').replace(/\/$/,'');
+const DRIVE_TOKEN_URL=process.env.GOOGLE_DRIVE_TOKEN_URL||'https://oauth2.googleapis.com/token';
+const driveConfigured=()=>!!(DRIVE_CLIENT_ID&&DRIVE_CLIENT_SECRET&&DRIVE_REFRESH_TOKEN);
 const TZ='America/Chicago';
 
 /* ---------- domain constants ---------- */
@@ -46,7 +54,148 @@ gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull',
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
 bouts:[],applications:[],draftLots:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
 audit:[],botKeys:{},seq:100,settings:{season:1,week:1,invitationalRun:false}};}
-let db=emptyDB(),pgPool=null,saveTimer=null;
+let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
+const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false};
+let driveAccessToken=null,driveTokenExp=0,driveTimer=null,driveUploading=false,driveDirty=false,driveInitPromise=null;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function driveToken(force=false){
+  if(!driveConfigured())throw new Error('Google Drive env vars not set');
+  if(!force&&driveAccessToken&&Date.now()<driveTokenExp-60000)return driveAccessToken;
+  let lastErr;
+  for(let attempt=0;attempt<3;attempt++){
+    try{
+      const r=await fetch(DRIVE_TOKEN_URL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+        body:new URLSearchParams({client_id:DRIVE_CLIENT_ID,client_secret:DRIVE_CLIENT_SECRET,refresh_token:DRIVE_REFRESH_TOKEN,grant_type:'refresh_token'})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok||!j.access_token)throw new Error('Drive token refresh failed: '+(j.error_description||j.error||r.status));
+      driveAccessToken=j.access_token;driveTokenExp=Date.now()+(+j.expires_in||3600)*1000;return driveAccessToken;
+    }catch(e){lastErr=e;if(attempt<2)await sleep(500*(2**attempt));}
+  }
+  throw lastErr;
+}
+async function driveFetch(path,opts={},retryAuth=true){
+  let lastErr;
+  for(let attempt=0;attempt<3;attempt++){
+    try{
+      const tok=await driveToken(attempt>0&&retryAuth);
+      const r=await fetch(DRIVE_API_BASE+path,{...opts,headers:{Authorization:`Bearer ${tok}`,...(opts.headers||{})}});
+      if(r.status===401&&retryAuth&&attempt===0){driveAccessToken=null;continue;}
+      if((r.status===429||r.status>=500)&&attempt<2){await sleep(600*(2**attempt));continue;}
+      return r;
+    }catch(e){lastErr=e;if(attempt<2)await sleep(600*(2**attempt));}
+  }
+  throw lastErr||new Error('Drive request failed');
+}
+async function driveJson(path,opts={}){
+  const r=await driveFetch(path,opts);const text=await r.text();
+  let j={};try{j=text?JSON.parse(text):{};}catch{}
+  if(!r.ok)throw new Error('Drive API '+r.status+': '+(j.error?.message||text.slice(0,160)));
+  return j;
+}
+async function driveFindFile(){
+  const q=encodeURIComponent(`name='${DRIVE_FILE_NAME.replace(/'/g,"\\'")}' and trashed=false`);
+  // Preferred: hidden appDataFolder (drive.appdata scope). Fallback: drive.file visible files.
+  try{
+    const j=await driveJson(`/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime)&pageSize=10`);
+    driveSync.space='appDataFolder';return j.files?.[0]||null;
+  }catch(e){
+    if(!/403|scope|permission|appData/i.test(e.message))throw e;
+    const j=await driveJson(`/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=10`);
+    driveSync.space='drive';return j.files?.[0]||null;
+  }
+}
+function driveMultipart(metadata,content){
+  const boundary='uvc-'+crypto.randomBytes(12).toString('hex');
+  const body=`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n--${boundary}--`;
+  return{body,headers:{'Content-Type':`multipart/related; boundary=${boundary}`}};
+}
+async function driveUploadNow(){
+  if(!driveConfigured()||driveSync.blocked)return false;
+  if(driveUploading){driveDirty=true;return false;}
+  driveUploading=true;driveSync.pending=true;driveSync.lastAttempt=new Date().toISOString();
+  const snapshot=JSON.stringify(db),versionAtStart=dbVersion;
+  try{
+    if(!driveSync.fileId){
+      const found=await driveFindFile();
+      if(found)driveSync.fileId=found.id;
+    }
+    let result;
+    if(driveSync.fileId){
+      const m=driveMultipart({},snapshot);
+      result=await driveJson(`/upload/drive/v3/files/${encodeURIComponent(driveSync.fileId)}?uploadType=multipart&fields=id,modifiedTime`,
+        {method:'PATCH',headers:m.headers,body:m.body});
+    }else{
+      const metadata={name:DRIVE_FILE_NAME,mimeType:'application/json'};
+      if(driveSync.space==='appDataFolder')metadata.parents=['appDataFolder'];
+      const m=driveMultipart(metadata,snapshot);
+      try{
+        result=await driveJson('/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime',
+          {method:'POST',headers:m.headers,body:m.body});
+      }catch(e){
+        if(metadata.parents&&/403|scope|permission|parent/i.test(e.message)){
+          driveSync.space='drive';delete metadata.parents;
+          const m2=driveMultipart(metadata,snapshot);
+          result=await driveJson('/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime',
+            {method:'POST',headers:m2.headers,body:m2.body});
+        }else throw e;
+      }
+      driveSync.fileId=result.id;
+    }
+    driveSync.lastOk=new Date().toISOString();driveSync.error=null;
+    if(dbVersion!==versionAtStart)driveDirty=true;
+    return true;
+  }catch(e){
+    driveSync.error=e.message;console.error('Drive sync failed:',e.message);return false;
+  }finally{
+    driveUploading=false;driveSync.pending=driveDirty;
+    if(driveDirty){driveDirty=false;scheduleDriveUpload(300);}
+  }
+}
+function scheduleDriveUpload(delay=800){
+  if(!driveConfigured()||driveSync.blocked)return;
+  driveSync.pending=true;clearTimeout(driveTimer);
+  driveTimer=setTimeout(()=>{driveUploadNow();},delay);
+}
+async function flushDrive(timeoutMs=8000){
+  if(!driveConfigured())return false;
+  clearTimeout(driveTimer);
+  return Promise.race([driveUploadNow(),sleep(timeoutMs).then(()=>false)]);
+}
+async function initDrive(){
+  if(!driveConfigured())return false;
+  if(driveInitPromise)return driveInitPromise;
+  driveInitPromise=(async()=>{
+    driveSync.lastAttempt=new Date().toISOString();
+    try{
+      const found=await driveFindFile();
+      if(found){
+        driveSync.fileId=found.id;
+        const r=await driveFetch(`/drive/v3/files/${encodeURIComponent(found.id)}?alt=media`);
+        if(!r.ok)throw new Error('Drive download failed: '+r.status);
+        const text=await r.text();
+        db={...emptyDB(),...JSON.parse(text)};
+        driveSync.lastOk=new Date().toISOString();driveSync.error=null;driveSync.blocked=false;
+        console.log('DB: Google Drive',DRIVE_FILE_NAME,'('+(driveSync.space||'drive')+')');
+      }else{
+        // List succeeded and no file exists: safe to create from local/empty state.
+        driveSync.blocked=false;
+        console.log('DB: Google Drive configured, creating',DRIVE_FILE_NAME);
+        scheduleDriveUpload(100);
+      }
+      return true;
+    }catch(e){
+      // Unknown whether a remote state exists: never overwrite it with empty/local.
+      driveSync.blocked=true;driveSync.error=e.message;
+      console.error('Drive init failed, uploads blocked until a successful read:',e.message);
+      return false;
+    }finally{driveInitPromise=null;}
+  })();
+  return driveInitPromise;
+}
+function loadLocalJSON(){
+  fs.mkdirSync(path.dirname(DB_PATH),{recursive:true});
+  try{db={...emptyDB(),...JSON.parse(fs.readFileSync(DB_PATH,'utf8'))};}catch{}
+}
 async function initDB(){
   if(DATABASE_URL){
     try{const {Pool}=require('pg');pgPool=new Pool({connectionString:DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false}});
@@ -55,19 +204,29 @@ async function initDB(){
       const r=await pgPool.query('SELECT data FROM uvc_state WHERE id=1');
       if(r.rows[0])db={...emptyDB(),...r.rows[0].data};else await pgPool.query('INSERT INTO uvc_state(id,data) VALUES(1,$1)',[JSON.stringify(db)]);
       console.log('DB: Postgres via DATABASE_URL');return;
-    }catch(e){console.error('Postgres unavailable, falling back to JSON:',e.message);pgPool=null;}
+    }catch(e){console.error('Postgres unavailable, falling back:',e.message);pgPool=null;}
   }
-  fs.mkdirSync(path.dirname(DB_PATH),{recursive:true});
-  try{db={...emptyDB(),...JSON.parse(fs.readFileSync(DB_PATH,'utf8'))};}catch{}
+  loadLocalJSON();
+  if(driveConfigured()){
+    const ok=await initDrive();
+    if(!ok)console.log('DB: local JSON cache at',DB_PATH,'(Drive blocked, see driveSync in /health)');
+    return;
+  }
   console.log('DB: JSON file at',DB_PATH);
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
  db.botKeys=db.botKeys||{};db.settings={...e.settings,...(db.settings||{})};db.schemaVersion=2;return db;}
 function saveDB(){
+  dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
   fs.mkdirSync(path.dirname(DB_PATH),{recursive:true});
   const t=DB_PATH+'.tmp';fs.writeFileSync(t,JSON.stringify(db,null,2));fs.renameSync(t,DB_PATH);
+  if(driveConfigured()){
+    if(driveSync.blocked){initDrive().then(ok=>{if(ok)scheduleDriveUpload(200);});}
+    else scheduleDriveUpload(800);
+  }
 }
+const dbKind=()=>pgPool?'postgres':driveConfigured()?'drive':'json';
 const nid=()=>db.seq++;
 function audit(actor,action){db.audit.push({id:nid(),actor,action,at:new Date().toISOString()});}
 function wire(text){db.wire.unshift({id:nid(),text,at:new Date().toISOString()});db.wire=db.wire.slice(0,50);}
@@ -324,10 +483,10 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/admin/backup'&&req.method==='GET'){
    if(!user?.isAdmin)return send(res,403,layout('Backup',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    if(pgPool)pgPool.query('INSERT INTO uvc_backups(data) VALUES($1)',[JSON.stringify(db)]).catch(e=>console.error('backup',e.message));
-   audit(user.email,'backup export');saveDB();
+   audit(user.email,'backup export');saveDB();await flushDrive(5000);
    res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':`attachment; filename="uvc-backup-${new Date().toISOString().slice(0,10)}.json"`});
    return res.end(JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:db.schemaVersion||2,db},null,2));}
-  if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,users:db.users.length,fighters:db.fighters.filter(f=>!f.retired).length,gyms:db.gyms.length,db:pgPool?'postgres':'json'}));}
+  if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,users:db.users.length,fighters:db.fighters.filter(f=>!f.retired).length,gyms:db.gyms.length,db:dbKind(),driveSync:driveConfigured()?{configured:true,space:driveSync.space,lastOk:driveSync.lastOk,lastAttempt:driveSync.lastAttempt,error:driveSync.error,pending:driveSync.pending||driveUploading,blocked:driveSync.blocked}:{configured:false}}));}
 
   if(p==='/'&&req.method==='GET'){
    const jay=db.fighters.find(f=>f.name==='Jay Spacely')||{name:'Jay Spacely',division:"Men's Lightweight",style:'Hybrid/Counter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}};
@@ -465,7 +624,75 @@ const server=http.createServer(async(req,res)=>{
    }catch(e){return errPage(res,null,'Discord sign-in failed. Try username signup.','/signup');}
   }
 
-  const protectedPaths=['/dashboard','/create-fighter','/practice','/train','/recover','/walkon','/approach','/apply-gym','/retire','/admin'];
+
+  /* Google Drive OAuth helper (admin only; refresh token shown once, never logged/stored) */
+  const driveRedirectUri=req=>process.env.GOOGLE_DRIVE_REDIRECT_URI||
+    `${(req.headers['x-forwarded-proto']||'http').split(',')[0]}://${req.headers.host}/auth/google-drive/callback`;
+  if(p==='/admin/drive-connect'){
+   if(!user)return redirect(res,'/login');
+   if(!user.isAdmin)return send(res,403,layout('Drive connect',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const redirectUri=driveRedirectUri(req);
+   if(req.method==='POST'){
+     const b=await body(req);
+     const clientId=(b.clientId||DRIVE_CLIENT_ID).trim(),clientSecret=(b.clientSecret||DRIVE_CLIENT_SECRET).trim();
+     if(!clientId||!clientSecret)return errPage(res,user,'Client ID and secret required (or set them in Render env first).','/admin/drive-connect');
+     const state=crypto.randomBytes(16).toString('hex');
+     globalThis.__uvcDriveOAuth={state,clientId,clientSecret,exp:Date.now()+10*60e3};
+     const auth='https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({
+       client_id:clientId,redirect_uri:redirectUri,response_type:'code',
+       scope:'https://www.googleapis.com/auth/drive.appdata',access_type:'offline',prompt:'consent',state});
+     return redirect(res,auth);
+   }
+   return send(res,200,layout('Drive connect',user,`<div class="card hero-card"><p class="eyebrow">Free persistence workaround</p>
+   <h1>☁️ Connect Google Drive</h1>
+   <p class="lead">Stores <code>uvc-state.json</code> in your Drive app folder so fighters survive Render restarts/redeploys. Free, but snapshot-based: last write wins, not a real database.</p>
+   <p>Status: <b>${driveConfigured()?'configured':'not configured'}</b>${driveConfigured()?` · last sync ${esc(driveSync.lastOk||'not yet')}${driveSync.error?` · error ${esc(driveSync.error)}`:''}`:''} · check <a href="/health">/health</a></p>
+   <h2>1. Google Cloud setup (one time)</h2><ol class="rules">
+   <li>Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, create/select a project (e.g. United Virtual Combat).</li>
+   <li>APIs &amp; Services → Library → enable <b>Google Drive API</b>.</li>
+   <li>OAuth consent screen: External, app name United Virtual Combat, your email. Add yourself as a <b>Test user</b>. Scope: <code>.../auth/drive.appdata</code> (hidden app folder; fallback scope <code>drive.file</code> also works).</li>
+   <li>Credentials → Create credentials → OAuth client ID → <b>Web application</b>.</li>
+   <li>Authorized redirect URI, exactly: <code>${esc(redirectUri)}</code></li>
+   <li>Copy the Client ID and Client secret.</li></ol>
+   <h2>2. Authorize here</h2>
+   <p class="muted">Paste them below (kept in server memory only for this handshake, never logged or saved), approve Drive access, and this page shows your refresh token <b>once</b>.</p>
+   <form method="post" class="form"><label>Google Client ID<input name="clientId" value="${esc(DRIVE_CLIENT_ID)}" autocomplete="off"></label>
+   <label>Google Client secret<input name="clientSecret" type="password" placeholder="${DRIVE_CLIENT_SECRET?'set in env — leave blank to use it':''}" autocomplete="off"></label>
+   <button class="btn big">Authorize Google Drive</button></form>
+   <h2>3. Paste into Render</h2><p>Web service → Environment, add all three, save and deploy:</p>
+   <pre>GOOGLE_DRIVE_CLIENT_ID=...
+GOOGLE_DRIVE_CLIENT_SECRET=...
+GOOGLE_DRIVE_REFRESH_TOKEN=... (shown once after authorize)</pre>
+   <p class="muted">Then verify <code>/health</code> shows <code>"db":"drive"</code> and <code>driveSync.lastOk</code> updates after a signup/practice. Keep using Admin → Export backup before wipes. Note: if the OAuth app stays in Testing mode, Google refresh tokens can expire after 7 days — publish the consent screen (In production) for a durable token.</p>
+   </div>`));
+  }
+  if(p==='/auth/google-drive/callback'){
+   if(!user)return redirect(res,'/login');
+   if(!user.isAdmin)return send(res,403,layout('Drive connect',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const code=url.searchParams.get('code'),state=url.searchParams.get('state');
+   const pending=globalThis.__uvcDriveOAuth;
+   if(url.searchParams.get('error')||!code)return errPage(res,user,'Google authorization was cancelled or failed.','/admin/drive-connect');
+   if(!pending||pending.state!==state||pending.exp<Date.now())
+     return errPage(res,user,'Authorization session expired. Start again from Drive connect.','/admin/drive-connect');
+   globalThis.__uvcDriveOAuth=null;
+   try{
+     const r=await fetch(DRIVE_TOKEN_URL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+       body:new URLSearchParams({client_id:pending.clientId,client_secret:pending.clientSecret,code,
+         grant_type:'authorization_code',redirect_uri:driveRedirectUri(req)})});
+     const j=await r.json().catch(()=>({}));
+     if(!r.ok||!j.refresh_token)throw new Error(j.error_description||j.error||('token exchange '+r.status)+
+       (j.access_token?' — no refresh token returned; revoke app access in Google Account and retry with prompt=consent':''));
+     return send(res,200,layout('Drive connected',user,`<div class="card hero-card"><h1>✅ Drive authorized</h1>
+     <p>Copy these into <b>Render → Environment</b> now. The refresh token is shown <b>once</b> here and is not stored or logged by the server.</p>
+     <pre>GOOGLE_DRIVE_CLIENT_ID=${esc(pending.clientId)}
+GOOGLE_DRIVE_CLIENT_SECRET=(the secret you just used)
+GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
+     <p>Save in Render, let it deploy, then check <a href="/health">/health</a> for <code>"db":"drive"</code>. Treat the refresh token like a password: never chat, repo, or screenshots.</p>
+     <p><a class="btn" href="/admin">Back to Control Room</a></p></div>`));
+   }catch(e){return errPage(res,user,'Drive token exchange failed: '+e.message,'/admin/drive-connect');}
+  }
+
+  const protectedPaths=['/dashboard','/create-fighter','/practice','/train','/recover','/walkon','/approach','/apply-gym','/retire','/admin','/admin/drive-connect'];
   if(!user&&protectedPaths.includes(p))return redirect(res,'/login');
 
   /* fighter creation wizard */
@@ -623,7 +850,7 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1>
    <div class="statgrid"><div class="mini"><b>${db.users.length}</b><span>Accounts</span></div><div class="mini"><b>${active.length}</b><span>Active fighters</span></div>
    <div class="mini"><b>${db.gyms.length-1}/8</b><span>Pro gyms</span></div><div class="mini"><b>${db.bouts.length}</b><span>Bouts</span></div>
-   <div class="mini"><b>${pgPool?'Postgres':'JSON'}</b><span>Database</span></div><div class="mini"><b>S${db.settings.season} W${db.settings.week}</b><span>Season/week</span></div></div>
+   <div class="mini"><b>${dbKind()}</b><span>Database</span></div><div class="mini"><b>S${db.settings.season} W${db.settings.week}</b><span>Season/week</span></div></div>
    <section class="grid">
    <div class="card"><h3>🏟️ Gym applications</h3>
    ${db.applications.filter(a=>a.status==='pending').map(a=>{const f=db.fighters.find(x=>x.id===a.fighterId);
@@ -641,6 +868,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>💰 Award purse (testing/admin)</h3><form method="post" action="/admin/purse" class="form">
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · bank ${money(f.purse)}</option>`).join('')}</select></label>
    <label>Amount<input name="amount" type="number" value="20000"></label><button class="btn small ghost">Award</button></form></div>
+   <div class="card"><h3>☁️ Google Drive persistence</h3><p class="muted">${driveConfigured()?`Configured · space ${esc(driveSync.space||'pending')} · last sync ${esc(driveSync.lastOk||'not yet')}${driveSync.error?` · error: ${esc(driveSync.error)}`:''}`:'Not configured. Free workaround for Render resets: store uvc-state.json in your Google Drive app folder.'}</p><a class="btn small" href="/admin/drive-connect">Drive connect / setup</a></div>
    <div class="card"><h3>💾 Backup</h3><p class="muted">Download full JSON export${pgPool?' + snapshot to Postgres uvc_backups':''}. Do this before deploys/wipes.</p><a class="btn small" href="/admin/backup">Export backup</a></div>
    <div class="card danger"><h3>🧹 Beta wipe</h3><p class="muted">Clears fighters, bouts, applications, lots. Keeps accounts. Type WIPE BETA.</p>
    <form method="post" action="/admin/wipe" class="form"><label>Confirm<input name="confirm" placeholder="WIPE BETA"></label>
@@ -711,4 +939,4 @@ const server=http.createServer(async(req,res)=>{
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${pgPool?'postgres':'json'}`));});
+initDB().then(()=>{migrateDB();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});

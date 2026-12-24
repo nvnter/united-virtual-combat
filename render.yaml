@@ -18,7 +18,15 @@ services:
         sync: false  # set same value in bot env; secure entry only
       - key: DISCORD_INVITE
         value: https://discord.gg/gUhCv7b8h
-      # Production persistence (choose ONE, see README):
+      # Free persistence workaround: Google Drive snapshot (see README /
+      # /admin/drive-connect). Set all three in Render, never in repo:
+      - key: GOOGLE_DRIVE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_DRIVE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_DRIVE_REFRESH_TOKEN
+        sync: false
+      # Production persistence alternatives (choose ONE, see README):
       #  A) Persistent disk (paid instance): mount /data, set DB_PATH=/data/db.json
       #  B) Postgres: create Render Postgres, set DATABASE_URL from its connection string
       # - key: DB_PATH

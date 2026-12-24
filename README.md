@@ -57,7 +57,27 @@ First account (or `ADMIN_EMAIL`) is Admin/Founder. Create Jay's account first.
 Default: atomic JSON file (`DB_PATH`, default `data/db.json`).
 **Render free tier has no persistent disk: data resets on restart/redeploy.**
 For real launch pick ONE:
-1. **Postgres (recommended) — exact Render steps:**
+0. **Google Drive snapshot (free workaround, built):** state is stored as
+   `uvc-state.json` in Jay's Drive app folder and survives Render
+   restarts/redeploys at $0. Snapshot-based, last-write-wins, single
+   instance only — fine for founding class, not a real database.
+   Setup: log in as admin → Control Room → **Drive connect / setup**
+   (`/admin/drive-connect`) and follow the page: Google Cloud project →
+   enable Drive API → OAuth consent (External, add Jay as test user,
+   scope `drive.appdata`; `drive.file` fallback works) → Web OAuth client
+   with redirect `https://united-virtual-combat.onrender.com/auth/google-drive/callback`
+   → authorize on the connect page → it shows the refresh token **once**
+   → paste `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`,
+   `GOOGLE_DRIVE_REFRESH_TOKEN` into Render Environment → deploy.
+   Verify `/health` = `"db":"drive"` with `driveSync.lastOk` updating
+   after a save. Every `saveDB()` debounce-uploads a multipart snapshot
+   (retry/backoff; local JSON cache still written). If Drive can't be
+   read at boot, uploads are **blocked** (`driveSync.blocked:true`) so an
+   empty state never overwrites Drive; fix creds and restart.
+   ⚠️ OAuth app left in **Testing** mode: Google refresh tokens can
+   expire after 7 days. Publish consent screen **In production** for a
+   durable token. Never put the refresh token in chat/repo/screenshots.
+1. **Postgres (recommended at scale) — exact Render steps:**
    a. Render Dashboard → New → Postgres. Name `uvc-db`, region Oregon
       (same as web service), plan: **Free expires after 30 days** (Render
       free Postgres is deleted/expires — founding records would be lost);
@@ -85,15 +105,20 @@ tables when concurrency/scale demands it.
 | `PORT` | host sets | default 3000 |
 | `SESSION_SECRET` | yes in prod | long random string |
 | `ADMIN_EMAIL` | recommended | Jay's email = Admin/Founder |
-| `DATABASE_URL` | production | Postgres connection string |
+| `DATABASE_URL` | production | Postgres connection string (wins over Drive) |
+| `GOOGLE_DRIVE_CLIENT_ID` / `GOOGLE_DRIVE_CLIENT_SECRET` / `GOOGLE_DRIVE_REFRESH_TOKEN` | free persistence | Drive snapshot; get refresh token via `/admin/drive-connect` (admin only, shown once) |
+| `GOOGLE_DRIVE_REDIRECT_URI` | optional | default `https://YOUR-DOMAIN/auth/google-drive/callback` |
+| `GOOGLE_DRIVE_FILE_NAME` | optional | default `uvc-state.json` |
 | `DB_PATH` | disk option | e.g. `/data/db.json` |
 | `DISCORD_INVITE` | optional | default https://discord.gg/gUhCv7b8h (expires ~Jan 21, 2027 — replace with non-expiring) |
 | `BOT_SYNC_SECRET` | bot sync | bearer secret for `/api/bot/*`; same value in bot env |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` / `DISCORD_REDIRECT_URI` | OAuth | redirect = `https://YOUR-DOMAIN/auth/discord/callback`; secret via secure entry, never chat |
 
 ## Launch checklist
-- [ ] **Persistent hosting:** Postgres `DATABASE_URL` (or paid disk) set;
-      redeploy; `/health` shows `db:postgres`; test fighter survives restart.
+- [ ] **Persistent hosting:** Google Drive env vars set via
+      `/admin/drive-connect` (free) **or** Postgres `DATABASE_URL` / paid
+      disk; redeploy; `/health` shows `db:drive` (or `postgres`) with
+      `driveSync.lastOk`; test fighter survives restart/redeploy.
       Free tier also sleeps (~50s first load) — paid instance removes sleep.
 - [ ] **Push code:** commit `uvc-web/` to github.com/nvnter/united-virtual-combat
       `main` (server.js, public/style.css, public/app.js, package.json,
