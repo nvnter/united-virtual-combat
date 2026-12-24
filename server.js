@@ -228,6 +228,29 @@ function saveDB(){
     else scheduleDriveUpload(800);
   }
 }
+async function saveCritical(){saveDB();await flushDrive(8000);}
+function mergeDiscordUser(me){
+ const uname=String(me.username||'').toLowerCase();
+ let u=db.users.find(x=>me.id&&x.discordId===me.id)
+   ||db.users.find(x=>(x.discord||'').toLowerCase()===uname);
+ if(!u){u={id:nid(),name:me.global_name||me.username,email:`discord-${me.id}@uvc.local`,discord:me.username,createdAt:new Date().toISOString()};db.users.push(u);}
+ u.discord=me.username;u.discordId=me.id;
+ if(me.global_name)u.name=me.global_name;
+ u.avatar=me.avatar?`https://cdn.discordapp.com/avatars/${me.id}/${me.avatar}.png?size=128`:null;
+ u.discordLinked=true;u.discordLinkedAt=new Date().toISOString();
+ u.isAdmin=isAdminUser(u);
+ return u;
+}
+function syncPanel(user,f){
+ const roles=f?rolesFor(f,user):['Fighter (pending creation)'];
+ return `<div class="card"><h2>🔗 Discord sync</h2>
+ ${user.avatar?`<img src="${esc(user.avatar)}" alt="Discord avatar" width="64" height="64" style="border-radius:50%">`:''}
+ <p>Discord: <b>@${esc(user.discord||'not set')}</b> · ${user.discordLinked||user.discordId?'<span class="gold-text">Linked ✓</span>':'Username on file — sign in with Discord to fully link'}</p>
+ <p class="muted">Site profile: ${esc(user.name)} · ${f?esc(f.name)+' · '+esc(f.division):'No fighter yet'}${f?.founding?' · Founding Class':''}</p>
+ <p>Showdown pool: <b>${f?'In pool ✓':'Enters pool when fighter is created'}</b> · FXP <b>${f?.fxp||0}</b></p>
+ <div class="chips">${roles.map(r=>chip(esc(r))).join('')}</div>
+ <p class="muted">One Discord, one fighter. Roles earned in game mirror to Discord.</p></div>`;
+}
 const dbKind=()=>pgPool?'postgres':driveConfigured()?'drive':'json';
 const nid=()=>db.seq++;
 function audit(actor,action){db.audit.push({id:nid(),actor,action,at:new Date().toISOString()});}
@@ -428,7 +451,7 @@ function recomputeGymRep(g){
 function rolesFor(f,u){
  const roles=['Fighter',f.division,phaseOf(f)];
  if(f.founding)roles.push('Founding Class');
- if(f.name==='Jay Spacely'&&u?.isAdmin)roles.push('Admin/Founder','Fighter #1');
+ if(u&&isAdminUser(u))roles.push('Admin/Founder','Fighter #1');
  roles.push(f.gymId===1?'Local Gym Independent':'Pro Fighter');
  if((f.wins+f.losses+f.draws)===0||f.gymId===1)roles.push('Regional Fighter');
  if(f.gymEarned)roles.push('Invitational Semifinalist');
@@ -591,7 +614,7 @@ const server=http.createServer(async(req,res)=>{
    const salt=crypto.randomBytes(16).toString('hex');
    const u={id:nid(),name:b.name.trim(),email,discord,salt,pw:hashPw(b.password,salt),
      isAdmin:email===ADMIN_EMAIL||discord.toLowerCase()===ADMIN_DISCORD,createdAt:new Date().toISOString()};
-   db.users.push(u);audit(u.email,'signup');saveDB();return redirect(res,'/create-fighter',cookie(u));
+   db.users.push(u);audit(u.email,'signup');await saveCritical();return redirect(res,'/create-fighter',cookie(u));
   }
   if(p==='/login'&&req.method==='GET')return send(res,200,layout('Log in',user,`<div class="card narrow hero-card"><p class="eyebrow">Welcome back, fighter</p><h1>Log in</h1><p><a class="btn discord big" style="width:100%" href="/auth/discord">Continue with Discord</a></p><div class="divider">or email</div>
    <form method="post" class="form"><label>Email<input name="email" type="email" required></label>
@@ -620,9 +643,9 @@ const server=http.createServer(async(req,res)=>{
       body:new URLSearchParams({client_id:process.env.DISCORD_CLIENT_ID,client_secret:process.env.DISCORD_CLIENT_SECRET,grant_type:'authorization_code',code,redirect_uri:process.env.DISCORD_REDIRECT_URI})})).json();
     const me=await(await fetch('https://discord.com/api/users/@me',{headers:{Authorization:`Bearer ${tok.access_token}`}})).json();
     if(!me.username)throw new Error('no discord user');
-    let u=db.users.find(x=>x.discord.toLowerCase()===me.username.toLowerCase());
-    if(!u){u={id:nid(),name:me.global_name||me.username,email:`discord-${me.id}@uvc.local`,discord:me.username,discordId:me.id,isAdmin:me.username.toLowerCase()===ADMIN_DISCORD,createdAt:new Date().toISOString()};db.users.push(u);}
-    u.discordId=me.id;saveDB();return redirect(res,fighterOf(u)?'/dashboard':'/create-fighter',cookie(u));
+    const u=mergeDiscordUser(me);
+    audit(u.email,'discord login linked @'+me.username);
+    await saveCritical();return redirect(res,fighterOf(u)?'/dashboard':'/create-fighter',cookie(u));
    }catch(e){return errPage(res,null,'Discord sign-in failed. Try username signup.','/signup');}
   }
 
@@ -754,14 +777,14 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        gloves:LOOK.gloves.includes(b.gloves)?b.gloves:LOOK.gloves[0],tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'},
      trainDay:null,trainCount:0,recoverDay:null,lastPracticeDay:null,createdAt:new Date().toISOString()};
    db.fighters.push(f);wire(`🥊 ${f.name} signed ${founding?'as a Founding Class fighter':''} — ${division}, ${style}. Discord @${user.discord}.`);
-   audit(user.email,'create fighter '+f.name);saveDB();return redirect(res,'/dashboard');
+   audit(user.email,'create fighter '+f.name);await saveCritical();return redirect(res,'/dashboard');
   }
 
   if(p==='/dashboard'){
    const f=fighterOf(user);
    if(!f)return send(res,200,layout('Dashboard',user,`<div class="card narrow hero-card"><h1>Welcome, ${esc(user.name)}</h1>
      <p>Discord synced: <b>@${esc(user.discord)}</b>. ${db.fighters.some(x=>x.userId===user.id&&x.retired)?'Your legacy fighter is retired. Remake a next-generation fighter on the same Discord.':'Now create your one fighter.'}</p>
-     <p><a class="btn big" href="/create-fighter">Create my fighter</a></p></div>`));
+     <p><a class="btn big" href="/create-fighter">Create my fighter</a></p>${syncPanel(user,null)}</div>`));
    // dev credits: free 1 per 6h
    const elapsed=Date.now()-(f.lastCreditAt||Date.now()),earned=Math.floor(elapsed/(6*3600e3));
    if(earned>0){f.credits=Math.min(10,(f.credits||0)+earned);f.lastCreditAt=Date.now();saveDB();}
@@ -806,7 +829,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <section class="grid"><div class="card"><h2>📊 Attributes</h2>
    ${Object.entries(ATTRS).map(([g,list])=>`<h4>${g} <span class="muted">${Math.round(attrAvg(f,g))}</span></h4>${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}</b><div class="bar"><i data-w="${f.attrs[a]}"></i></div></div>`).join('')}`).join('')}</div>
    <div><div class="card"><h2>🥊 Recent bouts</h2>${db.bouts.filter(b=>b.fighterId===f.id).slice(0,6).map(b=>`<p class="wire">${esc(b.summary)}</p>`).join('')||empty('🥊','No bouts yet','Book a Regional walk-on and make your debut.')}</div>
-   <div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
+   ${syncPanel(user,f)}<div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
    <div class="card danger"><h3>Retirement</h3><p class="muted">Retire this fighter, preserve legacy, remake next-gen on same Discord. Gym ownership protected unless delegated.</p>
    <form method="post" action="/retire" onsubmit="return confirm('Retire '+${JSON.stringify(f.name)}+'?')"><button class="btn ghost small">Retire fighter</button></form></div></div></section>`));
   }
