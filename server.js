@@ -341,10 +341,10 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-look-backup';
+const SITE_VERSION='2026-12-24-callouts';
 function layout(title,user,body){
  const f=fighterOf(user);
- const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a>`;
+ const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a>`;
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07070c"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
@@ -998,6 +998,29 @@ const server=http.createServer(async(req,res)=>{
    <p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Saturday strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy. Manual Regional bout Saturday costs 25 energy before the card.</p>${cardHtml}</div>`));
   }
 
+  if(p==='/callouts'){
+   const me=fighterOf(user);db.callouts=db.callouts||[];
+   const list=db.callouts.slice().reverse().map(c=>{const a=db.fighters.find(f=>f.id===c.fromId),b=db.fighters.find(f=>f.id===c.toId);
+     return `<div class="card"><b>${esc(a?.name||'Fighter')}</b> called out <b>${esc(b?.name||'Fighter')}</b> <span class="muted">${esc(c.status)} · ${new Date(c.at).toLocaleDateString()}</span><p>${esc(c.message)}</p>
+     ${me&&c.toId===me.id&&c.status==='open'?`<form method="post" action="/callouts/respond" class="inline"><input type="hidden" name="id" value="${c.id}"><button name="action" value="accept" class="btn small">Accept</button><button name="action" value="decline" class="btn small ghost">Decline (-Rep)</button></form>`:''}</div>`;}).join('');
+   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1><p class="lead">In-game rivalries. Call out a fighter, winner takes Reputation, Fans and FXP bonus. Ducking costs Rep.</p>
+   ${me?`<form method="post" action="/callouts" class="card form"><h3>Call out a fighter</h3><label>Fighter<select name="toId">${db.fighters.filter(f=>!f.retired&&f.id!==me.id).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws}</option>`).join('')}</select></label>
+   <label>Message<input name="message" maxlength="180" placeholder="Saturday Showcase. You and me."></label><button class="btn">Post callout</button></form>`:'<div class="card"><p>Sign in and create a fighter to call someone out.</p></div>'}
+   <section class="grid">${list||empty('📣','No callouts yet','First callout starts the first rivalry.')}</section>`));
+  }
+  if(p==='/callouts'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   const target=db.fighters.find(f=>f.id===+b.toId&&!f.retired);if(!target)return errPage(res,user,'Fighter not found.','/callouts');
+   db.callouts=db.callouts||[];const c={id:nid(),fromId:me.id,toId:target.id,message:String(b.message||'Saturday Showcase. You and me.').slice(0,180),status:'open',at:new Date().toISOString()};
+   db.callouts.push(c);me.reputation=(me.reputation||0)+1;me.fans=(me.fans||0)+10;
+   wire(`📣 CALLOUT — ${me.name} called out ${target.name}: "${c.message}"`);discordEvent('major_fight',me,`📣 CALLOUT — ${me.name} called out ${target.name}! Accept in-game on Callouts page.`,[]);
+   await saveCritical();return redirect(res,'/callouts');}
+  if(p==='/callouts/respond'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   const c=(db.callouts||[]).find(x=>x.id===+b.id&&x.toId===me.id&&x.status==='open');if(!c)return errPage(res,user,'Callout not found.','/callouts');
+   const from=db.fighters.find(f=>f.id===c.fromId);
+   if(b.action==='accept'){c.status='accepted';me.reputation=(me.reputation||0)+2;me.fans=(me.fans||0)+25;if(from){from.fans=(from.fans||0)+25;}
+     wire(`🔥 RIVALRY ACCEPTED — ${me.name} accepted ${from?.name||''}'s callout. Book it Saturday Showcase!`);discordEvent('major_fight',me,`🔥 RIVALRY ACCEPTED — ${from?.name||''} vs ${me.name} is ON for Saturday Showcase!`,[]);}
+   else{c.status='declined';me.reputation=Math.max(0,(me.reputation||0)-2);wire(`🦆 ${me.name} declined ${from?.name||''}'s callout. -2 Rep.`);}
+   await saveCritical();return redirect(res,'/callouts');}
   if(p==='/gyms'){
    db.gyms.forEach(recomputeGymRep);
    return send(res,200,layout('Gyms',user,`<h1 class="page-title">🏟️ Gyms</h1><p class="lead">Gyms are earned, never given. Reputation is earned, never bought.</p>
@@ -1254,7 +1277,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <h1 class="dash-name">${esc(f.name)}</h1>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
-   <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div></div>
+   <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Reputation</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
    <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🥊 Saturday Card · 8:00 PM CST</h3><p class="muted">Approach locks 6:00 PM CST. ${regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
