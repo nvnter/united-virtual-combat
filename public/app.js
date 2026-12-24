@@ -589,3 +589,5 @@
   document.getElementById('replaySlower').addEventListener('click',function(){
     speed=Math.max(0.5,speed/2);speedEl.textContent=speed+'x';});
 })();
+
+setInterval(function(){fetch('/version').then(r=>r.json()).then(d=>{if(window.UVC_VERSION&&d.version!==window.UVC_VERSION)document.getElementById('update-banner').hidden=false;}).catch(()=>{var b=document.getElementById('update-banner');if(b){b.hidden=false;b.firstChild.textContent='⚠️ Site updating or offline. ';}});},30000);
