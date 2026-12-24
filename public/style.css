@@ -172,3 +172,7 @@ footer{padding:2.4rem 1rem 7rem;border-top:1px solid var(--line);background:line
 .onboard-steps i{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(160deg,#7289ff,#4752c4);color:#fff;font-weight:1000;font-style:normal;font-size:1.15rem}
 .onboard-steps h3{margin:.15rem 0 .25rem}.onboard-steps p{margin:0;color:var(--muted)}
 @media(min-width:760px){.onboard-steps{grid-template-columns:repeat(3,1fr)}.onboard-cta{flex-direction:row;align-items:center}.onboard-cta .btn{width:auto}.onboard-cta .btn.huge{flex:1}}
+.replay{background:radial-gradient(600px 300px at 50% 0,rgba(245,197,66,.28),transparent 65%),linear-gradient(180deg,#23234a,#101028)!important}
+.replay-stage{background:linear-gradient(180deg,rgba(20,80,180,.25),rgba(10,122,66,.18));border:2px solid rgba(255,255,255,.25);border-radius:18px;padding:1rem}
+.replay-fighter{opacity:1!important;filter:none}
+.replay-fighter.finished{opacity:.85!important}
