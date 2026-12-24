@@ -12,7 +12,7 @@ const SESSION_SECRET=process.env.SESSION_SECRET||'dev-only-change-me';
 const DISCORD_INVITE=process.env.DISCORD_INVITE||'https://discord.gg/gUhCv7b8h';
 const ADMIN_EMAIL=(process.env.ADMIN_EMAIL||'').toLowerCase();
 const ADMIN_DISCORD=(process.env.ADMIN_DISCORD||'spacelyp4k').toLowerCase();
-const isAdminUser=u=>!!u&&(u.isAdmin||(ADMIN_EMAIL&&u.email?.toLowerCase()===ADMIN_EMAIL)||(ADMIN_DISCORD&&u.discord?.toLowerCase()===ADMIN_DISCORD));
+const isAdminUser=u=>!!u&&((ADMIN_EMAIL&&u.email?.toLowerCase()===ADMIN_EMAIL)||(ADMIN_DISCORD&&u.discord?.toLowerCase()===ADMIN_DISCORD));
 const BOT_SYNC_SECRET=process.env.BOT_SYNC_SECRET||''; // bot sync API bearer secret, set on host + bot, never chat
 const DRIVE_CLIENT_ID=process.env.GOOGLE_DRIVE_CLIENT_ID||'';
 const DRIVE_CLIENT_SECRET=process.env.GOOGLE_DRIVE_CLIENT_SECRET||'';
@@ -450,7 +450,7 @@ const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,nam
 
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
- const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);if(user&&isAdminUser(user))user.isAdmin=true;
+ const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);if(user)user.isAdmin=isAdminUser(user);
  try{
   if(p==='/style.css'){res.writeHead(200,{'Content-Type':'text/css','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','style.css')));}
   if(p==='/app.js'){res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','app.js')));}
@@ -590,7 +590,7 @@ const server=http.createServer(async(req,res)=>{
    if(db.users.some(u=>u.discord.toLowerCase()===discord.toLowerCase()))return errPage(res,null,'That Discord is already synced to a fighter. One Discord, one fighter.','/signup');
    const salt=crypto.randomBytes(16).toString('hex');
    const u={id:nid(),name:b.name.trim(),email,discord,salt,pw:hashPw(b.password,salt),
-     isAdmin:email===ADMIN_EMAIL||db.users.length===0,createdAt:new Date().toISOString()};
+     isAdmin:email===ADMIN_EMAIL||discord.toLowerCase()===ADMIN_DISCORD,createdAt:new Date().toISOString()};
    db.users.push(u);audit(u.email,'signup');saveDB();return redirect(res,'/create-fighter',cookie(u));
   }
   if(p==='/login'&&req.method==='GET')return send(res,200,layout('Log in',user,`<div class="card narrow hero-card"><p class="eyebrow">Welcome back, fighter</p><h1>Log in</h1><p><a class="btn discord big" style="width:100%" href="/auth/discord">Continue with Discord</a></p><div class="divider">or email</div>
