@@ -756,14 +756,44 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
  if(purse){f.purse=(f.purse||0)+purse;f.careerEarnings=(f.careerEarnings||0)+purse;}
  const finishTxt=r.finish?` · ${r.finish.method} R${r.finish.round} ${clockFmt(r.finish.clock)}`:' · Decision';
  const summary=`${f.name} ${won?'def.':r.winner==='opp'?'lost to':'drew'} ${oppName}${finishTxt} — judges ${r.total[0]}-${r.total[1]} [${r.rounds.map(x=>x.judges.join('-')).join(', ')}]${purse?` · purse ${money(purse)}`:''}`;
- db.bouts.unshift({id:nid(),fighterId:f.id,kind,summary,rounds:r.rounds,total:r.total,finish:r.finish||null,at:new Date().toISOString()});
+ const oppObj=opts.opponent&&typeof opts.opponent==='object'?opts.opponent:null;
+ const bout={id:nid(),fighterId:f.id,fighterName:f.name,opponentId:oppObj&&oppObj.id?oppObj.id:null,
+  opponentName:oppObj?oppObj.name:oppName.replace(/ \(walk-on\)$/,''),opponentStyle:oppObj?oppObj.style||null:null,
+  division:f.division||(oppObj&&oppObj.division)||null,kind,level:kind==='regional'?'regional':'pro',
+  result:won?'W':r.winner==='opp'?'L':'D',winner:r.winner,method:r.method||(r.finish?r.finish.method:'Decision'),
+  summary,rounds:r.rounds,total:r.total,finish:r.finish||null,stats:r.stats||null,events:r.events||[],
+  meLook:f.look||null,meBuild:f.build||null,oppLook:oppObj?oppObj.look||null:null,oppBuild:oppObj?oppObj.build||null:null,
+  purse:purse||0,fightKey:opts.fightKey||null,at:new Date().toISOString()};
+ db.bouts.unshift(bout);
  if((f.purse||0)>=75000&&!f.gymEligible){f.gymEligible=true;wire(`🏆 ${f.name} crossed ${money(75000)} in earned purse money — Gym Owner Eligible!`);}
  /* Single-record bouts (Regional walk-on, Saturday/pro, gym draft vs
     walk-on/CPU) announce here via opts.opponent. Mirrored two-fighter
     bouts pass no opponent and call announceFightResult once after both
     recordBout calls so records in the text are post-bout for both. */
- if(opts.opponent)announceFightResult(f,opts.opponent,r,kind);
+ if(opts.opponent&&opts.announce!==false)announceFightResult(f,opts.opponent,r,kind);
  return summary;
+}
+
+/* Persistent fight history + replay. Every bout stores commentary events,
+   stats and scorecards; older bouts without events show the summary only. */
+const boutLevelLabel=b=>({regional:'Regional',invitational:'Invitational',saturday:'Saturday Card',pro:'Pro','gym-draft':'Gym Draft'}[b.kind]||(b.level==='regional'?'Regional':'Pro'));
+const boutHasReplay=b=>Array.isArray(b.events)&&b.events.length>0;
+function boutListItem(b){
+ const when=b.at?new Date(b.at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
+ const method=b.method||(b.finish?b.finish.method:'Decision');
+ return `<div class="slotrow" style="align-items:flex-start;gap:10px"><span>${chip(boutLevelLabel(b),b.level==='regional'?'':'gold')} <span class="muted">${when} · ${esc(method)}${b.division?' · '+esc(b.division):''}</span><br>${esc(b.summary||'')}</span>${boutHasReplay(b)?`<a class="btn small" href="/replay/${b.id}">▶ View Replay</a>`:'<span class="muted">Summary only</span>'}</div>`;
+}
+function fightHistoryHtml(fighterId,limit=20){
+ const list=db.bouts.filter(b=>b.fighterId===fighterId).slice(0,limit);
+ return list.length?list.map(boutListItem).join(''):empty('🥊','No bouts yet','Book a Regional walk-on and make your debut.');
+}
+function recentResultsHtml(limit=10){
+ const seen=new Set(),out=[];
+ for(const b of db.bouts){
+  const key=b.fightKey||(b.at&&b.fighterName&&b.opponentName?[b.fighterName,b.opponentName].sort().join('|')+'|'+String(b.at).slice(0,16):'id'+b.id);
+  if(seen.has(key))continue;seen.add(key);out.push(b);if(out.length>=limit)break;
+ }
+ return out.length?out.map(boutListItem).join(''):empty('🥊','No results yet','First completed fight lands here with a full replay.');
 }
 function boutPage(user,title,summary,r,me,opp){
  const meName=typeof me==='string'?me:me.name,oppName=typeof opp==='string'?opp:opp.name;
@@ -781,7 +811,7 @@ function boutPage(user,title,summary,r,me,opp){
  return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(summary)}</h1>
  <div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div>
  <p style="text-align:center" class="muted">${esc(meName)} vs ${esc(oppName)} · ${r.finish?esc(r.finish.method)+' R'+r.finish.round+' '+clockFmt(r.finish.clock):'Decision'} · Plan A effective striking/grappling (damage, dominance, duration) first; Plan B aggressiveness, Plan C area control only if even. Knockdown is damage only — never automatic 10-8.</p>
- <section class="replay" id="fightReplay">
+ ${r.events&&r.events.length?`<section class="replay" id="fightReplay">
   <div class="replay-stage">
    <div class="replay-fighter" id="replayMe">${pixelSVG(meF,170)}<b>${esc(meName)}</b></div>
    <div class="replay-center"><div class="replay-clock" id="replayClock">R1 0:00</div>
@@ -797,12 +827,12 @@ function boutPage(user,title,summary,r,me,opp){
   </div>
   <div class="replay-feed" id="replayFeed"><p class="muted">Press play — timestamped commentary, momentum and states update live. Full feed below.</p></div>
  </section>
- <script>window.UVC_REPLAY=${replayData};window.UVC_REPLAY_NAMES=[${JSON.stringify(meName)},${JSON.stringify(oppName)}];</script>
+ <script>window.UVC_REPLAY=${replayData};window.UVC_REPLAY_NAMES=[${JSON.stringify(meName)},${JSON.stringify(oppName)}];</script>`:'<p class="muted" style="text-align:center">Replay was not recorded for this older bout — result summary and scorecards below.</p>'}
  <h2>Fight stats</h2><div class="tablewrap"><table>${sigRow}</table></div>
- ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${esc(meName)} ${x.judges[0]} — ${x.judges[1]} ${esc(oppName)} <span class="muted">(knockdowns ${x.kd[0]}-${x.kd[1]}${x.ded[0]||x.ded[1]?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
+ ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${esc(meName)} ${x.judges[0]} — ${x.judges[1]} ${esc(oppName)} <span class="muted">(knockdowns ${(x.kd||[0,0])[0]}-${(x.kd||[0,0])[1]}${x.ded&&(x.ded[0]||x.ded[1])?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
- ${x.lines.map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
+ ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
  <p><a class="btn" href="/dashboard">Back to my fighter</a></p></div>`);
 }
 
@@ -963,10 +993,32 @@ const server=http.createServer(async(req,res)=>{
 
   if(p==='/rankings'){
    const sections=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
-    return `<div class="card"><h3>${d}</h3>${list.length?list.map((f,i)=>`<div class="slotrow"><span>${i===0?'👑 ':''}#${i+1} ${esc(f.name)} <span class="muted">${esc(f.style)}</span></span><b>${f.wins}-${f.losses}-${f.draws} · ${f.elo||1000}</b></div>`).join(''):empty('🏆','Belt vacant','No fighters signed in this division yet. First signature takes the top spot.')}</div>`;}).join('');
+    return `<div class="card"><h3>${d}</h3>${list.length?list.map((f,i)=>`<div class="slotrow"><span>${i===0?'👑 ':''}#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a> <span class="muted">${esc(f.style)}</span></span><b>${f.wins}-${f.losses}-${f.draws} · ${f.elo||1000}</b></div>`).join(''):empty('🏆','Belt vacant','No fighters signed in this division yet. First signature takes the top spot.')}</div>`;}).join('');
    return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1><p class="lead">Built from scratch. Elo-style ratings from official results; six belts, one champion per division.</p><section class="grid">${sections}</section>`));
   }
 
+
+  if(p.startsWith('/replay/')&&req.method==='GET'){
+   const b=db.bouts.find(x=>x.id===+p.split('/')[2]);
+   if(!b)return errPage(res,user,'That fight replay was not found. It may predate fight history.','/league');
+   const me=db.fighters.find(x=>x.id===b.fighterId);
+   const meF=me||{name:b.fighterName||'Fighter',look:b.meLook,build:b.meBuild};
+   const opp=db.fighters.find(x=>x.id===b.opponentId);
+   const oppF=opp||{name:b.opponentName||'Opponent',look:b.oppLook,build:b.oppBuild};
+   const r={rounds:b.rounds||[],total:b.total||[0,0],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method};
+   return send(res,200,boutPage(user,`${boutLevelLabel(b)} replay${b.at?' · '+new Date(b.at).toLocaleDateString():''}`,b.summary||'Fight result',r,meF,oppF));
+  }
+  if(p.startsWith('/fighter/')&&req.method==='GET'){
+   const f=db.fighters.find(x=>x.id===+p.split('/')[2]);
+   if(!f)return errPage(res,user,'That fighter was not found.','/rankings');
+   const gym=db.gyms.find(g=>g.id===f.gymId);
+   return send(res,200,layout(f.name,user,`<section class="hero dash"><div class="fighter-hero">${pixelSVG(f,220)}${ovrRing(f)}<b>${esc(f.name)}</b><span>${esc(f.division)} · ${esc(f.style)}</span></div>
+   <div><p class="eyebrow">${phaseOf(f)}${f.founding?' · Founding Class':''}${gym?' · '+esc(gym.name):''}</p><h1 class="dash-name">${esc(f.name)}</h1>
+   <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
+   <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
+   <div class="chips">${chip(phaseOf(f),'gold')}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
+   <section class="card"><h2>🥊 Fight History</h2>${fightHistoryHtml(f.id,30)}</section>`));
+  }
   if(p==='/league'){
    return send(res,200,layout('League',user,`<h1 class="page-title">👑 The League</h1>
    <section class="grid">
@@ -976,7 +1028,8 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🤝 Founding Sponsors</h3><p>Five sponsors battle on gym tendencies — never assigned by members. Pros only, through gym association, three-fight terms. Camp-first boosts, never bought wins.</p>
    ${SPONSORS.map(s=>`<div class="slotrow"><span><b>${s.name}</b> · ${s.tendency}</span><span class="muted">${s.boost}</span></div>`).join('')}</div>
    <div class="card"><h3>🔁 Career &amp; Retirement</h3><p>6-month careers: The Climb → The Peak → The Craft → The Farewell. Retire early or at the end, legacy preserved, then remake a next-generation fighter on the same Discord. Gym ownership is protected across remake unless delegated to a successor coach.</p></div>
-   </section><section class="card"><h2>📣 League Wire</h2>${wireFeed(10)}</section>`));
+   </section><section class="card"><h2>🥊 Recent Results</h2>${recentResultsHtml(10)}</section>
+   <section class="card"><h2>📣 League Wire</h2>${wireFeed(10)}</section>`));
   }
 
   /* auth */
@@ -1213,7 +1266,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    </div></section>
    <section class="grid"><div class="card"><h2>📊 Attributes</h2>
    ${Object.entries(ATTRS).map(([g,list])=>`<h4>${g} <span class="muted">${Math.round(attrAvg(f,g))}</span></h4>${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}</b><div class="bar"><i data-w="${f.attrs[a]}"></i></div></div>`).join('')}`).join('')}</div>
-   <div><div class="card"><h2>🥊 Recent bouts</h2>${db.bouts.filter(b=>b.fighterId===f.id).slice(0,6).map(b=>`<p class="wire">${esc(b.summary)}</p>`).join('')||empty('🥊','No bouts yet','Book a Regional walk-on and make your debut.')}</div>
+   <div><div class="card"><h2>🥊 Fight History</h2><p class="muted">Every result saved. Relive any fight with its full replay.</p>${fightHistoryHtml(f.id,20)}</div>
    ${syncPanel(user,f)}<div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
    <div class="card danger"><h3>Retirement</h3><p class="muted">Retire this fighter, preserve legacy, remake next-gen on same Discord. Gym ownership protected unless delegated.</p>
    <form method="post" action="/retire" onsubmit="return confirm('Retire '+${JSON.stringify(f.name)}+'?')"><button class="btn ghost small">Retire fighter</button></form></div></div></section>`));
@@ -1318,9 +1371,14 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        let round=1;
        while(bracket.length>1){const next=[];
          for(let i=0;i+1<bracket.length;i+=2){const A=bracket[i],B=bracket[i+1],r=simBout(A,B);
-           recordBout(A,B.name,r,'invitational',20000+(r.winner==='me'?20000:0));
-           const r2={rounds:r.rounds,total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw'};
-           recordBout(B,A.name,r2,'invitational',20000+(r.winner==='opp'?20000:0));
+           const fightKey='inv-'+A.id+'-'+B.id+'-'+Date.now();
+           recordBout(A,B.name,r,'invitational',20000+(r.winner==='me'?20000:0),{opponent:B,announce:false,fightKey});
+           const swap2=a=>Array.isArray(a)?[a[1],a[0]]:a;
+           const r2={rounds:r.rounds.map(x=>({...x,judges:swap2(x.judges),kd:swap2(x.kd),ded:swap2(x.ded),judgePoints:swap2(x.judgePoints),criteria:swap2(x.criteria),momentum:100-(x.momentum||50)})),
+            total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw',
+            finish:r.finish?{...r.finish,winner:r.finish.winner==='me'?'opp':'me'}:null,method:r.method,
+            stats:r.stats?swap2(r.stats):null,events:(r.events||[]).map(e=>({...e,side:e.side===0?1:e.side===1?0:e.side}))};
+           recordBout(B,A.name,r2,'invitational',20000+(r.winner==='opp'?20000:0),{opponent:A,announce:false,fightKey});
            announceFightResult(A,B,r,'invitational');
            next.push(r.winner==='opp'?B:A);}
          if(bracket.length%2)next.push(bracket[bracket.length-1]);
