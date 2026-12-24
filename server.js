@@ -262,7 +262,7 @@ function discordEvent(type,f,text,extraRoles=[],extra={}){
  if(db.discordEvents.length>300)db.discordEvents=db.discordEvents.slice(-300);
 }
 function audit(actor,action){db.audit.push({id:nid(),actor,action,at:new Date().toISOString()});}
-function wire(text){db.wire.unshift({id:nid(),text,at:new Date().toISOString()});db.wire=db.wire.slice(0,50);}
+function wire(text){db.wire.unshift({id:nid(),text,at:new Date().toISOString()});db.wire=db.wire.slice(0,50);db.discordEvents=db.discordEvents||[];db.discordEvents.push({id:nid(),type:'league_wire',discord:null,fighter:'UVC',roles:[],text,at:new Date().toISOString(),delivered:false});}
 
 /* ---------- helpers ---------- */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -365,7 +365,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-uvc-hub';
+const SITE_VERSION='2026-12-24-wire-discord';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
