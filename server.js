@@ -253,12 +253,12 @@ function syncPanel(user,f){
 }
 const dbKind=()=>pgPool?'postgres':driveConfigured()?'drive':'json';
 const nid=()=>db.seq++;
-function discordEvent(type,f,text,extraRoles=[]){
+function discordEvent(type,f,text,extraRoles=[],extra={}){
  const u=db.users.find(x=>x.id===f.userId);
  const roles=[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
  db.discordEvents=db.discordEvents||[];
  db.discordEvents.push({id:nid(),type,discord:u?.discord||null,fighter:f.name,division:f.division,
-  style:f.style,roles,text,at:new Date().toISOString(),delivered:false});
+  style:f.style,roles,text,at:new Date().toISOString(),delivered:false,...extra});
  if(db.discordEvents.length>300)db.discordEvents=db.discordEvents.slice(-300);
 }
 function audit(actor,action){db.audit.push({id:nid(),actor,action,at:new Date().toISOString()});}
@@ -722,7 +722,34 @@ function simBout(me,opp,opts={}){
    controlSec:Math.round(c.controlSec),subAtt:c.subAtt,kd:c.kd})),
   method:finish?finish.method:'Decision'};
 }
-function recordBout(f,oppName,r,kind,purse=0){
+/* Fight-result announcements: every completed bout posts to the League
+   Wire AND queues a discordEvents fight_result for the bot, which posts
+   to #announcements-league-wire plus #regional-results / #pro-results.
+   Call once per ACTUAL bout, after both fighters' records are updated
+   (invitational records each fighter separately, then announces once).
+   Regional walk-ons are level 'regional'; invitational, Saturday/pro
+   and gym draft bouts are level 'pro'. */
+function announceFightResult(f,opp,r,kind){
+ const level=kind==='regional'?'regional':'pro';
+ const label={regional:'Regional',invitational:'Invitational',saturday:'Saturday Card',pro:'Pro','gym-draft':'Gym Draft'}[kind]||'Pro';
+ const rec=x=>x&&typeof x.wins==='number'?`${x.wins}-${x.losses}-${x.draws}`:'walk-on';
+ const method=r.finish?`${r.finish.method} · Round ${r.finish.round} · ${clockFmt(r.finish.clock)}`:'Decision · 3 rounds';
+ const cards=`Scorecards ${f.name} ${r.total[0]}-${r.total[1]} ${opp.name} [${r.rounds.map(x=>x.judges.join('-')).join(', ')}]`;
+ const division=f.division&&opp.division&&f.division!==opp.division?`${f.division} vs ${opp.division}`:(f.division||opp.division||'Open weight');
+ const winner=r.winner==='me'?f:r.winner==='opp'?opp:null;
+ const loser=r.winner==='me'?opp:r.winner==='opp'?f:null;
+ const headline=winner?`${winner.name} (${rec(winner)}) def. ${loser.name} (${rec(loser)})`
+  :`Draw — ${f.name} (${rec(f)}) vs ${opp.name} (${rec(opp)})`;
+ const text=`🥊 ${label.toUpperCase()} RESULT — ${headline} · ${method} · ${cards} · ${division}.`;
+ wire(text);
+ discordEvent('fight_result',winner&&winner.userId?winner:f,text,[],{
+  level,kind,division,winner:winner?winner.name:null,loser:loser?loser.name:null,
+  method,round:r.finish?r.finish.round:3,time:r.finish?clockFmt(r.finish.clock):null,
+  scorecards:{total:r.total,rounds:r.rounds.map(x=>x.judges)},
+  records:{[f.name]:rec(f),[opp.name]:rec(opp)}});
+ return text;
+}
+function recordBout(f,oppName,r,kind,purse=0,opts={}){
  const won=r.winner==='me';
  if(won)f.wins++;else if(r.winner==='opp')f.losses++;else f.draws++;
  f.elo=(f.elo||1000)+(won?24:r.winner==='draw'?0:-18);
@@ -731,6 +758,11 @@ function recordBout(f,oppName,r,kind,purse=0){
  const summary=`${f.name} ${won?'def.':r.winner==='opp'?'lost to':'drew'} ${oppName}${finishTxt} — judges ${r.total[0]}-${r.total[1]} [${r.rounds.map(x=>x.judges.join('-')).join(', ')}]${purse?` · purse ${money(purse)}`:''}`;
  db.bouts.unshift({id:nid(),fighterId:f.id,kind,summary,rounds:r.rounds,total:r.total,finish:r.finish||null,at:new Date().toISOString()});
  if((f.purse||0)>=75000&&!f.gymEligible){f.gymEligible=true;wire(`🏆 ${f.name} crossed ${money(75000)} in earned purse money — Gym Owner Eligible!`);}
+ /* Single-record bouts (Regional walk-on, Saturday/pro, gym draft vs
+    walk-on/CPU) announce here via opts.opponent. Mirrored two-fighter
+    bouts pass no opponent and call announceFightResult once after both
+    recordBout calls so records in the text are post-bout for both. */
+ if(opts.opponent)announceFightResult(f,opts.opponent,r,kind);
  return summary;
 }
 function boutPage(user,title,summary,r,me,opp){
@@ -1211,7 +1243,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if((f.energy??100)<20)return errPage(res,user,'Energy too low. Use your recovery block first.','/dashboard');
    const opp=WALKONS[Math.floor(Math.random()*WALKONS.length)];
    const r=simBout(f,opp);f.energy=Math.max(0,(f.energy??100)-25);f.fxp=(f.fxp||0)+3;
-   f.lastRegionalDay=regWin.key;const summary=recordBout(f,opp.name+' (walk-on)',r,'regional',0);await saveCritical();
+   f.lastRegionalDay=regWin.key;const summary=recordBout(f,opp.name+' (walk-on)',r,'regional',0,{opponent:opp});await saveCritical();
    return send(res,200,boutPage(user,'Regional walk-on · dynamic simulation · 3 x 5:00',summary,r,f,opp));}
   if(p==='/apply-gym'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    if(!f.gymEligible||(f.purse||0)<75000)return errPage(res,user,'Gym ownership gate is $75,000 earned purse money. Keep grinding.','/dashboard');
@@ -1289,6 +1321,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
            recordBout(A,B.name,r,'invitational',20000+(r.winner==='me'?20000:0));
            const r2={rounds:r.rounds,total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw'};
            recordBout(B,A.name,r2,'invitational',20000+(r.winner==='opp'?20000:0));
+           announceFightResult(A,B,r,'invitational');
            next.push(r.winner==='opp'?B:A);}
          if(bracket.length%2)next.push(bracket[bracket.length-1]);
          bracket=next;round++;if(round>5)break;}
