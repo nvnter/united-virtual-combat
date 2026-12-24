@@ -341,7 +341,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-gym-cut-10';
+const SITE_VERSION='2026-12-24-ppv-viewers';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a>`;
@@ -989,13 +989,13 @@ const server=http.createServer(async(req,res)=>{
    <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> <code>!sd fold</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
 
   if(p==='/card'){
-   const card=db.card||{status:'forming',bouts:[]};
+   const card=db.card||{status:'forming',bouts:[]};card.viewers=card.viewers||{};card.totalViews=(card.totalViews||0)+1;const vk=user?.discord||req.headers['x-forwarded-for']||'anon';card.viewers[vk]=Date.now();const liveViewers=Object.values(card.viewers).filter(t=>Date.now()-t<120000).length;saveDB();
    let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);
      return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>`:''}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    return send(res,200,layout('Saturday Card',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.some(f=>f.pro)?'Weekly official pro card':'Regional Showcase Card'} · ${esc(card.status)}</p><h1>🥊 ${db.fighters.some(f=>f.pro)?'Saturday Card':'Regional Showcase'}</h1>
    <p class="lead">Approach locks <b>Saturday 6:00 PM CST</b>. First bell <b>8:00 PM CST</b>. One official bout per fighter per week.</p>
-   <p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Saturday strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy. Manual Regional bout Saturday costs 25 energy before the card.</p>${cardHtml}</div>`));
+   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Saturday strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy. Manual Regional bout Saturday costs 25 energy before the card.</p>${cardHtml}</div>`));
   }
 
   if(p==='/callouts'){
@@ -1485,7 +1485,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        const sw=a=>Array.isArray(a)?[a[1],a[0]]:a;
        const r2={rounds:r.rounds.map(x=>({...x,judges:sw(x.judges),kd:sw(x.kd),ded:sw(x.ded),judgePoints:sw(x.judgePoints),criteria:sw(x.criteria),momentum:100-(x.momentum||50)})),total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw',finish:r.finish?{...r.finish,winner:r.finish.winner==='me'?'opp':'me'}:null,method:r.method,stats:r.stats?sw(r.stats):null,events:(r.events||[]).map(e=>({...e,side:e.side===0?1:e.side===1?0:e.side}))};
        recordBout(B,A.name,r2,'saturday',10000+(r.winner==='opp'?10000:0),{opponent:A,announce:false,fightKey});
-       bt.result=announceFightResult(A,B,r,'saturday');A.pro=B.pro=true;}
+       bt.result=announceFightResult(A,B,r,'saturday');A.pro=B.pro=true;const views=db.card.totalViews||0;const bonus=views>=100?10:views>=25?5:1;A.fxp=(A.fxp||0)+bonus;B.fxp=(B.fxp||0)+bonus;bt.viewers=views;bt.ppvBonus=bonus;wire(`👀 PPV BONUS — ${A.name} and ${B.name} +${bonus} FXP (${views} card views).`);}
        db.card.status='complete';db.settings.week++;wire('🥊 Saturday Card complete. Results in Pro Results.');audit(user.email,'card run');}
    }
    if(p==='/admin/draft-bid'){const lot=db.draftLots.find(l=>l.id===+b.lotId&&l.status==='open');const g=db.gyms.find(x=>x.id===+b.gymId);
