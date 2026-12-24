@@ -452,7 +452,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-callout-accept-fix';
+const SITE_VERSION='2026-12-24-restore-no-confirm';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Christmas Card</a><a href="/bracket" data-nav="/bracket">🎄 Bracket</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -2026,7 +2026,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
    <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form>
    <h3 style="margin-top:1rem">🔧 Callout correction</h3><p class="muted">${db.settings.jamesDevonCalloutRestoredAt?'✅ James Carpenter vs Devon callout already restored to accepted ('+esc(db.settings.jamesDevonCalloutRestoredAt.slice(0,16).replace('T',' '))+'). One-time only.':'James Carpenter clicked Accept on Devon\'s callout but it recorded Decline (-2 Rep). Restore to accepted: +4 Rep swing, wire correction. One-time, idempotent.'}</p>
-   ${db.settings.jamesDevonCalloutRestoredAt?'':'<form method="post" action="/admin/restore-james-devon-callout" onsubmit="return confirm(\'Restore James Carpenter vs Devon to ACCEPTED (+4 Rep)?\')"><button type="submit" class="btn small">Restore James vs Devon callout</button></form>'}</div>
+   ${db.settings.jamesDevonCalloutRestoredAt?'':'<form method="post" action="/admin/restore-james-devon-callout"><button type="submit" class="btn small">Restore James vs Devon callout</button></form>'}</div>
    <div class="card"><h3>💰 Award purse (testing/admin)</h3><form method="post" action="/admin/purse" class="form">
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · bank ${money(f.purse)}</option>`).join('')}</select></label>
    <label>Amount<input name="amount" type="number" value="20000"></label><button class="btn small ghost">Award</button></form></div>
