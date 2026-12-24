@@ -365,7 +365,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-style-reset';
+const SITE_VERSION='2026-12-24-rep-stake';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -1053,7 +1053,7 @@ const server=http.createServer(async(req,res)=>{
    const list=db.callouts.slice().reverse().map(c=>{const a=db.fighters.find(f=>f.id===c.fromId),b=db.fighters.find(f=>f.id===c.toId);
      return `<div class="card"><b>${esc(a?.name||'Fighter')}</b> called out <b>${esc(b?.name||'Fighter')}</b> <span class="muted">${esc(c.status)} · ${new Date(c.at).toLocaleDateString()}</span><p>${esc(c.message)}</p>
      ${me&&c.toId===me.id&&c.status==='open'?`<form method="post" action="/callouts/respond" class="inline"><input type="hidden" name="id" value="${c.id}"><button name="action" value="accept" class="btn small">Accept</button><button name="action" value="decline" class="btn small ghost">Decline (-Rep)</button></form>`:''}</div>`;}).join('');
-   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1><p class="lead">In-game rivalries. Call out a fighter, winner takes Reputation, Fans and FXP bonus. Ducking costs Rep.</p>
+   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1><div class="card gold"><h2>⭐ REP STAKE — Put your reputation where your mouth is</h2><p>Stake 1-5 Rep at press conference. Win the trash talk, double your Rep and gain Fans. Lose, your Rep is gone and they gain Fans. Duck a callout, lose Rep. Accept, gain Rep. Reputation unlocks main events, title shots and sponsor interest. Viewers watch fighters with something to lose.</p></div><p class="lead">In-game rivalries. Call out a fighter, winner takes Reputation, Fans and FXP bonus. Ducking costs Rep.</p>
    ${me?`<form method="post" action="/callouts" class="card form"><h3>Call out a fighter</h3><label>Fighter<select name="toId">${db.fighters.filter(f=>!f.retired&&f.id!==me.id).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws}</option>`).join('')}</select></label>
    <label>Message<input name="message" maxlength="180" placeholder="Saturday Showcase. You and me."></label><button class="btn">Post callout</button></form>`:'<div class="card"><p>Sign in and create a fighter to call someone out.</p></div>'}
    ${me?`<form method="post" action="/callouts/press" class="card form"><h3>🎤 Press conference trash talk — Rep gamble</h3>
