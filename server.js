@@ -255,7 +255,7 @@ const dbKind=()=>pgPool?'postgres':driveConfigured()?'drive':'json';
 const nid=()=>db.seq++;
 function discordEvent(type,f,text,extraRoles=[],extra={}){
  const u=db.users.find(x=>x.id===f.userId);
- const roles=[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
+ const roles=type==='fight_result'?[]:[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
  db.discordEvents=db.discordEvents||[];
  db.discordEvents.push({id:nid(),type,discord:u?.discord||null,fighter:f.name,division:f.division,
   style:f.style,roles,text,at:new Date().toISOString(),delivered:false,...extra});
@@ -867,7 +867,7 @@ function botAuthed(req){
 async function jsonBody(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>1e6)req.destroy();});req.on('end',()=>{try{r(JSON.parse(d||'{}'));}catch{r({});}});});}
 const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,name:f.name,discord:u?.discord||null,division:f.division,
  ovr:f.ovr,style:f.style,record:`${f.wins}-${f.losses}-${f.draws}`,wins:f.wins,losses:f.losses,draws:f.draws,fxp:f.fxp||0,
- founding:!!f.founding,gym:gymOf(f).name,phase:phaseOf(f),status:f.retired?'retired':'active',rating:f.ovr};};
+ founding:!!f.founding,gym:gymOf(f).name,phase:phaseOf(f),status:f.retired?'retired':'active',rating:f.ovr,attrs:f.attrs,height:f.height,reach:f.reach,weight:f.weight,build:f.build};};
 
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
