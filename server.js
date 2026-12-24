@@ -452,7 +452,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-christmas-5-winners-5-gyms';
+const SITE_VERSION='2026-12-24-christmas-rep-placement';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Christmas Card</a><a href="/bracket" data-nav="/bracket">🎄 Bracket</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -961,13 +961,14 @@ function resolveCalloutFighterId(id,name){
 }
 function pairHeat(aId,bId,aName,bName){
  const A=resolveCalloutFighterId(aId,aName),B=resolveCalloutFighterId(bId,bName);
- const out={accepted:false,declined:false,pressStake:0,pressCount:0,callouts:0,heat:0,smoke:false,calloutFromId:null};
+ const out={accepted:false,declined:false,pressStake:0,pressCount:0,callouts:0,repOnLine:0,heat:0,smoke:false,calloutFromId:null};
  if(!A||!B||A===B)return out;
  for(const c of db.callouts||[]){
   const from=resolveCalloutFighterId(c.fromId,c.fromName),
         to=resolveCalloutFighterId(c.toId,c.toName);
   if(!((from===A&&to===B)||(from===B&&to===A)))continue;
   const kind=c.kind||'callout';
+  out.repOnLine+=Math.abs(+c.stake||0);
   if(kind==='accepted'||c.status==='accepted')out.accepted=true;
   else if(kind==='declined'||c.status==='declined')out.declined=true;
   else if(kind==='press'){out.pressCount++;out.pressStake+=Math.abs(+c.stake||0);}
@@ -981,9 +982,12 @@ function smokeBadgeHtml(heat){
  if(!heat)return '';
  const badges=[];
  if(heat.smoke)badges.push('<span class="bt-badge bt-smoke">🔥 SMOKE — ACCEPTED CALLOUT RIVALRY</span>');
- if(heat.pressStake||heat.pressCount)badges.push(`<span class="bt-badge bt-heat">🎤 REP STAKE HEAT${heat.pressStake?' · '+heat.pressStake+' Rep staked':''}</span>`);
+ if(heat.pressStake||heat.pressCount)badges.push('<span class="bt-badge bt-heat">🎤 REP STAKE HEAT</span>');
  else if(heat.callouts&&!heat.smoke)badges.push('<span class="bt-badge bt-heat">📣 CALLOUT HEAT</span>');
- return badges.length?`<div class="bt-badges">${badges.join(' ')}</div>`:'';
+ return badges.length?`<div class="bt-badges">${badges.join(' ')}</div>`:'';}
+function repOnLineHtml(heat){
+ const rep=Math.max(0,+heat?.repOnLine||+heat?.pressStake||0);
+ return `<div class="bt-badges"><span class="bt-badge bt-heat">⭐ ${rep} Rep on the line</span></div>`;
 }
 /* Accepted-callout pairs inside the field, hottest first. A fighter can
    only be booked once, so disjoint pairs win in heat/recency order. */
@@ -1056,12 +1060,22 @@ function bracketPlan(){
   else if(a.seed>b.seed)[a,b]=[b,a];
   return{a,b,heat,smoke:forced.some(pr=>(pr.a===pair[0]&&pr.b===pair[1])||(pr.a===pair[1]&&pr.b===pair[0]))};
  });
- /* Fight-by-fight order: build the night, smoke main-events last. */
- matches.sort((x,y)=>(x.smoke?1:0)-(y.smoke?1:0)
+ /* Card placement only (pairings unchanged): total callout Rep on the
+    line is the headline key — more Rep, higher placement, main event
+    last. Ranking (combined Elo) orders matches with equal Rep. */
+ for(const m of matches){
+  m.repOnLine=Math.max(0,+m.heat.repOnLine||0);
+  m.rankingScore=(+m.a.elo||1000)+(+m.b.elo||1000);
+  m.placementScore=m.repOnLine*10000+m.rankingScore;
+ }
+ matches.sort((x,y)=>(x.repOnLine-y.repOnLine)
+  ||(x.rankingScore-y.rankingScore)
+  ||(Math.max(x.a.seed,x.b.seed)-Math.max(y.a.seed,y.b.seed))
+  ||((x.smoke?1:0)-(y.smoke?1:0))
   ||(x.heat.heat-y.heat.heat)
-  ||((x.a.elo+x.b.elo)-(y.a.elo+y.b.elo)));
+  ||(x.a.name+' vs '+x.b.name).localeCompare(y.a.name+' vs '+y.b.name));
  const labels=['Opening fight','Prelim','Undercard','Co-main event','Main event'];
- matches.forEach((m,i)=>{m.slot='MATCH '+(i+1);
+ matches.forEach((m,i)=>{m.slot='MATCH '+(i+1);m.placement=i+1;
   m.cardLabel=matches.length===1?'Main event':labels[Math.max(0,labels.length-matches.length+i)];});
  return{ok:true,seeded:field,excluded,matches,bye,fighterCount:field.length,
   matchCount:matches.length,gymCount:matches.length+(bye?1:0),
@@ -1071,7 +1085,7 @@ function buildChristmasBracket(){
  const plan=bracketPlan();
  if(!plan.ok)return{ok:false,missing:plan.missing};
  const matches=plan.matches.map(mo=>{const m=blankBracketMatch(mo.slot,'CARD',null,null);
-  m.cardLabel=mo.cardLabel;m.smoke=!!mo.heat.smoke;m.heat=mo.heat.heat;m.pressStake=mo.heat.pressStake;
+  m.cardLabel=mo.cardLabel;m.placement=mo.placement;m.smoke=!!mo.heat.smoke;m.heat=mo.heat.heat;m.pressStake=mo.heat.pressStake;m.repOnLine=mo.repOnLine;m.rankingScore=mo.rankingScore;m.placementScore=mo.placementScore;
   m.aId=mo.a.fighter.id;m.aName=mo.a.fighter.name;m.aSeed=mo.a.seed;
   m.bId=mo.b.fighter.id;m.bName=mo.b.fighter.name;m.bSeed=mo.b.seed;return m;});
  const bye=plan.bye?{id:plan.bye.fighter.id,name:plan.bye.fighter.name,seed:plan.bye.seed,
@@ -1087,8 +1101,8 @@ function buildChristmasBracket(){
  const txt='🎄 CHRISTMAS CARD SEEDED — Jay is out, he runs the card. '+plan.fighterCount+' fighters, '+plan.matchCount+' match'+(plan.matchCount===1?'':'es')
   +(bye?' + a bye for '+bye.name+' (odd field — the bye is the '+plan.gymCount+'th gym recipient; one more fighter turns it into a real match)':'')
   +'. 5 WINNERS, 5 GYMS: every match winner is gifted a gym of their own to brand (founder review, no $75k gate). No belt, no champion crowned. '
-  +smokeTxt+'Ranking + weight class after the smoke; open weight only where unavoidable. '
-  +matches.map(m=>m.slot+' ('+m.cardLabel+'): '+m.aName+' vs '+m.bName).join(' · ')
+  +smokeTxt+'Ranking + weight class after the smoke; open weight only where unavoidable. Card placement by total callout Rep on the line (higher Rep = higher placement, main event last), ranking breaks Rep ties. '
+  +matches.map(m=>m.slot+' ('+m.cardLabel+', ⭐ '+(m.repOnLine||0)+' Rep on the line): '+m.aName+' vs '+m.bName).join(' · ')
   +'. Fight by fight Christmas Fri Dec 25, 8 PM CT — announce, run ONE, replay, next bell.';
  wire(txt);
  const f0=db.fighters.find(f=>f.id===matches[0]?.aId);
@@ -1227,10 +1241,10 @@ function bracketPreview(){
   aId:a?.fighter?.id||null,bId:b?.fighter?.id||null,
   aName:a?.fighter?.name||a?.name||a,bName:b?.fighter?.name||b?.name||b,
   aSeed:a?.seed,bSeed:b?.seed,winnerId:null,winnerName:null,result:null,
-  smoke:!!heat?.smoke,heat:heat?.heat||0,pressStake:heat?.pressStake||0});
+  smoke:!!heat?.smoke,heat:heat?.heat||0,pressStake:heat?.pressStake||0,repOnLine:heat?.repOnLine||0});
  if(!plan.ok)return{matches:[],opening:[],qf:[],sf:[],final:[],bye:null,
   semifinalistIds:[],giftedGymIds:[],status:'preview',fighterCount:plan.seeded.length,matchCount:0,gymCount:0};
- return{matches:plan.matches.map(mo=>mk(mo.slot,'CARD',mo.a,mo.b,mo.heat,mo.cardLabel)),
+ return{matches:plan.matches.map(mo=>({...mk(mo.slot,'CARD',mo.a,mo.b,mo.heat,mo.cardLabel),placement:mo.placement,rankingScore:mo.rankingScore,placementScore:mo.placementScore})),
   opening:[],qf:[],sf:[],final:[],
   bye:plan.bye?{id:plan.bye.fighter.id,name:plan.bye.fighter.name,seed:plan.bye.seed,division:plan.bye.division,gifted:false}:null,
   semifinalistIds:[],giftedGymIds:[],status:'preview',fighterCount:plan.fighterCount,
@@ -1263,7 +1277,7 @@ function bracketTreeHtml(brIn,mini=false){const br=brIn||bracketPreview();
   <small>${f?`${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws} · ${esc(f.style||'')}`:'TBD'}</small>
   ${gifted?'<br><span class="bt-badge">🏟️ GIFTED GYM</span>':''}${won?'<br><span class="bt-badge">🏆 WINNER</span>':''}</div>`;};
  const match=m=>`<div class="bt-match"><div class="bt-slot">${esc(m.slot)}${m.cardLabel?' · '+esc(m.cardLabel):''} · win = gifted gym</div>
-  ${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
+  ${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}${repOnLineHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
   ${fighter(m,m.aId,m.aName)}<div class="bt-vs">VS</div>${fighter(m,m.bId,m.bName)}
   ${m.result?`<div class="bt-result">${esc(m.result)}${m.boutId?`<br><a class="btn small red" href="/replay/${m.boutId}">▶ Watch replay</a>`:''}</div>`:''}</div>`;
  const byeHtml=br.bye?`<div class="bt-match"><div class="bt-slot">BYE · odd field (Jay out) · ${br.bye.gifted?'gifted gym':'5th gym recipient'}</div>
@@ -1273,7 +1287,7 @@ function bracketTreeHtml(brIn,mini=false){const br=brIn||bracketPreview();
  return `${BRACKET_CSS}<div class="bt-wrap ${mini?'bt-mini':''}"><div class="bt" style="min-width:${mini?520:760}px">
   <div class="bt-col"><h3>🎄 Christmas Card — ${br.matchCount??ms.length} match${(br.matchCount??ms.length)===1?'':'es'}${br.bye?' + bye':''} · ${br.gymCount??(ms.length+(br.bye?1:0))} gyms</h3>
   ${ms.map(match).join('')}${byeHtml}${!ms.length&&!br.bye?'<p class="muted">Card forms once fighters sign (Jay excluded).</p>':''}</div></div></div>
- <p class="muted">Jay is out — he runs the card. 🔥 Accepted callouts seed first, that smoke is booked together. Then ranking + weight class. <b>5 winners, 5 gyms:</b> every winner is gifted a gym of their own to brand. No champion crowned.</p>`;}
+ <p class="muted">Jay is out — he runs the card. 🔥 Accepted callouts seed first, that smoke is booked together. Then ranking + weight class. <b>Placement:</b> higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. <b>5 winners, 5 gyms:</b> every winner is gifted a gym of their own to brand. No champion crowned.</p>`;}
 
 function bracketMatchHtml(m){
  const A=db.fighters.find(f=>f.id===m.aId),B=db.fighters.find(f=>f.id===m.bId);
@@ -1281,7 +1295,7 @@ function bracketMatchHtml(m){
  const side=(f,name)=>f?`<b>${esc(f.name)}</b> <span class="muted">${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws} · ${f.energy??100}% energy${f.giftedGym?' · 🏟️ gifted gym':''}</span>`
   :`<b>${esc(name||'TBD')}</b> <span class="muted">TBD</span>`;
  return `<div class="card"><p class="eyebrow">${esc(m.slot)}${m.cardLabel?' · '+esc(m.cardLabel):''} · ${rw.label} · ${money(rw.show)} show / ${money(rw.win)} win</p>
- ${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
+ ${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}${repOnLineHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
  <p>${side(A,m.aName)}<br><span class="vs-sm">VS</span><br>${side(B,m.bName)}</p>
  ${m.result?`<p>${esc(m.result)}</p><p class="muted">🏆 Winner: <b>${esc(m.winnerName||'')}</b>${m.tiebreak?' (tiebreak)':''} · Energy after: ${A?esc(A.name)+' '+(m.energyAfter?.[A.id]??'')+'%':''} ${B?'· '+esc(B.name)+' '+(m.energyAfter?.[B.id]??'')+'%':''}</p>
  ${m.boutId?`<p><a class="btn small" href="/replay/${m.boutId}">▶ View Replay</a></p>`:''}`
@@ -1564,20 +1578,20 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/bracket'){
    const br=db.bracket;
    const adminHtml=user?.isAdmin?`<div class="card gold"><h3>👑 Admin/Founder only — Jay runs the bracket</h3>
-   <p class="muted">Seed/build: Jay is OUT, he runs the card. 🔥 accepted callouts booked together FIRST (that smoke main-events), then live Elo rankings + weight class. 5 winners, 5 gyms — odd field gets a bye as the 5th gym recipient. Re-seed before first result if more fighters join (a 10th non-Jay fighter turns the bye into a 5th match). Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, first bell 8:00 PM CT.</p>
+   <p class="muted">Seed/build: Jay is OUT, he runs the card. 🔥 accepted callouts booked together FIRST, then live Elo rankings + weight class for pairings. Placement order: higher total callout Rep on the line = higher placement (main event last), ranking breaks Rep ties. 5 winners, 5 gyms — odd field gets a bye as the 5th gym recipient. Re-seed before first result if more fighters join (a 10th non-Jay fighter turns the bye into a 5th match). Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, first bell 8:00 PM CT.</p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small">${br?'Re-seed bracket':'Seed / build bracket'}</button></form>
    ${br&&nextBracketMatch(br)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next (5-min countdown)</button></form>
    <form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(br).slot)}</button></form>`:''}
    ${br?.status==='complete'?'<p>✅ Christmas Card complete. Winners gifted gyms — 5 winners, 5 gyms.</p>':''}</div>`:'';
    if(!br)return send(res,200,layout('Christmas Card — 5 Winners, 5 Gyms',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.filter(f=>!f.retired).length} fighters · ranking seeds · weight class where possible</p><h1>🎄 Christmas Card — 5 Winners, 5 Gyms</h1>
    <p><b>${christmasCountdown()}</b></p>
-   <p class="lead">One night, fight by fight Christmas Day. Jay is out — he runs the card. 🔥 Accepted callouts seed first, that smoke is booked together, then ranking by Elo + weight class. Weight classes kept where possible; open weight only where unavoidable.</p>
+   <p class="lead">One night, fight by fight Christmas Day. Jay is out — he runs the card. 🔥 Accepted callouts seed first, that smoke is booked together, then ranking by Elo + weight class. Placement: higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. Weight classes kept where possible; open weight only where unavoidable.</p>
    <p><b>🏟️ 5 winners, 5 gyms.</b> Every match winner is gifted gym ownership — a gym of their own to brand, founder review, no $75k gate. Odd field? The bye is the 5th gym recipient. There is <b>no belt and no champion crowned</b>.</p>
    ${bracketTreeHtml(null)}${adminHtml||'<p class="muted">Bracket seeds once Admin/Founder builds it.</p>'}</div>`));
    const semiNames=(br.giftedGymIds||br.semifinalistIds||[]).map(id=>db.fighters.find(f=>f.id===id)?.name).filter(Boolean);
    return send(res,200,layout('Christmas Card — 5 Winners, 5 Gyms',user,`<div class="card hero-card"><p class="eyebrow">${br.fighterCount||8} fighters · ranking seeds · ${esc(br.status)}</p><h1>🎄 Christmas Card — 5 Winners, 5 Gyms</h1>
    <p><b>${christmasCountdown()}</b></p>
-   <p class="lead">One night, Christmas Fri Dec 25, first bell 8:00 PM CT, fight by fight. Jay is out — he runs the card. 🔥 Accepted callouts seeded first, then ranking + weight class; open weight only where unavoidable.</p>
+   <p class="lead">One night, Christmas Fri Dec 25, first bell 8:00 PM CT, fight by fight. Jay is out — he runs the card. 🔥 Accepted callouts seeded first, then ranking + weight class; open weight only where unavoidable. Placement by total callout Rep on the line — higher Rep, higher placement, main event last; ranking breaks Rep ties.</p>
    <p><b>🏟️ 5 winners, 5 gyms.</b> Every match winner is gifted gym ownership — a gym of their own to brand, founder review, no $75k gate.${br.bye?' Odd field: <b>'+esc(br.bye.name)+'</b> has the bye and is the 5th gym recipient.':''} <b>No belt, no champion crowned.</b></p>
    <p class="muted">Purse: ${money(10000)} show / ${money(10000)} win every match, plus FXP and Rep. Win and the gym is yours to brand.</p>
    ${semiNames.length?`<p>🏟️ <b>Gifted gyms (${semiNames.length}/${br.gymCount||5}):</b> ${semiNames.map(esc).join(' · ')}</p>`:''}
@@ -2381,7 +2395,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        if(!nx)return errPage(res,user,'No next match to announce.','/bracket');
        db.bracket.nextFightAt=new Date(Date.now()+5*60000).toISOString();
        const a=db.fighters.find(f=>f.id===nx.aId),bb=db.fighters.find(f=>f.id===nx.bId);
-       const txt=`📣 NEXT FIGHT IN 5 MINUTES — Christmas Card ${nx.slot}${nx.cardLabel?' ('+nx.cardLabel+')':''}: ${a?.name||nx.aName||'TBA'} vs ${bb?.name||nx.bName||'TBA'}! Winner is gifted a gym. 5 winners, 5 gyms. Get to the Card tab.`;
+       const txt=`📣 NEXT FIGHT IN 5 MINUTES — Christmas Card ${nx.slot}${nx.cardLabel?' ('+nx.cardLabel+')':''}: ${a?.name||nx.aName||'TBA'} vs ${bb?.name||nx.bName||'TBA'}! ⭐ ${pairHeat(nx.aId,nx.bId,nx.aName,nx.bName).repOnLine} Rep on the line. Winner is gifted a gym. 5 winners, 5 gyms. Get to the Card tab.`;
        wire(txt);if(a)discordEvent('major_fight',a,txt,[]);audit(user.email,'bracket announce next '+nx.slot);
      }
      if(p==='/admin/bracket-run-next'){
