@@ -326,6 +326,16 @@ function pixelSVG(f,size=150){
  ${px(19,48,7,19,L.skin)}${px(30,48,7,19,L.skin)}${px(17,67,10,4,'#15151d')}${px(29,67,10,4,'#15151d')}</svg>`;
 }
 
+function foundingSlotsLeft(){return Math.max(0,30-db.fighters.filter(f=>f.founding).length);}
+function onboardSteps(){
+ const slots=foundingSlotsLeft();
+ return `<section class="onboard" aria-label="How to start">
+  <div class="founding-banner">👑 <b>${slots} Founding Class slots left</b><span>30 total · 5 per division</span></div>
+  <ol class="onboard-steps">
+   <li><i>1</i><div><h3>Sign in with Discord</h3><p>Tap the big Discord button. That is your account, no password to make.</p></div></li>
+   <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
+   <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
+  </ol></section>`;}
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a>`;
@@ -350,7 +360,7 @@ function send(res,code,html,headers={}){res.writeHead(code,{'Content-Type':'text
 function redirect(res,to,headers={}){res.writeHead(302,{Location:to,...headers});res.end();}
 function body(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>2e6)req.destroy();});req.on('end',()=>r(Object.fromEntries(new URLSearchParams(d))));});}
 const cookie=u=>({'Set-Cookie':`uvc_session=${signSession(u.id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30*86400}`});
-function errPage(res,user,msg,back='/'){return send(res,400,layout('Hold on',user,`<div class="card narrow"><h1>⚠️ Hold on</h1><p class="err">${esc(msg)}</p><p><a class="btn" href="${back}">Back</a></p></div>`));}
+function errPage(res,user,msg,back='/'){return send(res,400,layout('Hold on',user,`<div class="card narrow hero-card"><h1>⚠️ Hold on</h1><p class="err">${esc(msg)}</p><p class="muted">Next step: go back and try again, or sign in with Discord below. Still stuck? Ask in #support in Discord.</p><p><a class="btn big" style="width:100%" href="${back}">Go back and try again</a></p><p><a class="btn discord big" style="width:100%" href="/auth/discord">Continue with Discord</a></p></div>`));}
 
 /* ---------- WEBSITE fight engine: dynamic state-machine simulation ----------
    Completely separate from Discord Showdown (3 fights, 10 dice turns per
@@ -860,19 +870,21 @@ const server=http.createServer(async(req,res)=>{
     <div class="hero-copy"><p class="eyebrow">Free to play · Freemium · Discord-synced</p>
     <h1>United<br>Virtual<br><span>Combat</span></h1>
     <p class="lead">One fighter. One Discord. Start independent at <b>The Local Gym</b>, grind the Regional circuit, survive the invitational, and <b>earn a gym of your own</b>.</p>
-    <div class="cta"><a class="btn big" href="${user?'/dashboard':'/signup'}">${user?'Enter the gym':'Create your fighter — free'}</a>
-    <a class="btn discord big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a></div>
+    ${user?`<div class="cta"><a class="btn big" href="/dashboard">Enter the gym</a><a class="btn discord big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a></div>`
+    :`<div class="cta onboard-cta"><a class="btn discord huge" href="/auth/discord">Continue with Discord</a>
+    <a class="btn ghost big" href="/signup">Sign up with email instead</a>
+    <p class="cta-note">New here? Discord is the fastest way in. One tap, then create your fighter.</p></div>`}
     <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${slotsLeft}">${slotsLeft}</b><span>Founding slots left</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms earned</span></div></div>
     <div class="ticker"><span>🥋 Practice 5 AM CST</span><span>🎲 Showdown 11:30 AM &amp; 6 PM</span><span>🥊 Saturday card 8 PM</span><span>🏆 Top 4 earn gyms</span></div></div>
     <div><div class="versus"><div class="vs-card gold">${pixelSVG(jay,210)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
     <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,210)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
     <div class="tape"><span>Hybrid / Counter</span><b>Style</b><span>Pressure</span><span>Local Gym</span><b>Home</b><span>CPU Pool</span><span>Founding Class</span><b>Status</b><span>Gatekeeper</span></div></div>
    </div></section>
+   ${user?'':onboardSteps()}
    <div class="section-head reveal"><div><p class="eyebrow">Your career</p><h2>From walk-on to gym owner</h2></div></div>
    <section class="steps reveal">
-    <div class="step"><i>1</i><div><h3>Sync &amp; sign</h3><p class="muted">Discord mandatory. Build your pixel fighter, allocate 25 attributes, start at The Local Gym.</p></div></div>
-    <div class="step"><i>2</i><div><h3>Grind the week</h3><p class="muted">Daily practice, training, recovery, Showdown FXP. One official bout every Saturday.</p></div></div>
-    <div class="step"><i>3</i><div><h3>Earn the gym</h3><p class="muted">Top 4 in the invitational — or $75k earned purse money — and the gym is yours to brand.</p></div></div>
+    <div class="step"><i>🥋</i><div><h3>Grind the week</h3><p class="muted">Daily practice, training, recovery, Showdown FXP. One official bout every Saturday.</p></div></div>
+    <div class="step"><i>🏟️</i><div><h3>Earn the gym</h3><p class="muted">Top 4 in the invitational — or $75k earned purse money — and the gym is yours to brand.</p></div></div>
    </section>
    <section class="grid reveal">
     <div class="card feature"><h3>🥋 The Climb</h3><p>Daily practice resets 5 AM CST, 3 training sessions, recovery, approach gameplans. Grind, don't spam fights.</p></div>
@@ -936,31 +948,34 @@ const server=http.createServer(async(req,res)=>{
   }
 
   /* auth */
-  if(p==='/signup'&&req.method==='GET')return send(res,200,layout('Join Free',user,`<div class="auth-split"><div class="auth-art">${pixelSVG({name:'Fighter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'wings'}},220)}<h2>Your fighter.<br>Your gym.<br>Your legacy.</h2><div class="chips">${chip('Founding class','gold')}${chip('29 slots left','red')}</div></div><div class="card hero-card"><p class="eyebrow">Founding class open</p><h1>Join UVC</h1>
+  if(p==='/signup'&&req.method==='GET')return send(res,200,layout('Join Free',user,`<div class="auth-split"><div class="auth-art">${pixelSVG({name:'Fighter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'wings'}},220)}<h2>Your fighter.<br>Your gym.<br>Your legacy.</h2><div class="chips">${chip('Founding class','gold')}${chip(foundingSlotsLeft()+' founding slots left','red')}</div></div><div class="card hero-card"><p class="eyebrow">Founding class open</p><h1>Join UVC</h1>
+   ${onboardSteps()}
+   <p><a class="btn discord huge" href="/auth/discord">Continue with Discord</a></p>
+   <p class="cta-note">Fastest way in. No password to create.</p>
+   <div class="divider">or sign up with email</div>
    <form method="post" class="form"><label>Your name<input name="name" required autocomplete="name"></label>
    <label>Email<input name="email" type="email" required autocomplete="email"></label>
    <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
    <label>Discord username — mandatory<input name="discord" required placeholder="yourname"></label>
    <p class="muted">No Discord synced, no fighter. One Discord, one active fighter.</p>
-   <button class="btn big">Create account — free</button></form>
-   <div class="divider">or</div><p><a class="btn discord big" style="width:100%" href="/auth/discord">Continue with Discord</a></p></div></div>`));
+   <button class="btn big" style="width:100%">Create account with email — free</button></form></div></div>`));
   if(p==='/signup'&&req.method==='POST'){
    const b=await body(req),email=(b.email||'').toLowerCase().trim(),discord=(b.discord||'').trim().replace(/^@/,'');
-   if(!b.name||!email||!b.password||!discord)return errPage(res,null,'All fields required, Discord username included.','/signup');
-   if(db.users.some(u=>u.email===email))return errPage(res,null,'Email already registered. Log in instead.','/login');
-   if(db.users.some(u=>u.discord.toLowerCase()===discord.toLowerCase()))return errPage(res,null,'That Discord is already synced to a fighter. One Discord, one fighter.','/signup');
+   if(!b.name||!email||!b.password||!discord)return errPage(res,null,'Fill in every box, including your Discord username. Or tap Continue with Discord and skip the form.','/signup');
+   if(db.users.some(u=>u.email===email))return errPage(res,null,'That email already has an account. Log in instead, or continue with Discord.','/login');
+   if(db.users.some(u=>u.discord.toLowerCase()===discord.toLowerCase()))return errPage(res,null,'That Discord already has a fighter. Log in with that Discord to reach it. One Discord, one fighter.','/signup');
    const salt=crypto.randomBytes(16).toString('hex');
    const u={id:nid(),name:b.name.trim(),email,discord,salt,pw:hashPw(b.password,salt),
      isAdmin:email===ADMIN_EMAIL||discord.toLowerCase()===ADMIN_DISCORD,createdAt:new Date().toISOString()};
    db.users.push(u);audit(u.email,'signup');await saveCritical();return redirect(res,'/create-fighter',cookie(u));
   }
-  if(p==='/login'&&req.method==='GET')return send(res,200,layout('Log in',user,`<div class="card narrow hero-card"><p class="eyebrow">Welcome back, fighter</p><h1>Log in</h1><p><a class="btn discord big" style="width:100%" href="/auth/discord">Continue with Discord</a></p><div class="divider">or email</div>
+  if(p==='/login'&&req.method==='GET')return send(res,200,layout('Log in',user,`<div class="card narrow hero-card"><p class="eyebrow">Welcome back, fighter</p><h1>Log in</h1>${onboardSteps()}<p><a class="btn discord huge" href="/auth/discord">Continue with Discord</a></p><p class="cta-note">Same Discord you signed up with takes you straight to your fighter.</p><div class="divider">or email</div>
    <form method="post" class="form"><label>Email<input name="email" type="email" required></label>
    <label>Password<input name="password" type="password" required></label><button class="btn big">Log in</button></form>
    <p class="muted">New here? <a href="/signup">Join free</a> · <a href="/auth/discord">Continue with Discord</a></p></div>`));
   if(p==='/login'&&req.method==='POST'){
    const b=await body(req),u=db.users.find(x=>x.email===(b.email||'').toLowerCase().trim());
-   if(!u||!u.pw||hashPw(b.password||'',u.salt)!==u.pw)return errPage(res,null,'Wrong email or password.','/login');
+   if(!u||!u.pw||hashPw(b.password||'',u.salt)!==u.pw)return errPage(res,null,'Email or password did not match. Check both and try again, or continue with Discord.','/login');
    return redirect(res,'/dashboard',cookie(u));
   }
   if(p==='/logout'&&req.method==='POST')return redirect(res,'/',{'Set-Cookie':'uvc_session=; Path=/; Max-Age=0'});
@@ -975,7 +990,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==='/auth/discord/callback'){
    const code=url.searchParams.get('code');
-   if(!code||!process.env.DISCORD_CLIENT_SECRET)return errPage(res,null,'Discord sign-in was cancelled. Try again, or sign up with your Discord username.','/signup');
+   if(!code||!process.env.DISCORD_CLIENT_SECRET)return errPage(res,null,'Discord sign-in was cancelled, so nothing was created. Tap Continue with Discord to try again.','/signup');
    try{
     const tok=await(await fetch('https://discord.com/api/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
       body:new URLSearchParams({client_id:process.env.DISCORD_CLIENT_ID,client_secret:process.env.DISCORD_CLIENT_SECRET,grant_type:'authorization_code',code,redirect_uri:process.env.DISCORD_REDIRECT_URI})})).json();
@@ -984,7 +999,7 @@ const server=http.createServer(async(req,res)=>{
     const u=mergeDiscordUser(me);
     audit(u.email,'discord login linked @'+me.username);
     await saveCritical();return redirect(res,fighterOf(u)?'/dashboard':'/create-fighter',cookie(u));
-   }catch(e){return errPage(res,null,'Discord sign-in failed. Try username signup.','/signup');}
+   }catch(e){return errPage(res,null,'Discord sign-in did not go through. Tap Continue with Discord to try again, or sign up with email and your Discord username.','/signup');}
   }
 
 
@@ -1122,7 +1137,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const f=fighterOf(user);
    if(!f)return send(res,200,layout('Dashboard',user,`<div class="card narrow hero-card"><h1>Welcome, ${esc(user.name)}</h1>
      <p>Discord synced: <b>@${esc(user.discord)}</b>. ${db.fighters.some(x=>x.userId===user.id&&x.retired)?'Your legacy fighter is retired. Remake a next-generation fighter on the same Discord.':'Now create your one fighter.'}</p>
-     <p><a class="btn big" href="/create-fighter">Create my fighter</a></p>${syncPanel(user,null)}</div>`));
+     ${onboardSteps()}<p><a class="btn huge" href="/create-fighter">Create my fighter</a></p><p class="cta-note">Name, division, style. About a minute, then you are in the Regional market.</p>${syncPanel(user,null)}</div>`));
    // dev credits: free 1 per 6h
    const elapsed=Date.now()-(f.lastCreditAt||Date.now()),earned=Math.floor(elapsed/(6*3600e3));
    if(earned>0){f.credits=Math.min(10,(f.credits||0)+earned);f.lastCreditAt=Date.now();saveDB();}
