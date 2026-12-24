@@ -739,7 +739,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-mobile-responsive-fix';
+const SITE_VERSION='2026-12-24-showdown-active-fighters';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -1846,7 +1846,7 @@ const server=http.createServer(async(req,res)=>{
    if(!BOT_SYNC_SECRET)return json(res,503,{error:'BOT_SYNC_SECRET not set on host'});
    if(!botAuthed(req))return json(res,401,{error:'unauthorized'});
    if(p==='/api/bot/pool'&&req.method==='GET')
-     return json(res,200,{fighters:db.fighters.filter(f=>!f.retired).map(poolEntry),at:new Date().toISOString()});
+     return json(res,200,{poolMode:'active-fighters-only',fighters:db.fighters.filter(f=>!f.retired).map(poolEntry).filter(f=>f.status==='active'),at:new Date().toISOString()});
    if(p==='/api/bot/roles'&&req.method==='GET')
      return json(res,200,{roles:db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);
        return{discord:u?.discord||null,fighter:f.name,roles:rolesFor(f,u)};}).filter(r=>r.discord)});
