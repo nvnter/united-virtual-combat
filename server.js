@@ -11,6 +11,8 @@ const DATABASE_URL=process.env.DATABASE_URL||'';
 const SESSION_SECRET=process.env.SESSION_SECRET||'dev-only-change-me';
 const DISCORD_INVITE=process.env.DISCORD_INVITE||'https://discord.gg/gUhCv7b8h';
 const ADMIN_EMAIL=(process.env.ADMIN_EMAIL||'').toLowerCase();
+const ADMIN_DISCORD=(process.env.ADMIN_DISCORD||'spacelyp4k').toLowerCase();
+const isAdminUser=u=>!!u&&(u.isAdmin||(ADMIN_EMAIL&&u.email?.toLowerCase()===ADMIN_EMAIL)||(ADMIN_DISCORD&&u.discord?.toLowerCase()===ADMIN_DISCORD));
 const BOT_SYNC_SECRET=process.env.BOT_SYNC_SECRET||''; // bot sync API bearer secret, set on host + bot, never chat
 const DRIVE_CLIENT_ID=process.env.GOOGLE_DRIVE_CLIENT_ID||'';
 const DRIVE_CLIENT_SECRET=process.env.GOOGLE_DRIVE_CLIENT_SECRET||'';
@@ -448,7 +450,7 @@ const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,nam
 
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
- const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);
+ const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);if(user&&isAdminUser(user))user.isAdmin=true;
  try{
   if(p==='/style.css'){res.writeHead(200,{'Content-Type':'text/css','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','style.css')));}
   if(p==='/app.js'){res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','app.js')));}
@@ -619,7 +621,7 @@ const server=http.createServer(async(req,res)=>{
     const me=await(await fetch('https://discord.com/api/users/@me',{headers:{Authorization:`Bearer ${tok.access_token}`}})).json();
     if(!me.username)throw new Error('no discord user');
     let u=db.users.find(x=>x.discord.toLowerCase()===me.username.toLowerCase());
-    if(!u){u={id:nid(),name:me.global_name||me.username,email:`discord-${me.id}@uvc.local`,discord:me.username,discordId:me.id,isAdmin:false,createdAt:new Date().toISOString()};db.users.push(u);}
+    if(!u){u={id:nid(),name:me.global_name||me.username,email:`discord-${me.id}@uvc.local`,discord:me.username,discordId:me.id,isAdmin:me.username.toLowerCase()===ADMIN_DISCORD,createdAt:new Date().toISOString()};db.users.push(u);}
     u.discordId=me.id;saveDB();return redirect(res,fighterOf(u)?'/dashboard':'/create-fighter',cookie(u));
    }catch(e){return errPage(res,null,'Discord sign-in failed. Try username signup.','/signup');}
   }
