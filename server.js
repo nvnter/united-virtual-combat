@@ -452,7 +452,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-callout-log-rep';
+const SITE_VERSION='2026-12-24-callout-accept-fix';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Christmas Card</a><a href="/bracket" data-nav="/bracket">🎄 Bracket</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -1438,7 +1438,7 @@ const server=http.createServer(async(req,res)=>{
      return `<div class="card${kind==='press'?' gold':''}"><p class="eyebrow">${KIND[kind]||'📣 CALLOUT'}${c.stake?' · ⭐ '+c.stake+' Rep staked':''}${c.source==='league-wire'?' · League Wire':''}</p>
      <b>${esc(from)}</b> ${verb} <b>${esc(to)}</b> <span class="muted">${esc(c.status||'open')} · ${new Date(c.at).toLocaleString('en-US',{timeZone:TZ,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} CT</span>
      ${c.message?`<p>${esc(c.message)}</p>`:''}${c.detail?`<p class="muted">${esc(c.detail)}</p>`:''}
-     ${me&&kind==='callout'&&c.toId===me.id&&c.status==='open'?`<form method="post" action="/callouts/respond" class="inline"><input type="hidden" name="id" value="${c.id}"><button name="action" value="accept" class="btn small">Accept (+Rep)</button><button name="action" value="decline" class="btn small ghost">Decline (-2 Rep)</button></form>`:''}</div>`;}).join('');
+     ${me&&kind==='callout'&&c.toId===me.id&&c.status==='open'?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:56px">✅ Accept (+2 Rep)</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? You lose 2 Rep. Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:56px">🦆 Decline (-2 Rep)</button></form></div>`:''}</div>`;}).join('');
    return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1>${christmasRepHtml(me)}<div class="card gold"><h2>⭐ REP STAKE — Put your reputation where your mouth is</h2><p>Stake 1-5 Rep at press conference. Win the trash talk, double your Rep and gain Fans. Lose, your Rep is gone and they gain Fans. Duck a callout, lose Rep. Accept, gain Rep. Reputation unlocks main events, title shots and sponsor interest. Viewers watch fighters with something to lose.</p></div><p class="lead">In-game rivalries. Call out a fighter, winner takes Reputation, Fans and FXP bonus. Ducking costs Rep.</p>
    ${me?`<form method="post" action="/callouts" class="card form"><h3>Call out a fighter</h3><label>Fighter<select name="toId">${db.fighters.filter(f=>!f.retired&&f.id!==me.id).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws}</option>`).join('')}</select></label>
    <label>Message<input name="message" maxlength="180" placeholder="Christmas Card. You and me."></label><button class="btn">Post callout</button></form>`:'<div class="card"><p>Sign in and create a fighter to call someone out.</p></div>'}
@@ -1457,6 +1457,7 @@ const server=http.createServer(async(req,res)=>{
    wire(`📣 CALLOUT — ${me.name} called out ${target.name}: "${c.message}"`);discordEvent('major_fight',me,`📣 CALLOUT — ${me.name} called out ${target.name}! Accept in-game on Callouts page.`,[]);
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/callouts/respond'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   if(b.action!=='accept'&&b.action!=='decline')return errPage(res,user,'Pick Accept or Decline — nothing was changed.','/callouts');
    const c=(db.callouts||[]).find(x=>x.id===+b.id&&x.toId===me.id&&x.status==='open');if(!c)return errPage(res,user,'Callout not found.','/callouts');
    const from=db.fighters.find(f=>f.id===c.fromId);
    if(b.action==='accept'){c.status='accepted';me.reputation=(me.reputation||0)+2;me.fans=(me.fans||0)+25;if(from){from.fans=(from.fans||0)+25;}
@@ -1597,7 +1598,7 @@ const server=http.createServer(async(req,res)=>{
    const board=db.fighters.filter(f=>!f.retired).map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> · ${esc(f.division)}</span><b>${esc(gymOf(f).name)} · ${f.wins}-${f.losses}-${f.draws}</b></div>`).join('');
    const offers=db.offers.slice().reverse().map(o=>{const f=db.fighters.find(x=>x.id===o.fighterId),g=db.gyms.find(x=>x.id===o.gymId);
      return `<div class="card"><b>${esc(g?.name||'Gym')}</b> offered <b>${esc(f?.name||'Fighter')}</b> <span class="muted">${esc(o.status)} · ${o.weeks} weeks · gym cut ${o.cut}% · signing ${money(o.signing||0)}</span>
-     ${me&&o.fighterId===me.id&&o.status==='open'?`<form method="post" action="/free-agency/respond" class="inline"><input type="hidden" name="id" value="${o.id}"><button name="action" value="accept" class="btn small">Accept</button><button name="action" value="decline" class="btn small ghost">Decline</button></form>`:''}</div>`;}).join('');
+     ${me&&o.fighterId===me.id&&o.status==='open'?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:52px">✅ Accept offer</button></form><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0" onsubmit="return confirm('Decline this offer? Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:52px">Decline offer</button></form></div>`:''}</div>`;}).join('');
    return send(res,200,layout('Free Agency',user,`<h1 class="page-title">🤝 Free Agency</h1><p class="lead">Gym recruiting and contracts. Default gym cut 10% purse to treasury, negotiable in offer.</p>
    ${(myGym||user?.isAdmin)?`<form method="post" action="/free-agency/offer" class="card form"><h3>Make offer ${myGym?'('+esc(myGym.name)+')':'(admin)'}</h3>
    <label>Fighter<select name="fighterId">${db.fighters.filter(f=>!f.retired).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}</option>`).join('')}</select></label>
@@ -1615,6 +1616,7 @@ const server=http.createServer(async(req,res)=>{
    db.offers=db.offers||[];db.offers.push({id:nid(),gymId:gym.id,fighterId:f.id,weeks:Math.max(1,Math.min(52,+b.weeks||12)),cut:Math.max(0,Math.min(25,+b.cut||10)),signing:Math.max(0,+b.signing||0),status:'open',at:new Date().toISOString()});
    wire(`🤝 FREE AGENCY — ${gym.name} offered ${f.name} a contract.`);await saveCritical();return redirect(res,'/free-agency');}
   if(p==='/free-agency/respond'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   if(b.action!=='accept'&&b.action!=='decline')return errPage(res,user,'Pick Accept or Decline — nothing was changed.','/free-agency');
    const o=(db.offers||[]).find(x=>x.id===+b.id&&x.fighterId===me.id&&x.status==='open');if(!o)return errPage(res,user,'Offer not found.','/free-agency');
    const gym=db.gyms.find(g=>g.id===o.gymId);
    if(b.action==='accept'&&gym){o.status='accepted';me.gymId=gym.id;me.pro=true;me.contract={gymId:gym.id,weeks:o.weeks,cut:o.cut,at:new Date().toISOString()};
@@ -2022,7 +2024,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small ghost">Seed / build</button></form>
    ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next</button></form><form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(db.bracket).slot)}</button></form>`:''}</div>
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
-   <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form></div>
+   <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form>
+   <h3 style="margin-top:1rem">🔧 Callout correction</h3><p class="muted">${db.settings.jamesDevonCalloutRestoredAt?'✅ James Carpenter vs Devon callout already restored to accepted ('+esc(db.settings.jamesDevonCalloutRestoredAt.slice(0,16).replace('T',' '))+'). One-time only.':'James Carpenter clicked Accept on Devon\'s callout but it recorded Decline (-2 Rep). Restore to accepted: +4 Rep swing, wire correction. One-time, idempotent.'}</p>
+   ${db.settings.jamesDevonCalloutRestoredAt?'':'<form method="post" action="/admin/restore-james-devon-callout" onsubmit="return confirm(\'Restore James Carpenter vs Devon to ACCEPTED (+4 Rep)?\')"><button type="submit" class="btn small">Restore James vs Devon callout</button></form>'}</div>
    <div class="card"><h3>💰 Award purse (testing/admin)</h3><form method="post" action="/admin/purse" class="form">
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · bank ${money(f.purse)}</option>`).join('')}</select></label>
    <label>Amount<input name="amount" type="number" value="20000"></label><button class="btn small ghost">Award</button></form></div>
@@ -2039,6 +2043,24 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   if(p.startsWith('/admin/')&&req.method==='POST'){
    if(!user.isAdmin)return send(res,403,layout('Admin',user,'<h1>Admin only</h1>'));
    const b=await body(req);
+   if(p==='/admin/restore-james-devon-callout'){
+     if(!isAdminUser(user))return send(res,403,layout('Admin',user,'<h1>Admin/Founder only</h1>'));
+     if(db.settings.jamesDevonCalloutRestoredAt)return errPage(res,user,'Already restored — James Carpenter vs Devon callout was corrected once. Nothing changed.','/callouts');
+     const james=fighterByName('James Carpenter'),devon=fighterByName('Devon');
+     if(!james||!devon)return errPage(res,user,'Fighter not found: '+[!james&&'James Carpenter',!devon&&'Devon'].filter(Boolean).join(', ')+'. Nothing changed.','/admin');
+     db.callouts=db.callouts||[];backfillCalloutsFromWire();
+     const orig=[...db.callouts].reverse().find(c=>(c.kind||'callout')==='callout'&&c.fromId===devon.id&&c.toId===james.id&&c.status==='declined');
+     const declined=[...db.callouts].reverse().find(c=>c.kind==='declined'&&c.fromId===james.id&&c.toId===devon.id);
+     if(!orig&&!declined)return errPage(res,user,'No declined Devon to James Carpenter callout found. Nothing changed.','/admin');
+     db.settings.jamesDevonCalloutRestoredAt=new Date().toISOString();
+     if(orig)orig.status='accepted';
+     if(declined){declined.kind='accepted';declined.status='accepted';declined.message='Accepted the callout — rivalry is on.';declined.detail='Corrected by Admin/Founder: James clicked Accept, decline was a misclick. +4 Rep swing.';declined.corrected=true;delete declined.wireId;}
+     james.reputation=(james.reputation||0)+4;james.fans=(james.fans||0)+25;devon.fans=(devon.fans||0)+25;
+     wire(`🔥 RIVALRY ACCEPTED — James Carpenter accepted Devon's callout. Correction: James clicked Accept, the decline was a misclick. +4 Rep restored. Book it for the Christmas Card Dec 25!`);
+     discordEvent('major_fight',james,`🔥 RIVALRY ACCEPTED — Devon vs James Carpenter is ON for the Christmas Card Dec 25! Correction: James clicked Accept, decline was a misclick.`,[]);
+     audit(user.email,'restored James Carpenter vs Devon callout to accepted (+4 Rep)');
+     await saveCritical();return redirect(res,'/callouts');
+   }
    if(p==='/admin/approve-gym'){
      const a=db.applications.find(x=>x.id===+b.id&&x.status==='pending');if(!a)return errPage(res,user,'Application not found.','/admin');
      const f=db.fighters.find(x=>x.id===a.fighterId);
