@@ -277,6 +277,23 @@ function readSession(req){const m=(req.headers.cookie||'').match(/uvc_session=([
  const d=JSON.parse(Buffer.from(p,'base64url').toString());return d.exp>Date.now()?db.users.find(u=>u.id===d.uid)||null:null;}catch{return null;}}
 function chicagoDay(offsetH=5){return new Date(Date.now()-offsetH*3600e3).toLocaleDateString('en-CA',{timeZone:TZ});}
 function chicagoNow(){return new Date(new Date().toLocaleString('en-US',{timeZone:TZ}));}
+const chicagoDate=()=>new Date().toLocaleDateString('en-CA',{timeZone:TZ});
+const WHEEL_DAYS=['2026-12-24','2026-12-25'];
+const WHEEL_PRIZES=[{label:'+5 FXP',w:30,apply:f=>f.fxp=(f.fxp||0)+5},{label:'+10 FXP',w:20,apply:f=>f.fxp=(f.fxp||0)+10},
+{label:'$1,000 purse money',w:20,apply:f=>f.purse=(f.purse||0)+1000},{label:'$2,500 purse money',w:12,apply:f=>f.purse=(f.purse||0)+2500},
+{label:'$5,000 purse money',w:6,apply:f=>f.purse=(f.purse||0)+5000},{label:'+3 Reputation',w:5,apply:f=>f.reputation=(f.reputation||0)+3},
+{label:'+50 Fans',w:4,apply:f=>f.fans=(f.fans||0)+50},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{f.earlyGymAdoption=true;f.gymEligible=true;}}];
+function refFromReq(req,b={}){const raw=String(b.ref||((req.headers.cookie||'').match(/uvc_ref=([^;]+)/)||[])[1]||'');try{return decodeURIComponent(raw).trim().replace(/^@/,'').slice(0,40);}catch{return '';}}
+function creditInvite(newUser,ref){
+ if(!ref||newUser.referredBy)return null;
+ const inviter=db.users.find(u=>(u.discord||'').toLowerCase()===ref.toLowerCase());
+ if(!inviter||inviter.id===newUser.id)return null;
+ newUser.referredBy=inviter.discord;newUser.referredAt=new Date().toISOString();
+ inviter.invites=(inviter.invites||0)+1;
+ const f=db.fighters.find(x=>x.userId===inviter.id&&!x.retired);
+ if(f){f.invites=(f.invites||0)+1;f.fans=(f.fans||0)+10;}
+ wire(`🎟️ INVITE — @${inviter.discord} brought @${newUser.discord} into UVC (${inviter.invites} invite${inviter.invites===1?'':'s'}).`);
+ audit(newUser.email,'referred by @'+inviter.discord);return inviter;}
 /* Regional gate: ONE walk-on per day, reset 5:00 PM America/Chicago.
    Window key = Chicago date of (now - 17h), so 4:59 PM and 5:01 PM CT
    fall in different windows. Saturday card is separate, unaffected. */
@@ -365,7 +382,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-wire-backfill';
+const SITE_VERSION='2026-12-24-invite-wheel-christmas';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -903,6 +920,10 @@ const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,nam
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);if(user)user.isAdmin=isAdminUser(user);
  try{
+  if(req.method==='GET'&&url.searchParams.get('ref')&&!p.startsWith('/api/')){
+   const ref=url.searchParams.get('ref').trim().replace(/^@/,'').slice(0,40);url.searchParams.delete('ref');
+   const dest=p+(url.searchParams.toString()?'?'+url.searchParams.toString():'');
+   return redirect(res,dest,{'Set-Cookie':`uvc_ref=${encodeURIComponent(ref)}; Path=/; SameSite=Lax; Max-Age=${30*86400}`});}
   if(p==='/style.css'){res.writeHead(200,{'Content-Type':'text/css','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','style.css')));}
   if(p==='/app.js'){res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','app.js')));}
 
@@ -1092,7 +1113,47 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world.</p><section class="grid">
-  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🤝 Free Agency','/free-agency','Contracts and gym offers'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms','/gyms','Gym economy and stars'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['📣 Callouts','/callouts','Rep Stake rivalries'],['🎲 Showdown','/showdown','Discord live draft']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}</section>`));}
+  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🤝 Free Agency','/free-agency','Contracts and gym offers'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms','/gyms','Gym economy and stars'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['📣 Callouts','/callouts','Rep Stake rivalries'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Free spin Dec 24-25: FXP, purse, early gym']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}</section>`));}
+  if(p==='/wheel'&&req.method==='GET'){
+   const me=fighterOf(user),today=chicagoDate(),open=WHEEL_DAYS.includes(today);
+   const spun=me?.wheelSpins?.[today];
+   const spins=db.fighters.flatMap(f=>Object.entries(f.wheelSpins||{}).map(([d,prize])=>({f,d,prize}))).sort((a,b)=>b.d.localeCompare(a.d));
+   return send(res,200,layout('Christmas Wheel',user,`<h1 class="page-title">🎡 Christmas Wheel</h1>
+   <p class="lead">Invite 1-3 people who would enjoy UVC, then spin free. One free spin per fighter per day, Dec 24 and Dec 25 only.</p>
+   <section class="grid">${WHEEL_PRIZES.map(x=>`<div class="card"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel</p></div>`).join('')}</section>
+   <div class="card gold"><h2>${open?'🎄 Wheel is open today':'🎄 Wheel opens Dec 24-25'}</h2>
+   ${!user?'<p>Sign in with Discord and create your fighter to spin.</p><p><a class="btn discord big" href="/auth/discord">Continue with Discord</a></p>'
+    :!me?'<p>Create your fighter first, then spin.</p><p><a class="btn big" href="/create-fighter">Create my fighter</a></p>'
+    :spun?`<p>✅ You spun today, ${esc(me.name)}: <b>${esc(spun)}</b>. ${today==='2026-12-24'?'Come back Dec 25 for another free spin.':'Merry Christmas!'}</p>`
+    :open?`<form method="post" action="/wheel/spin"><button class="btn huge" style="width:100%">🎡 SPIN FREE</button></form>`
+    :'<p>Free spins run Dec 24 and Dec 25. Invite your people now so they are in before Saturday card.</p>'}
+   ${me?`<p class="muted">Your invite link: <b>${esc((req.headers['x-forwarded-proto']||'https').split(',')[0]+'://'+req.headers.host+'/?ref='+encodeURIComponent(user.discord||''))}</b> · Invites credited: <b>${user.invites||me.invites||0}</b>${me.earlyGymAdoption?' · 🏟️ Early Gym Adoption unlocked':''}</p>`:''}</div>
+   ${user?.isAdmin?`<div class="card"><h3>👑 Admin/Founder only</h3><p class="muted">${spins.length} spins recorded. ${spins.slice(0,10).map(x=>esc(x.f.name)+' '+x.d+': '+esc(x.prize)).join(' · ')||'None yet.'}</p>
+   <form method="post" action="/wheel/admin-reset"><button class="btn small ghost">Reset today's spins</button></form></div>`:''}`));}
+  if(p==='/wheel/spin'&&req.method==='POST'){
+   const me=fighterOf(user);if(!me)return redirect(res,user?'/create-fighter':'/login');
+   const today=chicagoDate();
+   if(!WHEEL_DAYS.includes(today))return errPage(res,user,'Christmas Wheel free spins are Dec 24 and Dec 25 only.','/wheel');
+   me.wheelSpins=me.wheelSpins||{};
+   if(me.wheelSpins[today])return errPage(res,user,'One free spin per day. You already spun today: '+me.wheelSpins[today],' /wheel'.trim());
+   let roll=Math.random()*100,prize=WHEEL_PRIZES[0];
+   for(const x of WHEEL_PRIZES){if(roll<x.w){prize=x;break;}roll-=x.w;}
+   prize.apply(me);me.wheelSpins[today]=prize.label;
+   wire(`🎡 CHRISTMAS WHEEL — ${me.name} spun and won ${prize.label}!`);
+   audit(user.email,'wheel spin '+prize.label);await saveCritical();
+   return send(res,200,layout('You won',user,`<div class="card narrow hero-card" style="text-align:center"><p class="eyebrow">🎡 Christmas Wheel</p><h1>${esc(prize.label)}</h1>
+   <p>${esc(me.name)}, it is on your fighter now.${prize.label.includes('GYM')?' Apply to own a gym from your dashboard, founder review still applies.':''}</p>
+   <p><a class="btn big" href="/dashboard">Back to my fighter</a> <a class="btn ghost big" href="/callouts">Make a callout</a></p></div>`));}
+  if(p==='/wheel/admin-reset'&&req.method==='POST'){
+   if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Admin only',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const today=chicagoDate();let n=0;for(const f of db.fighters)if(f.wheelSpins?.[today]){delete f.wheelSpins[today];n++;}
+   audit(user.email,'wheel reset '+today+' ('+n+')');await saveCritical();return redirect(res,'/wheel');}
+  if(p==='/christmas-rep'&&req.method==='POST'){
+   const me=fighterOf(user);if(!me)return redirect(res,user?'/create-fighter':'/login');
+   if(me.christmasRepClaimed)return errPage(res,user,'Christmas Rep gift already claimed.','/dashboard');
+   me.christmasRepClaimed=true;me.reputation=(me.reputation||0)+5;
+   wire(`🎄 CHRISTMAS REP — ${me.name} claimed +5 free Reputation for callouts.`);
+   audit(user.email,'christmas rep +5');await saveCritical();return redirect(res,'/callouts');}
   if(p==='/gyms'){
    db.gyms.forEach(recomputeGymRep);
    return send(res,200,layout('Gyms',user,`<h1 class="page-title">🏟️ Gyms</h1><p class="lead">Gyms are earned, never given. Reputation is earned, never bought.</p>
@@ -1221,7 +1282,7 @@ const server=http.createServer(async(req,res)=>{
    <form method="post" class="form"><label>Your name<input name="name" required autocomplete="name"></label>
    <label>Email<input name="email" type="email" required autocomplete="email"></label>
    <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
-   <label>Discord username — mandatory<input name="discord" required placeholder="yourname"></label>
+   <label>Discord username — mandatory<input name="discord" required placeholder="yourname"></label><input type="hidden" name="ref" value="${esc(refFromReq(req))}">
    <p class="muted">No Discord synced, no fighter. One Discord, one active fighter.</p>
    <button class="btn big" style="width:100%">Create account with email — free</button></form></div></div>`));
   if(p==='/signup'&&req.method==='POST'){
@@ -1232,7 +1293,7 @@ const server=http.createServer(async(req,res)=>{
    const salt=crypto.randomBytes(16).toString('hex');
    const u={id:nid(),name:b.name.trim(),email,discord,salt,pw:hashPw(b.password,salt),
      isAdmin:email===ADMIN_EMAIL||discord.toLowerCase()===ADMIN_DISCORD,createdAt:new Date().toISOString()};
-   db.users.push(u);audit(u.email,'signup');await saveCritical();return redirect(res,'/create-fighter',cookie(u));
+   db.users.push(u);creditInvite(u,refFromReq(req,b));audit(u.email,'signup');await saveCritical();return redirect(res,'/create-fighter',cookie(u));
   }
   if(p==='/login'&&req.method==='GET')return send(res,200,layout('Log in',user,`<div class="card narrow hero-card"><p class="eyebrow">Welcome back, fighter</p><h1>Log in</h1>${onboardSteps()}<p><a class="btn discord huge" href="/auth/discord">Continue with Discord</a></p><p class="cta-note">Same Discord you signed up with takes you straight to your fighter.</p><div class="divider">or email</div>
    <form method="post" class="form"><label>Email<input name="email" type="email" required></label>
@@ -1261,7 +1322,7 @@ const server=http.createServer(async(req,res)=>{
       body:new URLSearchParams({client_id:process.env.DISCORD_CLIENT_ID,client_secret:process.env.DISCORD_CLIENT_SECRET,grant_type:'authorization_code',code,redirect_uri:process.env.DISCORD_REDIRECT_URI})})).json();
     const me=await(await fetch('https://discord.com/api/users/@me',{headers:{Authorization:`Bearer ${tok.access_token}`}})).json();
     if(!me.username)throw new Error('no discord user');
-    const u=mergeDiscordUser(me);
+    const knownIds=new Set(db.users.map(x=>x.id));const u=mergeDiscordUser(me);if(!knownIds.has(u.id))creditInvite(u,refFromReq(req));
     audit(u.email,'discord login linked @'+me.username);
     await saveCritical();return redirect(res,fighterOf(u)?'/dashboard':'/create-fighter',cookie(u));
    }catch(e){return errPage(res,null,'Discord sign-in did not go through. Tap Continue with Discord to try again, or sign up with email and your Discord username.','/signup');}
@@ -1427,7 +1488,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'+(new Date().toLocaleDateString('en-US',{timeZone:'America/Chicago',weekday:'short'})==='Sat'?' · ⚠️ Saturday: costs energy before Showcase':'')}</b></div></div></div>
    <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)</p>
-   ${f.gymEligible?`<form method="post" action="/apply-gym" class="form"><label>Gym name<input name="gymName" required></label>
+   ${(f.gymEligible||f.earlyGymAdoption)?`<form method="post" action="/apply-gym" class="form"><label>Gym name<input name="gymName" required></label>
      <label>Specialty<select name="specialty">${GYM_SPECIALTIES.map(s=>`<option>${s}</option>`).join('')}</select></label>
      <button class="btn">Apply to Own a Gym</button></form>`:''}</div>
    <div class="actions">
@@ -1461,6 +1522,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${Object.entries(ATTRS).map(([g,list])=>`<h4>${g} <span class="muted">${Math.round(attrAvg(f,g))}</span></h4>${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}</b><div class="bar"><i data-w="${f.attrs[a]}"></i></div></div>`).join('')}`).join('')}</div>
    <div><div class="card"><h2>🥊 Fight History</h2><p class="muted">Every result saved. Relive any fight with its full replay.</p>${fightHistoryHtml(f.id,20)}</div>
    ${syncPanel(user,f)}<div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
+   <div class="card gold"><h3>🎄 Christmas Rep gift</h3><p>${f.christmasRepClaimed?'✅ +5 Reputation claimed. Put it where your mouth is.':'Free +5 Reputation for your first callouts. Best callouts fill Saturday card.'}</p>
+   ${f.christmasRepClaimed?'<a class="btn small" href="/callouts">Go to Callouts</a>':'<form method="post" action="/christmas-rep"><button class="btn">Claim +5 Rep</button></form>'}</div>
+   <div class="card"><h3>🎟️ Invite 1-3 people</h3><p class="muted">Share your link. Signups through it credit you here and on the League Wire.</p>
+   <p><input readonly value="${esc((req.headers['x-forwarded-proto']||'https').split(',')[0]+'://'+req.headers.host+'/?ref='+encodeURIComponent(user.discord||''))}" style="width:100%"></p>
+   <p>Invites credited: <b>${user.invites||f.invites||0}</b>${user.referredBy?' · You were invited by @'+esc(user.referredBy):''}</p>
+   <p><a class="btn small" href="/wheel">🎡 Christmas Wheel — free spin Dec 24-25</a></p></div>
    <form method="post" action="/style-reset" class="card"><h3>🔄 Free Style Reset (1 per career)</h3><p class="muted">${f.styleResetUsed?'Already used this career.':'Change archetype once free. Attributes rebalanced to new style, record/purse/Fans kept.'}</p><label>New style<select name="style">${Object.keys(ARCH).map(a=>`<option ${a===f.style?'selected':''}>${a}</option>`).join('')}</select></label><button class="btn" ${f.styleResetUsed?'disabled':''}>Use free reset</button></form><form method="post" action="/edit-look" class="card"><h3>🎨 Fighter Studio — edit look</h3><p class="muted">Current: ${esc(f.look?.tattoo||'none')} tattoo, ${esc(f.look?.hairStyle||'short')} hair. Changes save to your fighter everywhere.</p>
    <label>Skin tone<select name="skin">${LOOK.skin.map(v=>`<option ${f.look?.skin===v?'selected':''}>${v}</option>`).join('')}</select></label>
    <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(v=>`<option ${f.look?.hairStyle===v?'selected':''}>${v}</option>`).join('')}</select></label>
@@ -1517,7 +1584,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    f.lastRegionalDay=regWin.key;const summary=recordBout(f,opp.name+' (walk-on)',r,'regional',0,{opponent:opp});await saveCritical();
    return send(res,200,boutPage(user,'Regional walk-on · dynamic simulation · 3 x 5:00',summary,r,f,opp));}
   if(p==='/apply-gym'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
-   if(!f.gymEligible||(f.purse||0)<75000)return errPage(res,user,'Gym ownership gate is $75,000 earned purse money. Keep grinding.','/dashboard');
+   if(!f.earlyGymAdoption&&(!f.gymEligible||(f.purse||0)<75000))return errPage(res,user,'Gym ownership gate is $75,000 earned purse money. Keep grinding.','/dashboard');
    const b=await body(req);
    if(db.applications.some(a=>a.fighterId===f.id&&a.status==='pending'))return errPage(res,user,'Application already pending founder review. Funds reserved.','/dashboard');
    db.applications.push({id:nid(),fighterId:f.id,gymName:(b.gymName||'New Gym').slice(0,50),specialty:b.specialty,status:'pending',reserved:75000,at:new Date().toISOString()});
