@@ -294,7 +294,7 @@ const signedFighters=()=>db.fighters.filter(f=>!f.retired).length;
 const christmasGoalMet=()=>signedFighters()>=CHRISTMAS_GOAL;
 const wheelPrizesFor=day=>day==='2026-12-25'?WHEEL_PRIZES_CHRISTMAS:WHEEL_PRIZES;
 const CHRISTMAS_CARD_AT=Date.parse('2026-12-26T02:00:00Z'); /* Dec 25, 8:00 PM CST */
-function christmasCountdown(){const ms=CHRISTMAS_CARD_AT-Date.now();if(ms<=0)return '🎄 Christmas Card is live / bell time has passed';const h=Math.floor(ms/3600e3),m=Math.floor(ms%3600e3/60e3);return `🎄 Christmas Card in ${h}h ${m}m — Thu Dec 25, 8:00 PM CT`;}
+function christmasCountdown(){const ms=CHRISTMAS_CARD_AT-Date.now();if(ms<=0)return '🎄 Christmas Card is live / bell time has passed';const h=Math.floor(ms/3600e3),m=Math.floor(ms%3600e3/60e3);return `🎄 Christmas Card in ${h}h ${m}m — Fri Dec 25, 8:00 PM CT`;}
 function refFromReq(req,b={}){const raw=String(b.ref||((req.headers.cookie||'').match(/uvc_ref=([^;]+)/)||[])[1]||'');try{return decodeURIComponent(raw).trim().replace(/^@/,'').slice(0,40);}catch{return '';}}
 function creditInvite(newUser,ref){
  if(!ref||newUser.referredBy)return null;
@@ -394,7 +394,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-christmas-card-goal';
+const SITE_VERSION='2026-12-24-christmas-friday';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Christmas Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -402,7 +402,7 @@ function layout(title,user,body){
 <meta name="theme-color" content="#07070c"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
 <div class="arena-glow"></div>
-<div class="topstrip"><span>Founding class open</span><span>Showdown 11:30 AM &amp; 6 PM CST</span><span>🎄 Christmas Card Thu Dec 25 · 8 PM CT</span></div>
+<div class="topstrip"><span>Founding class open</span><span>Showdown 11:30 AM &amp; 6 PM CST</span><span>🎄 Christmas Card Fri Dec 25 · 8 PM CT</span></div>
 <header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
 <nav class="topnav">${nav}<a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Discord</a>
 ${user?`<a href="/dashboard" data-nav="/dashboard">${f?esc(f.name):'My Fighter'}</a>${user.isAdmin?'<a href="/admin" data-nav="/admin">Control Room</a>':''}<form method="post" action="/logout" class="inline"><button class="linkbtn">Log out</button></form>`
@@ -411,7 +411,7 @@ ${user?`<a href="/dashboard" data-nav="/dashboard">${f?esc(f.name):'My Fighter'}
 <footer><div class="footer-grid"><div><b>United Virtual Combat</b><p class="muted">One fighter. One Discord. Start at The Local Gym, survive the invitational, earn a gym of your own. The cage decides.</p><div class="chips">${chip('Free to play','gold')}${chip('Discord-synced')}${chip('Founding class 30','red')}</div></div>
 <div><b>Play</b><a href="/signup">Create fighter</a><a href="/dashboard">My fighter</a><a href="/card">Christmas card Dec 25</a><a href="/showdown">Showdown</a></div>
 <div><b>League</b><a href="/gyms">Gyms</a><a href="/rankings">Rankings</a><a href="/league">Invitational &amp; draft</a></div>
-<div><b>Community</b><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a><p class="muted">Practice 5 AM CST<br>Showdown 11:30 AM &amp; 6 PM CST<br>Christmas Card Thu Dec 25 · 8 PM CT</p></div></div></footer>
+<div><b>Community</b><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord</a><p class="muted">Practice 5 AM CST<br>Showdown 11:30 AM &amp; 6 PM CST<br>Christmas Card Fri Dec 25 · 8 PM CT</p></div></div></footer>
 <nav class="bottomnav" aria-label="Primary">
 <a href="/" data-nav="/"><span>🏟️</span>Home</a><a href="/dashboard" data-nav="/dashboard"><span>🥊</span>Fighter</a><a href="/card" data-nav="/card"><span>📺</span>Card</a><a href="/hub" data-nav="/hub"><span>🏟️</span>UVC Hub</a><a href="/callouts" data-nav="/callouts"><span>📣</span>Callouts</a></nav>
 </body></html>`;}
@@ -1022,7 +1022,7 @@ const server=http.createServer(async(req,res)=>{
    ${user?'':onboardSteps()}
    <div class="section-head reveal"><div><p class="eyebrow">Your career</p><h2>From walk-on to gym owner</h2></div></div>
    <section class="steps reveal">
-    <div class="step"><i>🥋</i><div><h3>Grind the week</h3><p class="muted">Daily practice, training, recovery, Showdown FXP. Christmas Card Thu Dec 25, 8 PM CT, moved up from Saturday as our gift.</p></div></div>
+    <div class="step"><i>🥋</i><div><h3>Grind the week</h3><p class="muted">Daily practice, training, recovery, Showdown FXP. Christmas Card Fri Dec 25, 8 PM CT, moved up from Saturday as our gift.</p></div></div>
     <div class="step"><i>🏟️</i><div><h3>Earn the gym</h3><p class="muted">Top 4 in the invitational — or $75k earned purse money — and the gym is yours to brand.</p></div></div>
    </section>
    <section class="grid reveal">
@@ -1056,7 +1056,7 @@ const server=http.createServer(async(req,res)=>{
     ${bt.result?`<p>${esc(bt.result)}</p><p><a class="btn small" href="/callouts">🎤 Post-fight interview — call out next</a></p>`:''}</div>`;}).join('');
    const last=db.bouts[0];
    return send(res,200,layout('Fight Week',user,`<h1 class="page-title">🎤 Fight Week</h1><p class="lead">🎄 Christmas Card week — callouts tonight, weigh-in and walkouts Christmas Day. Card moved up from Saturday as our gift to the community.</p><p><b>${christmasCountdown()}</b></p>
-   <section class="grid"><div class="card"><h3>📅 Week</h3><p>Wed Dec 24: callouts, faceoff and press conference — best callouts fill the card<br>Thu Dec 25: weigh-in (miss = half show to opponent, half win bonus lost)<br>Thu Dec 25, 6 PM CT: approach lock · <b>8 PM CT: Christmas Card first bell</b><br>Post-fight: interview and next callout</p></div>
+   <section class="grid"><div class="card"><h3>📅 Week</h3><p>Wed Dec 24: callouts, faceoff and press conference — best callouts fill the card<br>Fri Dec 25: weigh-in (miss = half show to opponent, half win bonus lost)<br>Fri Dec 25, 6 PM CT: approach lock · <b>8 PM CT: Christmas Card first bell</b><br>Post-fight: interview and next callout</p></div>
    <div class="card"><h3>🎵 Your walkout</h3>${me?`<p>${esc(me.walkoutSong||'No song picked yet — pick on your dashboard.')}</p><p><a class="btn small" href="/dashboard">Pick walkout song</a></p>`:'<p>Sign in with Discord and create a fighter to pick a walkout.</p>'}</div>
    <div class="card"><h3>🎤 Post-fight interview</h3><p>${last?esc(last.summary):'No fights yet.'}</p><p><a class="btn small red" href="/callouts">Call out your next opponent</a></p></div></section>
    <section class="grid">${rows||empty('🥊','No card built yet','Admin builds the Christmas Card from the best callouts and rankings. Faceoffs and weigh-ins appear here.')}</section>`));
@@ -1078,7 +1078,7 @@ const server=http.createServer(async(req,res)=>{
      return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>`:''}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    return send(res,200,layout('Christmas Card',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.some(f=>f.pro)?'Weekly official pro card':'Regional Showcase Card'} · ${esc(card.status)}</p><h1>🎄 ${db.fighters.some(f=>f.pro)?'Christmas Card':'Christmas Regional Showcase'}</h1><p><b>${christmasCountdown()}</b></p>
-   <p class="lead">Moved up from Saturday as our Christmas gift. Approach locks <b>Thu Dec 25, 6:00 PM CT</b>. First bell <b>Thu Dec 25, 8:00 PM CT</b>. Best callouts from tonight fill this card.</p>
+   <p class="lead">Moved up from Saturday as our Christmas gift. Approach locks <b>Fri Dec 25, 6:00 PM CT</b>. First bell <b>Fri Dec 25, 8:00 PM CT</b>. Best callouts from tonight fill this card.</p>
    <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Christmas strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy.</p>${cardHtml}${gymHtml}</div>`));
   }
 
@@ -1502,7 +1502,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Reputation</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
-   <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🎄 Christmas Card · Thu Dec 25, 8:00 PM CT</h3><p class="muted"><b>${christmasCountdown()}</b> · Approach locks Dec 25, 6:00 PM CT. ${regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
+   <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🎄 Christmas Card · Fri Dec 25, 8:00 PM CT</h3><p class="muted"><b>${christmasCountdown()}</b> · Approach locks Dec 25, 6:00 PM CT. ${regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
    <div class="card"><h3>Today's camp</h3><div class="checklist">
    <div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>
    <div class="check ${trainLeft<=0?'done':''}"><span>🏋️ Training sessions</span><b>${3-trainLeft} / 3</b></div>
@@ -1644,7 +1644,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></label>
    <label>Announcement<input name="text" placeholder="Christmas Card MAIN EVENT: ..."></label>
    <button class="btn small ghost">Announce major fight</button></form></div>
-   <div class="card"><h3>🎄 Christmas Card — Thu Dec 25, 8 PM CT</h3><p class="muted">Status: <b>${esc(db.card?.status||'forming')}</b> · ${db.card?.bouts?.length||0} bouts. Build pairs by ranking, publish, lock approaches, run in order Prelims to Main.</p>
+   <div class="card"><h3>🎄 Christmas Card — Fri Dec 25, 8 PM CT</h3><p class="muted">Status: <b>${esc(db.card?.status||'forming')}</b> · ${db.card?.bouts?.length||0} bouts. Build pairs by ranking, publish, lock approaches, run in order Prelims to Main.</p>
    <form method="post" action="/admin/card-build" class="inline"><button class="btn small">Build card</button></form>
    <form method="post" action="/admin/card-publish" class="inline"><button class="btn small ghost">Publish</button></form>
    <form method="post" action="/admin/card-lock" class="inline"><button class="btn small ghost">Lock</button></form>
