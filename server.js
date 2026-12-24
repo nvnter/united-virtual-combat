@@ -314,7 +314,12 @@ function pixelSVG(f,size=150){
  else if(L.hairStyle==='braid')hair=px(20,2,16,6,hc)+px(37,6,4,24,hc);
  else if(L.hairStyle==='slick')hair=px(20,2,16,5,hc)+px(20,2,4,10,hc);
  else if(L.hairStyle!=='bald')hair=px(20,2,16,7,hc);
- let tat='';if(L.tattoo!=='none')tat=px(23,24,10,3,'#22242e')+px(26,27,4,6,'#22242e');
+ let tat='';const ink='#22242e';
+ if(L.tattoo==='wings')tat=px(19,23,7,2,ink)+px(30,23,7,2,ink)+px(20,25,6,2,ink)+px(30,25,6,2,ink)+px(26,24,4,7,ink);
+ else if(L.tattoo==='skull')tat=px(24,23,8,6,ink)+px(25,25,2,2,'#fff')+px(29,25,2,2,'#fff')+px(26,29,4,2,ink);
+ else if(L.tattoo==='koi')tat=px(25,23,4,8,'#b03a2e')+px(23,25,8,2,'#b03a2e')+px(26,31,3,3,ink);
+ else if(L.tattoo==='tribal')tat=px(19,24,18,2,ink)+px(21,26,14,2,ink)+px(24,28,8,2,ink);
+ else if(L.tattoo==='barbed')tat=px(19,25,18,1,ink)+px(21,23,2,5,ink)+px(27,23,2,5,ink)+px(33,23,2,5,ink);
  const build=f.build==='Powerful'?3:f.build==='Lean'?-2:0;
  return `<svg viewBox="0 0 56 76" width="${size}" class="pixel" shape-rendering="crispEdges" role="img" aria-label="${esc(f.name||'fighter')} pixel fighter">
  <ellipse cx="28" cy="72" rx="18" ry="3" fill="rgba(0,0,0,.45)"/>${hair}
@@ -1279,9 +1284,21 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${Object.entries(ATTRS).map(([g,list])=>`<h4>${g} <span class="muted">${Math.round(attrAvg(f,g))}</span></h4>${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}</b><div class="bar"><i data-w="${f.attrs[a]}"></i></div></div>`).join('')}`).join('')}</div>
    <div><div class="card"><h2>🥊 Fight History</h2><p class="muted">Every result saved. Relive any fight with its full replay.</p>${fightHistoryHtml(f.id,20)}</div>
    ${syncPanel(user,f)}<div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
+   <form method="post" action="/edit-look" class="card"><h3>🎨 Fighter Studio — edit look</h3><p class="muted">Current: ${esc(f.look?.tattoo||'none')} tattoo, ${esc(f.look?.hairStyle||'short')} hair. Changes save to your fighter everywhere.</p>
+   <label>Skin tone<select name="skin">${LOOK.skin.map(v=>`<option ${f.look?.skin===v?'selected':''}>${v}</option>`).join('')}</select></label>
+   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(v=>`<option ${f.look?.hairStyle===v?'selected':''}>${v}</option>`).join('')}</select></label>
+   <label>Hair color<select name="hairColor">${LOOK.hairColor.map(v=>`<option ${f.look?.hairColor===v?'selected':''}>${v}</option>`).join('')}</select></label>
+   <label>Kit<select name="kit">${LOOK.kit.map(v=>`<option ${f.look?.kit===v?'selected':''}>${v}</option>`).join('')}</select></label>
+   <label>Gloves<select name="gloves">${LOOK.gloves.map(v=>`<option ${f.look?.gloves===v?'selected':''}>${v}</option>`).join('')}</select></label>
+   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(v=>`<option ${f.look?.tattoo===v?'selected':''}>${v}</option>`).join('')}</select></label>
+   <label>Build<select name="build">${['Lean','Athletic','Powerful'].map(v=>`<option ${f.build===v?'selected':''}>${v}</option>`).join('')}</select></label>
+   <button class="btn small">Save look</button></form>
    <div class="card danger"><h3>Retirement</h3><p class="muted">Retire this fighter, preserve legacy, remake next-gen on same Discord. Gym ownership protected unless delegated.</p>
    <form method="post" action="/retire" onsubmit="return confirm('Retire '+${JSON.stringify(f.name)}+'?')"><button class="btn ghost small">Retire fighter</button></form></div></div></section>`));
   }
+  if(p==='/edit-look'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
+   f.look={skin:LOOK.skin.includes(b.skin)?b.skin:f.look?.skin,hairStyle:LOOK.hairStyle.includes(b.hairStyle)?b.hairStyle:'short',hairColor:LOOK.hairColor.includes(b.hairColor)?b.hairColor:'#14141c',kit:LOOK.kit.includes(b.kit)?b.kit:'#c8102e',gloves:LOOK.gloves.includes(b.gloves)?b.gloves:'#111318',tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'};
+   if(['Lean','Athletic','Powerful'].includes(b.build))f.build=b.build;await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/practice'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const today=chicagoDay();if(f.lastPracticeDay!==today){f.lastPracticeDay=today;f.streak=(f.streak||0)+1;f.fxp=(f.fxp||0)+2;f.energy=Math.min(100,(f.energy??100)+5);saveDB();}
    return redirect(res,'/dashboard');}
