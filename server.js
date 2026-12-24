@@ -365,7 +365,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-wire-discord';
+const SITE_VERSION='2026-12-24-wire-backfill';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -938,6 +938,7 @@ const server=http.createServer(async(req,res)=>{
      const b=await jsonBody(req),ids=new Set((b.ids||[]).map(Number));let acked=0;
      for(const e of db.discordEvents||[])if(ids.has(e.id)&&!e.delivered){e.delivered=true;e.deliveredAt=new Date().toISOString();acked++;}
      saveDB();return json(res,200,{ok:true,acked});}
+   if(p==='/api/bot/backfill-wire'&&req.method==='POST'){let n=0;for(const w of [...(db.wire||[])].reverse()){if(w.discordAnnounced)continue;w.discordAnnounced=true;db.discordEvents=db.discordEvents||[];db.discordEvents.push({id:nid(),type:'league_wire',discord:null,fighter:'UVC',roles:[],text:w.text,at:new Date().toISOString(),delivered:false});n++;}await saveCritical();return json(res,200,{ok:true,queued:n});}
    if(p==='/api/bot/backfill-results'&&req.method==='POST'){
      const seen=new Set(),made=[];
      for(const b of [...(db.bouts||[])].sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')))){
