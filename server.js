@@ -334,6 +334,22 @@ function pixelSVG(f,size=150){
 function foundingSlotsLeft(){return Math.max(0,30-db.fighters.filter(f=>f.founding).length);}
 const CAMP_FOCI=['Striking','Grappling','Conditioning','Recovery','Media'];
 const GAMEPLANS=['Target head','Target body','Target legs','Defend takedown','Clinch avoid','Counter'];
+const WALKOUT_SONGS=['Arena Rock Anthem','Heavy Bass Walkout','Old School Hip-Hop','Metal Entrance','Cinematic Orchestra','Reggaeton Energy','Country Grit','Silent Assassin (no music)'];
+function sponsorScore(g,sp){const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
+ const tendency=roster.filter(f=>f.campFocus===sp.tendency||(ATTRS[sp.tendency]&&attrAvg(f,sp.tendency)>=35)).length;
+ return Math.round(tendency*15+roster.reduce((a,f)=>a+(f.fans||0),0)/50+roster.reduce((a,f)=>a+(f.reputation||0),0)*2+(g.reputation||0)*20+roster.reduce((a,f)=>a+f.wins,0)*3);}
+function sponsorStandings(sp){return db.gyms.filter(g=>!g.local).map(g=>({g,score:sponsorScore(g,sp)})).sort((a,b)=>b.score-a.score);}
+function runSponsorWars(){ /* automatic only: sponsors battle, nobody assigns */
+ for(const g of db.gyms.filter(g=>!g.local&&g.sponsor)){
+  g.treasury=(g.treasury||0)+2500;g.sponsorFightsLeft=Math.max(0,(g.sponsorFightsLeft||3)-1);
+  wire(`🤝 SPONSOR — ${g.sponsor} paid ${g.name} $2,500 camp support (${g.sponsorFightsLeft} fights left on term).`);
+  if(g.sponsorFightsLeft<=0){wire(`🤝 SPONSOR TERM ENDED — ${g.sponsor} leaves ${g.name}. Sponsor Wars battle again next card.`);g.sponsor=null;}}
+ for(const sp of SPONSORS){
+  if(db.gyms.some(g=>g.sponsor===sp.name))continue;
+  const leader=sponsorStandings(sp).find(x=>!x.g.sponsor);
+  if(leader){leader.g.sponsor=sp.name;leader.g.sponsorFightsLeft=3;
+   wire(`⚔️ SPONSOR WARS — ${sp.name} chose ${leader.g.name} (score ${leader.score}: ${sp.tendency} tendency, fans, Rep, star rating). 3-fight term, camp boost: ${sp.boost}.`);}}}
+
 function cycleWeek(){return ((db.settings.week-1)%12)+1;}
 function cyclePhase(w=cycleWeek()){return w<=8?'Regional / Showcase':w===9?'Invitational / Contender':w===10?'Draft / Free Agency':w===11?'Title Card':'Awards / Off Week';}
 function weakGroup(f){return Object.keys(ATTRS).sort((a,b)=>attrAvg(f,a)-attrAvg(f,b))[0];}
@@ -349,10 +365,10 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-clock-countdown';
+const SITE_VERSION='2026-12-24-fight-week-sponsor-wars';
 function layout(title,user,body){
  const f=fighterOf(user);
- const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a>`;
+ const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07070c"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
@@ -765,7 +781,7 @@ function announceFightResult(f,opp,r,kind){
 }
 function recordBout(f,oppName,r,kind,purse=0,opts={}){
  const won=r.winner==='me';
- if(won)f.wins++;else if(r.winner==='opp')f.losses++;else f.draws++;
+ if(won){f.wins++;f.winStreak=(f.winStreak||0)+1;}else if(r.winner==='opp'){f.losses++;f.winStreak=0;}else f.draws++;
  f.elo=(f.elo||1000)+(won?24:r.winner==='draw'?0:-18);
  let gymCut=0;if(purse){const gym=gymOf(f);gymCut=gym&&!gym.local?Math.round(purse*((f.contract?.cut??10)/100)):0;if(gymCut)gym.treasury=(gym.treasury||0)+gymCut;f.purse=(f.purse||0)+(purse-gymCut);f.careerEarnings=(f.careerEarnings||0)+purse;f.reputation=(f.reputation||0)+(won?3:1);f.fans=(f.fans||0)+(won?50:10)+(r.finish?25:0);}
  const finishTxt=r.finish?` · ${r.finish.method} R${r.finish.round} ${clockFmt(r.finish.clock)}`:' · Decision';
@@ -996,14 +1012,40 @@ const server=http.createServer(async(req,res)=>{
    <p><a class="btn big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord to play</a></p>
    <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> <code>!sd fold</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
 
+
+  if(p==='/fight-week'){
+   const card=db.card||{status:'forming',bouts:[]};const me=fighterOf(user);
+   const rows=(card.bouts||[]).map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);if(!a||!b)return '';
+    const wrow=f=>{const lim=FRAME[f.division]?.w[1];return `<div class="slotrow"><span>${esc(f.name)}</span><b>${f.weight} lb / ${lim} limit ${f.weight>lim?'⚠️ OVER':'✓'}</b></div>`;};
+    return `<div class="card"><p class="eyebrow">${esc(bt.slot)} faceoff</p><h3>${esc(a.name)} vs ${esc(b.name)}</h3>
+    <p class="muted">🎵 ${esc(a.name)}: ${esc(a.walkoutSong||'not picked')} · ${esc(b.name)}: ${esc(b.walkoutSong||'not picked')}</p>${wrow(a)}${wrow(b)}
+    ${bt.result?`<p>${esc(bt.result)}</p><p><a class="btn small" href="/callouts">🎤 Post-fight interview — call out next</a></p>`:''}</div>`;}).join('');
+   const last=db.bouts[0];
+   return send(res,200,layout('Fight Week',user,`<h1 class="page-title">🎤 Fight Week</h1><p class="lead">Monday faceoff · Friday weigh-in · Saturday walkouts and card · post-fight interview callout.</p>
+   <section class="grid"><div class="card"><h3>📅 Week</h3><p>Mon: faceoff and press conference<br>Wed: open workouts / camp focus locks<br>Fri: weigh-in (miss = half show to opponent, half win bonus lost)<br>Sat 6 PM CT: approach lock · 8 PM CT: first bell<br>Post-fight: interview and next callout</p></div>
+   <div class="card"><h3>🎵 Your walkout</h3>${me?`<p>${esc(me.walkoutSong||'No song picked yet — pick on your dashboard.')}</p><p><a class="btn small" href="/dashboard">Pick walkout song</a></p>`:'<p>Sign in with Discord and create a fighter to pick a walkout.</p>'}</div>
+   <div class="card"><h3>🎤 Post-fight interview</h3><p>${last?esc(last.summary):'No fights yet.'}</p><p><a class="btn small red" href="/callouts">Call out your next opponent</a></p></div></section>
+   <section class="grid">${rows||empty('🥊','No card built yet','Admin builds Saturday card from rankings. Faceoffs and weigh-ins appear here.')}</section>`));
+  }
+  if(p==='/sponsors'){
+   const secs=SPONSORS.map(sp=>{const stand=sponsorStandings(sp);const holder=db.gyms.find(g=>g.sponsor===sp.name);
+    return `<div class="card"><h3>🤝 ${esc(sp.name)}</h3><p>Tendency <b>${esc(sp.tendency)}</b> · Camp boost: ${esc(sp.boost)}<br>
+    <span class="muted">${holder?`With <b>${esc(holder.name)}</b> · ${holder.sponsorFightsLeft} fights left on 3-fight term · $2,500 treasury payment per card`:'Open — battling now, winner picked automatically on card run'}</span></p>
+    ${stand.length?stand.slice(0,4).map((x,i)=>`<div class="slotrow"><span>#${i+1} ${esc(x.g.name)} ${stars(x.g.reputation)}</span><b>Score ${x.score}</b></div>`).join(''):empty('🏟️','No pro gyms yet','Sponsors battle once gyms launch. Local Gym is not eligible.')}</div>`;}).join('');
+   return send(res,200,layout('Sponsor Wars',user,`<h1 class="page-title">⚔️ Sponsor Wars</h1><p class="lead">Five founding sponsors battle automatically on gym tendency, fans, Rep and star rating. No manual assignment, ever. Pros only through gym association, 3-fight terms, then reset and battle again.</p><section class="grid">${secs}</section>`));
+  }
   if(p==='/card'){
    const card=db.card||{status:'forming',bouts:[]};card.viewers=card.viewers||{};card.totalViews=(card.totalViews||0)+1;const vk=user?.discord||req.headers['x-forwarded-for']||'anon';card.viewers[vk]=Date.now();const liveViewers=Object.values(card.viewers).filter(t=>Date.now()-t<120000).length;saveDB();
+   const gymScore={};for(const bt of(card.bouts||[])){if(!bt.winnerId)continue;const w=db.fighters.find(f=>f.id===bt.winnerId),l=db.fighters.find(f=>f.id===(bt.winnerId===bt.aId?bt.bId:bt.aId));if(!w)continue;
+     const wg=gymOf(w),lg=l?gymOf(l):null;gymScore[wg.name]=gymScore[wg.name]||{w:0,l:0,pts:0};gymScore[wg.name].w++;gymScore[wg.name].pts+=3+(bt.finish?1:0);
+     if(lg&&lg.name!==wg.name){gymScore[lg.name]=gymScore[lg.name]||{w:0,l:0,pts:0};gymScore[lg.name].l++;}}
+   const gymHtml=Object.keys(gymScore).length?`<div class="card"><h3>🏟️ Gym vs Gym — Saturday team score</h3>${Object.entries(gymScore).sort((a,b)=>b[1].pts-a[1].pts).map(([n,v])=>`<div class="slotrow"><span>${esc(n)}</span><b>${v.w}W-${v.l}L · ${v.pts} pts</b></div>`).join('')}<p class="muted">Win 3 pts, finish +1. Winning gym draws sponsor heat.</p></div>`:'';
    let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);
      return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>`:''}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    return send(res,200,layout('Saturday Card',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.some(f=>f.pro)?'Weekly official pro card':'Regional Showcase Card'} · ${esc(card.status)}</p><h1>🥊 ${db.fighters.some(f=>f.pro)?'Saturday Card':'Regional Showcase'}</h1>
    <p class="lead">Approach locks <b>Saturday 6:00 PM CST</b>. First bell <b>8:00 PM CST</b>. One official bout per fighter per week.</p>
-   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Saturday strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy. Manual Regional bout Saturday costs 25 energy before the card.</p>${cardHtml}</div>`));
+   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Saturday strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy. Manual Regional bout Saturday costs 25 energy before the card.</p>${cardHtml}${gymHtml}</div>`));
   }
 
   if(p==='/callouts'){
@@ -1014,6 +1056,11 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1><p class="lead">In-game rivalries. Call out a fighter, winner takes Reputation, Fans and FXP bonus. Ducking costs Rep.</p>
    ${me?`<form method="post" action="/callouts" class="card form"><h3>Call out a fighter</h3><label>Fighter<select name="toId">${db.fighters.filter(f=>!f.retired&&f.id!==me.id).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws}</option>`).join('')}</select></label>
    <label>Message<input name="message" maxlength="180" placeholder="Saturday Showcase. You and me."></label><button class="btn">Post callout</button></form>`:'<div class="card"><p>Sign in and create a fighter to call someone out.</p></div>'}
+   ${me?`<form method="post" action="/callouts/press" class="card form"><h3>🎤 Press conference trash talk — Rep gamble</h3>
+   <label>Target<select name="toId">${db.fighters.filter(f=>!f.retired&&f.id!==me.id).map(f=>`<option value="${f.id}">${esc(f.name)} · Rep ${f.reputation||0} · Fans ${f.fans||0}</option>`).join('')}</select></label>
+   <label>Stake Rep (1-5, you have ${me.reputation||0})<input type="number" name="stake" min="1" max="5" value="2"></label>
+   <label>Line<input name="message" maxlength="180" placeholder="He folds in round two."></label>
+   <p class="muted">Win the room: +double stake Rep and Fans. Lose the room: stake gone. Once per day.</p><button class="btn red">Talk trash</button></form>`:''}
    <section class="grid">${list||empty('📣','No callouts yet','First callout starts the first rivalry.')}</section>`));
   }
   if(p==='/callouts'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
@@ -1028,6 +1075,20 @@ const server=http.createServer(async(req,res)=>{
    if(b.action==='accept'){c.status='accepted';me.reputation=(me.reputation||0)+2;me.fans=(me.fans||0)+25;if(from){from.fans=(from.fans||0)+25;}
      wire(`🔥 RIVALRY ACCEPTED — ${me.name} accepted ${from?.name||''}'s callout. Book it Saturday Showcase!`);discordEvent('major_fight',me,`🔥 RIVALRY ACCEPTED — ${from?.name||''} vs ${me.name} is ON for Saturday Showcase!`,[]);}
    else{c.status='declined';me.reputation=Math.max(0,(me.reputation||0)-2);wire(`🦆 ${me.name} declined ${from?.name||''}'s callout. -2 Rep.`);}
+   await saveCritical();return redirect(res,'/callouts');}
+
+  if(p==='/callouts/press'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   const target=db.fighters.find(f=>f.id===+b.toId&&!f.retired&&f.id!==me.id);if(!target)return errPage(res,user,'Fighter not found.','/callouts');
+   const stake=Math.max(1,Math.min(5,+b.stake||1));const today=chicagoDay();
+   if(me.pressDay===today)return errPage(res,user,'Press conference done today. Talk again tomorrow.','/callouts');
+   if((me.reputation||0)<stake)return errPage(res,user,'Not enough Rep to stake. Earn Rep from callouts and wins first.','/callouts');
+   me.pressDay=today;me.reputation-=stake;
+   const chance=0.45+Math.min(.2,((me.fans||0)-(target.fans||0))/2000)+Math.min(.1,(me.reputation-(target.reputation||0))/100);
+   const line=String(b.message||'He folds in round two.').slice(0,180);
+   if(Math.random()<chance){me.reputation+=stake*2;me.fans=(me.fans||0)+stake*25;
+     wire(`🎤 PRESS CONFERENCE — ${me.name} torched ${target.name}: "${line}" Room won. +${stake} Rep net, +${stake*25} Fans.`);}
+   else{target.fans=(target.fans||0)+stake*15;
+     wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/gyms'){
    db.gyms.forEach(recomputeGymRep);
@@ -1066,8 +1127,19 @@ const server=http.createServer(async(req,res)=>{
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
+   <section class="card"><h2>🖼️ Fighter merch</h2><p>Pixel poster — <b>$500</b> purse coins. Split: 50% fighter, 25% gym treasury, 25% league. Sold: ${f.merchSales||0}</p>
+   ${fighterOf(user)&&fighterOf(user).id!==f.id?`<form method="post" action="/merch/buy"><input type="hidden" name="fighterId" value="${f.id}"><button class="btn small">Buy ${esc(f.name)} poster ($500)</button></form>`:'<p class="muted">Sign in with your fighter to buy. You cannot buy your own poster.</p>'}</section>
    ${scoutHtml(f)}<section class="card"><h2>🥊 Fight History</h2>${fightHistoryHtml(f.id,30)}</section>`));
   }
+
+  if(p==='/merch/buy'&&req.method==='POST'){const buyer=fighterOf(user);if(!buyer)return redirect(res,'/create-fighter');const b=await body(req);
+   const f=db.fighters.find(x=>x.id===+b.fighterId&&!x.retired);if(!f||f.id===buyer.id)return errPage(res,user,'Poster not available.','/rankings');
+   if((buyer.purse||0)<500)return errPage(res,user,'Poster costs $500 purse coins. Win purse money first.','/fighter/'+f.id);
+   buyer.purse-=500;f.purse=(f.purse||0)+250;f.merchSales=(f.merchSales||0)+1;f.fans=(f.fans||0)+5;
+   const g=gymOf(f);let league=125;if(g&&!g.local){g.treasury=(g.treasury||0)+125;}else league=250;
+   db.leaguePool=(db.leaguePool||0)+league;buyer.posters=[...(buyer.posters||[]),f.id];
+   wire(`🖼️ MERCH — ${buyer.name} bought a ${f.name} pixel poster. $250 to fighter, ${g&&!g.local?'$125 to '+g.name+' treasury, ':''}$${league} to league.`);
+   await saveCritical();return redirect(res,'/fighter/'+f.id);}
   if(p==='/titles'){
    const secs=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
     const champ=list.find(f=>f.pro)||list[0];
@@ -1376,6 +1448,11 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <label>Plan<select name="gameplan">${GAMEPLANS.map(o=>`<option ${f.gameplan===o?'selected':''}>${o}</option>`).join('')}</select></label>
    <p class="muted">Scout opponent on their profile, pick plan, bends Saturday sim.</p>
    <button class="btn small ghost">Save gameplan</button></form>
+   <form method="post" action="/walkout-song" class="card"><h3>🎵 Walkout song</h3>
+   <label>Song vibe<select name="song">${WALKOUT_SONGS.map(o=>`<option ${f.walkoutSong===o?'selected':''}>${o}</option>`).join('')}</select></label>
+   <label>Or your own title<input name="custom" maxlength="60" placeholder="Optional custom walkout title"></label>
+   <p class="muted">Plays on Fight Week faceoff and Saturday walkout. <a href="/fight-week">Fight Week</a></p>
+   <button class="btn small ghost">Save walkout</button></form>
    </div></section>
    <section class="grid"><div class="card"><h2>📊 Attributes</h2>
    ${Object.entries(ATTRS).map(([g,list])=>`<h4>${g} <span class="muted">${Math.round(attrAvg(f,g))}</span></h4>${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}</b><div class="bar"><i data-w="${f.attrs[a]}"></i></div></div>`).join('')}`).join('')}</div>
@@ -1407,7 +1484,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(f.trainCount>=3)return errPage(res,user,'Training done for today: 3 sessions max. Recovery and practice still count.','/dashboard');
    const group=ATTRS[b.group]?b.group:'Striking',list=ATTRS[group];
    const target=list.reduce((lo,a)=>f.attrs[a]<f.attrs[lo]?a:lo,list[0]);
-   const gym=gymOf(f),specialtyBonus=(gym.specialty===group?1:0)+(f.campFocus===group||(f.campFocus==='Conditioning'&&group==='Conditioning')?1:0);
+   const gym=gymOf(f),sponsorBoost=SPONSORS.some(sp=>sp.name===gym.sponsor&&sp.tendency===group)?1:0,specialtyBonus=(gym.specialty===group?1:0)+(f.campFocus===group?1:0)+sponsorBoost;
    f.trainCount++;f.energy=Math.max(0,(f.energy??100)-12);
    if((f.credits||0)>0&&f.attrs[target]<(STYLES[f.style]?.cap||92)){f.credits--;f.attrs[target]=Math.min(99,f.attrs[target]+1+specialtyBonus);}
    else f.fxp=(f.fxp||0)+1;
@@ -1420,6 +1497,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/gameplan'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    if(GAMEPLANS.includes(b.gameplan))f.gameplan=b.gameplan;await saveCritical();return redirect(res,'/dashboard');}
+  if(p==='/walkout-song'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
+   f.walkoutSong=String(b.custom||'').trim().slice(0,60)||(WALKOUT_SONGS.includes(b.song)?b.song:WALKOUT_SONGS[0]);
+   await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/walkon'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const regWin=regionalWindow();
    if(f.lastRegionalDay===regWin.key&&process.env.UVC_TEST_BYPASS_REGIONAL!=='1')
@@ -1564,6 +1644,20 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        if(missA){purseB+=5000;purseA-=5000;if(r.winner==='me')purseA-=5000;wire(`⚖️ WEIGHT MISS — ${A.name} over ${FRAME[A.division].w[1]} lb. Half show to ${B.name}, half win bonus lost.`);}
        if(missB){purseA+=5000;purseB-=5000;if(r.winner==='opp')purseB-=5000;wire(`⚖️ WEIGHT MISS — ${B.name} over ${FRAME[B.division].w[1]} lb. Half show to ${A.name}, half win bonus lost.`);}
        bt.weightMiss={A:missA,B:missB};
+       /* bonuses: performance $5k, finish, streak, main event — purse coins, gym cut applies in recordBout */
+       const bonusNotes=[];let bonusA=0,bonusB=0;
+       const close=Math.abs(r.total[0]-r.total[1])<=1;
+       if(close||(r.finish&&r.finish.round>=3)){bonusA+=5000;bonusB+=5000;bonusNotes.push(`🏆 FIGHT BONUS — ${A.name} and ${B.name} +$5,000 each.`);}
+       if(r.finish){const fin=r.finish.winner==='me'?A:B;const kind2=/submission/i.test(r.finish.method)?'SUBMISSION':'KO';
+         if(fin===A)bonusA+=5000+2500;else bonusB+=5000+2500;
+         bonusNotes.push(`🏆 ${kind2} BONUS — ${fin.name} +$5,000 performance + $2,500 finish bonus.`);}
+       const winnerF=r.winner==='me'?A:r.winner==='opp'?B:null;
+       if(winnerF&&(winnerF.winStreak||0)>=2){const sb=Math.min(5000,(winnerF.winStreak)*1000);
+         if(winnerF===A)bonusA+=sb;else bonusB+=sb;bonusNotes.push(`🔥 WIN STREAK BONUS — ${winnerF.name} (${winnerF.winStreak} straight) +${money(sb)}.`);}
+       if(bt.slot==='Main Event'){bonusA+=5000;bonusB+=5000;bonusNotes.push(`⭐ MAIN EVENT BONUS — ${A.name} and ${B.name} +$5,000 each.`);}
+       else if(bt.slot==='Co-Main Event'){bonusA+=2500;bonusB+=2500;bonusNotes.push(`⭐ CO-MAIN BONUS — ${A.name} and ${B.name} +$2,500 each.`);}
+       purseA+=bonusA;purseB+=bonusB;bt.bonuses={A:bonusA,B:bonusB};bt.finish=!!r.finish;
+       bt.winnerId=winnerF?winnerF.id:null;for(const n of bonusNotes)wire(n);
        recordBout(A,B.name,r,'saturday',Math.max(0,purseA),{opponent:B,announce:false,fightKey});
        const sw=a=>Array.isArray(a)?[a[1],a[0]]:a;
        const r2={rounds:r.rounds.map(x=>({...x,judges:sw(x.judges),kd:sw(x.kd),ded:sw(x.ded),judgePoints:sw(x.judgePoints),criteria:sw(x.criteria),momentum:100-(x.momentum||50)})),total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw',finish:r.finish?{...r.finish,winner:r.finish.winner==='me'?'opp':'me'}:null,method:r.method,stats:r.stats?sw(r.stats):null,events:(r.events||[]).map(e=>({...e,side:e.side===0?1:e.side===1?0:e.side}))};
@@ -1571,7 +1665,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        bt.result=announceFightResult(A,B,r,'saturday');A.pro=B.pro=true;const views=db.card.totalViews||0;const bonus=views>=100?10:views>=25?5:1;A.fxp=(A.fxp||0)+bonus;B.fxp=(B.fxp||0)+bonus;bt.viewers=views;bt.ppvBonus=bonus;wire(`👀 PPV BONUS — ${A.name} and ${B.name} +${bonus} FXP (${views} card views).`);
        const gate=views*100,totalFans=Math.max(1,(A.fans||0)+(B.fans||0));
        for(const F of[A,B]){const g=gymOf(F);if(g&&!g.local){const share=Math.round(gate*((F.fans||0)/totalFans));g.treasury=(g.treasury||0)+share;if(share)wire(`🎟️ GATE — ${g.name} +${money(share)} gate share (${F.name} fans).`);}}
-       const sp=db.gyms.filter(g=>!g.local&&g.sponsor);for(const g of sp){g.treasury=(g.treasury||0)+2500;wire(`🤝 SPONSOR — ${g.sponsor} paid ${g.name} $2,500 camp support.`);}}
+       runSponsorWars();}
        db.card.status='complete';db.settings.week++;wire('🥊 Saturday Card complete. Results in Pro Results.');audit(user.email,'card run');}
    }
    if(p==='/admin/draft-bid'){const lot=db.draftLots.find(l=>l.id===+b.lotId&&l.status==='open');const g=db.gyms.find(x=>x.id===+b.gymId);
