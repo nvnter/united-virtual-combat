@@ -546,3 +546,46 @@
         setTimeout(function(){btn.disabled=false;btn.textContent=btn.dataset.label;},6000);}
     });});
 })();
+
+/* Fight replay: timestamped feed, momentum, pixel fighter state reactions */
+(function(){
+  var events=window.UVC_REPLAY; if(!events||!events.length)return;
+  var feed=document.getElementById('replayFeed'),clock=document.getElementById('replayClock'),
+      stateEl=document.getElementById('replayState'),bar=document.getElementById('momentumBar'),
+      play=document.getElementById('replayPlay'),speedEl=document.getElementById('replaySpeed'),
+      me=document.getElementById('replayMe'),opp=document.getElementById('replayOpp');
+  if(!feed||!play)return;
+  var i=0,timer=null,speed=1,momentum=50;
+  var stateClass={distance:'st-distance',pocket:'st-pocket',clinch:'st-clinch',cage:'st-clinch',
+    top:'st-ground',guard:'st-ground',mount:'st-ground',back:'st-ground',scramble:'st-scramble',corner:'st-corner'};
+  function render(e){
+    clock.textContent='R'+e.round+' '+e.clockFmt;
+    stateEl.textContent=e.state;
+    if(e.side===0)momentum=Math.min(96,momentum+4);else if(e.side===1)momentum=Math.max(4,momentum-4);
+    if(e.kind==='knockdown')momentum=e.side===0?Math.min(97,momentum+16):Math.max(3,momentum-16);
+    bar.style.width=momentum+'%';
+    [me,opp].forEach(function(el){el.className='replay-fighter '+(stateClass[e.state]||'');});
+    if(e.side===0)me.classList.add('acting');if(e.side===1)opp.classList.add('acting');
+    if(e.kind==='knockdown')(e.side===0?opp:me).classList.add('dropped');
+    if(e.kind==='finish')(e.side===0?opp:me).classList.add('finished');
+    var p=document.createElement('p');
+    p.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> ';
+    p.appendChild(document.createTextNode(e.text));
+    if(i===1)feed.innerHTML='';
+    feed.prepend(p);
+  }
+  function step(){
+    if(i>=events.length){pause();play.textContent='↻ Replay again';i=0;momentum=50;return;}
+    render(events[i++]);
+    timer=setTimeout(step,650/speed);
+  }
+  function pause(){if(timer)clearTimeout(timer);timer=null;play.textContent='▶ Play replay';}
+  play.addEventListener('click',function(){
+    if(timer){pause();return;}
+    play.textContent='⏸ Pause';step();
+  });
+  document.getElementById('replayFaster').addEventListener('click',function(){
+    speed=Math.min(4,speed*2);speedEl.textContent=speed+'x';});
+  document.getElementById('replaySlower').addEventListener('click',function(){
+    speed=Math.max(0.5,speed/2);speedEl.textContent=speed+'x';});
+})();

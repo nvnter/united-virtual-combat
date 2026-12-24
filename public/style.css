@@ -139,3 +139,24 @@ footer{padding:2.4rem 1rem 7rem;border-top:1px solid var(--line);background:line
 @media(min-width:700px){.grid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.statgrid{grid-template-columns:repeat(3,1fr)}.steps{grid-template-columns:repeat(3,1fr)}.auth-split{grid-template-columns:1fr 1fr;align-items:stretch}.auth-art{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border-radius:20px;border:1px solid var(--line2);background:radial-gradient(420px 300px at 50% 0,rgba(245,197,66,.24),transparent 65%),linear-gradient(180deg,#19192b,#090910);padding:1.4rem}.footer-grid{grid-template-columns:2fr 1fr 1fr 1fr}}
 @media(min-width:900px){nav.topnav{display:flex}.bottomnav{display:none}main{padding:2rem 1.5rem 4rem}footer{padding-bottom:2.6rem}.hero{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:2.4rem}.hero-arena{padding:2.4rem}.wizard-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:2rem}.studio{position:sticky;top:6rem}.boutrow{grid-template-columns:auto minmax(0,1fr) auto auto minmax(0,1fr)}.hub-top{grid-template-columns:minmax(300px,.85fr) minmax(0,1.4fr);align-items:start}.dash{grid-template-columns:minmax(260px,.8fr) minmax(0,1.5fr)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+
+/* fight replay */
+.replay{margin:1.2rem 0;padding:1rem;border:1px solid var(--line2);border-radius:20px;background:radial-gradient(520px 260px at 50% 0,rgba(245,197,66,.16),transparent 65%),linear-gradient(180deg,#141428,#08080f)}
+.replay-stage{display:grid;grid-template-columns:1fr auto 1fr;gap:.8rem;align-items:center;text-align:center}
+.replay-fighter{transition:transform .35s}
+.replay-fighter b{display:block;margin-top:.3rem}
+.replay-fighter.acting{transform:translateX(10px) scale(1.04)}
+#replayOpp.acting{transform:translateX(-10px) scale(1.04)}
+.replay-fighter.st-clinch{transform:scale(.96)}
+.replay-fighter.st-ground{transform:translateY(14px) scale(.94)}
+.replay-fighter.dropped{transform:rotate(-9deg) translateY(18px);filter:saturate(.5)}
+.replay-fighter.finished{transform:rotate(-14deg) translateY(24px);opacity:.55}
+.replay-clock{font-size:1.7rem;font-weight:1000;color:var(--gold)}
+.replay-state{text-transform:uppercase;letter-spacing:.14em;color:var(--muted);font-size:.75rem;font-weight:900}
+.momentum{height:12px;border-radius:99px;background:linear-gradient(90deg,#e01136 50%,#2e5fb0 50%);overflow:hidden;margin:.7rem auto;max-width:320px;border:1px solid var(--line)}
+.momentum i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#fff2b0);transition:width .4s}
+.round-momentum{max-width:none}
+.replay-controls{display:flex;gap:.45rem;align-items:center;justify-content:center;flex-wrap:wrap}
+.replay-feed{max-height:240px;overflow:auto;margin-top:1rem;padding:.8rem;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
+.replay-feed p{margin:.35rem 0}
+@media(max-width:640px){.replay-stage{grid-template-columns:1fr 1fr}.replay-center{grid-column:1/-1;order:3}}
