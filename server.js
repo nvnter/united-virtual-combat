@@ -739,13 +739,90 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-christmas-silent-auction';
+const SITE_VERSION='2026-12-24-mobile-responsive-fix';
+
+/* Mobile responsive fix (inline so it ships with server.js; overrides
+   /style.css). Root cause of the wonky screenshot: grid items default to
+   min-width:auto, so long eyebrows/buttons/selects widened the document
+   past the phone viewport — header/banner stayed viewport-width while
+   main stretched wider, name/division ran together inline, and the fixed
+   bottom nav sat over content. */
+const MOBILE_CSS=`<style>
+html,body{max-width:100%;overflow-x:hidden;overflow-x:clip}
+body{width:100%}
+*,*:before,*:after{box-sizing:border-box}
+img,svg,canvas,video{max-width:100%;height:auto}
+.topstrip,header{width:100%;max-width:100%}
+.topstrip{flex-wrap:wrap;text-align:center;row-gap:.15rem}
+header{flex-wrap:wrap}
+.logo{min-width:0;max-width:100%}
+main{width:100%;max-width:1180px;margin:0 auto}
+.hero,.dash,.hub-top,.grid,.footer-grid,.wizard-grid,.auth-split{min-width:0}
+.hero>*,.dash>*,.hub-top>*,.grid>*,.footer-grid>*,.wizard-grid>*{min-width:0;max-width:100%}
+.card{max-width:100%;overflow-wrap:break-word}
+.fighter-hero{display:flex;flex-direction:column;align-items:center;gap:.35rem;text-align:center;max-width:100%}
+.fighter-hero .pixel{width:min(220px,68vw);margin:0 auto}
+.fighter-hero .ovr-ring{position:static;flex:none;margin:.35rem auto .15rem}
+.fighter-name{display:block;font-size:1.25rem;line-height:1.15;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
+.fighter-meta{display:block;line-height:1.4;overflow-wrap:anywhere}
+.eyebrow{flex-wrap:wrap;overflow-wrap:anywhere}
+.dash-name{overflow-wrap:anywhere}
+.btn{max-width:100%;white-space:normal;text-align:center;line-height:1.25}
+input,select,textarea{max-width:100%}
+.tablewrap,.bt-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.chip,.ticker span{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.check{flex-wrap:wrap}
+.check b{white-space:normal;text-align:right}
+.wire{grid-template-columns:auto minmax(0,1fr)}
+.wire time{grid-column:2;white-space:normal}
+code{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:899px){
+ main{padding:1rem .85rem calc(8rem + env(safe-area-inset-bottom,0px))}
+ footer{padding:2rem .85rem calc(8rem + env(safe-area-inset-bottom,0px))}
+ html{scroll-padding-bottom:8rem}
+ .topstrip{gap:.15rem .8rem;padding:.5rem .6rem;font-size:.66rem;letter-spacing:.1em}
+ .topstrip span{display:block;width:100%}
+ header{padding:.6rem .85rem}
+ .logo{font-size:.82rem}
+ .logo-mark{width:40px;height:40px;flex:none}
+ .hero,.dash,.hub-top,.grid,.footer-grid,.wizard-grid,.auth-split{grid-template-columns:minmax(0,1fr)}
+ .card{padding:1rem .9rem;margin:.7rem 0}
+ .card.hero-card{padding:1.2rem .95rem}
+ .statgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hub-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .actions form{flex:1 1 100%}
+ .actions .btn{width:100%}
+ .eyebrow{letter-spacing:.12em;font-size:.68rem}
+ .dash-name{font-size:clamp(2rem,10vw,3rem)}
+ .hero-copy h1{font-size:clamp(2.6rem,13vw,4rem)}
+ .livebar{grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}
+ .livebar div{padding:.65rem .3rem}
+ .livebar b{font-size:1.2rem}
+ .versus{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.4rem}
+ .vs{width:2.6rem;height:2.6rem}
+ .vs-card{padding:.8rem .3rem}
+ .podium{grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}
+ .podium div{padding:.8rem .3rem;overflow-wrap:anywhere}
+ .replay-stage{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.45rem}
+ .boutrow{grid-template-columns:minmax(0,1fr)}
+ .stepper-row{grid-template-columns:minmax(0,1fr) auto}
+ input,select,textarea{font-size:16px}
+ .bottomnav{left:.5rem;right:.5rem;bottom:calc(.5rem + env(safe-area-inset-bottom,0px));grid-template-columns:repeat(5,minmax(0,1fr));padding:.4rem}
+ .bottomnav a{min-width:0;font-size:.6rem;padding:.45rem .05rem;overflow-wrap:anywhere}
+ .bottomnav a span{font-size:1.15rem}
+}
+@media(max-width:380px){
+ .statgrid,.hub-actions{grid-template-columns:minmax(0,1fr)}
+ .fighter-hero .pixel{width:min(190px,72vw)}
+ .ovr-ring{width:80px;height:80px}
+}
+</style>`;
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Christmas Card</a><a href="/bracket" data-nav="/bracket">🎄 Bracket</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/auction" data-nav="/auction">🔨 Silent Auction</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a><a href="/faq" data-nav="/faq">FAQ</a>`;
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07070c"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
-<title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
+<title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css">${MOBILE_CSS}<script defer src="/app.js"></script></head><body>
 <div class="arena-glow"></div>
 <div class="topstrip"><span>Founding class open</span><span>Showdown 11:30 AM &amp; 6 PM CST</span><span>🎄 Christmas Card Fri Dec 25 · 8 PM CT</span></div>
 <header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
@@ -2114,7 +2191,7 @@ const server=http.createServer(async(req,res)=>{
    const f=db.fighters.find(x=>x.id===+p.split('/')[2]);
    if(!f)return errPage(res,user,'That fighter was not found.','/rankings');
    const gym=db.gyms.find(g=>g.id===f.gymId);
-   return send(res,200,layout(f.name,user,`<section class="hero dash"><div class="fighter-hero">${pixelSVG(f,220)}${ovrRing(f)}<b>${esc(f.name)}</b><span>${esc(f.division)} · ${esc(f.style)}</span></div>
+   return send(res,200,layout(f.name,user,`<section class="hero dash"><div class="fighter-hero">${pixelSVG(f,220)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span></div>
    <div><p class="eyebrow">${phaseOf(f)}${f.founding?' · Founding Class':''}${gym?' · '+esc(gym.name):''}</p><h1 class="dash-name">${esc(f.name)}</h1>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
@@ -2477,8 +2554,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
    const journey=regionalJourney(f),proApp=(db.proApplications||[]).find(a=>a.fighterId===f.id&&a.status==='pending');
    return send(res,200,layout('My Fighter',user,`${christmasRepHtml(f)}
-   <section class="hero dash"><div class="fighter-hero">${pixelSVG(f,240)}${ovrRing(f)}<b>${esc(f.name)}</b><span>${esc(f.division)} · ${esc(f.style)}</span>
-   <span class="muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(f.build)}</span></div>
+   <section class="hero dash"><div class="fighter-hero">${pixelSVG(f,240)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span>
+   <span class="fighter-meta muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(f.build)}</span></div>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
    <h1 class="dash-name">${esc(f.name)}</h1>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
