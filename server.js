@@ -349,7 +349,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-broadcast-replay';
+const SITE_VERSION='2026-12-24-clock-countdown';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Saturday Card</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a>`;
@@ -403,7 +403,7 @@ const clampN=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const logistic=x=>1/(1+Math.exp(-x));
 const pickW=pairs=>{let tot=0;for(const[,w]of pairs)tot+=Math.max(0,w);let r=Math.random()*tot;
  for(const[k,w]of pairs){r-=Math.max(0,w);if(r<=0)return k;}return pairs[pairs.length-1][0];};
-const clockFmt=sec=>`${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,'0')}`;
+const clockFmt=sec=>{const rem=Math.max(0,300-Math.min(300,sec));return `${Math.floor(rem/60)}:${String(Math.floor(rem%60)).padStart(2,'0')}`;};
 function attrAvg(f,group){const a=ATTRS[group];return a.reduce((s,x)=>s+(f.attrs?.[x]??30),0)/a.length;}
 const A=(f,name)=>f.attrs?.[name]??30;
 /* Archetype tendency profile: how often this fighter chooses each lane. */
