@@ -33,9 +33,20 @@ First account (or `ADMIN_EMAIL`) is Admin/Founder. Create Jay's account first.
   3-fight terms → draft auction lots (2 pts/open spot, +1 bids) →
   Elo rankings, six divisions → retirement/remake on same Discord,
   career phases The Climb/Peak/Craft/Farewell.
-- **Scoring:** 1v1, 3 rounds, 10 attribute-tied turns per fighter per round,
-  10-point must: 10-9 average, 10-8 multiple knockdowns (or KD + dominance),
-  10-10 dead even, eye poke warning first then point deduction.
+- **Scoring (professional MMA judging):** 1v1, 3 rounds, 10 turns each.
+  Per round tracked: effective striking, effective grappling, damage
+  (knockdowns/wobbles/sub threats), control time (mm:ss), aggression,
+  defense. Judge points = 1.0*(striking+grappling) + 0.9*damage +
+  min(controlSec,300)/30 + 0.25*aggression + 0.2*defense — effective
+  offense primary, damage next, control breaks close rounds and can
+  outweigh a flash knockdown, aggression/defense last. A knockdown is a
+  major damage event: usually wins a CLOSE round, NOT automatic 10-8,
+  does not steal a round dominated by offense+control. 10-8 only: 2+
+  knockdowns, KD + sustained dominance, or overwhelming damage/control
+  with opponent offering little offense. 10-10 rare even. Eye poke
+  warning, then point deduction. Bout page shows criteria breakdown.
+  Sim distribution (bot engine, 2400 rounds, even ratings): 85.6% 10-9,
+  8.2% 10-8, 6.1% 10-10, knockdown in 7.0% of rounds.
 - **Showdown:** Discord bot game (drafts 11:30 AM & 6 PM CST, 3 one-vs-one
   fights, FXP). Site links Discord; pool status on dashboard.
 - **Control Room (Jay):** league stats, gym application approval,
@@ -46,10 +57,22 @@ First account (or `ADMIN_EMAIL`) is Admin/Founder. Create Jay's account first.
 Default: atomic JSON file (`DB_PATH`, default `data/db.json`).
 **Render free tier has no persistent disk: data resets on restart/redeploy.**
 For real launch pick ONE:
-1. **Postgres (recommended):** create Render Postgres (or Neon/Supabase),
-   set `DATABASE_URL`. App auto-creates `uvc_state` table and stores state
-   as JSONB. `pg` is an optionalDependency — `npm install` pulls it.
-   Verify `/health` returns `"db":"postgres"`.
+1. **Postgres (recommended) — exact Render steps:**
+   a. Render Dashboard → New → Postgres. Name `uvc-db`, region Oregon
+      (same as web service), plan: **Free expires after 30 days** (Render
+      free Postgres is deleted/expires — founding records would be lost);
+      paid Basic is the production choice (check current price in Render
+      before creating; do not launch founding class on free Postgres).
+   b. Create, wait Available, copy **Internal Database URL**.
+   c. Web service → Environment → add `DATABASE_URL` = that URL,
+      `BOT_SYNC_SECRET` = long random secret (same value in bot env,
+      secure entry only, never chat/repo). Save → deploy.
+   d. Verify `/health` returns `"db":"postgres"`, create test fighter,
+      Manual Deploy again, confirm fighter survives.
+   e. App auto-creates `uvc_state` (JSONB state, schemaVersion 2
+      migration fills new fields) + `uvc_backups`. Admin Control Room →
+      **Export backup** downloads JSON and snapshots to `uvc_backups`;
+      do it before every deploy/wipe and weekly.
 2. **Persistent disk:** paid Render instance + disk mounted at `/data`,
    set `DB_PATH=/data/db.json`. Verify `/health` after a redeploy that
    fighter count survives.
@@ -65,6 +88,7 @@ tables when concurrency/scale demands it.
 | `DATABASE_URL` | production | Postgres connection string |
 | `DB_PATH` | disk option | e.g. `/data/db.json` |
 | `DISCORD_INVITE` | optional | default https://discord.gg/gUhCv7b8h (expires ~Jan 21, 2027 — replace with non-expiring) |
+| `BOT_SYNC_SECRET` | bot sync | bearer secret for `/api/bot/*`; same value in bot env |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` / `DISCORD_REDIRECT_URI` | OAuth | redirect = `https://YOUR-DOMAIN/auth/discord/callback`; secret via secure entry, never chat |
 
 ## Launch checklist
@@ -82,10 +106,13 @@ tables when concurrency/scale demands it.
 - [ ] **Domain + Wix front door:** Wix cannot run the game. Wix = marketing
       (`www.`), game on Render (`play.` subdomain). Copy in `wix-landing/`.
       Play buttons link to game URL; no iframe embed (mobile login breaks).
-- [ ] **Bot sync:** Showdown bot currently runs its own pool/state. Next:
-      bot reads fighter pool + writes FXP via a shared API/DB; role sync
-      queue (Fighter, Founding Class, division, Gym Owner) automated.
-      Until then roles are verified manually by Admin/Founder.
+- [x] **Bot sync API built:** `GET /api/bot/pool`, `POST /api/bot/fxp`
+      (idempotent key), `POST /api/bot/announce`, `GET /api/bot/roles`,
+      all `Authorization: Bearer $BOT_SYNC_SECRET` (503 until set, 401 bad
+      secret). Bot fetches pool (local walk-on padding/fallback), credits
+      weekly FXP idempotently, queues earned roles. Remaining: set
+      `BOT_SYNC_SECRET` on Render + `UVC_API_URL`/`BOT_SYNC_SECRET` in bot
+      env, restart bot, verify `!sd pool` shows real fighters.
 - [ ] **Beta wipe:** Control Room → type `WIPE BETA` before founding invite
       so test fighters/bouts don't eat founding slots. Accounts survive.
 - [ ] **Jay first:** create Jay's account + Fighter #1 (Men's Lightweight)

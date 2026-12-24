@@ -10,6 +10,7 @@ const DATABASE_URL=process.env.DATABASE_URL||'';
 const SESSION_SECRET=process.env.SESSION_SECRET||'dev-only-change-me';
 const DISCORD_INVITE=process.env.DISCORD_INVITE||'https://discord.gg/gUhCv7b8h';
 const ADMIN_EMAIL=(process.env.ADMIN_EMAIL||'').toLowerCase();
+const BOT_SYNC_SECRET=process.env.BOT_SYNC_SECRET||''; // bot sync API bearer secret, set on host + bot, never chat
 const TZ='America/Chicago';
 
 /* ---------- domain constants ---------- */
@@ -44,12 +45,13 @@ gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull',
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
 bouts:[],applications:[],draftLots:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
-audit:[],seq:100,settings:{season:1,week:1,invitationalRun:false}};}
+audit:[],botKeys:{},seq:100,settings:{season:1,week:1,invitationalRun:false}};}
 let db=emptyDB(),pgPool=null,saveTimer=null;
 async function initDB(){
   if(DATABASE_URL){
     try{const {Pool}=require('pg');pgPool=new Pool({connectionString:DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false}});
       await pgPool.query('CREATE TABLE IF NOT EXISTS uvc_state(id INT PRIMARY KEY,data JSONB NOT NULL)');
+      await pgPool.query('CREATE TABLE IF NOT EXISTS uvc_backups(id SERIAL PRIMARY KEY,created_at TIMESTAMPTZ DEFAULT now(),data JSONB NOT NULL)');
       const r=await pgPool.query('SELECT data FROM uvc_state WHERE id=1');
       if(r.rows[0])db={...emptyDB(),...r.rows[0].data};else await pgPool.query('INSERT INTO uvc_state(id,data) VALUES(1,$1)',[JSON.stringify(db)]);
       console.log('DB: Postgres via DATABASE_URL');return;
@@ -59,6 +61,8 @@ async function initDB(){
   try{db={...emptyDB(),...JSON.parse(fs.readFileSync(DB_PATH,'utf8'))};}catch{}
   console.log('DB: JSON file at',DB_PATH);
 }
+function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
+ db.botKeys=db.botKeys||{};db.settings={...e.settings,...(db.settings||{})};db.schemaVersion=2;return db;}
 function saveDB(){
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
   fs.mkdirSync(path.dirname(DB_PATH),{recursive:true});
@@ -150,32 +154,84 @@ Clinch:['unloads knees in the clinch','controls against the fence','lands a shor
 'Defense & Movement':['slips and counters','stuffs the attack, resets','escapes and reverses'],
 Conditioning:['pushes a brutal pace','surges late in the exchange','outworks them in the pocket']};
 function attrAvg(f,group){const a=ATTRS[group];return a.reduce((s,x)=>s+(f.attrs?.[x]??30),0)/a.length;}
+/* Professional MMA judging (Unified Rules order):
+   1) Effective striking + effective grappling (primary)
+   2) Damage (knockdowns, wobbles, deep sub threats) — a knockdown is a major
+      damage event and usually wins a CLOSE round, but it is NOT automatic
+      10-8 and does NOT steal a round the other fighter otherwise dominated
+      with effective offense + control time.
+   3) Control time (top/clinch/cage) — breaks close rounds, can outweigh a
+      flash knockdown.
+   4) Aggression, then defense (last).
+   Judge points = 1.0*(striking+grappling) + 0.9*damage + controlSec/30
+   (cap 5 min) + 0.25*aggression + 0.2*defense.
+   10-8 only: 2+ knockdowns, OR knockdown + sustained dominance, OR
+   overwhelming damage/control with opponent offering little offense. */
+const blankCriteria=()=>({striking:0,grappling:0,damage:0,controlSec:0,aggression:0,defense:0,kd:0,wobbles:0,takedowns:0,subThreats:0});
+const judgePoints=c=>Math.round(((c.striking+c.grappling)+0.9*c.damage+Math.min(c.controlSec,300)/30+0.25*c.aggression+0.2*c.defense)*10)/10;
+function scoreCriteria(a,b,dedA=0,dedB=0){
+ const pa=judgePoints(a),pb=judgePoints(b),margin=Math.abs(pa-pb);
+ let judges;
+ if(margin<1)judges=[10,10];
+ else{const w=pa>pb?0:1,W=w===0?a:b,L=w===0?b:a;
+  const loserOffense=L.striking+L.grappling, winnerOffense=W.striking+W.grappling;
+  const overwhelming=margin>=24&&loserOffense<=0.45*Math.max(1,winnerOffense);
+  const kdDominance=W.kd>=1&&margin>=16&&W.controlSec>=60;
+  const controlDominance=W.controlSec>=180&&margin>=20&&loserOffense<=0.6*Math.max(1,winnerOffense);
+  const ten8=W.kd>=2||kdDominance||overwhelming||controlDominance;
+  judges=w===0?[10,ten8?8:9]:[ten8?8:9,10];}
+ judges[0]=Math.max(7,judges[0]-dedA);judges[1]=Math.max(7,judges[1]-dedB);
+ return{judges,points:[pa,pb],margin:Math.round(margin*10)/10};
+}
+const fmtControl=sec=>`${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,'0')}`;
+function applyTurn(c,group,tier,roll){
+ // tier: spectacular|major|success ; maps action to judging criteria
+ c.aggression+=tier==='spectacular'?2:1;
+ if(group==='Grappling'){
+   if(tier==='spectacular'){c.grappling+=5;c.damage+=2;c.subThreats++;c.controlSec+=45;}
+   else if(tier==='major'){c.grappling+=3;c.takedowns++;c.controlSec+=75;}
+   else{c.grappling+=2;c.controlSec+=60;}
+ }else if(group==='Clinch'){
+   if(tier==='spectacular'){c.grappling+=4;c.damage+=2;c.takedowns++;c.controlSec+=60;}
+   else if(tier==='major'){c.striking+=2;c.controlSec+=45;}
+   else{c.grappling+=1;c.controlSec+=75;}
+ }else if(group==='Defense & Movement'){
+   if(tier==='spectacular'){c.striking+=4;if(roll>96){c.damage+=6;c.kd++;}else{c.damage+=3;c.wobbles++;}}
+   else if(tier==='major'){c.defense+=3;c.grappling+=1;c.controlSec+=15;}
+   else{c.defense+=2;}
+ }else if(group==='Conditioning'){
+   if(tier==='spectacular'){c.striking+=4;if(roll>96){c.damage+=6;c.kd++;}else{c.damage+=3;c.wobbles++;}}
+   else if(tier==='major'){c.striking+=2;c.controlSec+=30;}
+   else{c.striking+=1;c.controlSec+=15;}
+ }else{ // Striking
+   if(tier==='spectacular'){c.striking+=4;if(roll>96){c.damage+=6;c.kd++;}else{c.damage+=3;c.wobbles++;}}
+   else if(tier==='major'){c.striking+=3;if(roll>80){c.damage+=2;c.wobbles++;}}
+   else c.striking+=2;
+ }
+}
 function simBout(me,opp,opts={}){
  const rounds=[];let pokes=[0,0],total=[0,0];
  const fighters=[me,opp];
  for(let round=1;round<=3;round++){
-  let score=[0,0],kd=[0,0],ded=[0,0];const lines=[];
+  const crit=[blankCriteria(),blankCriteria()];let ded=[0,0];const lines=[];
   for(let turn=0;turn<10;turn++)for(const side of[0,1]){
    const f=fighters[side],groups=Object.keys(ATTRS);
    const group=groups[Math.floor(Math.random()*groups.length)];
    const skill=attrAvg(f,group),defSkill=attrAvg(fighters[1-side],'Defense & Movement');
-   // eye poke: low rate, sloppy technique raises risk
    const pokeP=0.002+Math.max(0,45-(f.attrs?.['Punch Technique']??30))*0.0004;
    if(Math.random()<pokeP){pokes[side]++;
      if(pokes[side]===1)lines.push(`⚠️ Eye poke by ${f.name} — referee warning, recovery time.`);
      else{ded[side]++;lines.push(`👁️ Eye poke #${pokes[side]} by ${f.name} — point deduction!`);}continue;}
    const roll=Math.random()*100+(skill-38)-(defSkill-38)*0.35+((f.height||70)-(fighters[1-side].height||70))*0.15;
-   if(roll>90){kd[side]++;score[side]+=5;lines.push(`💥 ${f.name} drops them — knockdown!`);}
-   else if(roll>64){score[side]+=3;if(turn%3===0)lines.push(`${f.name} ${TURN_LINES[group][Math.floor(Math.random()*3)]}.`);}
-   else if(roll>40)score[side]+=2;else score[side]+=1;
+   if(roll>93){applyTurn(crit[side],group,'spectacular',roll);
+     lines.push(crit[side].kd&&group!=='Grappling'&&group!=='Clinch'?`💥 ${f.name} drops them — knockdown!`:`${f.name} ${TURN_LINES[group][2]}.`);}
+   else if(roll>68){applyTurn(crit[side],group,'major',roll);if(turn%3===0)lines.push(`${f.name} ${TURN_LINES[group][Math.floor(Math.random()*3)]}.`);}
+   else if(roll>40)applyTurn(crit[side],group,'success',roll);
+   else{crit[side].aggression+=1;crit[1-side].defense+=1;} // ineffective offense; defender credited defense
   }
-  let judges;
-  if(score[0]===score[1])judges=[10,10];
-  else{const w=score[0]>score[1]?0:1,margin=Math.abs(score[0]-score[1]);
-   judges=(kd[w]>=2||(kd[w]>=1&&margin>=14))?(w===0?[10,8]:[8,10]):(w===0?[10,9]:[9,10]);}
-  judges[0]=Math.max(7,judges[0]-ded[0]);judges[1]=Math.max(7,judges[1]-ded[1]);
+  const {judges,points}=scoreCriteria(crit[0],crit[1],ded[0],ded[1]);
   total[0]+=judges[0];total[1]+=judges[1];
-  rounds.push({round,judges,kd,ded,lines});
+  rounds.push({round,judges,kd:[crit[0].kd,crit[1].kd],ded,lines,criteria:crit,judgePoints:points});
  }
  const winner=total[0]===total[1]?'draw':total[0]>total[1]?'me':'opp';
  return{rounds,total,winner,pokes};
@@ -192,8 +248,9 @@ function recordBout(f,oppName,r,kind,purse=0){
 }
 function boutPage(user,title,summary,r,meName,oppName){
  return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(summary)}</h1>
- <div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div><p style="text-align:center" class="muted">${esc(meName)} vs ${esc(oppName)} · judges' total · 10-9 rounds, 10-8 for multiple knockdowns</p>
+ <div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div><p style="text-align:center" class="muted">${esc(meName)} vs ${esc(oppName)} · judges' total · effective striking/grappling first, damage, control time breaks close rounds; 10-8 only for multi-KD or overwhelming dominance</p>
  ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${esc(meName)} ${x.judges[0]} — ${x.judges[1]} ${esc(oppName)} <span class="muted">(knockdowns ${x.kd[0]}-${x.kd[1]}${x.ded[0]||x.ded[1]?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
+ ${x.criteria?`<p class="muted">🧑‍⚖️ Criteria — Striking ${x.criteria[0].striking}-${x.criteria[1].striking} · Grappling ${x.criteria[0].grappling}-${x.criteria[1].grappling} · Damage ${x.criteria[0].damage}-${x.criteria[1].damage} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${x.lines.map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
  <p><a class="btn" href="/dashboard">Back to my fighter</a></p></div>`);
 }
@@ -205,12 +262,71 @@ function recomputeGymRep(g){
  g.reputation=Math.max(0.5,Math.min(5,Math.round(rep*2)/2));
 }
 
+
+/* ---------- bot sync API + earned roles ---------- */
+function rolesFor(f,u){
+ const roles=['Fighter',f.division,phaseOf(f)];
+ if(f.founding)roles.push('Founding Class');
+ if(f.name==='Jay Spacely'&&u?.isAdmin)roles.push('Admin/Founder','Fighter #1');
+ roles.push(f.gymId===1?'Local Gym Independent':'Pro Fighter');
+ if((f.wins+f.losses+f.draws)===0||f.gymId===1)roles.push('Regional Fighter');
+ if(f.gymEarned)roles.push('Invitational Semifinalist');
+ if(f.gymEligible)roles.push('Gym Owner Eligible');
+ if(db.gyms.some(g=>g.ownerFighterId===f.id))roles.push('Gym Owner','Head Coach');
+ if(f.retired)roles.push('Retired / Legacy');
+ return [...new Set(roles)];
+}
+const json=(res,code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
+function botAuthed(req){
+ if(!BOT_SYNC_SECRET)return false;
+ const h=req.headers.authorization||'',tok=h.startsWith('Bearer ')?h.slice(7):(req.headers['x-bot-secret']||'');
+ return tok.length===BOT_SYNC_SECRET.length&&crypto.timingSafeEqual(Buffer.from(tok),Buffer.from(BOT_SYNC_SECRET));
+}
+async function jsonBody(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>1e6)req.destroy();});req.on('end',()=>{try{r(JSON.parse(d||'{}'));}catch{r({});}});});}
+const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,name:f.name,discord:u?.discord||null,division:f.division,
+ ovr:f.ovr,style:f.style,record:`${f.wins}-${f.losses}-${f.draws}`,wins:f.wins,losses:f.losses,draws:f.draws,fxp:f.fxp||0,
+ founding:!!f.founding,gym:gymOf(f).name,phase:phaseOf(f),status:f.retired?'retired':'active',rating:f.ovr};};
+
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);
  try{
   if(p==='/style.css'){res.writeHead(200,{'Content-Type':'text/css','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','style.css')));}
   if(p==='/app.js'){res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','app.js')));}
+
+  /* bot sync API (BOT_SYNC_SECRET bearer; 503 until host sets it) */
+  if(p.startsWith('/api/bot/')){
+   if(!BOT_SYNC_SECRET)return json(res,503,{error:'BOT_SYNC_SECRET not set on host'});
+   if(!botAuthed(req))return json(res,401,{error:'unauthorized'});
+   if(p==='/api/bot/pool'&&req.method==='GET')
+     return json(res,200,{fighters:db.fighters.filter(f=>!f.retired).map(poolEntry),at:new Date().toISOString()});
+   if(p==='/api/bot/roles'&&req.method==='GET')
+     return json(res,200,{roles:db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);
+       return{discord:u?.discord||null,fighter:f.name,roles:rolesFor(f,u)};}).filter(r=>r.discord)});
+   if(p==='/api/bot/fxp'&&req.method==='POST'){
+     const b=await jsonBody(req),key=String(b.idempotencyKey||b.key||'');
+     if(!key)return json(res,400,{error:'idempotencyKey required'});
+     if(db.botKeys[key])return json(res,200,{ok:true,duplicate:true,...db.botKeys[key]});
+     const u=db.users.find(x=>(x.discord||'').toLowerCase()===String(b.discord||'').replace(/^@/,'').toLowerCase());
+     const f=u&&db.fighters.find(x=>x.userId===u.id&&!x.retired);
+     if(!f)return json(res,404,{error:'no active fighter for discord'});
+     const amt=Math.max(-100,Math.min(100,Math.round(+b.amount||0)));
+     f.fxp=(f.fxp||0)+amt;const out={discord:u.discord,fighter:f.name,credited:amt,fxp:f.fxp};
+     db.botKeys[key]=out;audit('bot',`FXP ${amt} to ${f.name} (${key})`);saveDB();
+     return json(res,200,{ok:true,duplicate:false,...out});}
+   if(p==='/api/bot/announce'&&req.method==='POST'){
+     const b=await jsonBody(req);if(!b.text)return json(res,400,{error:'text required'});
+     wire(String(b.text).slice(0,280));audit('bot','announce');saveDB();
+     return json(res,200,{ok:true});}
+   return json(res,404,{error:'unknown bot endpoint'});
+  }
+  /* admin backup export (JSON download; also snapshots to Postgres uvc_backups) */
+  if(p==='/admin/backup'&&req.method==='GET'){
+   if(!user?.isAdmin)return send(res,403,layout('Backup',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   if(pgPool)pgPool.query('INSERT INTO uvc_backups(data) VALUES($1)',[JSON.stringify(db)]).catch(e=>console.error('backup',e.message));
+   audit(user.email,'backup export');saveDB();
+   res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':`attachment; filename="uvc-backup-${new Date().toISOString().slice(0,10)}.json"`});
+   return res.end(JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:db.schemaVersion||2,db},null,2));}
   if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,users:db.users.length,fighters:db.fighters.filter(f=>!f.retired).length,gyms:db.gyms.length,db:pgPool?'postgres':'json'}));}
 
   if(p==='/'&&req.method==='GET'){
@@ -249,7 +365,7 @@ const server=http.createServer(async(req,res)=>{
    <p class="lead">Draft. Bet. Compete. Earn FXP.</p>
    <div class="grid"><div class="mini"><b>11:30 AM &amp; 6:00 PM CST</b><span>Live draft daily</span></div>
    <div class="mini"><b>3 fights · 1 vs 1</b><span>Never tag-team</span></div><div class="mini"><b>3 rounds · 10 turns</b><span>Per fighter, per round</span></div>
-   <div class="mini"><b>10-9 / 10-8</b><span>Real MMA judging</span></div></div>
+   <div class="mini"><b>10-9 / 10-8</b><span>Pro MMA judging: striking/grappling, damage, control</span></div></div>
    <ul class="rules"><li>Community drafts 3 fighters (45s picks), CPU counters division-matched.</li>
    <li>Bet the card winner (win 2 of 3) for 2x. Fold between fights for half back.</li>
    <li>Eye poke: warning first, point deduction second.</li>
@@ -525,6 +641,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>💰 Award purse (testing/admin)</h3><form method="post" action="/admin/purse" class="form">
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · bank ${money(f.purse)}</option>`).join('')}</select></label>
    <label>Amount<input name="amount" type="number" value="20000"></label><button class="btn small ghost">Award</button></form></div>
+   <div class="card"><h3>💾 Backup</h3><p class="muted">Download full JSON export${pgPool?' + snapshot to Postgres uvc_backups':''}. Do this before deploys/wipes.</p><a class="btn small" href="/admin/backup">Export backup</a></div>
    <div class="card danger"><h3>🧹 Beta wipe</h3><p class="muted">Clears fighters, bouts, applications, lots. Keeps accounts. Type WIPE BETA.</p>
    <form method="post" action="/admin/wipe" class="form"><label>Confirm<input name="confirm" placeholder="WIPE BETA"></label>
    <button class="btn red small">Wipe beta data</button></form></div>
@@ -594,4 +711,4 @@ const server=http.createServer(async(req,res)=>{
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${pgPool?'postgres':'json'}`)));
+initDB().then(()=>{migrateDB();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${pgPool?'postgres':'json'}`));});

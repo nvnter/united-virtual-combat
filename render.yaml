@@ -14,6 +14,8 @@ services:
         value: itsjayspacely1@gmail.com
       - key: SESSION_SECRET
         generateValue: true
+      - key: BOT_SYNC_SECRET
+        sync: false  # set same value in bot env; secure entry only
       - key: DISCORD_INVITE
         value: https://discord.gg/gUhCv7b8h
       # Production persistence (choose ONE, see README):
@@ -27,4 +29,4 @@ services:
       #     property: connectionString
 # databases:
 #   - name: uvc-db
-#     plan: free
+#     plan: free  # WARNING free Postgres expires ~30 days; use paid Basic for launch
