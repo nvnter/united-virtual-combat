@@ -502,6 +502,10 @@ const server=http.createServer(async(req,res)=>{
      const b=await jsonBody(req);if(!b.text)return json(res,400,{error:'text required'});
      wire(String(b.text).slice(0,280));audit('bot','announce');saveDB();
      return json(res,200,{ok:true});}
+   if(p==='/api/bot/reset'&&req.method==='POST'){
+     const b=await jsonBody(req);if(b.confirm!=='RESET ALL')return json(res,400,{error:'confirm RESET ALL'});
+     db=emptyDB();migrateDB();wire('🧹 Full reset. Founding class open. Fighter #1 spot is open.');audit('founder','FULL RESET');await saveCritical();
+     return json(res,200,{ok:true,users:0,fighters:0});}
    return json(res,404,{error:'unknown bot endpoint'});
   }
   /* admin backup export (JSON download; also snapshots to Postgres uvc_backups) */
