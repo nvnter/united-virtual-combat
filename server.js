@@ -396,7 +396,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-christmas-bracket-training';
+const SITE_VERSION='2026-12-24-bracket-on-card';
 function layout(title,user,body){
  const f=fighterOf(user);
  const nav=`<a href="/" data-nav="/">Home</a><a href="/gyms" data-nav="/gyms">Gyms</a><a href="/rankings" data-nav="/rankings">Rankings</a><a href="/card" data-nav="/card">Christmas Card</a><a href="/bracket" data-nav="/bracket">🎄 Bracket</a><a href="/showdown" data-nav="/showdown">Showdown</a><a href="/league" data-nav="/league">League</a><a href="/callouts" data-nav="/callouts">Callouts</a><a href="/titles" data-nav="/titles">Titles</a><a href="/free-agency" data-nav="/free-agency">Free Agency</a><a href="/awards" data-nav="/awards">Awards</a><a href="/fight-week" data-nav="/fight-week">Fight Week</a><a href="/sponsors" data-nav="/sponsors">Sponsors</a>`;
@@ -1261,7 +1261,7 @@ const server=http.createServer(async(req,res)=>{
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    return send(res,200,layout('Christmas Card',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.some(f=>f.pro)?'Weekly official pro card':'Regional Showcase Card'} · ${esc(card.status)}</p><h1>🎄 ${db.fighters.some(f=>f.pro)?'Christmas Card':'Christmas Regional Showcase'}</h1><p><b>${christmasCountdown()}</b></p>
    <p class="lead">Moved up from Saturday as our Christmas gift. Approach locks <b>Fri Dec 25, 6:00 PM CT</b>. First bell <b>Fri Dec 25, 8:00 PM CT</b>. Best callouts from tonight fill this card.</p>
-   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Christmas strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy.</p>${cardHtml}${gymHtml}</div>`));
+   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card. Preliminaries, Undercard, Co-Main, Main Event in order. Christmas strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy.</p>${cardHtml}${gymHtml}<div class="card gold"><h2>🎄 Christmas Bracket — 8 fighters, open weight</h2><p>QF: Jay vs Spider · Dylan vs Chad · Mason vs Bobby · Devon vs James. Top 4 semifinalists gifted gym ownerships. No champion crowned.</p><p><a class="btn" href="/bracket">View bracket</a></p></div></div>`));
   }
 
   if(p==='/callouts'){
