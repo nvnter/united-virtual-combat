@@ -1117,6 +1117,11 @@ function countContractFight(f,kind){
      paid as signing bonus, signed on the spot. No bid war, nobody
      can outbid a max claim. Other sealed bids on that fighter (and
      the claiming gym's bids on anyone else) refund immediately.
+   - PAUSE (Jay Dec 25): bids can be paused while winners find the
+     gym claim/customize form. While paused nobody can bid, existing
+     sealed bids and escrow are HELD exactly as placed (no voiding,
+     no instant-claim settlement, no refunds), and the 12-hour close
+     clock pauses too — resume extends closesAt by the paused span.
    - Lower bids stay SEALED until the 12-hour close: nobody sees
      another gym's amount until then. $500 min, $500 steps, escrow
      held from gym treasury the moment a bid is placed.
@@ -1135,6 +1140,7 @@ const auctionGymForOwner=ownerId=>db.gyms.find(g=>!g.local&&g.ownerFighterId===o
 const auctionOfficialGym=ownerId=>{const g=auctionGymForOwner(ownerId);
  return (g&&g.name&&g.logo&&g.color&&g.specialty&&g.keysHandedOverAt)?g:null;};
 const auctionOpen=()=>!!db.auction&&db.auction.status==='open';
+const auctionPaused=()=>auctionOpen()&&!!db.auction.bidsPaused;
 const auctionAssignmentForOwner=ownerId=>(db.auction?.assignments||[]).find(x=>x.ownerFighterId===ownerId)||null;
 const auctionAssignmentForFighter=fighterId=>(db.auction?.assignments||[]).find(x=>x.fighterId===fighterId)||null;
 function refundAuctionBid(bid,reason){
@@ -1146,7 +1152,7 @@ function refundAuctionBid(bid,reason){
 /* Pending winners cannot bid: void any sealed bid from an owner who
    has not claimed official keys yet (escrow refunded if funded). */
 function enforceAuctionOwnerGate(){
- const a=db.auction;if(!a||a.status!=='open')return 0;let voided=0;
+ const a=db.auction;if(!a||a.status!=='open'||a.bidsPaused)return 0;let voided=0;
  for(const bid of a.bids){
   if(bid.status==='sealed'&&!auctionOfficialGym(bid.ownerFighterId)){
    if(refundAuctionBid(bid,'void — owner had not claimed official gym keys'))voided++;}}
@@ -1177,7 +1183,7 @@ function claimAuctionFighter(owner,gym,fighter,bid){
 /* A max bid placed sealed before this rule existed still counts as
    first-to-max: settle earliest official max bids in bid order. */
 function settleInstantMaxBids(){
- const a=db.auction;if(!a||a.status!=='open')return 0;let claimed=0;
+ const a=db.auction;if(!a||a.status!=='open'||a.bidsPaused)return 0;let claimed=0;
  const maxBids=a.bids.filter(b=>b.status==='sealed'&&b.amount>=AUCTION_MAX)
   .slice().sort((x,y)=>(Date.parse(x.at)-Date.parse(y.at))||(x.id-y.id));
  for(const bid of maxBids){
@@ -1195,7 +1201,7 @@ function settleInstantMaxBids(){
    same pattern as the card-moved announcement). Also enforces the
    owner gate and settles any pre-rule sealed max bid first. */
 function maybeQueueAuctionRulesAnnouncement(){
- if(!auctionOpen())return false;
+ if(!auctionOpen()||auctionPaused())return false;
  enforceAuctionOwnerGate();settleInstantMaxBids();
  if(db.settings.auctionOwnerGateAnnouncedAt)return false;
  if(Date.now()>=Date.parse(db.auction.closesAt))return false;
@@ -1206,8 +1212,75 @@ function maybeQueueAuctionRulesAnnouncement(){
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='auction-owner-gate-instant-max';}
  audit('system','auction owner-gate/instant-max announcement queued @Fighter');saveDB();return true;}
+
+/* Winners who have not claimed official keys yet (Name, Logo, Color
+   + Specialty). These are the people the pause is for. */
+function auctionPendingOwners(){
+ if(db.auction&&(db.auction.ownerIds||[]).length)
+  return db.auction.ownerIds.map(id=>db.fighters.find(f=>f.id===id)).filter(Boolean)
+   .filter(o=>!auctionOfficialGym(o.id));
+ return db.fighters.filter(f=>!f.retired&&f.giftedGym&&!f.giftedGymClaimed&&!ownsGym(f));}
+const isPendingGymWinner=f=>!!f&&(((db.auction?.ownerIds||[]).includes(f.id)&&!auctionOfficialGym(f.id))
+ ||(f.giftedGym&&!f.giftedGymClaimed&&!ownsGym(f)));
+const auctionSealedBids=()=>(db.auction?.bids||[]).filter(b=>b.status==='sealed');
+/* Pause bidding NOW: existing sealed bids/escrow held untouched and
+   the close clock freezes until an admin resumes (resume pushes
+   closesAt out by the paused span, so nobody loses bidding time). */
+function pauseAuctionBids(reason){
+ const a=db.auction;if(!a||a.status!=='open'||a.bidsPaused)return false;
+ a.bidsPaused=true;a.pausedAt=new Date().toISOString();
+ a.pauseReason=reason||'gym owners claiming/customizing their gyms';
+ const pending=auctionPendingOwners();
+ wire(`⏸️🔨 @Fighter AUCTION BIDS PAUSED — nobody can bid right now. Existing bids are HELD exactly as placed (sealed bids and escrow untouched, ${auctionSealedBids().length} sealed bid${auctionSealedBids().length===1?'':'s'} held) and the 12-hour close clock is paused too, so nobody loses time. Winners: claim and customize your gym NOW — tap Fighter (dashboard), scroll to CLAIM YOUR GYM, then Step 1 Gym Name, Step 2 Logo, Step 3 Color, Step 4 Specialty, and submit "hand me the keys": /dashboard#claim-gym. Still pending keys: ${pending.map(f=>f.name).join(' · ')||'none — all winners official'}. Bidding resumes once owners are official. Auction: /auction.`);
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='auction-bids-paused';}
+ audit('system','auction bids paused — existing bids held, close clock frozen');saveDB();return true;}
+/* Boot pause, exactly once (settings flag): Jay paused bids Dec 25
+   because winners could not find how to change/customize their gym.
+   The flag means an admin resume is never re-paused by a reboot. */
+function maybeQueueAuctionPauseAnnouncement(){
+ if(!auctionOpen())return false;
+ if(db.settings.auctionBidsPauseAnnouncedAt)return false;
+ db.settings.auctionBidsPauseAnnouncedAt=new Date().toISOString();
+ return pauseAuctionBids('winners claiming/customizing their gyms');}
+function resumeAuctionBids(){
+ const a=db.auction;if(!a||a.status!=='open'||!a.bidsPaused)return false;
+ const pausedMs=Math.max(0,Date.now()-Date.parse(a.pausedAt||a.opensAt));
+ a.closesAt=new Date(Date.parse(a.closesAt)+pausedMs).toISOString();
+ a.totalPausedMs=(a.totalPausedMs||0)+pausedMs;
+ a.bidsPaused=false;a.pausedAt=null;a.pauseReason=null;
+ a.resumedAt=new Date().toISOString();
+ wire(`▶️🔨 @Fighter AUCTION BIDS RESUMED — official owners only (keys claimed: Name, Logo, Color + Specialty). Existing sealed bids were held through the pause and still count. First official gym to bid the ${money(AUCTION_MAX)} MAX instantly claims that fighter off the board; lower bids stay sealed until close ${auctionClosesText(a)} (close clock was paused, so no bidding time was lost). One fighter per gym. Bid at /auction.`);
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='auction-bids-resumed';}
+ audit('system','auction bids resumed — closesAt extended by paused span');saveDB();return true;}
+/* Obvious claim/customize card for dashboard, home and auction:
+   numbered steps, one huge button straight to the form, and the
+   pending-winners list so everyone can see who still needs keys. */
+function gymClaimStepsHtml(me){
+ const pending=auctionPendingOwners(),mine=isPendingGymWinner(me);
+ if(!mine&&!auctionPaused())return '';
+ const official=db.auction?(db.auction.ownerIds||[]).length-pending.length:null;
+ return `<section class="card gold claim-keys" id="claim-keys-steps">
+ <p class="eyebrow">🔑 Gym owners — do this now</p>
+ <h2>${mine?'🔑 Claim &amp; customize YOUR gym':'🔑 Winners still claiming their gyms'}</h2>
+ ${auctionPaused()?`<p><b>⏸️ Auction bids are PAUSED.</b> Existing bids are held exactly as placed and the close clock is paused — nobody loses time. Bidding resumes once winners are official owners.</p>`:''}
+ <ol class="claim-steps">
+ <li><b>Tap the big button below</b> — it takes you straight to the claim form on your dashboard.</li>
+ <li><b>Step 1 — Gym Name:</b> type the name you want on the door.</li>
+ <li><b>Step 2 — Logo:</b> pick your logo emoji.</li>
+ <li><b>Step 3 — Color:</b> tap the color box and pick your gym color.</li>
+ <li><b>Step 4 — Specialty:</b> pick your gym strength (Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting).</li>
+ <li><b>Submit “hand me the keys”</b> — keys hand over on the spot and you are an official owner.</li>
+ </ol>
+ ${mine?'<p><a class="btn huge" style="width:100%;min-height:64px" href="/dashboard#claim-gym">🔑 CLAIM MY GYM — NAME · LOGO · COLOR · SPECIALTY</a></p>'
+  :me&&db.auction&&(db.auction.ownerIds||[]).includes(me.id)?'<p>✅ <b>You are an official owner.</b> Sit tight — bidding resumes once the pending winners claim their keys.</p>':''}
+ <h3>🔑 Pending winners — keys not claimed yet (${pending.length}${official!=null?' · '+official+' official':''})</h3>
+ ${pending.length?pending.map(o=>`<div class="slotrow"><span><b>${esc(o.name)}</b> <span class="muted">🔑 keys pending — claim Name, Logo, Color + Specialty</span></span><b>pending</b></div>`).join('')
+  :'<p>✅ Every winner is an official owner.</p>'}
+ </section>`;}
 function auctionClosesText(a=db.auction){if(!a)return'';
- return new Date(a.closesAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT';}
+ return new Date(a.closesAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT'+(a.bidsPaused?' (close clock PAUSED)':'');}
 function openChristmasAuction(winners,losers,nowIso){
  if(db.auction&&(db.auction.status==='open'||db.auction.status==='closed'))return db.auction;
  const opensAt=nowIso||new Date().toISOString();
@@ -1217,7 +1290,7 @@ function openChristmasAuction(winners,losers,nowIso){
   f.auctionPool=true;f.auctionPendingGym=false;removeFromGymRosters(f);f.gymId=1;}
  db.auction={id:nid(),kind:'christmas-silent-auction',status:'open',opensAt,closesAt,
   minBid:AUCTION_MIN,maxBid:AUCTION_MAX,step:AUCTION_STEP,hours:AUCTION_HOURS,
-  ownerIds:winners.map(f=>f.id),poolIds:losers.map(f=>f.id),bids:[],assignments:[],
+  ownerIds:winners.map(f=>f.id),poolIds:losers.map(f=>f.id),bids:[],assignments:[],bidsPaused:false,pausedAt:null,pauseReason:null,totalPausedMs:0,
   closedAt:null,closeReason:null};
  const a=db.auction;
  wire(`🔨 SILENT AUCTION OPEN — No free agency for Christmas Card losers. The ${losers.length} losers (${losers.map(f=>f.name).join(' · ')||'none'}) are the auction pool for the ${winners.length} new gyms. OFFICIAL OWNERS FIRST: winners must claim their keys (Name, Logo, Color + elect Specialty) before bidding — pending winners cannot bid. First official gym to bid the ${money(AUCTION_MAX)} MAX instantly claims that fighter off the board, signed on the spot, no bid war. Lower bids (${money(AUCTION_MIN)} minimum, ${money(AUCTION_STEP)} increments, escrow held from gym treasury) stay sealed until close ${auctionClosesText(a)} (12 hours). One fighter per gym. Winning bid is the fighter's signing bonus on a ${PRO_CONTRACT_FIGHTS}-fight, ${PRO_GYM_CUT}%-cut contract. Bid at /auction.`);
@@ -1225,6 +1298,7 @@ function openChristmasAuction(winners,losers,nowIso){
 function placeAuctionBid(owner,fighter,amount){
  const a=db.auction;
  if(!a||a.status!=='open')return{ok:false,error:'The silent auction is not open.'};
+ if(a.bidsPaused)return{ok:false,error:'⏸️ Auction bids are PAUSED right now — existing bids are held exactly as placed and the close clock is paused. Winners: claim/customize your gym first (dashboard, Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty). Bidding resumes once owners are official.'};
  if(Date.now()>=Date.parse(a.closesAt)){closeChristmasAuction('12 hours elapsed',true);
   return{ok:false,error:'The silent auction just closed (12 hours elapsed). Results are on the auction page.'};}
  enforceAuctionOwnerGate();
@@ -1259,6 +1333,7 @@ function closeChristmasAuction(reason,force=false){
  const a=db.auction;
  if(!a||a.status!=='open')return a||null;
  if(!force&&Date.now()<Date.parse(a.closesAt))return null;
+ if(a.bidsPaused){a.bidsPaused=false;a.pausedAt=null;a.pauseReason=null;} /* admin close ends the pause and settles held bids */
  const ownerRep=id=>db.fighters.find(f=>f.id===id)?.reputation||0;
  const ownerElo=id=>db.fighters.find(f=>f.id===id)?.elo||1000;
  const sealed=a.bids.filter(b=>b.status==='sealed').slice().sort((x,y)=>
@@ -1323,7 +1398,7 @@ function closeChristmasAuction(reason,force=false){
  wire(`🔨 SILENT AUCTION CLOSED (${a.closeReason}) — Sealed bids revealed. One fighter per gym, every winning amount paid to the fighter as a signing bonus on a ${PRO_CONTRACT_FIGHTS}-fight, ${PRO_GYM_CUT}%-cut contract: ${lines||'no assignments'}. Losing escrow refunded to gym treasuries.`);
  return a;}
 function checkAuctionExpiry(){
- if(auctionOpen()&&Date.now()>=Date.parse(db.auction.closesAt)){
+ if(auctionOpen()&&!auctionPaused()&&Date.now()>=Date.parse(db.auction.closesAt)){
   closeChristmasAuction('12 hours elapsed',true);saveDB();return true;}
  return false;}
 /* Keys handover settlement: an auto-assigned fighter whose owner was
@@ -1492,7 +1567,7 @@ function launchGymFromTemplate(f,opts={}){
   tpl.brandedName=name;tpl.brandedLogo=logo;tpl.brandedColor=color;tpl.electedSpecialty=specialty;tpl.handedOverAt=g.keysHandedOverAt;}
  celebrateGymKeys(f,g,{gifted:!!opts.gifted,escrow:auctionSettle.escrow,
   detail:tpl?`Branded ${tpl.templateName} in ${color}`:'',
-  tail:auctionOpen()?'You are an OFFICIAL owner now — bidding is unlocked in the 12-hour silent auction at /auction. First $5,000 max bid instantly claims a fighter; lower bids stay sealed until close. One fighter per gym, no free agency.':auctionSettle.signed.length?'Auction fighter signed on handover.':'Recruiting open.'});
+  tail:auctionPaused()?'You are an OFFICIAL owner now — auction bids are PAUSED while the other winners claim their keys; existing bids are held and bidding resumes once owners are official.':auctionOpen()?'You are an OFFICIAL owner now — bidding is unlocked in the 12-hour silent auction at /auction. First $5,000 max bid instantly claims a fighter; lower bids stay sealed until close. One fighter per gym, no free agency.':auctionSettle.signed.length?'Auction fighter signed on handover.':'Recruiting open.'});
  activateSponsorWars('first pro gym keys handed over',f);
  return g;}
 function runSponsorWars(){ /* automatic only: sponsors battle, nobody assigns.
@@ -1539,7 +1614,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-auction-nav-tab';
+const SITE_VERSION='2026-12-25-auction-paused-claim-keys';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -1716,6 +1791,17 @@ code{white-space:normal;overflow-wrap:anywhere}
    Scales with the phone, wraps clean, subline carries the one detail. */
 .christmas-headline{font-size:clamp(1.7rem,7.5vw,2.7rem);line-height:1.05;text-transform:uppercase;letter-spacing:.02em;margin:.2rem 0;max-width:100%;overflow-wrap:break-word}
 .christmas-sub{font-size:1.05rem;font-weight:700;color:#f5c542;margin:.35rem 0 .8rem;max-width:100%;overflow-wrap:break-word}
+/* Auction pause + gym claim steps: impossible to miss on a phone. */
+.auction-paused-banner{background:#ff5a2a;color:#111;padding:.85rem 1rem;text-align:center;font-weight:800;line-height:1.45}
+.auction-paused-banner a{color:#111;text-decoration:underline}
+.claim-keys{border:2px solid #f5c542}
+.claim-keys h2{margin:.2rem 0 .5rem}
+.claim-steps{margin:.5rem 0;padding-left:1.4rem;line-height:1.55}
+.claim-steps li{margin:.45rem 0}
+#claim-gym{scroll-margin-top:96px}
+.claim-form{border:2px solid #f5c542;border-radius:16px;padding:1rem;margin-top:.8rem}
+.claim-form label{font-size:1.05rem;font-weight:700}
+.claim-form input,.claim-form select{min-height:56px;font-size:1.05rem}
 /* Clean primary nav, same five everywhere: desktop top bar and mobile
    bottom bar are Home / Fighter / Card / UVC Hub / Callouts — except
    while the silent auction is open, when Auction takes the fifth tab
@@ -1738,7 +1824,7 @@ function layout(title,user,body){
     reverts to Callouts. All extra tabs — Gyms, Rankings, Bracket,
     Showdown, League, Titles, Awards, Fight Week, Sponsors, FAQ,
     Discord, account, Control Room — live inside UVC Hub. */
- const auctionLive=auctionOpen()&&(!db.auction.closesAt||Date.now()<Date.parse(db.auction.closesAt));
+ const auctionLive=auctionOpen()&&(auctionPaused()||!db.auction.closesAt||Date.now()<Date.parse(db.auction.closesAt));
  const fifthHref=auctionLive?'/auction':'/callouts';
  const fifthLabel=auctionLive?'Auction':'Callouts';
  const fifthIcon=auctionLive?'🔨':'📣';
@@ -1750,7 +1836,7 @@ function layout(title,user,body){
 <div class="topstrip"><span>Founding class open</span><span>Showdown 11:30 AM &amp; 6 PM CST</span><span>🎄 Christmas Card TODAY Fri Dec 25 · 12:30 PM EST / 11:30 AM CT</span></div>
 <header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
 <nav class="topnav" aria-label="Primary">${nav}</nav></header>
-<div id="update-banner" hidden style="background:#f5c542;color:#111;padding:.7rem;text-align:center;font-weight:700">🔄 UVC updated. <button onclick="location.reload()">Check again / Refresh</button></div><main>${body}</main><script>window.UVC_VERSION=''+SITE_VERSION+'';</script>
+<div id="update-banner" hidden style="background:#f5c542;color:#111;padding:.7rem;text-align:center;font-weight:700">🔄 UVC updated. <button onclick="location.reload()">Check again / Refresh</button></div>${auctionPaused()?`<div class="auction-paused-banner" role="alert">⏸️ AUCTION BIDS PAUSED — existing bids are held, nobody can bid right now, close clock paused. Winners: <a href="/dashboard#claim-gym">claim &amp; customize your gym here</a> (Name · Logo · Color · Specialty). Pending keys: ${auctionPendingOwners().map(o=>esc(o.name)).join(' · ')||'none — all official'}</div>`:''}<main>${body}</main><script>window.UVC_VERSION=''+SITE_VERSION+'';</script>
 <footer><div class="footer-grid"><div><b>United Virtual Combat</b><p class="muted">One fighter. One Discord. Start at The Local Gym, survive the invitational, earn a gym of your own. The cage decides.</p><div class="chips">${chip('Free to play','gold')}${chip('Discord-synced')}${chip('Founding class 30','red')}</div></div>
 <div><b>Play</b><a href="/">Home</a><a href="/dashboard">Fighter</a><a href="/card">Card</a><a href="${fifthHref}">${fifthLabel}</a></div>
 <div><b>Everything else</b><a href="/hub">UVC Hub</a><p class="muted">Gyms, rankings, bracket, Showdown, league, titles, ${auctionLive?'callouts':'auction'}, awards, Fight Week, sponsors, FAQ, Discord and account all live in the Hub.</p></div>
@@ -3787,7 +3873,9 @@ const server=http.createServer(async(req,res)=>{
    const jay=db.fighters.find(f=>f.name==='Jay Spacely')||{name:'Jay Spacely',division:"Men's Lightweight",style:'Hybrid/Counter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}};
    const rival={name:'CPU Crusher',build:'Powerful',look:{skin:'#e0aa72',hairStyle:'mohawk',hairColor:'#b03a2e',kit:'#1450b4',gloves:'#c8102e',tattoo:'skull'}};
    const signed=db.fighters.filter(f=>!f.retired).length, slotsLeft=Math.max(0,30-db.fighters.filter(f=>f.founding).length);
+   const meHome=fighterOf(user);
    return send(res,200,layout('Home',user,`
+   ${gymClaimStepsHtml(meHome)}
    <section class="hero-arena reveal"><div class="beams"></div><div class="hero">
     <div class="hero-copy"><p class="eyebrow">Free to play · Freemium · Discord-synced</p>
     <h1>United<br>Virtual<br><span>Combat</span></h1>
@@ -4019,7 +4107,7 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and ${auctionOpen()?'Auction (Callouts lives here while the auction is open)':'Callouts'} lives here.</p><section class="grid">
-  ${[['📣 Callouts','/callouts','Stake Rep, book the smoke — winner takes both stakes'],['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Official owners only · first $5,000 max claims instantly · lower bids sealed'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏟️ Gym Standings','/standings','Saturday points, Top-4 tournament, $150k prize'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
+  ${[['📣 Callouts','/callouts','Stake Rep, book the smoke — winner takes both stakes'],['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction',auctionPaused()?'⏸️ BIDS PAUSED · existing bids held · winners claim gyms':'Official owners only · first $5,000 max claims instantly · lower bids sealed'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏟️ Gym Standings','/standings','Saturday points, Top-4 tournament, $150k prize'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
   <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown, callouts and community</p></a>
   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
   ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
@@ -4109,7 +4197,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
-   <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (closes 11:43 PM CT Christmas night): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. Lower bids ($500 minimum, $500 steps, escrow from gym treasury) stay <b>sealed until close</b>, then highest remaining bids win. One fighter per gym, owners never in the pool, winning bid is the signing bonus.</p>
+   <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (closes 11:43 PM CT Christmas night): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. Lower bids ($500 minimum, $500 steps, escrow from gym treasury) stay <b>sealed until close</b>, then highest remaining bids win. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Bids can be paused</b> while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty) — existing bids and escrow are held exactly as placed, the close clock pauses too, and resume adds the paused time back so nobody loses bidding time.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
    <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
    ${ch('standings','5.5 · Gym Season & Top-4 Tournament',`<p><b>Saturday is our day.</b> Every Saturday card builds <b>gym standings</b> for the full initial 6-month season — points do not reset between 12-week cycles. <b>Win 3 points, draw 1, finish +1, main-event win +1, title win +2, smoke win (accepted callout) +1.</b> Live table: <a href="/standings">/standings</a>.</p>
@@ -4284,15 +4372,20 @@ const server=http.createServer(async(req,res)=>{
    const myGym=myOwnerId?auctionOfficialGym(myOwnerId):null;
    const myAssignment=myOwnerId?auctionAssignmentForOwner(myOwnerId):null;
    const officialCount=owners.filter(o=>auctionOfficialGym(o.id)).length;
-   const canBid=a.status==='open'&&!!myGym&&!myAssignment;
+   const paused=auctionPaused();
+   const canBid=a.status==='open'&&!paused&&!!myGym&&!myAssignment;
    const bidOwnerId=myOwnerId||(user?.isAdmin?a.ownerIds.find(id=>auctionOfficialGym(id)&&!auctionAssignmentForOwner(id)):null);
    const myBids=bidOwnerId?a.bids.filter(b=>b.ownerFighterId===bidOwnerId&&b.status==='sealed'):[];
-   const myStatus=myAssignment?`✅ Your gym claimed <b>${esc(myAssignment.fighterName)}</b> for ${money(myAssignment.amount)}${myAssignment.instant?' — instant max claim, signed':''}. One fighter per gym, you are done bidding.`
+   const myStatus=paused?'⏸️ <b>Bids are paused.</b> Existing bids are held exactly as placed and the close clock is paused. '+(myOwnerId&&!myGym?'Claim/customize your gym now: <a href="/dashboard#claim-gym">Step 1 Name · Step 2 Logo · Step 3 Color · Step 4 Specialty</a>.':myOwnerId?'You are official — sit tight until bidding resumes.':'Winners are claiming their gyms; bidding resumes once owners are official.')
+    :myAssignment?`✅ Your gym claimed <b>${esc(myAssignment.fighterName)}</b> for ${money(myAssignment.amount)}${myAssignment.instant?' — instant max claim, signed':''}. One fighter per gym, you are done bidding.`
     :myOwnerId&&!myGym?'🔑 <b>You are a pending winner — claim your keys first.</b> Submit your gym Name, Logo and Color and elect your Specialty on your <a href="/dashboard">dashboard</a> to become an official owner. Pending winners cannot bid.'
     :myOwnerId?'Place or raise sealed bids below — or bid the '+money(AUCTION_MAX)+' max to instantly claim a fighter off the board. You can sealed-bid on multiple fighters, but you will win exactly one.'
     :me&&a.poolIds.includes(me.id)?(auctionAssignmentForFighter(me.id)?'✅ You are claimed and signed. Welcome to your gym.':'You are in the pool — official gym owners are bidding right now. First '+money(AUCTION_MAX)+' max bid claims you instantly; lower bids stay sealed until close.')
     :'Only official Christmas gym owners (keys claimed) can bid.';
-   const statusHtml=a.status==='open'
+   const statusHtml=a.status==='open'&&paused
+    ?`<div class="card gold"><h2>⏸️ AUCTION BIDS PAUSED — existing bids held</h2><p><b>Nobody can bid right now.</b> ${auctionSealedBids().length} sealed bid${auctionSealedBids().length===1?' is':'s are'} held exactly as placed (escrow untouched) and the 12-hour close clock is paused, so nobody loses bidding time. Winners are claiming/customizing their gyms — <b>${officialCount} of ${owners.length} gyms official</b>. ${myStatus}</p>
+    ${myBids.length?`<p>Your held sealed escrow: ${myBids.map(b=>esc(db.fighters.find(f=>f.id===b.fighterId)?.name||'Fighter')+' '+money(b.amount)).join(' · ')} <span class="muted">(held through the pause, only you${user?.isAdmin?' and admin':''} can see this)</span></p>`:''}</div>`
+    :a.status==='open'
     ?`<div class="card gold"><h2>🔨 AUCTION OPEN — first ${money(AUCTION_MAX)} max claims instantly</h2><p>Closes <b>${esc(auctionClosesText(a))}</b> (12 hours, through the night CT). <b>${officialCount} of ${owners.length} gyms official</b> (keys claimed) — pending winners cannot bid until they claim keys. ${myStatus}</p>
     ${myBids.length?`<p>Your sealed escrow: ${myBids.map(b=>esc(db.fighters.find(f=>f.id===b.fighterId)?.name||'Fighter')+' '+money(b.amount)).join(' · ')} <span class="muted">(only you${user?.isAdmin?' and admin':''} can see this)</span></p>`:canBid?'<p class="muted">No sealed bids from your gym yet. Unbid fighters auto-assign at the '+money(AUCTION_MIN)+' minimum — bid if you want your pick, max-bid if you want him locked now.</p>':''}</div>`
     :`<div class="card gold"><h2>🔨 AUCTION CLOSED — results revealed</h2><p>Closed ${esc(new Date(a.closedAt).toLocaleString('en-US',{timeZone:TZ}))} CT (${esc(a.closeReason||'12 hours elapsed')}). One fighter per gym; amounts paid as signing bonuses.</p>
@@ -4300,7 +4393,7 @@ const server=http.createServer(async(req,res)=>{
    const poolHtml=pool.map(f=>{
     const mine=myBids.find(b=>b.fighterId===f.id);
     const asg=(a.assignments||[]).find(x=>x.fighterId===f.id);
-    const showForm=a.status==='open'&&!asg&&(canBid||(user?.isAdmin&&!myOwnerId));
+    const showForm=a.status==='open'&&!paused&&!asg&&(canBid||(user?.isAdmin&&!myOwnerId));
     return `<div class="card"><h3><a href="/fighter/${f.id}">${esc(f.name)}</a>${asg?' <span class="muted">— OFF THE BOARD</span>':''}</h3>
     <p class="muted">${esc(f.division)} · ${esc(f.style)} · ${f.wins}-${f.losses}-${f.draws} · OVR ${f.ovr} · Elo ${f.elo||1000} · Rep ${f.reputation||0} · Fans ${f.fans||0}</p>
     <p>${asg?`✅ <b>Claimed by ${esc(asg.gymName||asg.ownerName)}</b> · <b>${money(asg.amount)}</b>${asg.instant?' instant max claim, signed':''}`:esc(proStatusLabel(f))}</p>
@@ -4312,13 +4405,15 @@ const server=http.createServer(async(req,res)=>{
     </div>`;}).join('');
    const ownersHtml=owners.map(o=>{const g=auctionOfficialGym(o.id);
     const asg=(a.assignments||[]).find(x=>x.ownerFighterId===o.id);
-    return `<div class="slotrow"><span><b>${esc(g?g.name:o.name)}</b> <span class="muted">owner ${esc(o.name)} · Rep ${o.reputation||0}${g?' · ✅ official owner · treasury '+money(g.treasury):' · 🔑 keys pending — cannot bid until Name, Logo, Color + Specialty claimed'}</span></span><b>${asg?esc(asg.fighterName)+' '+money(asg.amount)+(asg.instant?' 💥':''):g?'bidding open':'pending keys'}</b></div>`;}).join('');
+    return `<div class="slotrow"><span><b>${esc(g?g.name:o.name)}</b> <span class="muted">owner ${esc(o.name)} · Rep ${o.reputation||0}${g?' · ✅ official owner · treasury '+money(g.treasury):' · 🔑 keys pending — cannot bid until Name, Logo, Color + Specialty claimed'}</span></span><b>${asg?esc(asg.fighterName)+' '+money(asg.amount)+(asg.instant?' 💥':''):g?(paused?'⏸️ official · bids paused':'bidding open'):'🔑 pending keys'}</b></div>`;}).join('');
    const adminHtml=user?.isAdmin?`<div class="card"><h3>🛠️ Admin — all bids (${a.bids.length})</h3>
     ${a.bids.length?a.bids.map(b=>`<div class="slotrow"><span>${esc(db.fighters.find(f=>f.id===b.ownerFighterId)?.name||'Owner')} → ${esc(db.fighters.find(f=>f.id===b.fighterId)?.name||'Fighter')} <span class="muted">${esc(b.status)}${b.auto?' · auto':''}${b.refundReason?' · '+esc(b.refundReason):''} · escrow ${b.escrowFunded?'funded':'unfunded'} · ${esc(new Date(b.at).toLocaleString('en-US',{timeZone:TZ}))} CT</span></span><b>${money(b.amount)}</b></div>`).join(''):'<p class="muted">No bids yet.</p>'}
+    ${a.status==='open'&&paused?'<form method="post" action="/auction/resume" onsubmit="return confirm(\'Resume auction bids? Close clock restarts with paused time added back.\')"><button class="btn" style="width:100%;min-height:56px">▶️ Resume auction bids</button></form>':''}
+    ${a.status==='open'&&!paused?'<form method="post" action="/auction/pause" onsubmit="return confirm(\'Pause auction bids? Existing bids held, close clock paused.\')"><button class="btn ghost" style="width:100%;min-height:52px">⏸️ Pause auction bids</button></form>':''}
     ${a.status==='open'?'<form method="post" action="/auction/close" onsubmit="return confirm(\'Close the silent auction early and reveal results?\')"><button class="btn red" style="width:100%;min-height:52px">🔨 Close auction early</button></form>':''}</div>`:'';
    return send(res,200,layout('Silent Auction',user,`<h1 class="page-title">🔨 Silent Auction</h1>
-   <p class="lead">Christmas Card losers, official owners only, first ${money(AUCTION_MAX)} max bid claims instantly. Lower bids sealed. One fighter per gym. No free agency.</p>
-   ${statusHtml}${rules}
+   <p class="lead">${paused?'⏸️ <b>Bids paused — existing bids held.</b> Winners claim/customize their gyms first (Name · Logo · Color · Specialty), then bidding resumes.':'Christmas Card losers, official owners only, first '+money(AUCTION_MAX)+' max bid claims instantly. Lower bids sealed. One fighter per gym. No free agency.'}</p>
+   ${gymClaimStepsHtml(me)}${statusHtml}${rules}
    <div class="card"><h3>🏟️ The ${owners.length} gyms (${officialCount} official)</h3>${ownersHtml}</div>
    <h2>🥊 Auction pool (${pool.length})</h2><section class="grid">${poolHtml}</section>${adminHtml}`));
   }
@@ -4337,6 +4432,19 @@ const server=http.createServer(async(req,res)=>{
    if(!auctionOpen())return errPage(res,user,'The silent auction is not open.','/auction');
    closeChristmasAuction('closed early by Admin/Founder',true);
    audit(user.email,'silent auction closed early');
+   await saveCritical();return redirect(res,'/auction');}
+  if(p==='/auction/pause'&&req.method==='POST'){
+   if(!user?.isAdmin)return errPage(res,user,'Admin/Founder only.','/auction');
+   if(!auctionOpen())return errPage(res,user,'The silent auction is not open.','/auction');
+   db.settings.auctionBidsPauseAnnouncedAt=db.settings.auctionBidsPauseAnnouncedAt||new Date().toISOString();
+   pauseAuctionBids('paused by Admin/Founder while winners claim/customize their gyms');
+   audit(user.email,'silent auction bids paused');
+   await saveCritical();return redirect(res,'/auction');}
+  if(p==='/auction/resume'&&req.method==='POST'){
+   if(!user?.isAdmin)return errPage(res,user,'Admin/Founder only.','/auction');
+   if(!auctionPaused())return errPage(res,user,'Auction bids are not paused.','/auction');
+   resumeAuctionBids();maybeQueueAuctionRulesAnnouncement();
+   audit(user.email,'silent auction bids resumed');
    await saveCritical();return redirect(res,'/auction');}
 
   if(p==='/free-agency'){
@@ -4617,7 +4725,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const trainLeft=3-(f.trainDay===today?f.trainCount||0:0),gym=gymOf(f),myGym=db.gyms.find(g=>!g.local&&g.ownerFighterId===f.id)||null;
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
    const journey=regionalJourney(f),proApp=(db.proApplications||[]).find(a=>a.fighterId===f.id&&a.status==='pending');
-   return send(res,200,layout('My Fighter',user,`${unseenCelebrationHtml(f)}${christmasRepHtml(f)}
+   return send(res,200,layout('My Fighter',user,`${gymClaimStepsHtml(f)}${unseenCelebrationHtml(f)}${christmasRepHtml(f)}
    <section class="hero dash"><div class="fighter-hero">${pixelSVG(f,240)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span>
    <span class="fighter-meta muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(f.build)}</span></div>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
@@ -4631,10 +4739,10 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🎄 Christmas Card · Fri Dec 25, 12:30 PM EST / 11:30 AM CT</h3><p class="muted"><b>${christmasCountdown()}</b> · Approach locks Dec 25, 11:15 AM CT. ${f.pro?'You are Pro — Regional walk-ons are for newcomers now.':regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
    <div class="card gold"><h3>${f.pro?'⬆️ Professional Fighter':'🥋 Regional Journey → Apply Pro'}</h3>
    <p><b>${esc(proStatusLabel(f))}</b> · ${esc(gym.name)}</p>
-   ${f.pro?`<p>${ownsGym(f)?'You own your gym. Signed fighters send '+PRO_GYM_CUT+'% of purse to your treasury for equipment, facilities and reputation. You are an official owner, so bidding is unlocked: first $5,000 max bid at /auction instantly claims a Christmas loser off the board; lower bids stay sealed until the 12-hour close. One fighter per gym.'
-     :f.giftedGym&&!f.giftedGymClaimed?'Christmas Card winner — your gym is gifted and a template shell is on standby with the keys ready. Pick a shell below, submit your Name, Logo and Color, and elect your gym specialty yourself — the template forces nothing, the keys are yours: keys hand over on the spot. Claim your keys to become an official owner first — pending winners cannot bid in the 12-hour silent auction. Once official: first $5,000 max bid instantly claims a fighter, lower bids stay sealed until close. One fighter per gym, no free agency.'
+   ${f.pro?`<p>${ownsGym(f)?'You own your gym. Signed fighters send '+PRO_GYM_CUT+'% of purse to your treasury for equipment, facilities and reputation. '+(auctionPaused()?'⏸️ Auction bids are PAUSED while pending winners claim their keys — your existing bids are held exactly as placed and the close clock is paused. Bidding resumes once owners are official.':'You are an official owner, so bidding is unlocked: first $5,000 max bid at /auction instantly claims a Christmas loser off the board; lower bids stay sealed until the 12-hour close. One fighter per gym.')
+     :f.giftedGym&&!f.giftedGymClaimed?'Christmas Card winner — your gym is gifted and a template shell is on standby with the keys ready. Pick a shell below, submit your Name, Logo and Color, and elect your gym specialty yourself — the template forces nothing, the keys are yours: keys hand over on the spot. Use the CLAIM YOUR GYM form below — Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty — to become an official owner. ⏸️ Auction bids are PAUSED for exactly this; existing bids are held and the close clock is paused, so claim your keys now and bidding resumes once owners are official. One fighter per gym, no free agency.'
      :hasActiveContract(f)?'Tied to '+esc(gym.name)+' for '+contractFightsLeft(f)+' more fight'+(contractFightsLeft(f)===1?'':'s')+'. Show/win purse per card, '+PRO_GYM_CUT+'% to gym treasury, 90% in your pocket toward gym ownership. After fight '+PRO_CONTRACT_FIGHTS+': re-sign or independent market.'
-     :f.auctionPool?'You are in the 12-hour silent auction pool. Official gym owners (keys claimed) are bidding from treasury — first '+money(AUCTION_MAX)+' max bid claims you instantly off the board, lower bids stay sealed until close; winning bid is your signing bonus on a '+PRO_CONTRACT_FIGHTS+'-fight, '+PRO_GYM_CUT+'%-cut contract. No free agency, no offers to accept — the auction decides.':f.auctionPendingGym?'Auction assigned: your signing bonus is paid and you sign the moment your gym owner claims their keys. '+PRO_CONTRACT_FIGHTS+' fights, '+PRO_GYM_CUT+'% of purse to gym treasury.':'You are on the independent market. Gym owners can offer you a '+PRO_CONTRACT_FIGHTS+'-fight contract. Signed Pros earn show/win purse with '+PRO_GYM_CUT+'% to the gym treasury.'}</p>
+     :f.auctionPool?'You are in the 12-hour silent auction pool. '+(auctionPaused()?'⏸️ Bids are PAUSED while winners claim/customize their gyms — existing bids are held and the close clock is paused. When bidding resumes: first '+money(AUCTION_MAX)+' max bid claims you instantly off the board, lower bids stay sealed until close.':'Official gym owners (keys claimed) are bidding from treasury — first '+money(AUCTION_MAX)+' max bid claims you instantly off the board, lower bids stay sealed until close;')+' Winning bid is your signing bonus on a '+PRO_CONTRACT_FIGHTS+'-fight, '+PRO_GYM_CUT+'%-cut contract. No free agency, no offers to accept — the auction decides.':f.auctionPendingGym?'Auction assigned: your signing bonus is paid and you sign the moment your gym owner claims their keys. '+PRO_CONTRACT_FIGHTS+' fights, '+PRO_GYM_CUT+'% of purse to gym treasury.':'You are on the independent market. Gym owners can offer you a '+PRO_CONTRACT_FIGHTS+'-fight contract. Signed Pros earn show/win purse with '+PRO_GYM_CUT+'% to the gym treasury.'}</p>
    <p><a class="btn small" href="/auction">🔨 Silent Auction</a><a class="btn small ghost" href="/free-agency">🤝 Free Agency</a> <a class="btn small ghost" href="/gyms">🏟️ Gyms</a> <a class="btn small ghost" href="/faq">❓ Pro FAQ</a></p>`
    :`<p>Regional is the newcomer road now. Complete the journey, then apply to become Pro:</p>
    <div class="checklist"><div class="check ${journey.bouts>=REGIONAL_JOURNEY_BOUTS?'done':''}"><span>🥊 Regional walk-on bouts</span><b>${Math.min(journey.bouts,REGIONAL_JOURNEY_BOUTS)} / ${REGIONAL_JOURNEY_BOUTS}</b></div>
@@ -4653,13 +4761,15 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
    ${f.giftedGym&&!f.giftedGymClaimed?'<p><b>🔑 You won on the Christmas Card — a template gym is on standby with your keys ready.</b> Pick a shell, submit your Name, Logo and Color below and elect your specialty yourself — template is only a shell, the keys are yours — and the keys hand over instantly: no $75,000 purse gate, nothing reserved from your purse, $50,000 founding treasury inside.</p>':''}
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)${f.giftedGym?' · gate waived for your gifted gym':''}</p>
-   ${(f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)?`<form method="post" action="/apply-gym" class="form">
-     <label>Template shell (keys ready — specialty is yours to elect)<select name="templateKey">${availableGymTemplates().map(t=>`<option value="${t.key}">${t.logo} ${esc(t.templateName)} — open shell, no specialty forced</option>`).join('')||'<option value="">All '+GYM_TEMPLATES.length+' shells claimed — standard shell</option>'}</select></label>
-     <label>Gym name<input name="gymName" required maxlength="50" placeholder="Your gym name"></label>
-     <label>Logo<select name="logo">${GYM_LOGOS.map(l=>`<option>${l}</option>`).join('')}</select></label>
-     <label>Color<input type="color" name="color" value="#f5c542"></label>
-     <label>Elect your gym specialty / strength (your call — changeable later)<select name="specialty" required><option value="" disabled selected>Elect your specialty — keys are yours</option>${GYM_SPECIALTIES.map(s=>`<option>${s}</option>`).join('')}</select></label>
-     <button class="btn">${f.giftedGym&&!f.giftedGymClaimed?'🔑 Submit Name, Logo, Color &amp; Specialty — hand me the keys':'Apply to Own a Gym'}</button></form>`:''}
+   ${((f.giftedGym&&!f.giftedGymClaimed)||((f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)))?`<form method="post" action="/apply-gym" class="form claim-form" id="claim-gym">
+     <h3>🔑 CLAIM YOUR GYM — customize it here</h3>
+     <p><b>Four steps and the keys are yours:</b> Step 1 Name · Step 2 Logo · Step 3 Color · Step 4 Specialty. Then tap the big button.</p>
+     <label>Template shell (optional — keys ready, specialty is yours to elect)<select name="templateKey">${availableGymTemplates().map(t=>`<option value="${t.key}">${t.logo} ${esc(t.templateName)} — open shell, no specialty forced</option>`).join('')||'<option value="">All '+GYM_TEMPLATES.length+' shells claimed — standard shell</option>'}</select></label>
+     <label>Step 1 — Gym Name<input name="gymName" required maxlength="50" placeholder="Type your gym name here"></label>
+     <label>Step 2 — Logo (pick one)<select name="logo">${GYM_LOGOS.map(l=>`<option>${l}</option>`).join('')}</select></label>
+     <label>Step 3 — Color (tap the color box)<input type="color" name="color" value="#f5c542"></label>
+     <label>Step 4 — Specialty / strength (your call — changeable later)<select name="specialty" required><option value="" disabled selected>Elect your specialty — keys are yours</option>${GYM_SPECIALTIES.map(s=>`<option>${s}</option>`).join('')}</select></label>
+     <button class="btn huge" style="width:100%;min-height:64px">${f.giftedGym&&!f.giftedGymClaimed?'🔑 SUBMIT — HAND ME THE KEYS':'Apply to Own a Gym'}</button></form>`:''}
    ${myGym?`<form method="post" action="/gym-specialty" class="form"><h3>🔑 ${esc(myGym.logo||'🏟️')} ${esc(myGym.name)} — your keys, your direction</h3>
      <p class="muted">Current specialty <b>${esc(myGym.specialty)}</b> · Facilities: ${esc((myGym.facilities||[]).join(', '))}. The template was only a shell — elect a new specialty/strength anytime and facilities + training bonus follow your election.</p>
      <label>Elect gym specialty<select name="specialty" required>${GYM_SPECIALTIES.map(s=>`<option ${s===myGym.specialty?'selected':''}>${s}</option>`).join('')}</select></label>
@@ -4928,7 +5038,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/admin/card-announce-next" class="inline"><button class="btn small ghost">📣 Announce next fight</button></form>
    <form method="post" action="/admin/card-run-next" class="inline"><button class="btn small red">▶ Run ONE fight (next)</button></form>
    <p class="muted">Fight by fight only — no run-all. Replay posts after each fight, then announce the next.</p></div>
-   <div class="card"><h3>🔨 Silent Auction</h3><p class="muted">${db.auction?`Status <b>${esc(db.auction.status)}</b> · pool ${(db.auction.poolIds||[]).length} · gyms ${(db.auction.ownerIds||[]).length} · sealed bids ${(db.auction.bids||[]).length} · closes ${esc(auctionClosesText(db.auction))}`:'Opens when Christmas winners are announced; closes 12 hours later (11:43 PM CT). Official owners only (keys claimed); first $5,000 max bid claims instantly, lower bids sealed, one fighter per gym.'}</p><p><a class="btn small" href="/auction">Open auction</a></p>${auctionOpen()?'<form method="post" action="/auction/close" onsubmit="return confirm(\'Close silent auction early?\')"><button class="btn small red">Close auction early</button></form>':''}</div>
+   <div class="card"><h3>🔨 Silent Auction</h3><p class="muted">${db.auction?`Status <b>${esc(db.auction.status)}${db.auction.bidsPaused?' · ⏸️ BIDS PAUSED (existing bids held, close clock paused)':''}</b> · pool ${(db.auction.poolIds||[]).length} · gyms ${(db.auction.ownerIds||[]).length} · sealed bids ${(db.auction.bids||[]).length} · closes ${esc(auctionClosesText(db.auction))}`:'Opens when Christmas winners are announced; closes 12 hours later (11:43 PM CT). Official owners only (keys claimed); first $5,000 max bid claims instantly, lower bids sealed, one fighter per gym.'}</p><p><a class="btn small" href="/auction">Open auction</a></p>${auctionOpen()?'<form method="post" action="/auction/close" onsubmit="return confirm(\'Close silent auction early?\')"><button class="btn small red">Close auction early</button></form>':''}</div>
    <div class="card"><h3>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · Fri Dec 25, 12:30 PM EST / 11:30 AM CT · approaches lock 11:15 AM CT</h3><p class="muted">Status: <b>${esc(db.bracket?.status||'not seeded')}</b>${db.bracket?` · ${db.bracket.matchCount??db.bracket.matches?.length??0} matches${db.bracket.bye?' + bye ('+esc(db.bracket.bye.name)+')':''} · gifted gyms: ${(db.bracket.giftedGymIds||[]).length}/${db.bracket.gymCount||christmasCardSummary().gymCount} · ${db.bracket.substitution?esc(db.bracket.substitution.inName)+' in for '+esc(db.bracket.substitution.outName):db.bracket.jayIn?'Jay IN':'Jay out'}${db.bracket.proTransitionAt?' · ⬆️ Pro transition done ('+(db.bracket.proParticipantIds||[]).length+' Pro, '+(db.bracket.auctionPoolIds||[]).length+' silent auction pool)':''}`:' · '+christmasCardSummary().totalSigned+' signed; '+(christmasCardSummary().jayIn?'Jay IN (even field)':'Jay out (odd total, field stays even)')+'; accepted callouts first, then ranking + weight class; every winner gifted a gym.'}</p>
    <p><a class="btn small" href="/bracket">Open card</a></p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small ghost">Seed / build</button></form>
@@ -5264,4 +5374,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
