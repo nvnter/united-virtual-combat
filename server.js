@@ -665,6 +665,13 @@ function ensureRealCallouts(){
   if(!c.escrowFrom&&!c.escrowMatched)continue;
   const from=db.fighters.find(f=>f.id===c.fromId),to=db.fighters.find(f=>f.id===c.toId);
   if(!from||!to)continue;
+  if(protectedMoneyMatchBlocked(from,to,c.targetOverallWeek||undefined)){
+   refundCalloutEscrow(c,'protected money match');
+   if(c.escrowMatched&&!c.escrowMatchedRefunded){
+    addRep(to,c.escrowMatched,{legacyAmt:0});c.escrowMatchedRefunded=true;}
+   c.status='expired';c.resolvedAt=new Date().toISOString();
+   c.detail='Void — Dylan Woods vs Tee Bonez is the protected money match and does not fight before Season 1 Week 6 (title week). All escrow refunded, no penalty. Call it at the Week 5 presser.';
+   changed=true;continue;}
   if(from.division===to.division&&!!from.pro===!!to.pro)continue;
   refundCalloutEscrow(c,'no-catchweight rule');
   if(c.escrowMatched&&!c.escrowMatchedRefunded){
@@ -717,6 +724,8 @@ function calloutEligibility(me,target){
     targets the NEXT card and cannot jump the booked one. What blocks
     is already having an accepted callout queued for that next card. */
  const targetCard=calloutTargetCard();
+ if(protectedMoneyMatchBlocked(me,target,targetCard.overall))
+  return{ok:false,why:protectedMoneyMatchText()+' Call it at the Week 5 presser for the Week 6 title card.'};
  for(const f of[me,target]){
   const queued=queuedNextCardCallouts().find(c=>c.fromId===f.id||c.toId===f.id);
   if(queued)return{ok:false,why:`${f.id===me.id?'You already have':target.name+' already has'} an accepted callout queued for ${queued.targetLabel||targetCard.label} (${queued.fromName} vs ${queued.toName}). One next-card fight at a time.`};}
@@ -780,8 +789,11 @@ function cardSuggestion(){
    const list=[...list0].sort((a,b)=>(b.elo||1000)-(a.elo||1000));
    const usable=list.length%2?list.slice(0,-1):list;
    if(list.length%2)leftover.push(list[list.length-1]);
-   if(usable.length>=2)pairs.push(...bestPairings(usable,(a,b)=>
-    Math.abs((a.elo||1000)-(b.elo||1000))*2+(fought(a,b)?5000:0)));}
+   if(usable.length>=2)for(const pr of bestPairings(usable,(a,b)=>
+    Math.abs((a.elo||1000)-(b.elo||1000))*2+(fought(a,b)?5000:0)
+    +(protectedMoneyMatchBlocked(a,b)?100000:0))){
+    if(protectedMoneyMatchBlocked(pr[0],pr[1]))leftover.push(pr[0],pr[1]);
+    else pairs.push(pr);}}
   return{pairs,leftover};};
  const ownerPairs=pairGroup(owners),draftPairs=pairGroup(draftees),regPairs=pairGroup(regional);
  const star=pair=>(pair[0].reputation||0)+(pair[1].reputation||0)
@@ -840,7 +852,7 @@ function cardSuggestionHtml(){
  const block=(title,day)=>`<h4>${title} — ${esc(day.label)} · bell ${esc(fmtCT(day.bellAt))}</h4>`
   +day.bouts.map(b=>`<div class="slotrow"><span><b>${esc(b.slot)}</b><br>${esc(b.aName)} vs ${esc(b.bName)}<br><span class="muted">${esc(b.note)}</span></span></div>`).join('');
  return `<div class="card gold"><h3>📋 Card suggestion — Wed/Sat (NOT submitted)</h3>
- <p class="muted">Regional undercard every card · Pro fights are the meat · Wednesday Draftees grind, Saturday Owners beef · <b>no catchweight — same gender/division only</b> · lowest-ranked Pro left without a Pro opponent fights a same-division Regional for stated purse and rank · one official card bout per fighter per week. <b>Suggestion only — nothing is booked or submitted.</b> Build/submit stays your final call.</p>
+ <p class="muted">Regional undercard every card · Pro fights are the meat · Wednesday Draftees grind, Saturday Owners beef · <b>no catchweight — same gender/division only</b> · 💰 <b>Dylan Woods vs Tee Bonez protected — no fight before Season 1 Week 6</b> · lowest-ranked Pro left without a Pro opponent fights a same-division Regional for stated purse and rank · one official card bout per fighter per week. <b>Suggestion only — nothing is booked or submitted.</b> Build/submit stays your final call.</p>
  ${block('🔥 Saturday Beef',s.saturday)}${block('⚙️ Wednesday Grind',s.wednesday)}
  ${s.tbd.length?`<p class="muted"><b>TBD / still available:</b> ${s.tbd.map(esc).join(' · ')}</p>`:''}</div>`;}
 
@@ -2309,6 +2321,161 @@ function annotateBoutDivision(bt,A,B){
  if(bt.proRegional){bt.lonelyPro=true;
   bt.proId=A.pro?A.id:B.id;bt.regionalId=A.pro?B.id:A.id;}
  return bt;}
+/* ---------- Protected money match (Jay, Dec 25) ----------
+   Dylan Woods vs Tee Bonez is the Heavyweight money match: both
+   won Christmas, both hold keys, no belt is on the line yet —
+   titles are not set until the course runs its path. They do NOT
+   fight before Season 1 Week 6 (title week). Enforced everywhere
+   a bout can book: presser callouts, card builder, suggestion,
+   manual editor, publish/submit and the runner itself. They fight
+   other Heavyweights meanwhile and the beef simmers. */
+const PROTECTED_MONEY_MATCH=['Dylan Woods','Tee Bonez'];
+const PROTECTED_MONEY_MATCH_UNTIL_OVERALL=6; /* Season 1 Week 6 */
+function isProtectedMoneyMatch(A,B){
+ if(!A||!B)return false;
+ const names=[A.name,B.name].map(n=>String(n||'').trim().toLowerCase());
+ return PROTECTED_MONEY_MATCH.every(n=>names.includes(n.toLowerCase()));}
+function protectedMoneyMatchBlocked(A,B,overallWeek){
+ if(!isProtectedMoneyMatch(A,B))return false;
+ const overall=overallWeek||leagueScheduleInfo().overall;
+ return overall<PROTECTED_MONEY_MATCH_UNTIL_OVERALL;}
+const protectedMoneyMatchText=()=>
+ '💰 PROTECTED MONEY MATCH — Dylan Woods vs Tee Bonez does not fight before Season 1 Week 6. Titles are not set until the course runs its path: Weeks 1-4 regular, Week 5 contender/callout, Week 6 title week. They fight other Heavyweights meanwhile and the beef simmers.';
+function cardProtectedBout(card){
+ return (card?.bouts||[]).filter(bt=>!bt.result).find(bt=>{
+  const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);
+  return a&&b&&protectedMoneyMatchBlocked(a,b,card.overallWeek);})||null;}
+/* ---------- Manual card editor (Jay, Dec 25) ----------
+   Admin/Founder hand-builds a Wed/Sat card bout by bout in the
+   Control Room instead of only auto-building: pick both corners
+   (active fighters, or Regional walk-ons for the undercard when
+   no Regional fighters are signed yet), save, then Submit is
+   still the final approve. Same rules as the auto builder: no
+   catchweight (same gender/division), one bout per fighter,
+   protected money match blocked before Week 6, Regional
+   undercard first, Pro meat last, main event last. */
+const WALKON_DIVISIONS=["Men's Lightweight","Men's Lightweight","Men's Lightweight","Men's Lightweight","Women's Lightweight","Women's Lightweight"];
+function manualPickResolve(token){
+ const m=String(token||'').match(/^([fw]):(\d+)$/);if(!m)return null;
+ if(m[1]==='w'){const w=WALKONS[+m[2]];if(!w)return null;
+  return{walkon:true,walkonIndex:+m[2],name:w.name,style:w.style,ovr:w.ovr,
+   division:WALKON_DIVISIONS[+m[2]]||"Men's Lightweight",pro:false};}
+ const f=db.fighters.find(x=>x.id===+m[2]&&!x.retired);
+ return f?{fighter:f,name:f.name,division:f.division,pro:!!f.pro}:null;}
+function buildManualBouts(rows,day,overallWeek){
+ const used=new Set(),reg=[],pro=[];
+ for(const[aTok,bTok]of rows){
+  if(!aTok&&!bTok)continue;
+  if(!aTok||!bTok)return{error:'Every manual bout needs both corners picked — or clear both sides of that row.'};
+  const A=manualPickResolve(aTok),B=manualPickResolve(bTok);
+  if(!A||!B)return{error:'A picked fighter/walk-on was not found. Nothing changed.'};
+  if(A.walkon!==B.walkon)
+   return{error:'Regional walk-ons only fight walk-ons on the undercard — a signed fighter needs a signed opponent in-division (lonely Pro vs Regional included). Nothing changed.'};
+  if(A.division!==B.division)
+   return{error:`No catchweight bouts — ${A.name} (${A.division}) vs ${B.name} (${B.division}) crosses divisions. Nothing changed.`};
+  if(A.walkon){
+   if(A.walkonIndex===B.walkonIndex)return{error:'A walk-on cannot fight themselves. Nothing changed.'};
+   reg.push({aId:null,bId:null,aName:A.name,bName:B.name,
+    aWalkon:A.walkonIndex,bWalkon:B.walkonIndex,walkonUndercard:true,
+    result:null,callout:false,level:'regional',focus:'regional',
+    division:A.division,repOnLine:0,manual:true});
+   continue;}
+  const fa=A.fighter,fb=B.fighter;
+  if(fa.id===fb.id)return{error:`${fa.name} cannot fight themselves. Nothing changed.`};
+  if(fa.auctionPool||fb.auctionPool)
+   return{error:'Silent auction pool fighters cannot be hand-booked until they are claimed/signed. Nothing changed.'};
+  if(used.has(fa.id)||used.has(fb.id))
+   return{error:`One official card bout per fighter per week — ${used.has(fa.id)?fa.name:fb.name} is already on this manual card. Nothing changed.`};
+  if(protectedMoneyMatchBlocked(fa,fb,overallWeek))
+   return{error:protectedMoneyMatchText()+' Nothing changed.'};
+  used.add(fa.id);used.add(fb.id);
+  const heat=pairHeat(fa.id,fb.id);
+  const level=(!fa.pro&&!fb.pro)?'regional':'pro';
+  const focus=level==='regional'?'regional'
+   :(!!fa.pro!==!!fb.pro)?'lonely-pro'
+   :(ownsGym(fa)&&ownsGym(fb))?'owners'
+   :(hasActiveContract(fa)&&hasActiveContract(fb))?'draftees':'pro-fill';
+  const bt={aId:fa.id,bId:fb.id,aName:fa.name,bName:fb.name,result:null,
+   callout:false,level,focus,manual:true,
+   repOnLine:heat.bookedRepOnLine||0,
+   repScore:(fa.reputation||0)+(fb.reputation||0),
+   starScore:starPower(fa)+starPower(fb),
+   mainEligible:(repTier(fa).mainEvent||repTier(fb).mainEvent)?1:0,
+   eloScore:(fa.elo||1000)+(fb.elo||1000)};
+  annotateBoutDivision(bt,fa,fb);
+  (level==='regional'?reg:pro).push(bt);}
+ if(!reg.length&&!pro.length)return{error:'Pick at least one bout for the manual card. Nothing changed.'};
+ reg.forEach((bt,i)=>bt.slot='Regional Undercard'+(reg.length>1?' '+(i+1):''));
+ const focusName=day==='wednesday'?'Draftees':'Owners';
+ const proSlots=pro.length>=5?['Pro Opening Bout',focusName+' Preliminaries','Undercard','Co-Main Event','Main Event']
+  :pro.length===4?[focusName+' Preliminaries','Undercard','Co-Main Event','Main Event']
+  :['Undercard','Co-Main Event','Main Event'].slice(3-pro.length);
+ pro.forEach((bt,i)=>{
+  const base=proSlots[i];
+  bt.slot=bt.lonelyPro?base+' — Lonely Pro vs Regional'
+   :base==='Main Event'?'Main Event — '+focusName+' vs '+focusName:base;});
+ return{bouts:[...reg,...pro]};}
+const REVISED_SAT_PAIRS=[
+ ['Steve Schaefer','Donovan James'],
+ ['Alex Coggins','David Pearcy'],
+ ['James Carpenter','Jay Spacely'],
+ ['Dylan Woods','Bobby Bangers'],
+ ['Tee Bonez','Spider Webb']];
+function revisedSaturdayRows(){
+ const rows=[['w:0','w:1']]; /* Hank Keller vs Rudy Pence, Regional undercard */
+ for(const[aName,bName]of REVISED_SAT_PAIRS){
+  const A=db.fighters.find(f=>!f.retired&&f.name===aName);
+  const B=db.fighters.find(f=>!f.retired&&f.name===bName);
+  if(!A||!B)return null;
+  rows.push(['f:'+A.id,'f:'+B.id]);}
+ return rows;}
+function manualCardEditorHtml(day,card){
+ const active=db.fighters.filter(f=>!f.retired&&!f.auctionPool)
+  .sort((a,b)=>a.name.localeCompare(b.name));
+ const opts=sel=>`<option value="">— empty —</option>`
+  +WALKONS.map((w,i)=>`<option value="w:${i}"${sel==='w:'+i?' selected':''}>${esc(w.name)} (Regional walk-on · ${esc(WALKON_DIVISIONS[i])})</option>`).join('')
+  +active.map(f=>`<option value="f:${f.id}"${sel==='f:'+f.id?' selected':''}>${esc(f.name)} · ${esc(f.division)}${f.pro?' · Pro':' · Regional'}${ownsGym(f)?' · Owner':hasActiveContract(f)?' · Signed':''}</option>`).join('');
+ const cur=(card?.bouts||[]).filter(bt=>!bt.result).map(bt=>[
+  bt.walkonUndercard?'w:'+bt.aWalkon:(bt.aId?'f:'+bt.aId:''),
+  bt.walkonUndercard?'w:'+bt.bWalkon:(bt.bId?'f:'+bt.bId:'')]);
+ const rows=(day==='saturday'&&leagueScheduleInfo().overall<6)?(revisedSaturdayRows()||cur):cur;
+ while(rows.length<7)rows.push(['','']);
+ return `<details style="margin-top:.7rem"><summary><b>✏️ Manual card editor — hand-pick every bout</b></summary>
+ <p class="muted">Regional undercard first (walk-ons open when no Regional fighters are signed yet), Pro meat last, main event last. No catchweight, one bout per fighter, and <b>Dylan Woods vs Tee Bonez is protected — no fight before Season 1 Week 6</b> (titles are not set until the course runs its path). Saving unschedules the card; <b>Submit stays your final approve</b>.</p>
+ <form method="post" action="/admin/card-manual" class="form">
+ <input type="hidden" name="day" value="${day}">
+ ${rows.slice(0,7).map((r,i)=>`<label>Bout ${i+1}<span style="display:flex;gap:8px;flex-wrap:wrap"><select name="a${i}" style="flex:1 1 200px">${opts(r[0])}</select><select name="b${i}" style="flex:1 1 200px">${opts(r[1])}</select></span></label>`).join('')}
+ <button class="btn small">💾 Save manual ${day} card (not submitted)</button></form></details>`;}
+/* One-time revised Saturday Beef (Season 1 Week 1): Regional
+   walk-on undercard, then Steve-Donovan, Alex-David, James-Jay,
+   Dylan-Bobby, Tee-Spider main. Dylan/Tee protected to Week 6.
+   Replaces the auto-built card BEFORE any result; never submits —
+   Jay's Submit is still the final approve. Idempotent. */
+function maybeApplyRevisedSaturdayCard(){
+ db.settings=db.settings||{};
+ if(db.settings.revisedSatProtectMoneyMatchAt)return false;
+ const info=leagueScheduleInfo();
+ if(info.overall>1)return false;
+ if(db.card&&(db.card.bouts||[]).some(bt=>bt.result))return false;
+ const rows=revisedSaturdayRows();if(!rows)return false;
+ const built=buildManualBouts(rows,'saturday',1);
+ if(built.error)return false;
+ const prev=db.card||{};
+ db.card={status:'built',kind:'saturday',day:'saturday',season:1,week:1,
+  overallWeek:1,bouts:built.bouts,at:new Date().toISOString(),
+  manual:true,manualRevised:true,noCatchweight:true,
+  protectedMoneyMatch:PROTECTED_MONEY_MATCH.join(' vs '),
+  autoRun:false,scheduledAt:null,nextFightAt:null,announceAt:null,
+  announcedAt:null,submittedAt:null,submittedBy:null,
+  totalViews:prev.totalViews||0,viewers:prev.viewers||{},
+  viewership:prev.viewership||null,uniqueViewers:prev.uniqueViewers||0,
+  viewershipArchive:prev.viewershipArchive||null};
+ db.settings.revisedSatProtectMoneyMatchAt=new Date().toISOString();
+ const lines=built.bouts.map(bt=>bt.slot+': '+bt.aName+' vs '+bt.bName).join(' · ');
+ wire(`🔥 SATURDAY BEEF REVISED — Season 1 Week 1 card is hand-set to protect the money match. ${lines}. 💰 Dylan Woods vs Tee Bonez does NOT fight before Season 1 Week 6 — no belt on the line yet, titles are not set until the course runs its path (Weeks 1-4 regular, Week 5 contender/callout, Week 6 title week). They fight other Heavyweights Saturday and the beef simmers. Regional undercard opens, Pro meat last. Approaches lock 6:00 PM CT, first bell 8:00 PM CT Sat Dec 26 once submitted.`);
+ const ev=db.discordEvents[db.discordEvents.length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='revised-sat-protect-money-match';}
+ saveDB();return true;}
 
 
 /* ---------- Viewer FXP loop (Jay, Dec 25) ----------
@@ -2567,8 +2734,34 @@ function recordReplayView(b,vk){
    meat, $10k/$10k), legacy callout smoke (kind 'callout', no burn). */
 function runNextCardFight(card,opts={}){
  const bt=(card.bouts||[]).find(x=>!x.result);if(!bt)return null;
+ const kind0=opts.kind||card.kind||'saturday';
+ if(bt.walkonUndercard){
+  /* Regional walk-on undercard: journeymen open the card when no
+     Regional fighters are signed yet. No record/purse/Elo moves —
+     they are the gate, not the roster. */
+  const pa=betaResolvePick('w:'+bt.aWalkon),pb=betaResolvePick('w:'+bt.bWalkon);
+  if(!pa||!pb){bt.result='Cancelled — walk-on unavailable';bt.cancelled=true;return bt;}
+  const r=simBout(pa.clone,pb.clone);
+  bt.result=betaSummary(pa.clone,pb.clone,r)+' (Regional undercard — walk-ons, no purse)';
+  bt.winnerName=r.winner==='me'?pa.clone.name:r.winner==='opp'?pb.clone.name:null;
+  bt.finish=!!r.finish;bt.at=new Date().toISOString();card.nextFightAt=null;
+  wire(`🥋 REGIONAL UNDERCARD — ${bt.result}. The gatekeepers open the card; Pro meat is next.`);
+  if(card.bouts.every(x=>x.result)){
+   card.status='complete';card.completedAt=new Date().toISOString();
+   try{archiveCompletedCard(card,kind0);}catch(e){console.error('archive card',e.message);}
+   settleCardViewerFxp(card,kind0,kind0==='wednesday'?'Wednesday Grind':'Saturday Beef');
+   wire(`🏁 ${kind0==='wednesday'?'WEDNESDAY GRIND':'SATURDAY BEEF'} COMPLETE — viewership reset to zero for the upcoming card.`);}
+  else{card.status='live';
+   const nx=card.bouts.find(x=>!x.result);
+   wire(`⏭️ NEXT UP — ${nx.slot}: ${db.fighters.find(f=>f.id===nx.aId)?.name||nx.aName||'TBA'} vs ${db.fighters.find(f=>f.id===nx.bId)?.name||nx.bName||'TBA'}. Watch the replay, next bell announced soon.`);}
+  return bt;}
  const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
  if(!A||!B){bt.result='Cancelled — fighter unavailable';return bt;}
+ if(protectedMoneyMatchBlocked(A,B,card.overallWeek)){
+  bt.result='Cancelled — protected money match. Dylan Woods vs Tee Bonez does not fight before Season 1 Week 6.';
+  bt.cancelled=true;bt.at=new Date().toISOString();card.nextFightAt=null;
+  wire(`💰 BOUT CANCELLED — ${bt.slot}: ${protectedMoneyMatchText()} Rebuild the card with them vs other Heavyweights.`);
+  return bt;}
  annotateBoutDivision(bt,A,B);
  const kind=opts.kind||card.kind||'saturday';
  if(!sameDivision(A,B)){
@@ -2771,6 +2964,7 @@ function schedulePageHtml(user){
  <div class="card"><h3>🔥 Saturday Beef</h3><p><b>Owner vs Owner focus.</b> Keys vs keys pride for <b>$10,000 show / $10,000 win</b> and full bonuses. Owners have no contract to burn. Independent Pros fill the meat when a group is short; Draftees only fill Saturday if Owners cannot fill the card.</p></div>
  <div class="card"><h3>📝 Contracts, plain</h3><p><b>3 fights, 10% gym cut.</b> Only official Pro card bouts burn a fight — Wednesday or Saturday. Regional undercard, legacy callout smoke and the gym tournament never burn one. Presser callouts seeded onto a Wed/Sat card are official, so they burn like any card fight.</p></div>
  <div class="card"><h3>🚫 No catchweight — the lonely Pro</h3><p><b>Catchweight bouts are gone.</b> Every fight is <b>same gender, same division</b> — divisions never cross, callouts included. When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes</b>: vs a <b>same-division Regional</b> fighter, paid the <b>stated purse awards</b> (Wed $5k/$5k, Sat $10k/$10k, bonuses included), and <b>Elo/rank build</b> like any Pro bout — Pro record for the Pro, Amateur record for the Regional, who stays Regional.</p><p>That Pro <b>cannot call out a Regional fighter at the presser</b> — nobody does. Their one privilege: presser smack about having <b>nobody in the division to compete with this card</b> is a <b>guaranteed Rep win with the Fans</b>. Heel or face, the statement stands steadfast.</p></div>
+ <div class="card"><h3>💰 Protected money match</h3><p><b>Dylan Woods vs Tee Bonez does not fight before Season 1 Week 6.</b> Both won Christmas, both hold gym keys, and no belt is on the line yet — titles are not set until the course runs its path. They fight other Heavyweights Weeks 1–5 and the beef simmers; Week 5 presser can call it for the Week 6 title card. Season 1 Week 1 Saturday is hand-set around it: Regional undercard, Steve vs Donovan, Alex vs David, James vs Jay, Dylan vs Bobby, Tee vs Spider.</p></div>
  <div class="card"><h3>🏆 Title path — rankings protected</h3><p><b>Top 4 in each division</b> is the title path. Weeks 1–4 regular, <b>Week 5 contender/callout</b>, <b>Week 6 title card</b>: #1 vs the top contender for the vacant belt. Elo is protected slightly so the big fight stays major — beat up the ladder for a big jump (up to +34), farming down barely moves you (+10), losing up the ladder drops you small (−8). Live projected title matches: <a href="/titles">Titles</a>. Past cards and results: <a href="/archive">Archive</a>.</p></div>
  <div class="card"><h3>🎤 Presser callouts</h3><p><b>Book the card first, then the presser.</b> Callouts target the <b>next unbooked Wed/Sat card</b> and can never jump a booked one. Stake Rep in escrow, they match it to accept, the pair seeds first when that card is built, <b>winner takes both stakes</b>. Legacy Wednesday smoke already booked stands.</p></div>
  <div class="card"><h3>📺 Submitted cards auto-run</h3><p>Admin builds each card and <b>submits it — that is the final approve</b>. From there it runs itself: 5-minute warning, first bell on time, <b>one fight at a time, 2 minutes between fights</b>, result only after each fight wraps.</p></div>
@@ -2805,7 +2999,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-archive-rankings-title-path';
+const SITE_VERSION='2026-12-25-manual-card-protect-money-match';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -5585,19 +5779,19 @@ const server=http.createServer(async(req,res)=>{
      if(lg&&lg.name!==wg.name){gymScore[lg.name]=gymScore[lg.name]||{w:0,l:0,pts:0};gymScore[lg.name].l++;}}
    const gymHtml=Object.keys(gymScore).length?`<div class="card"><h3>🏟️ Gym vs Gym — this card team score</h3>${Object.entries(gymScore).sort((a,b)=>b[1].pts-a[1].pts).map(([n,v])=>`<div class="slotrow"><span>${esc(n)}</span><b>${v.w}W-${v.l}L · ${v.pts} pts</b></div>`).join('')}<p class="muted">Win 3 pts, finish +1. Winning gym draws sponsor heat.</p></div>`:'';
    let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);if(a&&b)annotateBoutDivision(bt,a,b);
-     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')}${bt.proRegional?' · Lonely Pro vs Regional — stated purse, rank builds':''} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card')}</div>`;}).join('')
+     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><span class="muted">${esc(a?.division||bt.division||'')}${bt.walkonUndercard?' · Regional walk-on undercard':bt.proRegional?' · Lonely Pro vs Regional — stated purse, rank builds':''} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card')}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    const schedInfo=leagueScheduleInfo();
    return send(res,200,layout('Fight Card',user,`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1>🥊 Fight Cards — Wed Grind · Sat Beef</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
    <p class="lead">Regional undercard every card, Pro fights are the meat. ⚙️ Wednesday Draftee grind · 🔥 Saturday Owner beef. Submitted cards auto-run fight by fight, 2 minutes between fights. Full loop: <a href="/schedule">4 seasons × 6 weeks</a>.</p>
    <p><b>👀 Live viewers: ${liveViewers}</b> · Unique viewers: <b>${cardCounts.unique}</b> (${surfaceBreakdownText(cardCounts)}; ${cardCounts.pageViews} page views) · PPV bonus FXP by unique viewers win or lose: 1 / 5 / 10 · Viewer FXP tier now: <b>${cardCounts.unique>=100?'10 FXP':cardCounts.unique>=25?'5 FXP':'1 FXP'}</b>${cardCounts.unique<100?' — '+(cardCounts.unique>=25?100-cardCounts.unique:25-cardCounts.unique)+' more unique viewers to the next tier':''} · Combined Fans draw can bump the tier. Card, Bracket and Replay viewers all count, deduped. <b>Loop:</b> both fighters paid win or lose, then viewership resets to zero for the upcoming card.</p>${hypeHtml('card',liveViewers)}${reactHtml('card',user,'/card')}<p class="muted">Admin builds and <b>submits the card — final approve</b> — then it auto-runs <b>one fight at a time</b>, Regional undercard to Main Event, 2 minutes between fights. Train to sharpen a skill but carry fatigue, or rest and let energy regen +5%/hr (faster with a gym Recovery Suite) to enter fresh.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
-     const nm=bt=>bt?[db.fighters.find(f=>f.id===bt.aId)?.name||'TBA',db.fighters.find(f=>f.id===bt.bId)?.name||'TBA'].join(' vs '):'';
+     const nm=bt=>bt?[db.fighters.find(f=>f.id===bt.aId)?.name||bt.aName||'TBA',db.fighters.find(f=>f.id===bt.bId)?.name||bt.bName||'TBA'].join(' vs '):'';
      return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
       nextAt:card.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/card-announce-next',
       runAction:'/admin/card-run-next',runLabel:nx?.slot,doneText:'Card complete. Every replay is above.'}):'';})()}
    ${(()=>{const wc=db.wednesdayCard;if(!wc||!(wc.bouts||[]).length)return `<div class="card"><h3>⚙️ Wednesday Grind</h3><p class="muted">Next bell <b>${fmtCT(nextWednesdayCardBell())}</b> · Regional undercard + Draftee vs Draftee meat, $5k/$5k, contract fight. Card builds before fight night.</p></div>`;
      return `<div class="card"><h3>⚙️ Wednesday Grind — Season ${wc.season||leagueScheduleInfo().season} Week ${wc.week||leagueScheduleInfo().week} · ${esc(wc.status)}${wc.scheduledAt?' · bell '+esc(fmtCT(Date.parse(wc.scheduledAt))):''}</h3><p class="muted">Regional undercard first, Draftee Pro meat last. $5k show / $5k win, burns one contract fight.</p>`
-     +wc.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);if(a&&b)annotateBoutDivision(bt,a,b);return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'}</div>`;}).join('')+'</div>';})()}
+     +wc.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);if(a&&b)annotateBoutDivision(bt,a,b);return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><span class="muted">${esc(a?.division||bt.division||'')}${bt.walkonUndercard?' · Regional walk-on undercard':bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'}</div>`;}).join('')+'</div>';})()}
    <h2>🔥 Saturday Beef</h2>${cardHtml}${gymHtml}<div class="card"><h3>🗄️ Past cards &amp; results</h3><p class="muted">Christmas Card and every finished card moved to the Archive — this tab stays the next card only.</p><p><a class="btn" href="/archive">Open Archive</a> <a class="btn ghost" href="/archive?view=results">All Results</a></p></div></div>`));
   }
 
@@ -5870,7 +6064,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Predict winners and drop crowd reactions on the Card tab; hype and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
-   <p><b>Rankings protected slightly — title matches stay major.</b> Elo moves by opponent strength: beat somebody ranked above you and it jumps big (<b>up to +34</b>, finish +2 more inside that cap); farm somebody far below and it barely moves (<b>+10 floor</b>), so nobody climbs picking on the bottom; lose to somebody above you and the drop is small (<b>−8 floor</b>); lose to somebody below you and it costs (<b>to −26</b>). Equal Elo is about <b>+24 / −18</b>; a draw nudges toward the underdog. <b>Top 4 in each division is the title path:</b> Weeks 1–4 regular, <b>Week 5 contender/callout</b> (title-path callouts run through the top 4 above you), <b>Week 6 title card</b> — #1 vs the top contender, Rep breaking only near ties (within 25 Elo). Projected Week 6 title matches show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
+   <p><b>Rankings protected slightly — title matches stay major.</b> Elo moves by opponent strength: beat somebody ranked above you and it jumps big (<b>up to +34</b>, finish +2 more inside that cap); farm somebody far below and it barely moves (<b>+10 floor</b>), so nobody climbs picking on the bottom; lose to somebody above you and the drop is small (<b>−8 floor</b>); lose to somebody below you and it costs (<b>to −26</b>). Equal Elo is about <b>+24 / −18</b>; a draw nudges toward the underdog. <b>Top 4 in each division is the title path:</b> Weeks 1–4 regular, <b>Week 5 contender/callout</b> (title-path callouts run through the top 4 above you), <b>Week 6 title card</b> — #1 vs the top contender, Rep breaking only near ties (within 25 Elo). <b>💰 Protected money match:</b> Dylan Woods vs Tee Bonez cannot book before Season 1 Week 6 — callouts, card builder and manual editor all block it — because titles are not set until the course runs its path. Admin can hand-set any Wed/Sat card bout by bout in the Control Room manual editor; Submit remains the final approve. Projected Week 6 title matches show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
    <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>That is the loop, every card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke: paid as each fight wraps, topped up to the final tier when the card completes, audited in a payout ledger so nobody is ever double-paid, then viewership resets to zero and starts counting toward the upcoming card. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, purse bonus, poster price, sponsor score.</p>
    <p><b>Presser callouts only:</b> book the card first, then talk. Callouts target the <b>next card</b> and can never jump a card that is already booked — booked this week is no excuse to duck, because the fight books next week. 1 open callout per fighter, <b>same gender, same division, same level only — no catchweight, and a Pro can never call out a Regional fighter at the presser</b> (Regional vs Regional and Pro vs Pro only), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. No Rep for posting or accepting — farming is dead. Accepting matches the stake and queues the pair for that next card, seeded first when it is built; <b>winner takes both stakes</b>, draw refunds both. Declining a fair callout costs 1 Rep. Unanswered callouts expire in 48 hours with escrow refunded. Cooldown: 48 hours same pair after a decline/expiry — a post-fight rematch callout at the presser is always on. Legacy Wednesday smoke already booked stands. Press-conference trash talk is separate: stake Rep once a day, double or gone — <b>except the lonely Pro</b>: the lowest-ranked Pro with no other Pro in their gender/division to compete with this card cannot call out a Regional, but their presser smack about exactly that is a <b>guaranteed Rep win with the Fans</b> (stake back double, Fans on top), heel or face, steadfast. That privilege is theirs alone. Jay fights as an <b>independent Pro, no gym yet</b>.</p>
@@ -6792,7 +6986,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/admin/card-submit" class="inline"><input type="hidden" name="day" value="${day}"><label class="muted">First bell (CT, blank = ${blank}) <input type="datetime-local" name="startsAt"></label> <button class="btn small red">✅ Submit + schedule (final approve)</button></form>
    ${c?.scheduledAt?`<form method="post" action="/admin/card-unschedule" class="inline"><input type="hidden" name="day" value="${day}"><button class="btn small ghost">Unschedule</button></form>`:''}
    <form method="post" action="/admin/card-announce-next" class="inline"><input type="hidden" name="day" value="${day}"><button class="btn small ghost">📣 Announce next fight</button></form>
-   <form method="post" action="/admin/card-run-next" class="inline"><input type="hidden" name="day" value="${day}"><button class="btn small ghost">▶ Run ONE fight manually</button></form></div>`).join('')}
+   <form method="post" action="/admin/card-run-next" class="inline"><input type="hidden" name="day" value="${day}"><button class="btn small ghost">▶ Run ONE fight manually</button></form>
+   ${manualCardEditorHtml(day,c)}</div>`).join('')}
    <div class="card"><p class="muted">🎤 Presser callouts target the <b>next unbooked card (${esc(calloutTargetCard().label)})</b> and cannot jump a booked card · <b>${queuedNextCardCallouts().length} accepted pair${queuedNextCardCallouts().length===1?'':'s'} queued</b> to seed first when that card is built. Legacy midweek smoke: <b>${db.midweekCard?(db.midweekCard.bouts||[]).filter(bt=>!bt.result).length+' booked':'none booked'}</b>. Fight by fight only — no run-all.</p>
    ${cardSuggestionHtml()}</div>
    <div class="card"><h3>🏟️ Gym structure — max 2 per gym</h3><p class="muted">Owner + ONE signed fighter. No abolishing gyms, no walking out, no member transfers — contracts run ${PRO_CONTRACT_FIGHTS} fights, then re-sign or market. Retire/remake = next-gen Regional. <b>Admin trade Mason → Steve / Steve's signed → Tee:</b> ${db.settings.masonSteveTeeTradeAt?'✅ done '+esc(db.settings.masonSteveTeeTradeAt.slice(0,16).replace('T',' '))+(db.settings.masonSteveTeeTrade?' — '+esc(db.settings.masonSteveTeeTrade.masonName)+' → '+esc(db.settings.masonSteveTeeTrade.steveGymName)+', '+esc(db.settings.masonSteveTeeTrade.tradedFighterName)+' → '+esc(db.settings.masonSteveTeeTrade.teeGymName):''):'⏳ pending — executes automatically once Mason next-gen exists, Steve has a signed fighter, and Tee has an open spot (checked on boot + every 15s).'}</p><p class="muted">${db.gyms.filter(g=>!g.local).map(g=>esc(g.name)+' '+gymActiveRoster(g).length+'/'+GYM_ROSTER_MAX).join(' · ')||'No pro gyms yet'}</p></div>
@@ -6968,6 +7163,27 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     if(day==='wednesday'){db.wednesdayCard=db.wednesdayCard||{status:'forming',kind,bouts:[]};}
     else db.card=db.card||{status:'forming',bouts:[]};
     const cardObj=day==='wednesday'?db.wednesdayCard:db.card;
+    if(p==='/admin/card-manual'){
+      if((cardObj.bouts||[]).some(bt=>bt.result))
+       return errPage(res,user,'This card already has results — manual editing is locked. Past cards live in the Archive.','/admin');
+      const info=leagueScheduleInfo();
+      const rows=[0,1,2,3,4,5,6].map(i=>[b['a'+i]||'',b['b'+i]||'']);
+      const built=buildManualBouts(rows,day,info.overall);
+      if(built.error)return errPage(res,user,built.error,'/admin');
+      try{if(cardObj&&(cardObj.bouts||[]).some(bt=>bt.result))archiveCompletedCard(cardObj,kind);}catch(e){console.error('archive before manual',e.message);}
+      const manual={status:'built',kind,day,season:info.season,week:info.week,
+       overallWeek:info.overall,bouts:built.bouts,at:new Date().toISOString(),
+       manual:true,manualEditedAt:new Date().toISOString(),manualEditedBy:user.email,
+       noCatchweight:true,protectedMoneyMatch:PROTECTED_MONEY_MATCH.join(' vs '),
+       autoRun:false,scheduledAt:null,nextFightAt:null,announceAt:null,
+       announcedAt:null,submittedAt:null,submittedBy:null,
+       totalViews:cardObj?.totalViews||0,viewers:cardObj?.viewers||{},
+       viewership:cardObj?.viewership||null,uniqueViewers:cardObj?.uniqueViewers||0,
+       viewershipArchive:cardObj?.viewershipArchive||null};
+      if(day==='wednesday')db.wednesdayCard=manual;else db.card=manual;
+      const lines=built.bouts.map(bt=>bt.slot+': '+bt.aName+' vs '+bt.bName).join(' · ');
+      wire(`✏️ ${dayName.toUpperCase()} HAND-SET — Season ${info.season} Week ${info.week}: ${lines}. Regional undercard first, Pro meat last, main event last. 💰 Dylan Woods vs Tee Bonez protected — no fight before Season 1 Week 6. Not submitted yet — Submit is the final approve.`);
+      audit(user.email,day+' card manual edit ('+built.bouts.length+' bouts)');}
     if(p==='/admin/card-build'){ensureRealCallouts();ensureMidweekCalloutCard();
       const info=leagueScheduleInfo();
       const active=db.fighters.filter(f=>!f.retired&&!f.auctionPool);
@@ -7009,8 +7225,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
         const seeded=usable.map((f,i)=>({fighter:f,seed:i+1,elo:f.elo||1000}));
         const pairCost=(a,b)=>Math.abs(a.elo-b.elo)*2+Math.abs(a.seed-b.seed)
          +(queuedLater.some(c=>(c.fromId===a.fighter.id&&c.toId===b.fighter.id)
-           ||(c.fromId===b.fighter.id&&c.toId===a.fighter.id))?100000:0);
-        for(const[x,y]of bestPairings(seeded,pairCost))pairs.push([x.fighter,y.fighter]);}
+           ||(c.fromId===b.fighter.id&&c.toId===a.fighter.id))?100000:0)
+         +(protectedMoneyMatchBlocked(a.fighter,b.fighter,info.overall)?100000:0);
+        for(const[x,y]of bestPairings(seeded,pairCost)){
+         if(protectedMoneyMatchBlocked(x.fighter,y.fighter,info.overall))
+          leftovers.push(x.fighter,y.fighter);
+         else pairs.push([x.fighter,y.fighter]);}}
        return{pairs,leftovers};};
       /* Presser callouts queued for THIS card seed first — only if
          still legal: same division, same level. A Pro can never
@@ -7021,6 +7241,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        const A=db.fighters.find(f=>f.id===c.fromId),B=db.fighters.find(f=>f.id===c.toId);
        if(!A||!B||A.retired||B.retired||A.auctionPool||B.auctionPool)continue;
        if(!sameDivision(A,B)||!!A.pro!==!!B.pro)continue;
+       if(protectedMoneyMatchBlocked(A,B,info.overall))continue;
        if(booked.has(A.id)||booked.has(B.id))continue;
        calloutPairs.push(boutFromPair(A,B,A.pro?'pro':'regional','callout',
         {callout:true,calloutId:c.id,repOnLine:(c.stake||0)*2}));}
@@ -7110,6 +7331,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       wire(`🥊 ${dayName} card built — Season ${info.season} Week ${info.week} (${info.type}): ${regPairs.length} Regional undercard bout${regPairs.length===1?'':'s'} + ${proPairs.length} Pro bout${proPairs.length===1?'':'s'} (${day==='wednesday'?'Draftee focus, $5k/$5k, contract fight':'Owner focus, $10k/$10k'})${calloutPairs.length?`, ${calloutPairs.length} presser callout${calloutPairs.length===1?'':'s'} seeded first`:''}${lonelyCount?`, ${lonelyCount} lonely Pro vs same-division Regional (stated purse, rank builds)`:''}. NO catchweight — same gender/division only.${unmatchedLonely.length?' Lowest-ranked Pro with no same-division Regional available: '+unmatchedLonely.map(f=>f.name+' ('+f.division+')').join(' · ')+' — guaranteed presser Rep/Fans statement instead.':''} One official card bout per fighter this week. Submit to schedule the auto-run — then the presser opens for the next card.`);
       audit(user.email,day+' card build');}
     if(p==='/admin/card-submit'){
+      if(cardProtectedBout(cardObj))
+       return errPage(res,user,protectedMoneyMatchText()+' Rebuild/hand-set the card with Dylan and Tee vs other Heavyweights, then submit.','/admin');
       const cross=(cardObj.bouts||[]).filter(bt=>!bt.result).find(bt=>{
        const a=db.fighters.find(f=>f.id===bt.aId),bb=db.fighters.find(f=>f.id===bt.bId);
        return a&&bb&&!sameDivision(a,bb);});
@@ -7129,7 +7352,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       const info=leagueScheduleInfo(startsAt);
       cardObj.season=info.season;cardObj.week=info.week;cardObj.overallWeek=info.overall;
       const lines=cardObj.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),bb=db.fighters.find(f=>f.id===bt.bId);
-       return bt.slot+': '+(a?.name||'TBA')+' vs '+(bb?.name||'TBA')+(bt.proRegional?' (lonely Pro vs Regional, '+esc(a?.division||'')+')':'');}).join(' · ');
+       return bt.slot+': '+(a?.name||bt.aName||'TBA')+' vs '+(bb?.name||bt.bName||'TBA')+(bt.proRegional?' (lonely Pro vs Regional, '+esc(a?.division||'')+')':'');}).join(' · ');
       wire(`🗓️ ${dayName.toUpperCase()} SUBMITTED + SCHEDULED — Season ${info.season} Week ${info.week} (${info.type}). ${lines}. Approaches lock ${fmtCT(startsAt-2*3600e3)}, first bell ${fmtCT(startsAt)}. ${cardFocusText(day)} Auto-run fight by fight, 2 minutes between fights. Final approve done.`);
       const f0=db.fighters.find(f=>f.id===cardObj.bouts[0]?.aId);
       if(f0)discordEvent('major_fight',f0,`🗓️ ${dayName} Season ${info.season} Week ${info.week} scheduled — first bell ${fmtCT(startsAt)}. ${lines}`.slice(0,280),[]);
@@ -7140,17 +7363,19 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       wire(`🗓️ ${dayName} card unscheduled by Admin — auto-run off until it is submitted again.`);
       audit(user.email,day+' card unschedule');}
     if(p==='/admin/card-publish'){
+      if(cardProtectedBout(cardObj))
+       return errPage(res,user,protectedMoneyMatchText()+' Rebuild/hand-set the card first.','/admin');
       const cross=(cardObj.bouts||[]).filter(bt=>!bt.result).find(bt=>{
        const a=db.fighters.find(f=>f.id===bt.aId),bb=db.fighters.find(f=>f.id===bt.bId);
        return a&&bb&&!sameDivision(a,bb);});
       if(cross)return errPage(res,user,'No catchweight bouts — this card has a cross-division pairing. Rebuild the card same gender/division first.','/admin');
-      cardObj.status='published';const txt=`🥊 ${dayName.toUpperCase()} CARD PUBLISHED — Season `+(cardObj.season||leagueScheduleInfo().season)+' Week '+(cardObj.week||leagueScheduleInfo().week)+': '+cardObj.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);return bt.slot+': '+(a?.name||'TBA')+' vs '+(b?.name||'TBA')+(bt.proRegional?' (lonely Pro vs Regional)':'');}).join(' · ')+(cardObj.scheduledAt?' · Approaches lock '+fmtCT(Date.parse(cardObj.scheduledAt)-2*3600e3)+', first bell '+fmtCT(Date.parse(cardObj.scheduledAt))+', auto-run fight by fight.':' · Submit the card to schedule the auto-run.');wire(txt);const f0=db.fighters.find(f=>f.id===cardObj.bouts[0]?.aId);if(f0)discordEvent('major_fight',f0,txt.slice(0,280),[]);audit(user.email,day+' card publish');}
+      cardObj.status='published';const txt=`🥊 ${dayName.toUpperCase()} CARD PUBLISHED — Season `+(cardObj.season||leagueScheduleInfo().season)+' Week '+(cardObj.week||leagueScheduleInfo().week)+': '+cardObj.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);return bt.slot+': '+(a?.name||bt.aName||'TBA')+' vs '+(b?.name||bt.bName||'TBA')+(bt.proRegional?' (lonely Pro vs Regional)':'');}).join(' · ')+(cardObj.scheduledAt?' · Approaches lock '+fmtCT(Date.parse(cardObj.scheduledAt)-2*3600e3)+', first bell '+fmtCT(Date.parse(cardObj.scheduledAt))+', auto-run fight by fight.':' · Submit the card to schedule the auto-run.');wire(txt);const f0=db.fighters.find(f=>f.id===cardObj.bouts[0]?.aId);if(f0)discordEvent('major_fight',f0,txt.slice(0,280),[]);audit(user.email,day+' card publish');}
     if(p==='/admin/card-lock'){cardObj.status='locked';wire(`🔒 ${dayName} card approaches locked.`);audit(user.email,day+' card lock');}
     if(p==='/admin/card-announce-next'){const nx=cardObj.bouts.find(bt=>!bt.result);
       if(!nx)return errPage(res,user,'No next fight to announce — card complete or not built.','/card');
       cardObj.nextFightAt=new Date(Date.now()+5*60000).toISOString();cardObj.status='live';
       const a=db.fighters.find(f=>f.id===nx.aId),bb=db.fighters.find(f=>f.id===nx.bId);
-      const txt=`📣 NEXT FIGHT IN 5 MINUTES — ${dayName} ${nx.slot}: ${a?.name||'TBA'} vs ${bb?.name||'TBA'}! Get to the Card tab, viewers earn fighters PPV FXP win or lose.`;
+      const txt=`📣 NEXT FIGHT IN 5 MINUTES — ${dayName} ${nx.slot}: ${a?.name||nx.aName||'TBA'} vs ${bb?.name||nx.bName||'TBA'}! Get to the Card tab, viewers earn fighters PPV FXP win or lose.`;
       wire(txt);if(a)discordEvent('major_fight',a,txt,[]);audit(user.email,day+' card announce next '+nx.slot);}
     if(p==='/admin/card-run'||p==='/admin/card-run-next'){
       const bt=runNextCardFight(cardObj,{kind});
@@ -7233,4 +7458,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
