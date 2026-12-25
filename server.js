@@ -878,11 +878,144 @@ function proStatusLabel(f){
  const j=regionalJourney(f);
  return j.complete?'Regional · Pro Application Ready':`Regional Newcomer (${j.bouts}/${REGIONAL_JOURNEY_BOUTS} journey bouts)`;}
 function removeFromGymRosters(f){for(const g of db.gyms)g.roster=(g.roster||[]).filter(id=>id!==f.id);}
-function signFighterToGym(f,gym,source){
+
+/* ---------- Career celebrations: pro contract + gym keys ----------
+   Signing a professional contract and receiving gym keys are career
+   achievements, not paperwork. Each gets a full-screen ceremony page
+   (confetti, tale of the moment), a League Wire + Discord
+   congratulations, a permanent legacy achievement + Legacy points
+   (first time only, with a Rep/Fans celebration bonus so it cannot be
+   farmed by re-signing), a dashboard/profile badge, and an entry on
+   the fighter's career milestone timeline. Fighters signed while
+   offline (auction close, draft, founder-approved gym) get an unseen
+   ceremony banner on their dashboard until they walk through it. */
+function ensureCareer(f){if(!f)return f;
+ f.celebrations=f.celebrations||[];f.milestones=f.milestones||[];
+ f.legacyAchievements=f.legacyAchievements||[];f.legacyPoints=f.legacyPoints||0;return f;}
+function addMilestone(f,kind,label,detail,at){ensureCareer(f);
+ const m={id:nid(),kind,label,detail:detail||'',at:at||new Date().toISOString()};
+ f.milestones.unshift(m);f.milestones=f.milestones.slice(0,60);return m;}
+function unlockLegacyAchievement(f,key,label,icon,detail,legacyPoints,at){ensureCareer(f);
+ if(f.legacyAchievements.some(a=>a.key===key))return false;
+ f.legacyAchievements.unshift({key,label,icon,detail,legacyPoints,at:at||new Date().toISOString()});
+ f.legacyPoints=(f.legacyPoints||0)+legacyPoints;return true;}
+function createCelebration(f,kind,data={}){ensureCareer(f);
+ const c={id:nid(),kind,fighterId:f.id,at:data.at||new Date().toISOString(),
+  seenAt:data.seenAt||null,firstTime:!!data.firstTime,
+  gymId:data.gymId||null,gymName:data.gymName||'',gymLogo:data.gymLogo||'🏟️',
+  gymColor:data.gymColor||'#f5c542',specialty:data.specialty||'',
+  signingBonus:data.signingBonus||0,source:data.source||'',detail:data.detail||'',
+  repBonus:data.repBonus||0,fanBonus:data.fanBonus||0,legacyPoints:data.legacyPoints||0};
+ f.celebrations.unshift(c);f.celebrations=f.celebrations.slice(0,30);return c;}
+function celebrateProContract(f,gym,opts={}){
+ const bonus=opts.signingBonus||0,at=opts.at||new Date().toISOString();
+ const first=unlockLegacyAchievement(f,'first-pro-contract','Professional Contract Signed','✍️',
+  `First professional contract: ${gym.name}, ${PRO_CONTRACT_FIGHTS} fights, ${PRO_GYM_CUT}% gym cut.`,25,at);
+ const repBonus=first?5:0,fanBonus=first?100:25;
+ if(repBonus)addRep(f,repBonus);addFans(f,fanBonus,{activity:true});
+ addMilestone(f,'pro-contract',first?'✍️ Signed first professional contract':'✍️ Signed professional contract',
+  `${gym.name} · ${PRO_CONTRACT_FIGHTS}-fight contract · ${PRO_GYM_CUT}% of purse to gym treasury${bonus?` · ${money(bonus)} signing bonus`:''}${opts.detail?` · ${opts.detail}`:''}`,at);
+ const c=createCelebration(f,'pro-contract',{at,firstTime:first,gymId:gym.id,gymName:gym.name,
+  gymLogo:gym.logo||'🏟️',gymColor:gym.color||'#f5c542',specialty:gym.specialty||'',
+  signingBonus:bonus,source:opts.source||'',detail:opts.detail||'',repBonus,fanBonus,legacyPoints:first?25:0});
+ if(!opts.quiet){
+  const txt=`🎉✍️ CONGRATULATIONS — ${f.name} has signed a PROFESSIONAL CONTRACT with ${gym.logo||'🏟️'} ${gym.name}! ${PRO_CONTRACT_FIGHTS} fights, ${PRO_GYM_CUT}% of purse to the gym treasury${bonus?`, ${money(bonus)} signing bonus`:''}. ${first?'A first pro contract is a career milestone: legacy achievement unlocked, +5 Rep, +100 Fans. The Regional road paid off — welcome to the professional ranks.':'Back under contract and back to work.'} Ceremony: /celebration/${c.id}`;
+  wire(txt);
+  discordEvent('pro_promotion',f,`🎉✍️ CONGRATULATIONS — ${f.name} signed a professional contract with ${gym.logo||'🏟️'} ${gym.name}! ${PRO_CONTRACT_FIGHTS} fights${bonus?`, ${money(bonus)} signing bonus`:''}. ${first?'Legacy achievement unlocked. ':''}Welcome to the pros!`,['Pro Fighter']);}
+ return c;}
+function celebrateGymKeys(f,g,opts={}){
+ const at=g.keysHandedOverAt||opts.at||new Date().toISOString();
+ const first=unlockLegacyAchievement(f,'gym-keys','Gym Owner — Keys in Hand','🔑',
+  `Received the keys to ${g.name} (${g.specialty}), $50,000 founding treasury.`,50,at);
+ const repBonus=first?10:0,fanBonus=first?250:0;
+ if(repBonus)addRep(f,repBonus);if(fanBonus)addFans(f,fanBonus,{activity:true});
+ addMilestone(f,'gym-keys','🔑 Received the keys — gym owner',
+  `${g.logo||'🏟️'} ${g.name} · owner-elected ${g.specialty} specialty · $50,000 founding treasury${opts.gifted?' · gifted Christmas Card gym, no $75k gate':' · earned ownership'}`,at);
+ const c=createCelebration(f,'gym-keys',{at,firstTime:first,gymId:g.id,gymName:g.name,
+  gymLogo:g.logo||'🏟️',gymColor:g.color||'#f5c542',specialty:g.specialty||'',
+  source:opts.gifted?'christmas-gifted-gym':'earned-gym-ownership',
+  detail:opts.detail||'',repBonus,fanBonus,legacyPoints:first?50:0});
+ g.celebrationId=c.id;
+ if(!opts.quiet){
+  const txt=`🎉🔑 KEYS HANDOVER — CONGRATULATIONS ${f.name}! The keys to ${g.logo||'🏟️'} ${g.name} are officially in hand. ${opts.gifted?'Won on the Christmas Card and branded their way':'Earned the hard way'}: owner-elected ${g.specialty} specialty (the keys are theirs — changeable anytime), $50,000 founding stake in treasury${opts.escrow?` (${money(opts.escrow)} silent-auction escrow held, ${money(g.treasury)} available)`:''}. Legacy achievement unlocked: Gym Owner — Keys in Hand (+10 Rep, +250 Fans). ${opts.tail||'Recruiting open.'} Ceremony: /celebration/${c.id}`;
+  wire(txt);
+  discordEvent('major_fight',f,`🎉🔑 KEYS HANDOVER — Congratulations ${f.name}! ${g.logo||'🏟️'} ${g.name} is open, owner-elected ${g.specialty} gym, treasury funded. A gym of their own.`,['Gym Owner','Head Coach','Pro Fighter']);
+  discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} is now a professional gym owner with ${g.logo||'🏟️'} ${g.name}.`,['Pro Fighter','Gym Owner']);}
+ return c;}
+/* Existing signed fighters / owners from before ceremonies existed:
+   backfill the achievement, badge and timeline quietly (seen, no
+   bonus, no wire) so their career record is complete. */
+function backfillCelebrations(f){if(!f)return f;ensureCareer(f);
+ const owned=db.gyms.find(g=>!g.local&&g.ownerFighterId===f.id);
+ if(owned&&!f.legacyAchievements.some(a=>a.key==='gym-keys')){
+  const at=owned.keysHandedOverAt||f.createdAt||new Date().toISOString();
+  celebrateGymKeys(f,owned,{quiet:true,at});
+  f.celebrations[0].seenAt=at;f.celebrations[0].repBonus=0;f.celebrations[0].fanBonus=0;}
+ else if(hasActiveContract(f)&&!f.legacyAchievements.some(a=>a.key==='first-pro-contract')){
+  const gym=db.gyms.find(g=>g.id===f.contract.gymId);
+  if(gym){const at=f.contract.at||f.createdAt||new Date().toISOString();
+   celebrateProContract(f,gym,{quiet:true,at,signingBonus:f.contract.signingBonus||0,source:f.contract.source||''});
+   f.celebrations[0].seenAt=at;f.celebrations[0].repBonus=0;f.celebrations[0].fanBonus=0;}}
+ return f;}
+function celebrationBadgesHtml(f){backfillCelebrations(f);
+ const out=[];
+ if(f.legacyAchievements.some(a=>a.key==='gym-keys'))out.push(chip('🔑 Gym Owner — Keys in Hand','gold'));
+ if(f.legacyAchievements.some(a=>a.key==='first-pro-contract'))out.push(chip('✍️ Pro Contract Signed','gold'));
+ if(f.legacyPoints)out.push(chip('🏛️ '+f.legacyPoints+' Legacy pts'));
+ return out.join('');}
+function careerTimelineHtml(f){backfillCelebrations(f);
+ if(!f.milestones.length&&!f.legacyAchievements.length)return '';
+ return `<section class="card gold" id="career-timeline"><h2>🏛️ Career Milestones &amp; Legacy Achievements</h2>
+ ${f.legacyAchievements.length?`<div class="chips">${f.legacyAchievements.map(a=>chip(a.icon+' '+esc(a.label)+' · +'+a.legacyPoints+' Legacy pts','gold')).join('')}</div>
+ <p class="muted">Legacy achievements are permanent — they survive retirement and count toward the Hall of Fame. Legacy points: <b>${f.legacyPoints||0}</b> · Legacy Rep <b>${f.legacyRep||f.reputation||0}</b>.</p>`:''}
+ <div class="timeline">${f.milestones.map(m=>`<div class="slotrow"><span><b>${esc(m.label)}</b><br><span class="muted">${esc(m.detail)}</span></span><b>${new Date(m.at).toLocaleDateString('en-US',{timeZone:TZ,month:'short',day:'numeric',year:'numeric'})}</b></div>`).join('')}</div></section>`;}
+function unseenCelebrationHtml(f){backfillCelebrations(f);
+ const c=f.celebrations.find(x=>!x.seenAt);if(!c)return '';
+ return `<div class="card gold ceremony-banner"><h2>${c.kind==='gym-keys'?'🎉🔑 The keys are yours!':'🎉✍️ Professional contract signed!'}</h2>
+ <p><b>Congratulations, ${esc(f.name)}.</b> ${c.kind==='gym-keys'?`You are the owner of ${esc(c.gymLogo)} ${esc(c.gymName)}.`:`You signed with ${esc(c.gymLogo)} ${esc(c.gymName)}.`} Walk through your ceremony — this one goes on your career record forever.</p>
+ <p><a class="btn big" href="/celebration/${c.id}">🎉 Enter the ceremony</a></p></div>`;}
+function ceremonyPage(user,f,c){
+ const keys=c.kind==='gym-keys',isOwner=user&&f.userId===user.id;
+ const date=new Date(c.at).toLocaleDateString('en-US',{timeZone:TZ,weekday:'long',month:'long',day:'numeric',year:'numeric'});
+ const confetti=Array.from({length:90},(_,i)=>`<i style="left:${(i*37+c.id*13)%100}%;animation-delay:${((i*17)%40)/10}s;animation-duration:${2.6+((i*11)%20)/10}s;background:${['#f5c542','#ff5a2a','#37e08b','#2ea6ff','#ffffff',c.gymColor][i%6]}"></i>`).join('');
+ return layout(keys?'Keys Handover Ceremony':'Pro Contract Ceremony',user,`
+ <section class="ceremony" style="--gym:${esc(c.gymColor)}">
+ <div class="confetti" aria-hidden="true">${confetti}</div>
+ <p class="eyebrow">${keys?'🔑 Keys Handover Ceremony':'✍️ Professional Contract Ceremony'} · ${date}</p>
+ <div class="ceremony-fighter">${pixelSVG(f,260)}${ovrRing(f)}</div>
+ <h1 class="ceremony-title">🎉 Congratulations,<br>${esc(f.name)}!</h1>
+ ${keys?`<p class="ceremony-lead">The keys to <b>${esc(c.gymLogo)} ${esc(c.gymName)}</b> are officially in your hand.</p>
+ <p class="ceremony-sub">Not a template. Not a loan. <b>Your gym.</b> Owner-elected <b>${esc(c.specialty)}</b> specialty, <b>$50,000 founding treasury</b>, your name on the door. Every fighter who walks in now walks into your house.</p>`
+ :`<p class="ceremony-lead">You have signed a <b>professional contract</b> with <b>${esc(c.gymLogo)} ${esc(c.gymName)}</b>.</p>
+ <p class="ceremony-sub">${c.firstTime?'The Regional road, the walk-ons, the grind — it all led here. You are a professional fighter now, and nobody can take that line off your career record.':'Back under contract. The work continues, and so does the legacy.'}</p>`}
+ <div class="ceremony-card">
+  <div class="slotrow"><span>Fighter</span><b>${esc(f.name)} · ${esc(f.division)} · ${esc(f.style)}</b></div>
+  <div class="slotrow"><span>${keys?'Gym':'Signed with'}</span><b>${esc(c.gymLogo)} ${esc(c.gymName)}${c.specialty?' · '+esc(c.specialty):''}</b></div>
+  ${keys?`<div class="slotrow"><span>Founding treasury</span><b>$50,000</b></div>
+  <div class="slotrow"><span>Your role</span><b>Owner · Head Coach · Pro Fighter</b></div>`
+  :`<div class="slotrow"><span>Contract</span><b>${PRO_CONTRACT_FIGHTS} fights · ${PRO_GYM_CUT}% of purse to gym treasury</b></div>
+  ${c.signingBonus?`<div class="slotrow"><span>Signing bonus</span><b>${money(c.signingBonus)}</b></div>`:''}
+  <div class="slotrow"><span>After fight ${PRO_CONTRACT_FIGHTS}</span><b>Re-sign or independent market</b></div>`}
+  ${c.detail?`<div class="slotrow"><span>How it happened</span><b>${esc(c.detail)}</b></div>`:''}
+  ${c.firstTime?`<div class="slotrow"><span>🏛️ Legacy achievement unlocked</span><b>${keys?'🔑 Gym Owner — Keys in Hand':'✍️ Professional Contract Signed'} · +${c.legacyPoints} Legacy pts</b></div>`:''}
+  ${(c.repBonus||c.fanBonus)?`<div class="slotrow"><span>Celebration bonus</span><b>${c.repBonus?'+'+c.repBonus+' Rep ':''}${c.fanBonus?'+'+c.fanBonus+' Fans':''}</b></div>`:''}
+  <div class="slotrow"><span>Career record</span><b>${f.wins}-${f.losses}-${f.draws} · OVR ${f.ovr} · Legacy Rep ${f.legacyRep||f.reputation||0}</b></div>
+ </div>
+ <p class="ceremony-sub">This moment is on your <b>career milestone timeline</b> forever${c.firstTime?' — legacy achievements survive retirement and count toward the Hall of Fame':''}.</p>
+ ${isOwner&&!c.seenAt?`<form method="post" action="/celebration/${c.id}/seen"><button class="btn huge">${keys?'🔑 Take the keys — enter my gym':'✍️ Enter the professional ranks'}</button></form>`
+ :`<p><a class="btn big" href="/dashboard">My fighter</a> <a class="btn ghost big" href="/gyms">🏟️ Gyms</a> <a class="btn ghost big" href="/fighter/${f.id}">Career record</a></p>`}
+ </section>
+ ${careerTimelineHtml(f)}`);}
+
+function signFighterToGym(f,gym,source,opts={}){
  removeFromGymRosters(f);f.gymId=gym.id;f.pro=true;f.freeAgent=false;delete f.freeAgentAt;
  f.contract={gymId:gym.id,fights:PRO_CONTRACT_FIGHTS,fightsLeft:PRO_CONTRACT_FIGHTS,fightsCompleted:0,
-  cut:PRO_GYM_CUT,status:'active',source:source||'free-agency',at:new Date().toISOString()};
- gym.roster=[...new Set([...(gym.roster||[]),f.id])];return f.contract;}
+  cut:PRO_GYM_CUT,status:'active',source:source||'free-agency',at:new Date().toISOString(),
+  signingBonus:opts.signingBonus||0};
+ gym.roster=[...new Set([...(gym.roster||[]),f.id])];
+ const celebration=celebrateProContract(f,gym,{signingBonus:opts.signingBonus||0,
+  source:source||'free-agency',detail:opts.detail||''});
+ f.contract.celebrationId=celebration.id;return f.contract;}
 function releaseFighterToFreeAgency(f,reason){
  const oldGym=db.gyms.find(g=>!g.local&&g.id===f.gymId);
  if(oldGym){oldGym.departures=(oldGym.departures||0)+1;oldGym.lastDepartureAt=new Date().toISOString();}
@@ -1012,9 +1145,8 @@ function closeChristmasAuction(reason,force=false){
    amount:asg.amount,auto:!!asg.auto,at:new Date().toISOString()};
   if(gym){
    if(bid&&!bid.escrowFunded){gym.treasury=(gym.treasury||0)-asg.amount;bid.escrowFunded=true;bid.gymId=gym.id;}
-   signFighterToGym(fighter,gym,'christmas-silent-auction');
-   fighter.contract.signingBonus=asg.amount;fighter.auctionPendingGym=false;
-   discordEvent('pro_promotion',fighter,`🔨 AUCTION SIGNED — ${fighter.name} joins ${gym.name} for a ${money(asg.amount)} signing bonus on a ${PRO_CONTRACT_FIGHTS}-fight, ${PRO_GYM_CUT}%-cut contract!`,['Pro Fighter']);
+   signFighterToGym(fighter,gym,'christmas-silent-auction',{signingBonus:asg.amount,detail:'Won in the Christmas silent auction — sealed bid, one fighter per gym'});
+   fighter.auctionPendingGym=false;
   }else{
    fighter.auctionPendingGym=true; /* signs the moment owner claims keys */
    discordEvent('pro_promotion',fighter,`🔨 AUCTION ASSIGNED — ${fighter.name} is assigned to ${owner?.name||'a Christmas winner'}'s gym for a ${money(asg.amount)} signing bonus, ${PRO_CONTRACT_FIGHTS}-fight, ${PRO_GYM_CUT}%-cut contract on keys handover.`,['Pro Fighter']);}}
@@ -1040,11 +1172,8 @@ function settleAuctionOnGymLaunch(gym){
   bid.escrowFunded=true;bid.gymId=gym.id;}
  for(const f of db.fighters){
   if(!f.auctionPendingGym||f.auctionAssignment?.ownerFighterId!==gym.ownerFighterId)continue;
-  signFighterToGym(f,gym,'christmas-silent-auction');
-  f.contract.signingBonus=f.auctionAssignment.amount||AUCTION_MIN;
-  f.auctionAssignment.gymId=gym.id;f.auctionPendingGym=false;signed.push(f);
-  wire(`🔨 AUCTION SIGNING — ${f.name} signs with ${gym.name} on keys handover: ${money(f.contract.signingBonus)} signing bonus already paid, ${PRO_CONTRACT_FIGHTS}-fight, ${PRO_GYM_CUT}%-cut contract. One fighter per gym, settled.`);
-  discordEvent('pro_promotion',f,`🔨 SIGNED — ${f.name} joins ${gym.name} on a ${PRO_CONTRACT_FIGHTS}-fight contract!`,['Pro Fighter']);}
+  signFighterToGym(f,gym,'christmas-silent-auction',{signingBonus:f.auctionAssignment.amount||AUCTION_MIN,detail:'Christmas silent auction, signed on keys handover'});
+  f.auctionAssignment.gymId=gym.id;f.auctionPendingGym=false;signed.push(f);}
  return{escrow,signed};}
 
 function ovrOf(attrs){return Math.round(ALL_ATTRS.reduce((s,a)=>s+(attrs[a]||30),0)/ALL_ATTRS.length);}
@@ -1142,9 +1271,9 @@ function launchGymFromTemplate(f,opts={}){
  const auctionSettle=settleAuctionOnGymLaunch(g);
  if(tpl){tpl.status='handed-over';tpl.ownerFighterId=f.id;tpl.gymId=g.id;
   tpl.brandedName=name;tpl.brandedLogo=logo;tpl.brandedColor=color;tpl.electedSpecialty=specialty;tpl.handedOverAt=g.keysHandedOverAt;}
- wire(`🔑 KEYS HANDOVER — ${logo} ${name} is open! ${f.name} ${opts.gifted?'won a Christmas Card gym':'earned gym ownership'} and branded ${tpl?tpl.templateName:'a new gym'} in ${color}. Owner-elected specialty ${specialty} (the keys are theirs — changeable anytime), $50,000 founding stake in treasury${auctionSettle.escrow?` (${money(auctionSettle.escrow)} silent-auction escrow held, ${money(g.treasury)} available)`:''}. ${auctionOpen()?'Christmas losers are in the 12-hour silent auction at /auction — sealed bids, one fighter per gym, no free agency.':auctionSettle.signed.length?'Auction fighter signed on handover.':'Recruiting open.'}`);
- discordEvent('major_fight',f,`🔑 KEYS HANDOVER — ${logo} ${name} launched by ${f.name}! Owner-elected ${specialty} gym, treasury funded, silent auction at /auction.`,['Gym Owner','Head Coach','Pro Fighter']);
- discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} is now a professional gym owner with ${logo} ${name}.`,['Pro Fighter','Gym Owner']);
+ celebrateGymKeys(f,g,{gifted:!!opts.gifted,escrow:auctionSettle.escrow,
+  detail:tpl?`Branded ${tpl.templateName} in ${color}`:'',
+  tail:auctionOpen()?'Christmas losers are in the 12-hour silent auction at /auction — sealed bids, one fighter per gym, no free agency.':auctionSettle.signed.length?'Auction fighter signed on handover.':'Recruiting open.'});
  activateSponsorWars('first pro gym keys handed over',f);
  return g;}
 function runSponsorWars(){ /* automatic only: sponsors battle, nobody assigns.
@@ -1191,7 +1320,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-beta-fight-tests';
+const SITE_VERSION='2026-12-24-celebration-ceremony';
 const MANUAL_UPDATED='December 24, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -1331,6 +1460,25 @@ code{white-space:normal;overflow-wrap:anywhere}
  .predict-btns form{flex:1 1 45%}.predict-btns .btn{width:100%;min-height:52px}
  .reactions .btn{min-height:48px;min-width:64px}
 }
+/* Career celebration ceremony: full-screen, confetti, gym color. */
+.ceremony{position:relative;overflow:hidden;text-align:center;min-height:calc(100vh - 9rem);
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6rem;
+ padding:2.2rem 1rem;border:2px solid var(--gym,#f5c542);border-radius:22px;margin:.7rem 0;
+ background:radial-gradient(ellipse at 50% 0%,rgba(245,197,66,.22),transparent 60%),linear-gradient(180deg,rgba(255,255,255,.05),transparent)}
+.ceremony .eyebrow{justify-content:center}
+.ceremony-fighter{display:flex;flex-direction:column;align-items:center;gap:.3rem}
+.ceremony-title{font-size:clamp(2.2rem,8vw,4.2rem);line-height:1.05;text-transform:uppercase;margin:.2rem 0;overflow-wrap:anywhere}
+.ceremony-lead{font-size:clamp(1.15rem,4vw,1.6rem);max-width:44rem;margin:0}
+.ceremony-sub{max-width:42rem;color:var(--muted,#b9b9c9);margin:0}
+.ceremony-card{width:min(640px,100%);text-align:left;background:rgba(7,7,12,.72);
+ border:1px solid rgba(245,197,66,.45);border-radius:16px;padding:1rem 1.1rem;margin:.6rem 0}
+.ceremony .btn.huge{min-height:60px;font-size:1.15rem}
+.ceremony-banner{border:2px solid #f5c542;text-align:center}
+.confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.confetti i{position:absolute;top:-4%;width:9px;height:15px;border-radius:2px;opacity:.95;
+ animation:confettiFall linear infinite}
+@keyframes confettiFall{0%{transform:translateY(-5vh) rotate(0)}100%{transform:translateY(115vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){.confetti{display:none}}
 /* Clean primary nav, same five everywhere: desktop top bar and mobile
    bottom bar are Home / Fighter / Card / UVC Hub / Callouts only.
    Every extra tab lives inside UVC Hub. */
@@ -3460,6 +3608,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Real callouts only:</b> 1 open callout per fighter, same division, ranking within 5 spots or Rep close, neither fighter already booked, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. No Rep for posting or accepting — farming is dead. Accepting matches the stake; <b>winner takes both stakes</b>, draw refunds both. Declining a fair, unbooked callout costs 1 Rep; declining while booked costs nothing. Unanswered callouts expire in 24 hours with escrow refunded. Cooldowns: 48 hours same pair, 24 hours after a fight. Accepted callouts book first on the next card, highest stake highest placement. Press-conference trash talk is separate: stake Rep once a day, double or gone.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
+   <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b>: sealed bids $500–$5,000 in $500 steps, one fighter per gym, owners never in the pool, winning bid is the signing bonus.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
    <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
@@ -3562,6 +3711,20 @@ const server=http.createServer(async(req,res)=>{
    const r={rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,decision:b.decision||null,deductions:b.deductions||[],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method,boutId:b.id};
    return send(res,200,boutPage(user,`${boutLevelLabel(b)} replay${b.at?' · '+new Date(b.at).toLocaleDateString():''}`,b.summary||'Fight result',r,meF,oppF));
   }
+  if(p.startsWith('/celebration/')&&req.method==='GET'){
+   const cid=+p.split('/')[2];
+   const f=db.fighters.find(x=>(x.celebrations||[]).some(c=>c.id===cid));
+   const c=f?.celebrations.find(x=>x.id===cid);
+   if(!f||!c)return errPage(res,user,'That ceremony was not found.','/dashboard');
+   return send(res,200,ceremonyPage(user,f,c));
+  }
+  if(p.startsWith('/celebration/')&&p.endsWith('/seen')&&req.method==='POST'){
+   const cid=+p.split('/')[2],me=fighterOf(user);
+   const c=me?.celebrations?.find(x=>x.id===cid);
+   if(!c)return errPage(res,user,'That ceremony was not found.','/dashboard');
+   c.seenAt=c.seenAt||new Date().toISOString();await saveCritical();
+   return redirect(res,c.kind==='gym-keys'?'/gyms':'/dashboard');
+  }
   if(p.startsWith('/fighter/')&&req.method==='GET'){
    const f=db.fighters.find(x=>x.id===+p.split('/')[2]);
    if(!f)return errPage(res,user,'That fighter was not found.','/rankings');
@@ -3570,7 +3733,8 @@ const server=http.createServer(async(req,res)=>{
    <div><p class="eyebrow">${phaseOf(f)}${f.founding?' · Founding Class':''}${gym?' · '+esc(gym.name):''}</p><h1 class="dash-name">${esc(f.name)}</h1>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
-   <div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
+   <div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
+   ${careerTimelineHtml(f)}
    <section class="card"><h2>🖼️ Fighter merch</h2><p>Pixel poster — <b>${money(merchPriceFor(f))}</b> purse coins at ${esc(repTier(f).name)} tier (star power sets the price). Split: 50% fighter, 25% gym treasury, 25% league. Sold: ${f.merchSales||0} · Fans ${f.fans||0} (peak ${f.peakFans||f.fans||0})</p>
    ${fighterOf(user)&&fighterOf(user).id!==f.id?`<form method="post" action="/merch/buy"><input type="hidden" name="fighterId" value="${f.id}"><button class="btn small">Buy ${esc(f.name)} poster (${money(merchPriceFor(f))})</button></form>`:'<p class="muted">Sign in with your fighter to buy. You cannot buy your own poster.</p>'}</section>
    ${scoutHtml(f,user)}<section class="card"><h2>🥊 Fight History</h2>${fightHistoryHtml(f.id,30)}</section>`));
@@ -3699,11 +3863,11 @@ const server=http.createServer(async(req,res)=>{
      if(!isProFreeAgent(me))return errPage(res,user,'You are not a Pro free agent right now ('+proStatusLabel(me)+'). Nothing changed.','/free-agency');
      if(db.fighters.filter(x=>x.gymId===gym.id&&!x.retired).length>=16)return errPage(res,user,gym.name+' roster is full (16). Nothing changed.','/free-agency');
      if((o.signing||0)>(gym.treasury||0))return errPage(res,user,gym.name+' treasury cannot cover the signing bonus anymore. Nothing changed.','/free-agency');
-     o.status='accepted';signFighterToGym(me,gym,'free-agency');
+     o.status='accepted';signFighterToGym(me,gym,'free-agency',{signingBonus:o.signing||0,detail:'Accepted a free-agency offer'});
      addFans(me,Math.round(gymBrand(gym).stars*10),{activity:true}); /* brand exposure on signing */
      if(o.signing){gym.treasury=(gym.treasury||0)-o.signing;me.purse=(me.purse||0)+o.signing;}
      for(const other of db.offers)if(other!==o&&other.fighterId===me.id&&other.status==='open')other.status='closed';
-     wire(`✍️ SIGNED — ${me.name} joins ${gym.name} for ${PRO_CONTRACT_FIGHTS} fights (${PRO_GYM_CUT}% of purse to gym treasury, show/win purse per card). After fight ${PRO_CONTRACT_FIGHTS}: re-sign or independent market.`);discordEvent('pro_promotion',me,`✍️ SIGNED — ${me.name} joins ${gym.name} as a professional fighter on a ${PRO_CONTRACT_FIGHTS}-fight contract!`,['Pro Fighter']);}
+     await saveCritical();return redirect(res,'/celebration/'+me.contract.celebrationId);}
    else o.status='declined';
    await saveCritical();return redirect(res,'/free-agency');}
   if(p==='/awards'){
@@ -3936,7 +4100,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const trainLeft=3-(f.trainDay===today?f.trainCount||0:0),gym=gymOf(f),myGym=db.gyms.find(g=>!g.local&&g.ownerFighterId===f.id)||null;
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
    const journey=regionalJourney(f),proApp=(db.proApplications||[]).find(a=>a.fighterId===f.id&&a.status==='pending');
-   return send(res,200,layout('My Fighter',user,`${christmasRepHtml(f)}
+   return send(res,200,layout('My Fighter',user,`${unseenCelebrationHtml(f)}${christmasRepHtml(f)}
    <section class="hero dash"><div class="fighter-hero">${pixelSVG(f,240)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span>
    <span class="fighter-meta muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(f.build)}</span></div>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
@@ -3944,7 +4108,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
-   <div class="chips">${chip(phaseOf(f),'gold')}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
+   <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
    <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🎄 Christmas Card · Fri Dec 25, 8:00 PM CT</h3><p class="muted"><b>${christmasCountdown()}</b> · Approach locks Dec 25, 6:00 PM CT. ${f.pro?'You are Pro — Regional walk-ons are for newcomers now.':regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
    <div class="card gold"><h3>${f.pro?'⬆️ Professional Fighter':'🥋 Regional Journey → Apply Pro'}</h3>
@@ -3961,6 +4125,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     :journey.complete?'<form method="post" action="/apply-pro"><button class="btn">⬆️ Apply to Become Pro</button></form>'
     :'<p class="muted">One Regional bout per day (resets 5:00 PM CT). Finish the journey and the Pro application opens here.</p>'}`}</div>
    ${repTierHtml(f)}
+   ${careerTimelineHtml(f)}
    ${fxpShopHtml(f)}
    <div class="card"><h3>Today's camp</h3><div class="checklist">
    <div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>
@@ -4193,10 +4358,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(f.giftedGym&&!f.giftedGymClaimed){
      const g=launchGymFromTemplate(f,{...branding,gifted:true});
      audit(user.email,'keys handover '+g.name);await saveCritical();
-     return send(res,200,layout('Keys handed over',user,`<div class="card narrow" style="border-top:6px solid ${esc(g.color)}"><h1>🔑 ${esc(g.logo)} ${esc(g.name)}</h1>
-     <p><b>The keys are yours, ${esc(f.name)}.</b> ${esc(g.templateName||'Your gym')} was only a shell — now branded your way with your elected <b>${esc(g.specialty)}</b> specialty, facilities ${esc(g.facilities.join(', '))}, <b>${money(g.treasury)} founding treasury</b>. Change specialty anytime from your dashboard.</p>
-     <p>Losers from the Christmas Card are in the 12-hour silent auction. Bid sealed (${money(AUCTION_MIN)}–${money(AUCTION_MAX)} treasury escrow) for exactly one fighter on a ${PRO_CONTRACT_FIGHTS}-fight contract (${PRO_GYM_CUT}% of purse to your treasury) and Sponsor Wars ${sponsorWarsActive()?'is active — sponsors are battling for gyms like yours':'activates automatically when winners are announced'}.</p>
-     <p><a class="btn" href="/auction">🔨 Bid in the silent auction</a> <a class="btn ghost" href="/gyms">🏟️ See the gyms</a></p></div>`));}
+     return redirect(res,'/celebration/'+g.celebrationId);}
    if(db.applications.some(a=>a.fighterId===f.id&&a.status==='pending'))return errPage(res,user,'Application already pending founder review. Funds reserved.','/dashboard');
    if(tpl){tpl.status='reserved';tpl.reservedForFighterId=f.id;}
    db.applications.push({id:nid(),fighterId:f.id,gymName,logo:branding.logo,color:branding.color,templateKey:branding.templateKey,specialty:branding.specialty,status:'pending',reserved:75000,gifted:false,at:new Date().toISOString()});
@@ -4499,7 +4661,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      if(lot&&g&&!g.local){lot.currentBid=(lot.currentBid||1)+1;lot.leaderGymId=g.id;lot.bids.push({gymId:g.id,bid:lot.currentBid,at:new Date().toISOString()});audit(user.email,'draft bid '+lot.fighterName);}}
    if(p==='/admin/draft-close'){const lot=db.draftLots.find(l=>l.id===+b.lotId&&l.status==='open');
      if(lot){lot.status='closed';const f=db.fighters.find(x=>x.id===lot.fighterId),g=db.gyms.find(x=>x.id===lot.leaderGymId);
-       if(f&&g){signFighterToGym(f,g,'draft');wire(`📝 DRAFT — ${f.name} drafted to ${g.name} for ${lot.currentBid} pts on a ${PRO_CONTRACT_FIGHTS}-fight contract (${PRO_GYM_CUT}% purse to gym treasury).`);discordEvent('pro_promotion',f,`📝 DRAFTED — ${f.name} joins ${g.name} (${lot.currentBid} pts) as a professional fighter on a ${PRO_CONTRACT_FIGHTS}-fight contract!`,['Pro Fighter']);}
+       if(f&&g){signFighterToGym(f,g,'draft',{detail:`Drafted for ${lot.currentBid} pts`});}
        audit(user.email,'draft close '+lot.fighterName);}}
    if(p==='/admin/wipe'){
      if(b.confirm!=='WIPE BETA')return errPage(res,user,'Type WIPE BETA exactly to wipe.','/admin');
