@@ -238,7 +238,7 @@ async function initDB(){
   console.log('DB: JSON file at',DB_PATH);
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';});db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -365,8 +365,7 @@ const CALLOUT_REASONS={ranking:'Ranking — I want your spot',rematch:'Rematch �
 const CALLOUT_EXPIRY_MS=24*3600e3,CALLOUT_PAIR_COOLDOWN_MS=48*3600e3,CALLOUT_FIGHT_COOLDOWN_MS=24*3600e3;
 function divisionRank(f){
  const list=db.fighters.filter(x=>!x.retired&&x.division===f.division)
-  .sort((a,b)=>((b.elo||1000)-(a.elo||1000))||((b.wins||0)-(a.wins||0))||((a.losses||0)-(b.losses||0))
-   ||String(a.createdAt||'').localeCompare(String(b.createdAt||''))||a.name.localeCompare(b.name));
+  .sort(eloSort); /* rankings are Elo only — Rep/Fans never move them */
  const i=list.findIndex(x=>x.id===f.id);return i<0?null:i+1;}
 function repTierIndex(f){let idx=0;REP_TIERS.forEach((t,i)=>{if((f?.reputation||0)>=t.min)idx=i;});return idx;}
 function calloutFairness(me,target){
@@ -429,7 +428,7 @@ const cooldownText=until=>new Date(until).toLocaleString('en-US',{timeZone:TZ,we
 function refundCalloutEscrow(c,why){
  const caller=db.fighters.find(f=>f.id===c.fromId);
  if(caller&&c.escrowFrom&&!c.escrowRefunded){
-  caller.reputation=(caller.reputation||0)+c.escrowFrom;
+  addRep(caller,c.escrowFrom,{legacyAmt:0});
   c.escrowRefunded=true;c.refundedAt=new Date().toISOString();c.refundWhy=why;}
  return caller;}
 function ensureRealCallouts(){
@@ -466,13 +465,13 @@ function settleCalloutStake(A,B,winner,fightKey){
  const stake=c.stake||0,caller=db.fighters.find(f=>f.id===c.fromId),target=db.fighters.find(f=>f.id===c.toId);
  c.status='settled';c.settledAt=new Date().toISOString();c.resolvedAt=c.settledAt;c.fightKey=fightKey||null;
  if(winner){
-  winner.reputation=(winner.reputation||0)+stake*2;
+  addRep(winner,stake*2,{legacyAmt:stake});touchActivity(winner);
   c.winnerId=winner.id;c.winnerName=winner.name;
   c.detail=`${winner.name} takes the callout stakes: +${stake*2} Rep (${stake} + ${stake} matched).`;
   wire(`⭐ CALLOUT STAKES SETTLED — ${winner.name} takes both stakes, +${stake*2} Rep. ${c.fromName} vs ${c.toName} smoke is paid in full.`);
  }else{
-  if(caller)caller.reputation=(caller.reputation||0)+stake;
-  if(target)target.reputation=(target.reputation||0)+stake;
+  if(caller)addRep(caller,stake,{legacyAmt:0});
+  if(target)addRep(target,stake,{legacyAmt:0});
   c.winnerId=null;c.winnerName=null;
   c.detail=`Draw — both ${stake} Rep stakes refunded.`;
   wire(`⭐ CALLOUT STAKES REFUNDED — ${c.fromName} vs ${c.toName} drew, both ${stake} Rep stakes go back.`);}
@@ -523,14 +522,14 @@ const chicagoDate=()=>new Date().toLocaleDateString('en-CA',{timeZone:TZ});
 const WHEEL_DAYS=['2026-12-24','2026-12-25'];
 const WHEEL_PRIZES=[{label:'+5 FXP',w:30,apply:f=>f.fxp=(f.fxp||0)+5},{label:'+10 FXP',w:20,apply:f=>f.fxp=(f.fxp||0)+10},
 {label:'$1,000 purse money',w:20,apply:f=>f.purse=(f.purse||0)+1000},{label:'$2,500 purse money',w:12,apply:f=>f.purse=(f.purse||0)+2500},
-{label:'$5,000 purse money',w:6,apply:f=>f.purse=(f.purse||0)+5000},{label:'+3 Reputation',w:5,apply:f=>f.reputation=(f.reputation||0)+3},
-{label:'+50 Fans',w:4,apply:f=>f.fans=(f.fans||0)+50},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{f.earlyGymAdoption=true;f.gymEligible=true;}}];
+{label:'$5,000 purse money',w:6,apply:f=>f.purse=(f.purse||0)+5000},{label:'+3 Reputation',w:5,apply:f=>addRep(f,3)},
+{label:'+50 Fans',w:4,apply:f=>addFans(f,50)},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{f.earlyGymAdoption=true;f.gymEligible=true;}}];
 /* Christmas Day wheel: raised rewards, unlocked only at 10 signed fighters.
    Early Gym Adoption stays the best and rarest prize on the wheel. */
 const WHEEL_PRIZES_CHRISTMAS=[{label:'+15 FXP',w:28,apply:f=>f.fxp=(f.fxp||0)+15},{label:'+25 FXP',w:20,apply:f=>f.fxp=(f.fxp||0)+25},
 {label:'$2,500 purse money',w:20,apply:f=>f.purse=(f.purse||0)+2500},{label:'$5,000 purse money',w:13,apply:f=>f.purse=(f.purse||0)+5000},
-{label:'$10,000 purse money',w:7,apply:f=>f.purse=(f.purse||0)+10000},{label:'+5 Reputation',w:5,apply:f=>f.reputation=(f.reputation||0)+5},
-{label:'+100 Fans',w:4,apply:f=>f.fans=(f.fans||0)+100},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{f.earlyGymAdoption=true;f.gymEligible=true;}}];
+{label:'$10,000 purse money',w:7,apply:f=>f.purse=(f.purse||0)+10000},{label:'+5 Reputation',w:5,apply:f=>addRep(f,5)},
+{label:'+100 Fans',w:4,apply:f=>addFans(f,100)},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{f.earlyGymAdoption=true;f.gymEligible=true;}}];
 const CHRISTMAS_GOAL=10;
 const signedFighters=()=>db.fighters.filter(f=>!f.retired).length;
 const christmasGoalMet=()=>signedFighters()>=CHRISTMAS_GOAL;
@@ -545,7 +544,7 @@ function creditInvite(newUser,ref){
  newUser.referredBy=inviter.discord;newUser.referredAt=new Date().toISOString();
  inviter.invites=(inviter.invites||0)+1;
  const f=db.fighters.find(x=>x.userId===inviter.id&&!x.retired);
- if(f){f.invites=(f.invites||0)+1;f.fans=(f.fans||0)+10;}
+ if(f){f.invites=(f.invites||0)+1;addFans(f,10);}
  wire(`🎟️ INVITE — @${inviter.discord} brought @${newUser.discord} into UVC (${inviter.invites} invite${inviter.invites===1?'':'s'}).`);
  audit(newUser.email,'referred by @'+inviter.discord);return inviter;}
 /* Regional gate: ONE walk-on per day, reset 5:00 PM America/Chicago.
@@ -608,15 +607,21 @@ const ownsGym=f=>db.gyms.some(g=>!g.local&&g.ownerFighterId===f.id);
    access: purse bonus % on every paid bout (gym cut applies to the
    boosted total), Fans gain bonus, Sponsor Wars score for your gym,
    press-stake cap, and main-event / title-shot eligibility. */
+/* Fighter Rep = STAR POWER, not skill. Skill is OVR + Elo ranking;
+   Rep is how much the room cares. It never moves a ranking — it
+   breaks card-placement and title-shot ties among contenders, and
+   converts to purse %, merch price, walkout production, sponsor
+   score and press-stake cap. Current Rep is HEAT: it soft-decays
+   when a fighter goes quiet. Legacy Rep is permanent (HOF track). */
 const REP_TIERS=[
- {min:0,name:'Prospect',purseBonus:0,sponsorPts:0,stakeCap:5,unlocks:'Callouts + press Rep stake (up to 5)'},
- {min:5,name:'Local Name',purseBonus:0,sponsorPts:5,stakeCap:5,unlocks:'Co-main consideration · sponsor interest begins'},
- {min:10,name:'Rising Star',purseBonus:5,sponsorPts:10,stakeCap:5,unlocks:'+5% purse bonus · featured-bout eligible'},
- {min:20,name:'Contender',purseBonus:10,sponsorPts:20,stakeCap:6,unlocks:'+10% purse · main-event eligible · press stake up to 6'},
- {min:35,name:'Star',purseBonus:15,sponsorPts:35,stakeCap:7,unlocks:'+15% purse · title-shot eligible · press stake up to 7'},
- {min:50,name:'Headliner',purseBonus:20,sponsorPts:50,stakeCap:8,unlocks:'+20% purse · main-event priority · press stake up to 8'},
- {min:75,name:'Icon',purseBonus:25,sponsorPts:75,stakeCap:9,unlocks:'+25% purse · Hall of Fame track · press stake up to 9'},
- {min:100,name:'Legend',purseBonus:30,sponsorPts:100,stakeCap:10,unlocks:'+30% purse · legacy headliner · press stake up to 10'}];
+ {min:0,name:'Prospect',purseBonus:0,sponsorPts:0,stakeCap:5,merchPrice:500,walkout:'House lights walkout',mainEvent:false,titleShot:false,unlocks:'Callouts + press Rep stake (up to 5) · $500 poster'},
+ {min:5,name:'Local Name',purseBonus:0,sponsorPts:5,stakeCap:5,merchPrice:550,walkout:'Named walkout intro',mainEvent:false,titleShot:false,unlocks:'Co-main consideration · sponsor interest begins · $550 poster'},
+ {min:10,name:'Rising Star',purseBonus:5,sponsorPts:10,stakeCap:5,merchPrice:650,walkout:'Spotlight walkout',mainEvent:false,titleShot:false,unlocks:'+5% purse · featured-bout eligible · $650 poster'},
+ {min:20,name:'Contender',purseBonus:10,sponsorPts:20,stakeCap:6,merchPrice:750,walkout:'Contender walkout package',mainEvent:true,titleShot:false,unlocks:'+10% purse · MAIN-EVENT eligible · press stake 6 · $750 poster'},
+ {min:35,name:'Star',purseBonus:15,sponsorPts:35,stakeCap:7,merchPrice:900,walkout:'Star walkout package',mainEvent:true,titleShot:true,unlocks:'+15% purse · TITLE-SHOT eligible (Rep breaks contender ties) · press stake 7 · $900 poster'},
+ {min:50,name:'Headliner',purseBonus:20,sponsorPts:50,stakeCap:8,merchPrice:1100,walkout:'Headliner production walkout',mainEvent:true,titleShot:true,unlocks:'+20% purse · main-event priority · press stake 8 · $1,100 poster'},
+ {min:75,name:'Icon',purseBonus:25,sponsorPts:75,stakeCap:9,merchPrice:1400,walkout:'Icon arena walkout',mainEvent:true,titleShot:true,unlocks:'+25% purse · Hall of Fame track · press stake 9 · $1,400 poster'},
+ {min:100,name:'Legend',purseBonus:30,sponsorPts:100,stakeCap:10,merchPrice:1800,walkout:'Legacy headliner walkout',mainEvent:true,titleShot:true,unlocks:'+30% purse · legacy headliner · press stake 10 · $1,800 poster'}];
 function repTier(f){const rep=Math.max(0,f?.reputation||0);let t=REP_TIERS[0];
  for(const x of REP_TIERS)if(rep>=x.min)t=x;return t;}
 function nextRepTier(f){const rep=Math.max(0,f?.reputation||0);
@@ -627,12 +632,15 @@ function repTierHtml(f){const t=repTier(f),n=nextRepTier(f),rep=Math.max(0,f.rep
  return `<div class="card gold" id="rep-tiers"><h3>⭐ Rep Tier — ${esc(t.name)} (${rep} Rep)</h3>
  <div class="bar big-bar"><i data-w="${pct}"></i></div>
  <p>${n?`<b>${n.min-rep} Rep</b> to <b>${esc(n.name)}</b> (${n.min} Rep): ${esc(n.unlocks)}.`:'Top tier reached.'}</p>
- <p class="muted">Now: <b>+${t.purseBonus}% purse bonus</b> on paid bouts · +${t.purseBonus}% Fans gain · ${t.sponsorPts} Sponsor Wars pts for your gym · press stake cap ${t.stakeCap}. ${esc(t.unlocks)}.</p>
- <p class="muted">Earn Rep: win +3 / loss +1 on paid bouts (bracket extra on top), callout stakes are escrowed and matched (winner takes both, no Rep for posting/accepting), ducking a fair callout −1, press conference stake 1–${t.stakeCap} (win the room = double back), Media camp +1. Rep on the line also sets card placement — higher stakes, higher placement.</p></div>`;}
-function repTiersTableHtml(){return `<section class="card" id="rep-tiers"><h2>⭐ Rep structure &amp; economics</h2>
- <p class="muted">Rep is earned and staked, never bought. Tiers pay: purse bonus on every paid bout (gym 10% cut applies to the boosted total), Fans gain bonus, Sponsor Wars score for your gym, higher press-stake cap, main-event and title-shot eligibility.</p>
+ <p class="muted">Now: <b>+${t.purseBonus}% purse bonus</b> on paid bouts · +${t.purseBonus}% Fans gain · ${t.sponsorPts} Sponsor Wars pts for your gym · press stake cap ${t.stakeCap} · poster ${money(t.merchPrice)} · ${esc(t.walkout)}${t.mainEvent?' · main-event eligible':''}${t.titleShot?' · title-shot eligible':''}.</p>
+ <p><b>Perspective:</b> OVR/Elo is skill and ranking. Rep is <b>star power</b> — it never jumps you up the rankings, it sells the fight: card placement, purse %, merch price, sponsor eyes. Fans (${f.fans||0}, peak ${f.peakFans||f.fans||0}) are <b>audience money</b>: gate share, merch, PPV FXP draw and sponsor score. Legacy Rep <b>${f.legacyRep||rep}</b> is permanent (Hall of Fame track); current Rep is heat.</p>
+ <p class="muted">Earn Rep: paid win +3 (+1 finish), loss +1 — but −1 for a main-event/title loss, callout stakes escrowed + matched (winner takes both, no Rep for posting/accepting), ducking a fair callout −1, press stake 1–${t.stakeCap} (win the room = double back), Media camp +1. <b>Soft decay:</b> no decay for 14 quiet days, then −1 Rep/week and Fans churn 2%/week down to a loyal core of half your peak. Fight, call out or do media to stay hot. Legacy Rep never decays.</p></div>`;}
+function repTiersTableHtml(){return `<section class="card" id="rep-tiers"><h2>⭐ Fighter Rep, Gym Rep &amp; Fans — how the money moves</h2>
+ <p><b>The loop:</b> win → Elo ranking + Rep heat + Fans → bigger card spot, purse %, merch and sponsor value → gym treasury → upgrades (equipment, recovery, film, branding) → better training and scouting → win again.</p>
+ <p class="muted"><b>Fighter Rep = star power, not skill.</b> Rankings are Elo only; Rep never jumps a ranking. Rep breaks card-placement ties (stake on the line first, then star power) and title-shot ties among top contenders, and pays purse bonus (gym 10% cut on the boosted total), Fans-gain bonus, merch poster price, walkout production, Sponsor Wars score and press-stake cap. <b>Gym Rep = brand trust, not facilities:</b> stars from wins, roster star power, fans, facilities/upgrades, sponsor and retention — it buys sponsor score, equipment discounts, deeper scouting, bigger signing-bonus caps and free-agent pull. <b>Fans = audience money, not vanity:</b> gate pool split by fans share, poster/merch demand, PPV viewer FXP draw, sponsor score, and Branding multiplies all of it.</p>
+ <p class="muted"><b>Soft decay, no punishment spiral:</b> fighter Rep holds 14 quiet days, then −1/week; Fans churn 2%/week to a loyal core of 50% of peak; Legacy Rep is permanent. Gym stars cool if upkeep is missed, fighters leave, the sponsor term ends, or no roster fighter wins for 3+ weeks — upgrades slow the cooling.</p>
  ${REP_TIERS.map(t=>`<div class="slotrow"><span><b>${esc(t.name)}</b> <span class="muted">${t.min}+ Rep · ${esc(t.unlocks)}</span></span><b>+${t.purseBonus}% purse</b></div>`).join('')}
- <p class="muted">Earn: paid-bout win +3 / loss +1, bracket/card Rep extra, callout stake escrowed + matched, winner takes both (no Rep for posting/accepting), duck a fair callout −1, press stake win = double back (lose = stake gone), Media camp +1, Christmas/wheel gifts. Total Rep staked between two fighters is card weight: highest stakes earn highest placement.</p></section>`;}
+ <p class="muted">Earn: paid win +3 (+1 finish), loss +1 (−1 only for main-event/title losses), bracket/card Rep extra, callout stake escrowed + matched, winner takes both (no Rep for posting/accepting), duck a fair callout −1, press stake win = double back (lose = stake gone), Media camp +1, Christmas/wheel gifts. Card weight: Rep staked on the line first, then combined star power (Rep + Fans), then Elo.</p></section>`;}
 
 /* ---------- Gym upgrades: treasury spend, facility levels, boosts, upkeep ----------
    Four tracks, levels 0–3. Owner buys from gym treasury; weekly upkeep
@@ -647,7 +655,7 @@ const GYM_UPGRADES={
  film:{name:'Film Room / Scouting Lab',icon:'🎥',facility:'Film room',
   boosts:['Peek lowest attribute','Peek lowest 3 + camp/gameplan tendency','Full group averages + suggested gameplan']},
  branding:{name:'Branding & Fan Zone',icon:'📣',facility:'Fan zone',
-  boosts:['+15 Sponsor Wars score · merch Fans up','+30 Sponsor Wars score · merch Fans up','+45 Sponsor Wars score · merch Fans up']}};
+  boosts:['+15 Sponsor Wars score · Fans count +25% to sponsors · merch Fans up','+30 Sponsor Wars score · Fans count +50% to sponsors · merch Fans up','+45 Sponsor Wars score · Fans count +75% to sponsors · merch Fans up']}};
 const GYM_UPGRADE_COSTS=[5000,12500,25000]; /* to Lv1, Lv2, Lv3 */
 function ensureGymUpgrades(g){if(!g||g.local)return g;
  g.upgrades=g.upgrades||{};
@@ -702,13 +710,101 @@ function gymUpgradesHtml(g,viewerFighter){
  ensureGymUpgrades(g);assessGymUpkeep(g,'gym check');
  const isOwner=viewerFighter&&g.ownerFighterId===viewerFighter.id;
  const upkeep=gymUpkeepPerWeek(g);
+ const brand=gymBrand(g);
  return `<div class="card" id="upgrades"><h3>🏗️ ${esc(g.logo||'🏟️')} ${esc(g.name)} — Gym Upgrades</h3>
  <p>Treasury <b>${money(g.treasury)}</b> · Weekly upkeep <b>${money(upkeep)}</b> (base $500 + $250/upgrade level + $100/roster spot over 2)${g.arrearsAmount?` · <b>Arrears ${money(g.arrearsAmount)}</b> (${g.arrears} missed week${g.arrears===1?'':'s'}) — boosts suspended until paid`:''}</p>
- ${Object.entries(GYM_UPGRADES).map(([key,u])=>{const lvl=g.upgrades[key]||0,next=lvl<3?GYM_UPGRADE_COSTS[lvl]:null;
-  return `<div class="slotrow"><span>${u.icon} <b>${esc(u.name)}</b> Lv${lvl}/3<br><span class="muted">${lvl?esc(u.boosts[lvl-1]):'Not built'}${next?` · Next: ${esc(u.boosts[lvl])}`:' · Maxed'}</span></span>
+ <p><b>Gym Rep ${stars(brand.stars)} — brand trust.</b> ${brand.equipmentDiscount?`Equipment vendor discount <b>${brand.equipmentDiscount}%</b> · `:''}Sponsor score +${brand.sponsorPts} from brand · signing-bonus cap ${money(brand.signingCap)} · free-agent pull ${brand.attraction}${brand.scoutBonus?' · scouting peek +1 Film Room level from brand':''}. Stars come from wins, roster Rep/Fans, facilities, sponsor and retention; they cool on missed upkeep, departures, sponsor term ending, or 3+ winless weeks (upgrades slow cooling).</p>
+ ${Object.entries(GYM_UPGRADES).map(([key,u])=>{const lvl=g.upgrades[key]||0,next=lvl<3?gymUpgradeCost(g,key):null,list=lvl<3?GYM_UPGRADE_COSTS[lvl]:null;
+  return `<div class="slotrow"><span>${u.icon} <b>${esc(u.name)}</b> Lv${lvl}/3<br><span class="muted">${lvl?esc(u.boosts[lvl-1]):'Not built'}${next?` · Next: ${esc(u.boosts[lvl])}`:' · Maxed'}${next&&next<list?` · brand discount: <s>${money(list)}</s> ${money(next)}`:''}</span></span>
   ${isOwner&&next?`<form method="post" action="/gym-upgrade"><input type="hidden" name="track" value="${key}"><button class="btn small" ${(g.treasury||0)<next?'disabled':''}>Upgrade ${money(next)}</button></form>`:`<b>${next?money(next):'MAX'}</b>`}</div>`;}).join('')}
  ${isOwner&&g.arrearsAmount?`<form method="post" action="/gym-upkeep"><button class="btn small">Pay arrears ${money(Math.min(g.treasury||0,g.arrearsAmount))} from treasury</button></form>`:''}
  <p class="muted">Owner spends treasury; boosts apply to gym owner + signed members. Upkeep assessed on week rollover. Miss it and boosts suspend until arrears clear.</p></div>`;}
+
+/* ---------- Rep / Gym Rep / Fans economy (rebuild, Dec 24) ----------
+   Fighter Rep = star power (heat, soft-decays; Legacy Rep permanent).
+   Gym Rep = brand trust (stars). Fans = audience money (peak tracked,
+   loyal core = 50% of peak). Rankings stay Elo-only: Rep/Fans break
+   card and title-shot ties, they never move a ranking. */
+const DAY_MS=864e5;
+function ensureFighterEconomy(f){
+ if(!f)return f;
+ f.reputation=Math.max(0,Math.round(f.reputation||0));
+ f.fans=Math.max(0,Math.round(f.fans||0));
+ if(f.legacyRep===undefined)f.legacyRep=f.reputation;
+ f.legacyRep=Math.max(f.legacyRep||0,f.reputation);
+ f.peakFans=Math.max(f.peakFans||0,f.fans);
+ if(!f.lastActiveAt)f.lastActiveAt=f.createdAt||new Date().toISOString();
+ return f;}
+function touchActivity(f,at){if(!f)return;ensureFighterEconomy(f);
+ f.lastActiveAt=at||new Date().toISOString();
+ f.decayAnchorAt=f.lastActiveAt;f.repDecayWeeks=0;f.fanDecayWeeks=0;}
+function addRep(f,amt,opts={}){if(!f||!amt)return f?.reputation||0;
+ ensureFighterEconomy(f);
+ f.reputation=Math.max(0,(f.reputation||0)+amt);
+ const legacyAmt=opts.legacyAmt!==undefined?opts.legacyAmt:Math.max(0,amt);
+ if(legacyAmt>0)f.legacyRep=(f.legacyRep||0)+legacyAmt;
+ f.legacyRep=Math.max(f.legacyRep||0,f.reputation);
+ if(opts.activity!==false&&amt>0)touchActivity(f);
+ return f.reputation;}
+function addFans(f,amt,opts={}){if(!f||!amt)return f?.fans||0;
+ ensureFighterEconomy(f);
+ f.fans=Math.max(0,(f.fans||0)+amt);
+ f.peakFans=Math.max(f.peakFans||0,f.fans);
+ if(opts.activity)touchActivity(f);
+ return f.fans;}
+/* Soft decay: 14 quiet days free, then -1 Rep/week; Fans churn
+   2%/week after 7 quiet days down to loyal core (50% of peak).
+   Legacy Rep never decays. Idempotent per activity anchor. */
+function applyRepFanDecay(now=Date.now()){
+ let changed=0;
+ for(const f of db.fighters){
+  if(f.retired)continue;ensureFighterEconomy(f);
+  const anchor=Date.parse(f.lastActiveAt||f.createdAt||0)||now;
+  if(f.decayAnchorAt!==f.lastActiveAt){f.decayAnchorAt=f.lastActiveAt;f.repDecayWeeks=f.repDecayWeeks||0;f.fanDecayWeeks=f.fanDecayWeeks||0;}
+  const quiet=now-anchor;
+  const repWeeks=quiet>14*DAY_MS?Math.floor((quiet-14*DAY_MS)/(7*DAY_MS))+1:0;
+  while((f.repDecayWeeks||0)<repWeeks){f.repDecayWeeks=(f.repDecayWeeks||0)+1;
+   if((f.reputation||0)>0){f.reputation--;changed++;}}
+  const fanWeeks=quiet>7*DAY_MS?Math.floor((quiet-7*DAY_MS)/(7*DAY_MS))+1:0;
+  const core=Math.ceil((f.peakFans||0)*0.5);
+  while((f.fanDecayWeeks||0)<fanWeeks){f.fanDecayWeeks=(f.fanDecayWeeks||0)+1;
+   if((f.fans||0)>core){f.fans=Math.max(core,(f.fans||0)-Math.max(1,Math.ceil((f.fans||0)*0.02)));changed++;}}}
+ if(changed)saveDB();
+ return changed;}
+function merchPriceFor(f){return repTier(f).merchPrice;}
+function starPower(f){return (f?.reputation||0)+Math.round((f?.fans||0)/50);}
+/* Gym brand perks from stars. Equipment discount is vendor pricing
+   on the Training Equipment track; brand also deepens scouting at
+   4+ stars, caps free-agency signing bonuses, and pulls free agents. */
+function gymBrand(g){
+ if(!g||g.local)return{stars:2.5,sponsorPts:50,equipmentDiscount:0,scoutBonus:0,signingCap:5000,attraction:50};
+ recomputeGymRep(g);
+ const starsV=g.reputation||0.5;
+ const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
+ const fans=roster.reduce((a,f)=>a+(f.fans||0),0);
+ return{stars:starsV,
+  sponsorPts:Math.round(starsV*20),
+  equipmentDiscount:starsV>=4.5?20:starsV>=4?15:starsV>=3?10:starsV>=2?5:0,
+  scoutBonus:starsV>=4?1:0,
+  signingCap:Math.round(2500+starsV*2500),
+  attraction:Math.round(starsV*20+fans/100+(g.sponsor?15:0)+gymTotalUpgradeLevels(g)*2)};}
+function gymUpgradeCost(g,key){
+ ensureGymUpgrades(g);const lvl=g.upgrades[key]||0;
+ if(lvl>=3)return null;
+ const list=GYM_UPGRADE_COSTS[lvl];
+ if(key!=='equipment')return list;
+ const d=gymBrand(g).equipmentDiscount;
+ return Math.round(list*(100-d)/100/100)*100;}
+/* Title-shot tiebreak: ranking (Elo) picks the contender pool,
+   Rep breaks the tie among near-equal contenders. Rep alone never
+   jumps a fighter over a clearly higher-ranked contender. */
+function titleContender(list,champ){
+ const cands=list.filter(f=>f!==champ);
+ if(!cands.length)return null;
+ const best=cands[0],bestElo=best.elo||1000;
+ const pool=cands.slice(0,4).filter(f=>(bestElo-(f.elo||1000))<=25);
+ return pool.slice().sort((a,b)=>((b.reputation||0)-(a.reputation||0))||((b.elo||1000)-(a.elo||1000)))[0]||best;}
+const eloSort=(a,b)=>((b.elo||1000)-(a.elo||1000))||String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.name).localeCompare(String(b.name));
 
 
 /* ---------- FXP shop: Fighter Exposure is spendable ----------
@@ -751,8 +847,9 @@ function gymScoutAccess(user){
  const gym=db.gyms.find(g=>!g.local&&(g.ownerFighterId===me.id||
   (me.gymId===g.id&&hasActiveContract(me))));
  if(!gym)return null;
- return{me,gym,role:gym.ownerFighterId===me.id?'owner':'member',
-  filmLevel:gymUpgradeLevel(gym,'film')};}
+ const brand=gymBrand(gym);
+ return{me,gym,role:gym.ownerFighterId===me.id?'owner':'member',brand,
+  filmLevel:Math.min(3,gymUpgradeLevel(gym,'film')+brand.scoutBonus)};}
 function weakAttrs(f,n=3){return ALL_ATTRS.map(a=>({a,v:f.attrs?.[a]??30}))
  .sort((x,y)=>x.v-y.v).slice(0,n);}
 function scoutSuggestion(f){const w=weakGroup(f);
@@ -787,6 +884,8 @@ function signFighterToGym(f,gym,source){
   cut:PRO_GYM_CUT,status:'active',source:source||'free-agency',at:new Date().toISOString()};
  gym.roster=[...new Set([...(gym.roster||[]),f.id])];return f.contract;}
 function releaseFighterToFreeAgency(f,reason){
+ const oldGym=db.gyms.find(g=>!g.local&&g.id===f.gymId);
+ if(oldGym){oldGym.departures=(oldGym.departures||0)+1;oldGym.lastDepartureAt=new Date().toISOString();}
  removeFromGymRosters(f);f.gymId=1;f.pro=true;f.freeAgent=true;f.freeAgentAt=new Date().toISOString();
  if(f.contract)f.contract={...f.contract,status:'completed',fightsLeft:0,completedAt:new Date().toISOString(),endReason:reason||'contract complete'};
  return f;}
@@ -995,7 +1094,9 @@ const GAMEPLANS=['Target head','Target body','Target legs','Defend takedown','Cl
 const WALKOUT_SONGS=['Arena Rock Anthem','Heavy Bass Walkout','Old School Hip-Hop','Metal Entrance','Cinematic Orchestra','Reggaeton Energy','Country Grit','Silent Assassin (no music)'];
 function sponsorScore(g,sp){const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
  const tendency=roster.filter(f=>f.campFocus===sp.tendency||(ATTRS[sp.tendency]&&attrAvg(f,sp.tendency)>=35)).length;
- return Math.round((g.specialty===sp.tendency||(g.specialty==='Counter Fighting'&&sp.tendency==='Defense & Movement')?25:0)+tendency*15+roster.reduce((a,f)=>a+(f.fans||0),0)/50+roster.reduce((a,f)=>a+(f.reputation||0),0)*2+roster.reduce((a,f)=>a+repTier(f).sponsorPts,0)+gymUpgradeLevel(g,'branding')*15+roster.reduce((a,f)=>a+(f.sponsorAttention||0),0)+(g.reputation||0)*20+roster.reduce((a,f)=>a+f.wins,0)*3);}
+ const branding=gymUpgradeLevel(g,'branding');
+ const fansPts=roster.reduce((a,f)=>a+(f.fans||0),0)/50*(1+branding*0.25); /* Fans are sponsor money; Branding amplifies */
+ return Math.round((g.specialty===sp.tendency||(g.specialty==='Counter Fighting'&&sp.tendency==='Defense & Movement')?25:0)+tendency*15+fansPts+roster.reduce((a,f)=>a+(f.reputation||0),0)*2+roster.reduce((a,f)=>a+repTier(f).sponsorPts,0)+branding*15+roster.reduce((a,f)=>a+(f.sponsorAttention||0),0)+gymBrand(g).sponsorPts+roster.reduce((a,f)=>a+f.wins,0)*3);}
 function sponsorStandings(sp){return db.gyms.filter(g=>!g.local).map(g=>({g,score:sponsorScore(g,sp)})).sort((a,b)=>b.score-a.score);}
 function ensureGymTemplates(){
  db.gymTemplates=db.gymTemplates||[];
@@ -1055,7 +1156,7 @@ function runSponsorWars(){ /* automatic only: sponsors battle, nobody assigns.
  for(const g of db.gyms.filter(g=>!g.local&&g.sponsor)){
   g.treasury=(g.treasury||0)+2500;g.sponsorFightsLeft=Math.max(0,(g.sponsorFightsLeft||3)-1);
   wire(`🤝 SPONSOR — ${g.sponsor} paid ${g.name} $2,500 camp support (${g.sponsorFightsLeft} fights left on term).`);
-  if(g.sponsorFightsLeft<=0){wire(`🤝 SPONSOR TERM ENDED — ${g.sponsor} leaves ${g.name}. Sponsor Wars battle again next card.`);g.sponsor=null;}}
+  if(g.sponsorFightsLeft<=0){wire(`🤝 SPONSOR TERM ENDED — ${g.sponsor} leaves ${g.name}. Brand cools until the next sponsor claims it. Sponsor Wars battle again next card.`);g.sponsor=null;g.sponsorEndedAt=new Date().toISOString();recomputeGymRep(g);}}
  for(const sp of SPONSORS){
   if(db.gyms.some(g=>g.sponsor===sp.name))continue;
   const leader=sponsorStandings(sp).find(x=>!x.g.sponsor);
@@ -1090,7 +1191,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-real-callouts';
+const SITE_VERSION='2026-12-24-rep-gym-fans-economy';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -1926,7 +2027,15 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
  f.elo=(f.elo||1000)+(won?24:r.winner==='draw'?0:-18);
  const repBonus=purse?repPurseBonus(f,purse):0;
  if(purse)purse=purse+repBonus; /* Rep tier purse bonus; gym cut on boosted total */
- let gymCut=0;if(purse){const gym=gymOf(f);gymCut=gym&&!gym.local?Math.round(purse*(PRO_GYM_CUT/100)):0;if(gymCut)gym.treasury=(gym.treasury||0)+gymCut;f.purse=(f.purse||0)+(purse-gymCut);f.careerEarnings=(f.careerEarnings||0)+purse;f.reputation=(f.reputation||0)+(won?3:1);const fanGain=(won?50:10)+(r.finish?25:0);f.fans=(f.fans||0)+fanGain+Math.round(fanGain*repTier(f).purseBonus/100);}
+ touchActivity(f);
+ let gymCut=0;if(purse){const gym=gymOf(f);gymCut=gym&&!gym.local?Math.round(purse*(PRO_GYM_CUT/100)):0;if(gymCut)gym.treasury=(gym.treasury||0)+gymCut;f.purse=(f.purse||0)+(purse-gymCut);f.careerEarnings=(f.careerEarnings||0)+purse;
+  /* Rep heat: win +3 (+1 finish), loss +1 for showing — except a
+     main-event/title loss costs -1 (spotlight cuts both ways). */
+  const repDelta=won?3+(r.finish?1:0):r.winner==='draw'?1:(opts.spotlight?-1:1);
+  addRep(f,repDelta);
+  const fanGain=(won?50:10)+(r.finish&&won?25:0)+(opts.spotlight?25:0);
+  addFans(f,fanGain+Math.round(fanGain*repTier(f).purseBonus/100));
+  if(gym&&!gym.local){gym.lastBoutAt=new Date().toISOString();if(won)gym.lastWinAt=gym.lastBoutAt;recomputeGymRep(g);}}
  const finishTxt=r.finish?` · ${r.finish.method} R${r.finish.round} ${clockFmt(r.finish.clock)}`:` · ${decisionText(r)}`;
  const dedTxt=(r.deductions||[]).length?` · deductions ${r.deductions.map(d=>`${d.fighter===0?f.name:oppName} -${d.points} R${d.round}`).join(', ')}`:'';
  const summary=`${f.name} ${won?'def.':r.winner==='opp'?'lost to':'drew'} ${oppName}${finishTxt} — scorecards ${scorecardsText(r)}${dedTxt}${purse?` · purse ${money(purse)}${repBonus?' (incl. '+money(repBonus)+' Rep tier bonus)':''}${gymCut?' · gym cut '+money(gymCut)+' ('+PRO_GYM_CUT+'% to gym treasury)':''}`:''}`;
@@ -2220,9 +2329,13 @@ function bracketPlan(){
  for(const m of matches){
   m.repOnLine=Math.max(0,+m.heat.repOnLine||0);
   m.rankingScore=(+m.a.elo||1000)+(+m.b.elo||1000);
-  m.placementScore=m.repOnLine*10000+m.rankingScore;
+  m.starScore=starPower(m.a.fighter)+starPower(m.b.fighter);
+  m.placementScore=m.repOnLine*10000+m.starScore*10+m.rankingScore/100;
  }
+ /* Placement: Rep staked on the line, then star power (Rep+Fans),
+    then Elo ranking. Pairings themselves stay ranking/weight based. */
  matches.sort((x,y)=>(x.repOnLine-y.repOnLine)
+  ||(x.starScore-y.starScore)
   ||(x.rankingScore-y.rankingScore)
   ||(Math.max(x.a.seed,x.b.seed)-Math.max(y.a.seed,y.b.seed))
   ||((x.smoke?1:0)-(y.smoke?1:0))
@@ -2247,7 +2360,7 @@ function buildChristmasBracket(){
  const plan=bracketPlan();
  if(!plan.ok)return{ok:false,missing:plan.missing};
  const matches=plan.matches.map(mo=>{const m=blankBracketMatch(mo.slot,'CARD',null,null);
-  m.cardLabel=mo.cardLabel;m.placement=mo.placement;m.substitution=!!mo.substitution;m.smoke=!!mo.heat.smoke;m.heat=mo.heat.heat;m.pressStake=mo.heat.pressStake;m.repOnLine=mo.repOnLine;m.rankingScore=mo.rankingScore;m.placementScore=mo.placementScore;
+  m.cardLabel=mo.cardLabel;m.placement=mo.placement;m.substitution=!!mo.substitution;m.smoke=!!mo.heat.smoke;m.heat=mo.heat.heat;m.pressStake=mo.heat.pressStake;m.repOnLine=mo.repOnLine;m.rankingScore=mo.rankingScore;m.starScore=mo.starScore;m.placementScore=mo.placementScore;
   m.aId=mo.a.fighter.id;m.aName=mo.a.fighter.name;m.aSeed=mo.a.seed;
   m.bId=mo.b.fighter.id;m.bName=mo.b.fighter.name;m.bSeed=mo.b.seed;return m;});
  const bye=plan.bye?{id:plan.bye.fighter.id,name:plan.bye.fighter.name,seed:plan.bye.seed,
@@ -2345,8 +2458,9 @@ function runBracketMatch(br,m){
     ?((r.stats[0].sigLand>r.stats[1].sigLand)?A:B):A;}
  const loser=advancer===A?B:A;
  const purseA=rw.show+(advancer===A?rw.win:0),purseB=rw.show+(advancer===B?rw.win:0);
- recordBout(A,B.name,r,'bracket',purseA,{opponent:B,announce:false,fightKey});
- recordBout(B,A.name,mirroredResult(r),'bracket',purseB,{opponent:A,announce:false,fightKey});
+ const spotlight=/main event/i.test(m.cardLabel||'');
+ recordBout(A,B.name,r,'bracket',purseA,{opponent:B,announce:false,fightKey,spotlight});
+ recordBout(B,A.name,mirroredResult(r),'bracket',purseB,{opponent:A,announce:false,fightKey,spotlight});
  settleCalloutStake(A,B,r.winner==='me'?A:r.winner==='opp'?B:null,fightKey);
  const bout=db.bouts.find(b=>b.fightKey===fightKey&&b.fighterId===A.id);
  m.boutId=bout?bout.id:null;
@@ -2360,8 +2474,8 @@ function runBracketMatch(br,m){
  A.fxp=(A.fxp||0)+fxpA;B.fxp=(B.fxp||0)+fxpB;m.fxp={[A.id]:fxpA,[B.id]:fxpB};
  const repA=(advancer===A?3:1)+(advancer===A?rw.repW:rw.repL),
        repB=(advancer===B?3:1)+(advancer===B?rw.repW:rw.repL);
- A.reputation=(A.reputation||0)+(advancer===A?rw.repW:rw.repL);
- B.reputation=(B.reputation||0)+(advancer===B?rw.repW:rw.repL);
+ addRep(A,advancer===A?rw.repW:rw.repL);
+ addRep(B,advancer===B?rw.repW:rw.repL);
  m.rep={[A.id]:repA,[B.id]:repB};
  wire(`🎄 CHRISTMAS CARD ${m.slot} (${m.cardLabel||rw.label}) — ${advancer.name} ${m.round==='CARD'?'wins and is gifted a gym':'advances'}${tiebreak?' on the tiebreak (drawn bout, Plan A points)':''}. Purse ${money(m.purse[advancer.id])} · +${advancer===A?fxpA:fxpB} FXP · +${advancer===A?repA:repB} Rep. ${loser.name}: ${money(m.purse[loser.id])} · +${loser===A?fxpA:fxpB} FXP · +${loser===A?repA:repB} Rep.`);
  /* Fatigue carries: end stamina becomes energy; advancer gets only a
@@ -2398,7 +2512,7 @@ function runBracketMatch(br,m){
  }else if(m.round==='F'){
   br.status='complete';br.completedAt=new Date().toISOString();
   br.finalWinnerId=advancer.id;br.finalWinnerName=advancer.name;
-  advancer.fans=(advancer.fans||0)+250;
+  addFans(advancer,250);
   const txt=`🎄 CHRISTMAS BRACKET FINAL — ${advancer.name} wins the final and takes the biggest purse and Rep of the night: ${money(advancer===A?purseA:purseB)} purse · +${advancer===A?fxpA:fxpB} FXP · +${advancer===A?repA:repB} Rep · +250 Fans. No belt, no crown — winners leave gifted a gym of their own to brand.`;
   wire(txt);discordEvent('major_fight',advancer,txt.slice(0,280),[]);
  }else br.status='running';
@@ -2679,12 +2793,43 @@ function boutPage(user,title,summary,r,me,opp){
  </details><p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/bracket">Bracket</a> <a class="btn ghost" href="/dashboard">My fighter</a></p></div>`);
 }
 
+/* Gym Rep = brand trust (0.5-5 stars, half-star steps). Earned from
+   roster wins, star power (Rep), audience (Fans), facilities and
+   upgrades, treasury health, sponsor and retention. Cools on missed
+   upkeep, recent departures, sponsor term ending, and 3+ weeks with
+   no roster win — upgrade levels slow the cooling. Local Gym fixed. */
 function recomputeGymRep(g){
- if(g.local){g.reputation=2.5;return;}
+ if(!g)return;if(g.local){g.reputation=2.5;return;}
+ ensureGymUpgrades(g);
  const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
- const wins=roster.reduce((s,f)=>s+f.wins,0);
- let rep=0.5+Math.min(2,wins*0.1)+Math.min(1,gymFacilitiesList(g).length*0.2)+Math.min(0.5,gymTotalUpgradeLevels(g)*0.1)+Math.min(0.5,(g.treasury||0)/200000)+(g.sponsor?0.5:0)-Math.min(1.5,(g.arrears||0)*0.5);
+ const wins=roster.reduce((s,f)=>s+(f.wins||0),0);
+ const rosterRep=roster.reduce((s,f)=>s+(f.reputation||0),0);
+ const rosterFans=roster.reduce((s,f)=>s+(f.fans||0),0);
+ const upgrades=gymTotalUpgradeLevels(g);
+ let rep=0.5
+  +Math.min(1.5,wins*0.1)
+  +Math.min(0.5,rosterRep/100)
+  +Math.min(0.5,rosterFans/2000)
+  +Math.min(0.5,gymFacilitiesList(g).length*0.1)
+  +Math.min(0.5,upgrades*0.1)
+  +Math.min(0.5,(g.treasury||0)/200000)
+  +(g.sponsor?0.5:0)
+  +Math.min(0.5,roster.length*0.1); /* retention / roster depth */
+ const now=Date.now();
+ rep-=Math.min(1.5,(g.arrears||0)*0.5); /* missed upkeep */
+ if(g.lastDepartureAt&&now-Date.parse(g.lastDepartureAt)<28*DAY_MS)rep-=0.25;
+ if(!g.sponsor&&g.sponsorEndedAt&&now-Date.parse(g.sponsorEndedAt)<14*DAY_MS)rep-=0.25;
+ const born=Date.parse(g.keysHandedOverAt||g.createdAt||0)||now;
+ const rosterIds=new Set(roster.map(f=>f.id));
+ let lastWin=Date.parse(g.lastWinAt||0)||0;
+ for(const b of db.bouts||[])if(rosterIds.has(b.fighterId)&&b.result==='W')
+  lastWin=Math.max(lastWin,Date.parse(b.at||0)||0);
+ const winlessWeeks=Math.floor((now-Math.max(lastWin,born))/(7*DAY_MS));
+ if(winlessWeeks>=3){
+  const cool=Math.min(1.5,(winlessWeeks-2)*0.25);
+  rep-=Math.max(0,cool-upgrades*0.05); /* upgrades slow cooling */}
  g.reputation=Math.max(0.5,Math.min(5,Math.round(rep*2)/2));
+ return g.reputation;
 }
 
 
@@ -2715,7 +2860,7 @@ const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,nam
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);if(user)user.isAdmin=isAdminUser(user);
- try{checkAuctionExpiry();
+ try{checkAuctionExpiry();try{applyRepFanDecay();}catch(e){console.error('rep decay',e.message);}
   if(req.method==='GET'&&url.searchParams.get('ref')&&!p.startsWith('/api/')){
    const ref=url.searchParams.get('ref').trim().replace(/^@/,'').slice(0,40);url.searchParams.delete('ref');
    const dest=p+(url.searchParams.toString()?'?'+url.searchParams.toString():'');
@@ -2838,7 +2983,7 @@ const server=http.createServer(async(req,res)=>{
    const rows=(card.bouts||[]).map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);if(!a||!b)return '';
     const wrow=f=>{const lim=FRAME[f.division]?.w[1];return `<div class="slotrow"><span>${esc(f.name)}</span><b>${f.weight} lb / ${lim} limit ${f.weight>lim?'⚠️ OVER':'✓'}</b></div>`;};
     return `<div class="card"><p class="eyebrow">${esc(bt.slot)} faceoff</p><h3>${esc(a.name)} vs ${esc(b.name)}</h3>
-    <p class="muted">🎵 ${esc(a.name)}: ${esc(a.walkoutSong||'not picked')} · ${esc(b.name)}: ${esc(b.walkoutSong||'not picked')}</p>${wrow(a)}${wrow(b)}
+    <p class="muted">🎵 ${esc(a.name)}: ${esc(a.walkoutSong||'not picked')} <span>(${esc(repTier(a).walkout)} · ⭐ ${a.reputation||0} Rep · 👥 ${a.fans||0} Fans)</span><br>🎵 ${esc(b.name)}: ${esc(b.walkoutSong||'not picked')} <span>(${esc(repTier(b).walkout)} · ⭐ ${b.reputation||0} Rep · 👥 ${b.fans||0} Fans)</span></p>${wrow(a)}${wrow(b)}
     ${bt.result?`<p>${esc(bt.result)}</p><p><a class="btn small" href="/callouts">🎤 Post-fight interview — call out next</a></p>`:''}</div>`;}).join('');
    const last=db.bouts[0];
    return send(res,200,layout('Fight Week',user,`<h1 class="page-title">🎤 Fight Week</h1><p class="lead">🎄 Christmas Card week — callouts tonight, weigh-in and walkouts Christmas Day. Card moved up from Saturday as our gift to the community.</p><p><b>${christmasCountdown()}</b></p>
@@ -2962,7 +3107,7 @@ const server=http.createServer(async(req,res)=>{
    const stake=Math.floor(+b.stake||0);
    if(stake<1)return errPage(res,user,'Stake at least 1 Rep — callouts without skin in the game are just spam.','/callouts');
    if(stake>stakeCap)return errPage(res,user,`Stake too big: max ${stakeCap} Rep here (your tier cap ${repTier(me).stakeCap}, your Rep ${me.reputation||0}, ${target.name} must be able to match with ${target.reputation||0} Rep).`,'/callouts');
-   me.reputation=(me.reputation||0)-stake; /* escrow: no Rep, no Fans for posting */
+   addRep(me,-stake,{activity:false});touchActivity(me); /* escrow: no Rep, no Fans for posting */
    const message=String(b.message||'You and me. Next card.').slice(0,180);
    const c=logCallout({direct:true,kind:'callout',fromId:me.id,toId:target.id,fromName:me.name,toName:target.name,
      message,reason,stake,escrowFrom:stake,status:'open',
@@ -2982,9 +3127,9 @@ const server=http.createServer(async(req,res)=>{
      const bookedMe=isBookedFighter(me.id,c.id),bookedFrom=isBookedFighter(from.id,c.id);
      if(bookedMe||bookedFrom)return errPage(res,user,`Cannot accept right now — ${bookedMe?'you are '+bookedMe:from.name+' is '+bookedFrom}. The callout stays open until it expires.`, '/callouts');
      if((me.reputation||0)<(c.stake||0))return errPage(res,user,`Matching takes ${c.stake} Rep in escrow and you have ${me.reputation||0}. Earn Rep first — the callout stays open until it expires.`,'/callouts');
-     me.reputation=(me.reputation||0)-(c.stake||0); /* matched escrow, no Rep paid for accepting */
+     addRep(me,-(c.stake||0),{activity:false});touchActivity(me);touchActivity(from); /* matched escrow, no Rep paid for accepting */
      c.status='accepted';c.escrowMatched=c.stake||0;c.acceptedAt=new Date().toISOString();c.bookedFor='next-card';
-     const fanGain=25+(c.stake||0)*10;me.fans=(me.fans||0)+fanGain;from.fans=(from.fans||0)+fanGain;
+     const fanGain=25+(c.stake||0)*10;addFans(me,fanGain);addFans(from,fanGain);
      c.detail=`Booked for the next card. ${c.stake}+${c.stake} Rep escrowed, winner takes ${(c.stake||0)*2}, draw refunds both. +${fanGain} Fans each for the smoke.`;
      logCallout({direct:true,kind:'accepted',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,
        message:'Accepted the callout — rivalry is on.',status:'accepted',
@@ -2997,7 +3142,7 @@ const server=http.createServer(async(req,res)=>{
      const penalty=(fair.ok&&!booked)?1:0;
      c.status='declined';c.resolvedAt=new Date().toISOString();
      refundCalloutEscrow(c,'declined');
-     if(penalty)me.reputation=Math.max(0,(me.reputation||0)-1);
+     if(penalty)addRep(me,-1,{activity:false}); /* ducking a fair callout cools heat */
      c.detail=penalty?`Declined a fair callout. -1 Rep. ${c.escrowFrom||0} Rep escrow refunded to ${from.name}.`
        :`Declined with no penalty (${booked?'already booked':'no longer a fair matchup'}). ${c.escrowFrom||0} Rep escrow refunded to ${from.name}.`;
      logCallout({direct:true,kind:'declined',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,
@@ -3010,13 +3155,13 @@ const server=http.createServer(async(req,res)=>{
    const stakeCap=repTier(me).stakeCap;const stake=Math.max(1,Math.min(stakeCap,+b.stake||1));const today=chicagoDay();
    if(me.pressDay===today)return errPage(res,user,'Press conference done today. Talk again tomorrow.','/callouts');
    if((me.reputation||0)<stake)return errPage(res,user,'Not enough Rep to stake. Earn Rep from callouts and wins first.','/callouts');
-   me.pressDay=today;me.reputation-=stake;
+   me.pressDay=today;addRep(me,-stake,{activity:false});touchActivity(me);touchActivity(target);
    const chance=0.45+Math.min(.2,((me.fans||0)-(target.fans||0))/2000)+Math.min(.1,(me.reputation-(target.reputation||0))/100);
    const line=String(b.message||'He folds in round two.').slice(0,180);
-   if(Math.random()<chance){me.reputation+=stake*2;me.fans=(me.fans||0)+stake*25;
+   if(Math.random()<chance){addRep(me,stake*2,{legacyAmt:stake});addFans(me,stake*25);
      logCallout({kind:'press',fromId:me.id,toId:target.id,fromName:me.name,toName:target.name,message:line,status:'won the room',stake,detail:`Room won. +${stake} Rep net, +${stake*25} Fans.`});
      wire(`🎤 PRESS CONFERENCE — ${me.name} torched ${target.name}: "${line}" Room won. +${stake} Rep net, +${stake*25} Fans.`);}
-   else{target.fans=(target.fans||0)+stake*15;
+   else{addFans(target,stake*15);
      logCallout({kind:'press',fromId:me.id,toId:target.id,fromName:me.name,toName:target.name,message:line,status:'lost the room',stake,detail:`Room turned. -${stake} Rep.`});
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
@@ -3066,7 +3211,7 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/christmas-rep'&&req.method==='POST'){
    const me=fighterOf(user);if(!me)return redirect(res,user?'/create-fighter':'/login');
    if(me.christmasRepClaimed)return errPage(res,user,'Christmas Rep gift already claimed.','/dashboard');
-   me.christmasRepClaimed=true;me.reputation=(me.reputation||0)+5;
+   me.christmasRepClaimed=true;addRep(me,5);
    wire(`🎄 CHRISTMAS REP — ${me.name} claimed +5 free Reputation for callouts.`);
    audit(user.email,'christmas rep +5');await saveCritical();return redirect(res,'/callouts');}
   if(p==='/christmas-day-rep'&&req.method==='POST'){
@@ -3074,7 +3219,7 @@ const server=http.createServer(async(req,res)=>{
    if(chicagoDate()!=='2026-12-25')return errPage(res,user,'Christmas Day Rep is Dec 25 only.','/wheel');
    if(!christmasGoalMet())return errPage(res,user,`Christmas Day +5 Rep unlocks at 10 fighters signed. Currently ${signedFighters()}/10.`,'/wheel');
    if(me.christmasDayRepClaimed)return errPage(res,user,'Christmas Day Rep gift already claimed.','/dashboard');
-   me.christmasDayRepClaimed=true;me.reputation=(me.reputation||0)+5;
+   me.christmasDayRepClaimed=true;addRep(me,5);
    wire(`🎄 CHRISTMAS DAY REP — ${me.name} claimed +5 free Reputation. 10-fighter goal met!`);
    audit(user.email,'christmas day rep +5');await saveCritical();return redirect(res,'/callouts');}
   if(p==='/faq'){
@@ -3097,8 +3242,9 @@ const server=http.createServer(async(req,res)=>{
    <p><b>🔑 Six template gyms are already built and on standby</b> — open shells only, no specialty baked in. The keys are the winner's: they submit <b>Name, Logo and Color</b> and <b>elect the gym's specialty/strength themselves</b> (Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting) on their dashboard, and the keys hand over on the spot: branded gym, facilities fitted to their election, $50,000 treasury. Owners can change specialty later anytime — nobody is forced into a category they did not choose.</p></div>
    <div class="card"><h3>⚔️ When do Sponsor Wars start?</h3>
    <p>Sponsor Wars sits on <b>standby</b> until the Christmas winners are announced, then it <b>activates automatically</b>. The five founding sponsors battle for the new gyms on tendency, fans, Rep and star rating — 3-fight terms, $2,500 treasury camp support per card, camp boost for signed fighters. Nobody assigns a sponsor by hand.</p></div>
-   <div class="card"><h3>⭐ How does Rep pay?</h3>
-   <p>Rep tiers: Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible, stake cap 6) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Purse bonus applies to every paid bout, Fans gain scales too, and your tier adds Sponsor Wars score for your gym. Earn Rep from wins, callout stakes you take off the other fighter, and press stakes; ducking a fair callout or losing the room costs Rep. Posting or accepting a callout pays no Rep — the stake is the money. Full table on <a href="/callouts#rep-tiers">Callouts</a>.</p></div>
+   <div class="card"><h3>⭐ Fighter Rep, Gym Rep &amp; Fans — perspective</h3>
+   <p><b>Skill</b> is OVR + Elo ranking. <b>Fighter Rep is star power</b>: it never moves your ranking, it sells the fight — card placement (stake first, then star power), main-event eligibility at Contender (20 Rep), title-shot tiebreaks among top contenders at Star (35), purse bonus up to +30% at Legend (100), poster price $500–$1,800 by tier, walkout production, sponsor score and press-stake cap. Earn it from wins (+3, +1 finish), callout stakes you take, press stakes and media; ducking a fair callout −1, main-event/title loss −1, other paid losses +1 for showing. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> Hall of Fame track.</p>
+   <p><b>Gym Rep is brand trust</b> (0.5–5 stars): wins, roster Rep/Fans, facilities, upgrades, treasury, sponsor and retention build it; missed upkeep, departures, sponsor term ending and 3+ winless weeks cool it (upgrades slow cooling). Brand pays sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger free-agency signing caps and free-agent pull. <b>Fans are audience money</b>: gate pool split by fans share, merch demand, PPV FXP draw and sponsor score (Branding multiplies it). Fans churn 2%/week when you go quiet, down to a loyal core of half your peak. Full table on <a href="/callouts#rep-tiers">Callouts</a> and <a href="/rankings">Rankings</a>.</p></div>
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–3: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])}. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
    <div class="card"><h3>🎲 What is FXP and what does it buy?</h3>
@@ -3119,6 +3265,7 @@ const server=http.createServer(async(req,res)=>{
    <section class="grid">${db.gyms.map(g=>{const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
     return `<div class="card gym" style="border-top:4px solid ${esc(g.color||'#f5c542')}"><h3>${esc(g.logo||'🏟️')} ${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>${g.templateName?`<p class="muted">🔑 Keys handed over from ${esc(g.templateName)}</p>`:''}
     <p>${g.local?'Regional home base for newcomers completing their journey before applying to become Pro. Pro free agents also base here until signed.':`Specialty: <b>${esc(g.specialty)}</b> · Treasury ${money(g.treasury)} · ${PRO_GYM_CUT}% of signed fighters purse money lands here`}</p>
+    ${g.local?'':`<p class="muted"><b>Brand:</b> ${stars(gymBrand(g).stars)} · sponsor +${gymBrand(g).sponsorPts} pts${gymBrand(g).equipmentDiscount?' · equipment −'+gymBrand(g).equipmentDiscount+'%':''} · signing cap ${money(gymBrand(g).signingCap)} · free-agent pull ${gymBrand(g).attraction}${gymBrand(g).scoutBonus?' · scouting +1 film level':''} · roster 👥 ${roster.reduce((a,f)=>a+(f.fans||0),0)} Fans</p>`}
     <p class="muted">Roster ${roster.length}/16 · Facilities: ${esc(gymFacilitiesList(g).join(', ')||'Basic')}${g.local?'':`<br>Upgrades: ${Object.entries(GYM_UPGRADES).map(([k,u])=>u.icon+' Lv'+gymUpgradeRawLevel(g,k)).join(' · ')} · Upkeep ${money(gymUpkeepPerWeek(g))}/week${g.arrearsAmount?' · Arrears '+money(g.arrearsAmount)+' (boosts suspended)':''}`}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
     ${roster.length?roster.slice(0,8).map(f=>`<div class="slotrow"><span>${esc(f.name)} <span class="muted">${esc(proStatusLabel(f))}</span></span><b>OVR ${f.ovr}</b></div>`).join(''):empty('🥋','Roster open','Christmas losers arrive by silent auction — one fighter per gym, '+PRO_CONTRACT_FIGHTS+'-fight contracts.')}</div>`;}).join('')}</section>
    <div class="card gold"><h2>🔑 Template Gyms — Keys Ready (${availableGymTemplates().length} on standby)</h2>
@@ -3139,9 +3286,9 @@ const server=http.createServer(async(req,res)=>{
   }
 
   if(p==='/rankings'){
-   const sections=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
-    return `<div class="card"><h3>${d}</h3>${list.length?list.map((f,i)=>`<div class="slotrow"><span>${i===0?'👑 ':''}#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a> <span class="muted">${esc(f.style)}</span></span><b>${f.wins}-${f.losses}-${f.draws} · ${f.elo||1000}</b></div>`).join(''):empty('🏆','Belt vacant','No fighters signed in this division yet. First signature takes the top spot.')}</div>`;}).join('');
-   return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1><p class="lead">Built from scratch. Elo-style ratings from official results; six belts, one champion per division.</p><section class="grid">${sections}</section>`));
+   const sections=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort(eloSort);
+    return `<div class="card"><h3>${d}</h3>${list.length?list.map((f,i)=>`<div class="slotrow"><span>${i===0?'👑 ':''}#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a> <span class="muted">${esc(f.style)} · ⭐ ${f.reputation||0} Rep (${esc(repTier(f).name)}) · 👥 ${f.fans||0} Fans</span></span><b>${f.wins}-${f.losses}-${f.draws} · Elo ${f.elo||1000}</b></div>`).join(''):empty('🏆','Belt vacant','No fighters signed in this division yet. First signature takes the top spot.')}</div>`;}).join('');
+   return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1><p class="lead">Built from scratch. <b>Rankings are Elo only</b> — official results move them, nothing else. Rep (star power) and Fans (audience money) are shown because they sell the fight and break card/title-shot ties, but they never jump a fighter up this list. Six belts, one champion per division.</p><section class="grid">${sections}</section>${repTiersTableHtml()}`));
   }
 
 
@@ -3163,26 +3310,29 @@ const server=http.createServer(async(req,res)=>{
    <div><p class="eyebrow">${phaseOf(f)}${f.founding?' · Founding Class':''}${gym?' · '+esc(gym.name):''}</p><h1 class="dash-name">${esc(f.name)}</h1>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
-   <div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
-   <section class="card"><h2>🖼️ Fighter merch</h2><p>Pixel poster — <b>$500</b> purse coins. Split: 50% fighter, 25% gym treasury, 25% league. Sold: ${f.merchSales||0}</p>
-   ${fighterOf(user)&&fighterOf(user).id!==f.id?`<form method="post" action="/merch/buy"><input type="hidden" name="fighterId" value="${f.id}"><button class="btn small">Buy ${esc(f.name)} poster ($500)</button></form>`:'<p class="muted">Sign in with your fighter to buy. You cannot buy your own poster.</p>'}</section>
+   <div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
+   <section class="card"><h2>🖼️ Fighter merch</h2><p>Pixel poster — <b>${money(merchPriceFor(f))}</b> purse coins at ${esc(repTier(f).name)} tier (star power sets the price). Split: 50% fighter, 25% gym treasury, 25% league. Sold: ${f.merchSales||0} · Fans ${f.fans||0} (peak ${f.peakFans||f.fans||0})</p>
+   ${fighterOf(user)&&fighterOf(user).id!==f.id?`<form method="post" action="/merch/buy"><input type="hidden" name="fighterId" value="${f.id}"><button class="btn small">Buy ${esc(f.name)} poster (${money(merchPriceFor(f))})</button></form>`:'<p class="muted">Sign in with your fighter to buy. You cannot buy your own poster.</p>'}</section>
    ${scoutHtml(f,user)}<section class="card"><h2>🥊 Fight History</h2>${fightHistoryHtml(f.id,30)}</section>`));
   }
 
   if(p==='/merch/buy'&&req.method==='POST'){const buyer=fighterOf(user);if(!buyer)return redirect(res,'/create-fighter');const b=await body(req);
    const f=db.fighters.find(x=>x.id===+b.fighterId&&!x.retired);if(!f||f.id===buyer.id)return errPage(res,user,'Poster not available.','/rankings');
-   if((buyer.purse||0)<500)return errPage(res,user,'Poster costs $500 purse coins. Win purse money first.','/fighter/'+f.id);
-   buyer.purse-=500;f.purse=(f.purse||0)+250;f.merchSales=(f.merchSales||0)+1;f.fans=(f.fans||0)+5+gymUpgradeLevel(gymOf(f),'branding')*5;
-   const g=gymOf(f);let league=125;if(g&&!g.local){g.treasury=(g.treasury||0)+125;}else league=250;
+   const price=merchPriceFor(f),fighterCut=Math.round(price*0.5),gymCutM=Math.round(price*0.25);
+   if((buyer.purse||0)<price)return errPage(res,user,'Poster costs '+money(price)+' purse coins at '+repTier(f).name+' tier. Win purse money first.','/fighter/'+f.id);
+   buyer.purse-=price;f.purse=(f.purse||0)+fighterCut;f.merchSales=(f.merchSales||0)+1;
+   addFans(f,5+gymUpgradeLevel(gymOf(f),'branding')*5+Math.floor(price/500)*2);
+   const g=gymOf(f);let league=price-fighterCut-gymCutM;if(g&&!g.local){g.treasury=(g.treasury||0)+gymCutM;}else league=price-fighterCut;
    db.leaguePool=(db.leaguePool||0)+league;buyer.posters=[...(buyer.posters||[]),f.id];
-   wire(`🖼️ MERCH — ${buyer.name} bought a ${f.name} pixel poster. $250 to fighter, ${g&&!g.local?'$125 to '+g.name+' treasury, ':''}$${league} to league.`);
+   wire(`🖼️ MERCH — ${buyer.name} bought a ${f.name} pixel poster for ${money(price)} (${repTier(f).name} star power). ${money(fighterCut)} to fighter, ${g&&!g.local?money(gymCutM)+' to '+g.name+' treasury, ':''}${money(league)} to league.`);
    await saveCritical();return redirect(res,'/fighter/'+f.id);}
   if(p==='/titles'){
-   const secs=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
+   const secs=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort(eloSort);
     const champ=list.find(f=>f.pro)||list[0];
-    return `<div class="card"><h3>${d}</h3>${champ?`<p>👑 Champion: <a href="/fighter/${champ.id}"><b>${esc(champ.name)}</b></a> ${champ.pro?'':'<span class="muted">(Regional leader, belt vacant until pro)</span>'}<br><span class="muted">${champ.wins}-${champ.losses}-${champ.draws} · Defenses ${champ.titleDefenses||0} · Next contender ${esc(list.find(f=>f!==champ)?.name||'TBA')}</span></p>`:'<p class="muted">Belt vacant.</p>'}
-    <p class="muted">Interim belt if champion inactive 3 weeks. Defenses on the Christmas Card Dec 25.</p></div>`;}).join('');
-   return send(res,200,layout('Titles',user,`<h1 class="page-title">👑 Titles</h1><p class="lead">Six belts, champion per division, defenses Christmas Card Dec 25.</p><section class="grid">${secs}</section>`));
+    const contender=champ?titleContender(list,champ):null;
+    return `<div class="card"><h3>${d}</h3>${champ?`<p>👑 Champion: <a href="/fighter/${champ.id}"><b>${esc(champ.name)}</b></a> ${champ.pro?'':'<span class="muted">(Regional leader, belt vacant until pro)</span>'}<br><span class="muted">${champ.wins}-${champ.losses}-${champ.draws} · Elo ${champ.elo||1000} · Defenses ${champ.titleDefenses||0} · Next contender <b>${esc(contender?.name||'TBA')}</b>${contender?' (Elo '+(contender.elo||1000)+' · ⭐ '+(contender.reputation||0)+' Rep'+(repTier(contender).titleShot?' · title-shot eligible':' · title-shot eligibility at Star tier, 35 Rep')+')':''}</span></p>`:'<p class="muted">Belt vacant.</p>'}
+    <p class="muted">Rankings are Elo only. Among top contenders within 25 Elo, Rep breaks the title-shot tie — star power picks the challenger, it does not jump the queue. Interim belt if champion inactive 3 weeks.</p></div>`;}).join('');
+   return send(res,200,layout('Titles',user,`<h1 class="page-title">👑 Titles</h1><p class="lead">Six belts, champion per division. Elo earns the shot; Rep breaks close contender ties.</p><section class="grid">${secs}</section>`));
   }
 
   if(p==='/auction'){
@@ -3256,14 +3406,14 @@ const server=http.createServer(async(req,res)=>{
    const board=db.fighters.filter(f=>!f.retired).sort((a,b)=>(isProFreeAgent(b)?1:0)-(isProFreeAgent(a)?1:0)||(b.elo||1000)-(a.elo||1000))
     .map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> · ${esc(f.division)}<br><span class="muted">${esc(proStatusLabel(f))}</span></span><b>${esc(gymOf(f).name)} · ${f.wins}-${f.losses}-${f.draws}</b></div>`).join('');
    const offers=db.offers.slice().reverse().map(o=>{const f=db.fighters.find(x=>x.id===o.fighterId),g=db.gyms.find(x=>x.id===o.gymId);
-     return `<div class="card"><b>${esc(g?.name||'Gym')}</b> offered <b>${esc(f?.name||'Fighter')}</b> <span class="muted">${esc(o.status)} · ${o.fights||PRO_CONTRACT_FIGHTS}-fight contract · gym cut ${PRO_GYM_CUT}% of purse to treasury · signing ${money(o.signing||0)}</span>
+     return `<div class="card"><b>${esc(g?.name||'Gym')}</b> offered <b>${esc(f?.name||'Fighter')}</b> <span class="muted">${esc(o.status)} · ${o.fights||PRO_CONTRACT_FIGHTS}-fight contract · gym cut ${PRO_GYM_CUT}% of purse to treasury · signing ${money(o.signing||0)}${g&&!g.local?' · gym brand '+stars(gymBrand(g).stars)+' · free-agent pull '+gymBrand(g).attraction:''}</span>
      ${me&&o.fighterId===me.id&&o.status==='open'?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:52px">✅ Accept offer</button></form><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0" onsubmit="return confirm('Decline this offer? Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:52px">Decline offer</button></form></div>`:''}</div>`;}).join('');
    return send(res,200,layout('Free Agency',user,`<h1 class="page-title">🤝 Free Agency</h1><p class="lead">The independent market for unsigned Pros outside the Christmas silent auction. Christmas Card losers never land here — they go through the 12-hour sealed auction at /auction. Every deal is <b>${PRO_CONTRACT_FIGHTS} fights</b>: show/win purse on the card, <b>${PRO_GYM_CUT}% to the gym treasury</b>, 90% to the fighter. After fight ${PRO_CONTRACT_FIGHTS}, re-sign or head back to free agency. Regional newcomers finish their journey and apply Pro before they can sign.</p>
    ${(myGym||user?.isAdmin)?`<form method="post" action="/free-agency/offer" class="card form"><h3>Make offer ${myGym?'('+esc(myGym.name)+')':'(admin)'}</h3>
    <label>Pro free agent<select name="fighterId">${freeAgents.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws}</option>`).join('')}</select></label>${freeAgents.length?'':'<p class="muted">No Pro free agents available to offer right now.</p>'}
    ${user?.isAdmin&&!myGym?`<label>Gym<select name="gymId">${db.gyms.filter(g=>!g.local).map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>`:''}
    <p><b>Terms are fixed:</b> ${PRO_CONTRACT_FIGHTS} fights · ${PRO_GYM_CUT}% of purse to gym treasury · show/win purse per card.</p>
-   <label>Signing bonus $<input name="signing" type="number" value="0" min="0"></label>
+   <label>Signing bonus $ ${myGym?'(brand cap '+money(gymBrand(myGym).signingCap)+' at '+stars(gymBrand(myGym).stars)+' — Gym Rep raises it)':''}<input name="signing" type="number" value="0" min="0"></label>
    <button class="btn" ${freeAgents.length?'':'disabled'}>Send ${PRO_CONTRACT_FIGHTS}-fight offer</button></form>`:'<div class="card"><p class="muted">Gym owners and admin make offers to Pro free agents. Fighters accept/decline here. Regional newcomers: complete your journey and apply Pro from your dashboard first.</p></div>'}
    <section class="grid"><div class="card"><h3>Market board — Pro free agents first (${freeAgents.length})</h3>${board}</div><div>${offers||empty('🤝','No offers yet','Offers appear here.')}</div></section>`));
   }
@@ -3275,6 +3425,8 @@ const server=http.createServer(async(req,res)=>{
    if(!isProFreeAgent(f))return errPage(res,user,f.pro?f.name+' is not a Pro free agent right now ('+proStatusLabel(f)+').':f.name+' is still Regional — they complete the Regional journey and apply to become Pro before signing.','/free-agency');
    if(db.fighters.filter(x=>x.gymId===gym.id&&!x.retired).length>=16)return errPage(res,user,gym.name+' roster is full (16).','/free-agency');
    const signing=Math.max(0,+b.signing||0);
+   const brand=gymBrand(gym);
+   if(signing>brand.signingCap)return errPage(res,user,'Signing bonus over '+gym.name+' brand cap: '+stars(brand.stars)+' gyms can offer up to '+money(brand.signingCap)+'. Build Gym Rep (wins, roster star power, fans, facilities, sponsor, retention) to raise the cap.','/free-agency');
    if(signing>(gym.treasury||0))return errPage(res,user,'Signing bonus is more than '+gym.name+' treasury ('+money(gym.treasury)+').','/free-agency');
    db.offers=db.offers||[];db.offers.push({id:nid(),gymId:gym.id,fighterId:f.id,fights:PRO_CONTRACT_FIGHTS,cut:PRO_GYM_CUT,signing,status:'open',at:new Date().toISOString()});
    wire(`🤝 FREE AGENCY — ${gym.name} offered Pro free agent ${f.name} a ${PRO_CONTRACT_FIGHTS}-fight contract (${PRO_GYM_CUT}% purse to gym treasury${signing?', '+money(signing)+' signing bonus':''}).`);await saveCritical();return redirect(res,'/free-agency');}
@@ -3288,6 +3440,7 @@ const server=http.createServer(async(req,res)=>{
      if(db.fighters.filter(x=>x.gymId===gym.id&&!x.retired).length>=16)return errPage(res,user,gym.name+' roster is full (16). Nothing changed.','/free-agency');
      if((o.signing||0)>(gym.treasury||0))return errPage(res,user,gym.name+' treasury cannot cover the signing bonus anymore. Nothing changed.','/free-agency');
      o.status='accepted';signFighterToGym(me,gym,'free-agency');
+     addFans(me,Math.round(gymBrand(gym).stars*10),{activity:true}); /* brand exposure on signing */
      if(o.signing){gym.treasury=(gym.treasury||0)-o.signing;me.purse=(me.purse||0)+o.signing;}
      for(const other of db.offers)if(other!==o&&other.fighterId===me.id&&other.status==='open')other.status='closed';
      wire(`✍️ SIGNED — ${me.name} joins ${gym.name} for ${PRO_CONTRACT_FIGHTS} fights (${PRO_GYM_CUT}% of purse to gym treasury, show/win purse per card). After fight ${PRO_CONTRACT_FIGHTS}: re-sign or independent market.`);discordEvent('pro_promotion',me,`✍️ SIGNED — ${me.name} joins ${gym.name} as a professional fighter on a ${PRO_CONTRACT_FIGHTS}-fight contract!`,['Pro Fighter']);}
@@ -3502,7 +3655,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const founding=foundingCount(division)<5;
    const f={id:nid(),userId:user.id,name:(b.name||'Fighter').trim().slice(0,40),division,style,build:b.build||'Athletic',
      height,reach,weight,attrs,ovr:ovrOf(attrs),wins:0,losses:0,draws:0,elo:1000,streak:0,fxp:0,purse:0,careerEarnings:0,
-     gymId:1,founding,retired:false,pro:false,freeAgent:false,energy:100,energyUpdatedAt:Date.now(),credits:1,lastCreditAt:Date.now(),approach:{pace:'Balanced',range:'Mixed',grappling:'Opportunistic'},
+     gymId:1,founding,retired:false,pro:false,freeAgent:false,reputation:0,legacyRep:0,fans:0,peakFans:0,lastActiveAt:new Date().toISOString(),energy:100,energyUpdatedAt:Date.now(),credits:1,lastCreditAt:Date.now(),approach:{pace:'Balanced',range:'Mixed',grappling:'Opportunistic'},
      look:{skin:LOOK.skin.includes(b.skin)?b.skin:LOOK.skin[0],hairStyle:LOOK.hairStyle.includes(b.hairStyle)?b.hairStyle:'short',
        hairColor:LOOK.hairColor.includes(b.hairColor)?b.hairColor:LOOK.hairColor[0],kit:LOOK.kit.includes(b.kit)?b.kit:LOOK.kit[0],
        gloves:LOOK.gloves.includes(b.gloves)?b.gloves:LOOK.gloves[0],tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'},
@@ -3530,7 +3683,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <h1 class="dash-name">${esc(f.name)}</h1>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
-   <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans</span></div></div>
+   <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
    <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🎄 Christmas Card · Fri Dec 25, 8:00 PM CT</h3><p class="muted"><b>${christmasCountdown()}</b> · Approach locks Dec 25, 6:00 PM CT. ${f.pro?'You are Pro — Regional walk-ons are for newcomers now.':regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
@@ -3644,21 +3797,24 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      if(!target)return errPage(res,user,'Pick a scout target. No FXP charged.','/dashboard#fxp-shop');
      f.fxpScoutReports=f.fxpScoutReports||{};f.fxpScoutReports[target.id]={at:new Date().toISOString(),gymId:access.gym.id};
      detail='Deep report on '+target.name+': your gym peek is +1 Film Room level on their profile.';}
-   else if(item==='merch-drop'){const fans=25+gymUpgradeLevel(gymOf(f),'branding')*5;
-     f.merchSales=(f.merchSales||0)+1;f.fans=(f.fans||0)+fans;detail='Merch sale +1, +'+fans+' Fans (now '+f.fans+').';}
+   else if(item==='merch-drop'){const branding=gymUpgradeLevel(gymOf(f),'branding');
+     const sales=1+Math.min(2,Math.floor((f.fans||0)/500)); /* audience size = merch demand */
+     const fans=25+branding*10+Math.round(repTier(f).purseBonus/2);
+     f.merchSales=(f.merchSales||0)+sales;addFans(f,fans,{activity:true});
+     detail='Merch sales +'+sales+' (Fans demand), +'+fans+' Fans (now '+f.fans+'). Poster price '+money(merchPriceFor(f))+' at '+repTier(f).name+' tier.';}
    else if(item==='gym-fund'){const access=gymScoutAccess(user);
      if(!access)return errPage(res,user,'🔒 Lock until Own/Signed: Gym Upgrade Fund needs a gym. Own one or sign with one first — no FXP charged.','/gyms');
      access.gym.treasury=(access.gym.treasury||0)+1000;detail=access.gym.name+' treasury +$1,000 (now '+money(access.gym.treasury)+') toward facility upgrades.';}
    else if(item==='sponsor-spotlight'){const access=gymScoutAccess(user);
      if(!access)return errPage(res,user,'🔒 Lock until Own/Signed: Sponsor Spotlight is gym-tied. Own a gym or sign with one first — no FXP charged.','/gyms');
-     f.sponsorAttention=(f.sponsorAttention||0)+25;f.fans=(f.fans||0)+15;
+     f.sponsorAttention=(f.sponsorAttention||0)+25;addFans(f,15,{activity:true});
      detail='+25 Sponsor Wars score banked for your gym (total '+f.sponsorAttention+'), +15 Fans now. Consumed when a sponsor claims your gym.';}
    f.fxp-=it.cost;f.fxpSpent=(f.fxpSpent||0)+it.cost;
    f.lastFxpPurchase={item,label:it.name,cost:it.cost,detail,at:new Date().toISOString()};
    f.fxpLedger=[{item,label:it.name,cost:it.cost,detail,at:new Date().toISOString()},...(f.fxpLedger||[])].slice(0,20);
    audit(user.email,'fxp shop '+item+' -'+it.cost+' '+f.name);await saveCritical();return redirect(res,'/dashboard#fxp-shop');}
   if(p==='/practice'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
-   const today=chicagoDay();if(f.lastPracticeDay!==today){f.lastPracticeDay=today;f.streak=(f.streak||0)+1;f.fxp=(f.fxp||0)+2;saveDB();}
+   const today=chicagoDay();if(f.lastPracticeDay!==today){f.lastPracticeDay=today;f.streak=(f.streak||0)+1;f.fxp=(f.fxp||0)+2;touchActivity(f);saveDB();}
    return redirect(res,'/dashboard');}
   if(p==='/train'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const b=await body(req),today=chicagoDay();
@@ -3676,7 +3832,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      if((f.fxpTrainingBoosts||0)>0){f.fxpTrainingBoosts--;fxpBoost=1;}
      f.attrs[target]=Math.min(cap,before+1+specialtyBonus+fxpBoost);gain=f.attrs[target]-before;}
    else f.fxp=(f.fxp||0)+1;
-   f.lastTraining={attribute:target,group,gain,value:f.attrs[target],cap,fxpBoost,at:new Date().toISOString()};
+   f.lastTraining={attribute:target,group,gain,value:f.attrs[target],cap,fxpBoost,at:new Date().toISOString()};touchActivity(f);
    const oldOvr=f.ovr??ovrOf(f.attrs);f.ovr=ovrOf(f.attrs);
    /* OVR raise -> Discord nickname sync only (Jay: names, not announcements).
       Bot PATCHes nick to "Fighter Name OVR"; no League Wire post. */
@@ -3686,7 +3842,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const b=await body(req);f.approach={pace:b.pace,range:b.range,grappling:b.grappling};saveDB();return redirect(res,'/dashboard');}
   if(p==='/camp'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    if(CAMP_FOCI.includes(b.campFocus)){f.campFocus=b.campFocus;f.campWeek=db.settings.week;
-     if(b.campFocus==='Media'){f.fans=(f.fans||0)+25;f.reputation=(f.reputation||0)+1;}}
+     if(b.campFocus==='Media'){addFans(f,25,{activity:true});addRep(f,1);}}
    await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/gameplan'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    if(GAMEPLANS.includes(b.gameplan))f.gameplan=b.gameplan;await saveCritical();return redirect(res,'/dashboard');}
@@ -3730,10 +3886,10 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ensureGymUpgrades(g);assessGymUpkeep(g,'upgrade check');
    const lvl=g.upgrades[track]||0;
    if(lvl>=3)return errPage(res,user,GYM_UPGRADES[track].name+' is already max level 3.','/dashboard');
-   const cost=GYM_UPGRADE_COSTS[lvl];
-   if((g.treasury||0)<cost)return errPage(res,user,`${g.name} treasury ${money(g.treasury)} cannot cover ${GYM_UPGRADES[track].name} Lv${lvl+1} (${money(cost)}). Earn purse cuts, sponsor support and gate first.`,'/dashboard');
-   g.treasury-=cost;g.upgrades[track]=lvl+1;g.facilities=gymFacilitiesList(g);
-   wire(`🏗️ GYM UPGRADE — ${g.name} built ${GYM_UPGRADES[track].icon} ${GYM_UPGRADES[track].name} Lv${lvl+1} for ${money(cost)} treasury. Boost: ${GYM_UPGRADES[track].boosts[lvl]}. Weekly upkeep now ${money(gymUpkeepPerWeek(g))}. Treasury ${money(g.treasury)}.`);
+   const cost=gymUpgradeCost(g,track),list=GYM_UPGRADE_COSTS[lvl];
+   if((g.treasury||0)<cost)return errPage(res,user,`${g.name} treasury ${money(g.treasury)} cannot cover ${GYM_UPGRADES[track].name} Lv${lvl+1} (${money(cost)}${cost<list?' after '+gymBrand(g).equipmentDiscount+'% brand equipment discount, list '+money(list):''}). Earn purse cuts, sponsor support and gate first.`,'/dashboard');
+   g.treasury-=cost;g.upgrades[track]=lvl+1;g.facilities=gymFacilitiesList(g);recomputeGymRep(g);
+   wire(`🏗️ GYM UPGRADE — ${g.name} built ${GYM_UPGRADES[track].icon} ${GYM_UPGRADES[track].name} Lv${lvl+1} for ${money(cost)} treasury${cost<list?' ('+gymBrand(g).equipmentDiscount+'% Gym Rep equipment discount, list '+money(list)+')':''}. Boost: ${GYM_UPGRADES[track].boosts[lvl]}. Weekly upkeep now ${money(gymUpkeepPerWeek(g))}. Treasury ${money(g.treasury)}.`);
    audit(user.email,'gym upgrade '+g.name+' '+track+' Lv'+(lvl+1));await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/gym-upkeep'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const g=db.gyms.find(x=>!x.local&&x.ownerFighterId===f.id);
@@ -3851,7 +4007,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      db.settings.jamesDevonCalloutRestoredAt=new Date().toISOString();
      if(orig)orig.status='accepted';
      if(declined){declined.kind='accepted';declined.status='accepted';declined.message='Accepted the callout — rivalry is on.';declined.detail='Corrected by Admin/Founder: James clicked Accept, decline was a misclick. +4 Rep swing.';declined.corrected=true;delete declined.wireId;}
-     james.reputation=(james.reputation||0)+4;james.fans=(james.fans||0)+25;devon.fans=(devon.fans||0)+25;
+     addRep(james,4);addFans(james,25);addFans(devon,25);
      wire(`🔥 RIVALRY ACCEPTED — James Carpenter accepted Devon's callout. Correction: James clicked Accept, the decline was a misclick. +4 Rep restored. Book it for the Christmas Card Dec 25!`);
      discordEvent('major_fight',james,`🔥 RIVALRY ACCEPTED — Devon vs James Carpenter is ON for the Christmas Card Dec 25! Correction: James clicked Accept, decline was a misclick.`,[]);
      audit(user.email,'restored James Carpenter vs Devon callout to accepted (+4 Rep)');
@@ -3965,6 +4121,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
          pairs.push({aId:A.id,bId:B.id,result:null,callout:true,
            repOnLine:pr.heat.bookedRepOnLine||0,
            repScore:(A.reputation||0)+(B.reputation||0),
+           starScore:starPower(A)+starPower(B),
+           mainEligible:(repTier(A).mainEvent||repTier(B).mainEvent)?1:0,
            eloScore:(A.elo||1000)+(B.elo||1000)});}
        const rest=basePool.filter(f=>!bookedIds.has(f.id))
          .sort((a,b)=>(b.elo||1000)-(a.elo||1000));
@@ -3980,8 +4138,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
          pairs.push({aId:A.id,bId:B.id,result:null,callout:false,
            repOnLine:heat.bookedRepOnLine||0,
            repScore:(A.reputation||0)+(B.reputation||0),
+           starScore:starPower(A)+starPower(B),
+           mainEligible:(repTier(A).mainEvent||repTier(B).mainEvent)?1:0,
            eloScore:(A.elo||1000)+(B.elo||1000)});}
-       pairs.sort((x,y)=>(x.repOnLine-y.repOnLine)||(x.repScore-y.repScore)||(x.eloScore-y.eloScore));
+       /* Placement: stake on the line, main-event eligibility
+          (Contender+ Rep), star power (Rep+Fans), then Elo. */
+       pairs.sort((x,y)=>(x.repOnLine-y.repOnLine)||((x.mainEligible||0)-(y.mainEligible||0))||((x.starScore||0)-(y.starScore||0))||(x.eloScore-y.eloScore));
        const slots=['Preliminaries','Undercard','Co-Main Event','Main Event'];
        pairs.forEach((pr,i)=>pr.slot=slots[Math.min(slots.length-1,i+(slots.length-pairs.length))]);
        db.card={status:'built',bouts:pairs,at:new Date().toISOString()};
@@ -4018,13 +4180,20 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        else if(bt.slot==='Co-Main Event'){bonusA+=2500;bonusB+=2500;bonusNotes.push(`⭐ CO-MAIN BONUS — ${A.name} and ${B.name} +$2,500 each.`);}
        purseA+=bonusA;purseB+=bonusB;bt.bonuses={A:bonusA,B:bonusB};bt.finish=!!r.finish;
        bt.winnerId=winnerF?winnerF.id:null;for(const n of bonusNotes)wire(n);
-       recordBout(A,B.name,r,'saturday',Math.max(0,purseA),{opponent:B,announce:false,fightKey});
+       const spotlight=/main event/i.test(bt.slot||'');
+       recordBout(A,B.name,r,'saturday',Math.max(0,purseA),{opponent:B,announce:false,fightKey,spotlight});
        const r2=mirroredResult(r);
-       recordBout(B,A.name,r2,'saturday',Math.max(0,purseB),{opponent:A,announce:false,fightKey});
+       recordBout(B,A.name,r2,'saturday',Math.max(0,purseB),{opponent:A,announce:false,fightKey,spotlight});
        settleCalloutStake(A,B,winnerF,fightKey);
-       bt.result=announceFightResult(A,B,r,'saturday');for(const F of[A,B]){F.energyUpdatedAt=Date.now();F.pro=true;if(!ownsGym(F)&&!hasActiveContract(F)&&!(F.giftedGym&&!F.giftedGymClaimed))F.freeAgent=true;}const views=db.card.totalViews||0;const bonus=views>=100?10:views>=25?5:1;A.fxp=(A.fxp||0)+bonus;B.fxp=(B.fxp||0)+bonus;bt.viewers=views;bt.ppvBonus=bonus;wire(`👀 PPV BONUS — ${A.name} and ${B.name} +${bonus} FXP (${views} card views).`);
-       const gate=views*100,totalFans=Math.max(1,(A.fans||0)+(B.fans||0));
-       for(const F of[A,B]){const g=gymOf(F);if(g&&!g.local){const share=Math.round(gate*((F.fans||0)/totalFans));g.treasury=(g.treasury||0)+share;if(share)wire(`🎟️ GATE — ${g.name} +${money(share)} gate share (${F.name} fans).`);}}
+       bt.result=announceFightResult(A,B,r,'saturday');for(const F of[A,B]){F.energyUpdatedAt=Date.now();F.pro=true;if(!ownsGym(F)&&!hasActiveContract(F)&&!(F.giftedGym&&!F.giftedGymClaimed))F.freeAgent=true;}
+       const views=db.card.totalViews||0,totalFansRaw=(A.fans||0)+(B.fans||0);
+       /* Fans are audience money: their draw lifts PPV FXP tiers and
+          adds a fan-draw gate pool on top of live views. */
+       const effectiveViews=views+Math.floor(totalFansRaw/50);
+       const bonus=effectiveViews>=100?10:effectiveViews>=25?5:1;A.fxp=(A.fxp||0)+bonus;B.fxp=(B.fxp||0)+bonus;bt.viewers=views;bt.ppvBonus=bonus;
+       wire(`👀 PPV BONUS — ${A.name} and ${B.name} +${bonus} FXP (${views} card views + ${totalFansRaw} combined Fans draw).`);
+       const gate=views*100+Math.min(10000,totalFansRaw*5),totalFans=Math.max(1,totalFansRaw);
+       for(const F of[A,B]){const g=gymOf(F);if(g&&!g.local){const share=Math.round(gate*((F.fans||0)/totalFans));g.treasury=(g.treasury||0)+share;if(share)wire(`🎟️ GATE — ${g.name} +${money(share)} gate share (${F.name} ${F.fans||0} Fans of ${totalFansRaw}; pool ${money(gate)} = views + fan draw).`);}}
        bt.boutId=db.bouts.find(x=>x.fightKey===fightKey&&x.fighterId===A.id)?.id||null;bt.at=new Date().toISOString();
        db.card.nextFightAt=null;ranCard++;runSponsorWars();break;}
        if(!ranCard)return errPage(res,user,'No runnable fight left on the card.','/card');
