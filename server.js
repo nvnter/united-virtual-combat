@@ -255,8 +255,52 @@ function consumeDuplicateGymKeys(f){
   f.earlyGymAdoption=false;f.earlyGymAdoptionConsumed=true;f.duplicateKeysRedactedAt=f.duplicateKeysRedactedAt||new Date().toISOString();
  }
  return f;}
+
+/* ---------- Amateur vs Pro records (Jay, Dec 25) ----------
+   Amateur record = Regional fights only (walk-ons + Saturday Regional
+   prelims), Christmas Card excluded. Pro record = Christmas Card,
+   Saturday Pro main card, midweek callout smoke between Pros, and
+   other paid Pro bouts (invitational, gym tournament). FXP, Rep,
+   Fans, Elo and purse are untouched by the split — only the record
+   is separated. No fighter is labeled Champion: belts stay vacant
+   until a title fight is actually won. */
+function boutRecordClass(kind,opts={}){
+ if(opts.recordClass==='amateur'||opts.recordClass==='pro')return opts.recordClass;
+ if(opts.level==='regional'||kind==='regional')return 'amateur';
+ return 'pro';}
+function classifyStoredBout(b){
+ if(b.recordClass==='amateur'||b.recordClass==='pro')return b.recordClass;
+ if(b.kind==='regional'||b.level==='regional')return 'amateur';
+ /* Legacy Saturday Regional prelims were stored kind 'saturday' with
+    $0 purse (Pro main pays show money) — those are Amateur. */
+ if(b.kind==='saturday'&&!(b.purse>0))return 'amateur';
+ return 'pro';}
+const recStr=(w,l,d)=>`${w||0}-${l||0}-${d||0}`;
+const proRecordOf=f=>recStr(f?.proWins,f?.proLosses,f?.proDraws);
+const amateurRecordOf=f=>recStr(f?.amateurWins,f?.amateurLosses,f?.amateurDraws);
+const splitRecordText=f=>`Pro ${proRecordOf(f)} · Amateur ${amateurRecordOf(f)}`;
+function migrateRecords(){
+ for(const b of db.bouts||[]){b.recordClass=classifyStoredBout(b);
+  b.level=b.recordClass==='amateur'?'regional':'pro';}
+ for(const f of db.fighters||[]){
+  let aw=0,al=0,ad=0,pw=0,pl=0,pd=0;
+  for(const b of db.bouts||[]){if(b.fighterId!==f.id)continue;
+   if(b.recordClass==='amateur'){if(b.result==='W')aw++;else if(b.result==='L')al++;else if(b.result==='D')ad++;}
+   else{if(b.result==='W')pw++;else if(b.result==='L')pl++;else if(b.result==='D')pd++;}}
+  /* Any pre-history remainder not in stored bouts lands on the
+     Amateur (Regional road) side, so the Pro record only ever
+     counts verified Pro bouts. Totals then equal Amateur + Pro. */
+  aw+=Math.max(0,(f.wins||0)-aw-pw);
+  al+=Math.max(0,(f.losses||0)-al-pl);
+  ad+=Math.max(0,(f.draws||0)-ad-pd);
+  f.amateurWins=aw;f.amateurLosses=al;f.amateurDraws=ad;
+  f.proWins=pw;f.proLosses=pl;f.proDraws=pd;
+  f.wins=aw+pw;f.losses=al+pl;f.draws=ad+pd;
+  delete f.champion;delete f.isChampion; /* no Championship label on Pros */
+ }
+}
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});migrateRecords();db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -1071,7 +1115,7 @@ function ceremonyPage(user,f,c){
   ${c.detail?`<div class="slotrow"><span>How it happened</span><b>${esc(c.detail)}</b></div>`:''}
   ${c.firstTime?`<div class="slotrow"><span>🏛️ Legacy achievement unlocked</span><b>${keys?'🔑 Gym Owner — Keys in Hand':'✍️ Professional Contract Signed'} · +${c.legacyPoints} Legacy pts</b></div>`:''}
   ${(c.repBonus||c.fanBonus)?`<div class="slotrow"><span>Celebration bonus</span><b>${c.repBonus?'+'+c.repBonus+' Rep ':''}${c.fanBonus?'+'+c.fanBonus+' Fans':''}</b></div>`:''}
-  <div class="slotrow"><span>Career record</span><b>${f.wins}-${f.losses}-${f.draws} · OVR ${f.ovr} · Legacy Rep ${f.legacyRep||f.reputation||0}</b></div>
+  <div class="slotrow"><span>Career record</span><b>${splitRecordText(f)} · OVR ${f.ovr} · Legacy Rep ${f.legacyRep||f.reputation||0}</b></div>
  </div>
  <p class="ceremony-sub">This moment is on your <b>career milestone timeline</b> forever${c.firstTime?' — legacy achievements survive retirement and count toward the Hall of Fame':''}.</p>
  ${isOwner&&!c.seenAt?`<form method="post" action="/celebration/${c.id}/seen"><button class="btn huge">${keys?'🔑 Take the keys — enter my gym':'✍️ Enter the professional ranks'}</button></form>`
@@ -1862,12 +1906,12 @@ function runNextCardFight(card,opts={}){
  bt.winnerId=winnerF?winnerF.id:null;
  for(const n of bonusNotes)wire(n);
  const spotlight=/main event/i.test(bt.slot||'');
- recordBout(A,B.name,r,kind,Math.max(0,purseA),{opponent:B,announce:false,fightKey,spotlight});
- recordBout(B,A.name,mirroredResult(r),kind,Math.max(0,purseB),{opponent:A,announce:false,fightKey,spotlight});
+ recordBout(A,B.name,r,kind,Math.max(0,purseA),{opponent:B,announce:false,fightKey,spotlight,level:bt.level||(regional?'regional':'pro')});
+ recordBout(B,A.name,mirroredResult(r),kind,Math.max(0,purseB),{opponent:A,announce:false,fightKey,spotlight,level:bt.level||(regional?'regional':'pro')});
  const heat=pairHeat(A.id,B.id,A.name,B.name);
  settleCalloutStake(A,B,winnerF,fightKey);
  awardGymSeasonPoints(A,B,r,bt,heat);
- bt.result=announceFightResult(A,B,r,kind);
+ bt.result=announceFightResult(A,B,r,kind,{level:bt.level||(regional?'regional':'pro')});
  for(const F of[A,B]){F.energyUpdatedAt=Date.now();
   if(kind==='saturday'&&!regional){F.pro=true;
    if(!ownsGym(F)&&!hasActiveContract(F)&&!(F.giftedGym&&!F.giftedGymClaimed))F.freeAgent=true;}}
@@ -2009,7 +2053,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-phase-caps-control-time';
+const SITE_VERSION='2026-12-25-amateur-pro-records';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -2596,6 +2640,7 @@ function applyRevise1010(b,actor){
    f.winStreak=streak;}
   summaries.push(t.summary);
  }
+ migrateRecords();
  wire(`🧑‍⚖️ SCORECARD REVISION — ${b.fighterName} vs ${b.opponentName} re-scored under Master Judging (no 10-10 rounds): ${preview.rescored.decision?preview.rescored.decision.type:b.method}, scorecards ${scorecardsText(preview.rescored)}. ${preview.changed?'Result changed: '+b.revision.original.result+' → '+preview.rescored.result+' for '+b.fighterName+'. Records and Elo corrected.':'Result unchanged — record stands.'}`);
  audit(actor,'revised 10-10 bout '+b.id+' '+b.fighterName+' vs '+b.opponentName+' '+b.revision.original.result+'->'+preview.rescored.result);
  return{ok:true,preview,summaries};
@@ -2959,10 +3004,11 @@ function simBout(me,opp,opts={}){
    (invitational records each fighter separately, then announces once).
    Regional walk-ons are level 'regional'; invitational, Saturday/pro
    and gym draft bouts are level 'pro'. */
-function announceFightResult(f,opp,r,kind){
- const level=kind==='regional'?'regional':'pro';
- const label={regional:'Regional',invitational:'Invitational',bracket:'Christmas Bracket',saturday:'Saturday Card',callout:'Midweek Smoke',pro:'Pro','gym-draft':'Gym Draft'}[kind]||'Pro';
- const rec=x=>x&&typeof x.wins==='number'?`${x.wins}-${x.losses}-${x.draws}`:'walk-on';
+function announceFightResult(f,opp,r,kind,opts={}){
+ const recordClass=boutRecordClass(kind,opts);
+ const level=recordClass==='amateur'?'regional':'pro';
+ const label=recordClass==='amateur'&&kind==='saturday'?'Regional Prelim (Amateur)':({regional:'Regional (Amateur)',invitational:'Invitational',bracket:'Christmas Card',saturday:'Saturday Card',callout:'Midweek Smoke',pro:'Pro','gym-draft':'Gym Draft'}[kind]||'Pro');
+ const rec=x=>x&&typeof x.wins==='number'?(recordClass==='amateur'?amateurRecordOf(x)+' Am':proRecordOf(x)+' Pro'):'walk-on';
  const method=r.finish?`${r.finish.method} · Round ${r.finish.round} · ${clockFmt(r.finish.clock)}`
   :`${decisionText(r)} · ${r.rounds.filter(x=>x.completed!==false).length} rounds`;
  const dedTxt=(r.deductions||[]).length?` · Deductions: ${r.deductions.map(d=>`${d.fighter===0?f.name:opp.name} -${d.points} R${d.round} (${d.reason})`).join('; ')}`:'';
@@ -2975,7 +3021,7 @@ function announceFightResult(f,opp,r,kind){
  const text=`🥊 ${label.toUpperCase()} RESULT — ${headline} · ${method} · ${cards} · ${division}.`;
  wire(text);
  discordEvent('fight_result',winner&&winner.userId?winner:f,text,[],{
-  level,kind,division,winner:winner?winner.name:null,loser:loser?loser.name:null,
+  level,kind,recordClass,division,winner:winner?winner.name:null,loser:loser?loser.name:null,
   method,round:r.finish?r.finish.round:3,time:r.finish?clockFmt(r.finish.clock):null,
   scorecards:r.scorecards||{total:r.total},decision:r.decision||null,deductions:r.deductions||[],
   records:{[f.name]:rec(f),[opp.name]:rec(opp)}});
@@ -2984,7 +3030,10 @@ function announceFightResult(f,opp,r,kind){
 }
 function recordBout(f,oppName,r,kind,purse=0,opts={}){
  const won=r.winner==='me';
+ const recordClass=boutRecordClass(kind,opts);
  if(won){f.wins++;f.winStreak=(f.winStreak||0)+1;}else if(r.winner==='opp'){f.losses++;f.winStreak=0;}else f.draws++;
+ if(recordClass==='amateur'){if(won)f.amateurWins=(f.amateurWins||0)+1;else if(r.winner==='opp')f.amateurLosses=(f.amateurLosses||0)+1;else f.amateurDraws=(f.amateurDraws||0)+1;}
+ else{if(won)f.proWins=(f.proWins||0)+1;else if(r.winner==='opp')f.proLosses=(f.proLosses||0)+1;else f.proDraws=(f.proDraws||0)+1;}
  f.elo=(f.elo||1000)+(won?24:r.winner==='draw'?0:-18);
  const repBonus=purse?repPurseBonus(f,purse):0;
  if(purse)purse=purse+repBonus; /* Rep tier purse bonus; gym cut on boosted total */
@@ -3003,7 +3052,7 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
  const oppObj=opts.opponent&&typeof opts.opponent==='object'?opts.opponent:null;
  const bout={id:nid(),fighterId:f.id,fighterName:f.name,opponentId:oppObj&&oppObj.id?oppObj.id:null,
   opponentName:oppObj?oppObj.name:oppName.replace(/ \(walk-on\)$/,''),opponentStyle:oppObj?oppObj.style||null:null,
-  division:f.division||(oppObj&&oppObj.division)||null,kind,level:kind==='regional'?'regional':'pro',
+  division:f.division||(oppObj&&oppObj.division)||null,kind,recordClass,level:recordClass==='amateur'?'regional':'pro',
   result:won?'W':r.winner==='opp'?'L':'D',winner:r.winner,method:r.method||(r.finish?r.finish.method:'Decision'),
   summary,rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,deductions:r.deductions||[],finish:r.finish||null,stats:r.stats||null,events:r.events||[],
   meLook:f.look||null,meBuild:f.build||null,oppLook:oppObj?oppObj.look||null:null,oppBuild:oppObj?oppObj.build||null:null,
@@ -3014,7 +3063,7 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
     walk-on/CPU) announce here via opts.opponent. Mirrored two-fighter
     bouts pass no opponent and call announceFightResult once after both
     recordBout calls so records in the text are post-bout for both. */
- if(opts.opponent&&opts.announce!==false)announceFightResult(f,opts.opponent,r,kind);
+ if(opts.opponent&&opts.announce!==false)announceFightResult(f,opts.opponent,r,kind,opts);
  return summary;
 }
 
@@ -3656,12 +3705,12 @@ function bracketMatchHtml(m){
 
 /* Persistent fight history + replay. Every bout stores commentary events,
    stats and scorecards; older bouts without events show the summary only. */
-const boutLevelLabel=b=>({regional:'Regional',invitational:'Invitational',bracket:'Christmas Bracket',saturday:'Saturday Card',callout:'Midweek Smoke',pro:'Pro','gym-draft':'Gym Draft'}[b.kind]||(b.level==='regional'?'Regional':'Pro'));
+const boutLevelLabel=b=>{const base={regional:'Regional',invitational:'Invitational',bracket:'Christmas Card',saturday:'Saturday Card',callout:'Midweek Smoke',pro:'Pro','gym-draft':'Gym Draft'}[b.kind]||'Pro';const cls=b.recordClass||classifyStoredBout(b);return cls==='amateur'?(b.kind==='saturday'?'Regional Prelim · Amateur':base+' · Amateur'):base+' · Pro';};
 const boutHasReplay=b=>Array.isArray(b.events)&&b.events.length>0;
 function boutListItem(b){
  const when=b.at?new Date(b.at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
  const method=b.method||(b.finish?b.finish.method:'Decision');
- return `<div class="slotrow" style="align-items:flex-start;gap:10px"><span>${chip(boutLevelLabel(b),b.level==='regional'?'':'gold')} <span class="muted">${when} · ${esc(method)}${b.division?' · '+esc(b.division):''}</span><br>${esc(b.summary||'')}</span>${boutHasReplay(b)?`<a class="btn small" href="/replay/${b.id}">▶ View Replay</a>`:'<span class="muted">Summary only</span>'}</div>`;
+ return `<div class="slotrow" style="align-items:flex-start;gap:10px"><span>${chip(boutLevelLabel(b),(b.recordClass||classifyStoredBout(b))==='amateur'?'':'gold')} <span class="muted">${when} · ${esc(method)}${b.division?' · '+esc(b.division):''}</span><br>${esc(b.summary||'')}</span>${boutHasReplay(b)?`<a class="btn small" href="/replay/${b.id}">▶ View Replay</a>`:'<span class="muted">Summary only</span>'}</div>`;
 }
 function fightHistoryHtml(fighterId,limit=20){
  const list=db.bouts.filter(b=>b.fighterId===fighterId).slice(0,limit);
@@ -3700,11 +3749,12 @@ function hypeHtml(key,viewers){const rc=reactionCounts(key);
  const hype=Math.min(100,Math.round(reacts*4+preds*3+(viewers||0)*6));
  return `<div class="hype"><b>🔥 Hype meter ${hype}%</b><div class="hypebar hype-fire"><i style="width:${hype}%"></i></div><span class="muted">Reactions, predictions and live viewers drive it. Viewers earn both fighters PPV FXP win or lose — 1 / 5 / 10 by views.</span></div>`;}
 function taleTapeHtml(me,opp){
- const rec=f=>typeof f.wins==='number'?`${f.wins}-${f.losses}-${f.draws}`:'walk-on';
+ const rec=f=>typeof f.wins==='number'?proRecordOf(f):'walk-on';
+ const recAm=f=>typeof f.wins==='number'?amateurRecordOf(f):'walk-on';
  const frame=f=>f.height?`${Math.floor(f.height/12)}'${f.height%12}" / ${f.reach||'—'}" reach`:'—';
  const row=(label,fn)=>`<tr><td><b>${esc(String(fn(me)??'—'))}</b></td><th>${label}</th><td><b>${esc(String(fn(opp)??'—'))}</b></td></tr>`;
  return `<section class="tale-tape"><h2>📏 Tale of the tape</h2><div class="tablewrap"><table>
- ${row('Record',rec)}${row('Division',f=>f.division||'Open weight')}${row('Style',f=>f.style||'—')}
+ ${row('Pro Record',rec)}${row('Amateur Record',recAm)}${row('Division',f=>f.division||'Open weight')}${row('Style',f=>f.style||'—')}
  ${row('OVR',f=>f.ovr??'—')}${row('Elo',f=>f.elo??'—')}
  ${row('Rep',f=>f.reputation!=null?`${f.reputation} · ${repTier(f).name}`:'—')}
  ${row('Fans',f=>f.fans??'—')}${row('Height / reach',frame)}
@@ -4229,7 +4279,7 @@ function botAuthed(req){
 }
 async function jsonBody(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>1e6)req.destroy();});req.on('end',()=>{try{r(JSON.parse(d||'{}'));}catch{r({});}});});}
 const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,name:f.name,discord:u?.discord||null,division:f.division,
- ovr:f.ovr,style:f.style,record:`${f.wins}-${f.losses}-${f.draws}`,wins:f.wins,losses:f.losses,draws:f.draws,fxp:f.fxp||0,
+ ovr:f.ovr,style:f.style,record:`${f.wins}-${f.losses}-${f.draws}`,proRecord:proRecordOf(f),amateurRecord:amateurRecordOf(f),wins:f.wins,losses:f.losses,draws:f.draws,proWins:f.proWins||0,proLosses:f.proLosses||0,proDraws:f.proDraws||0,amateurWins:f.amateurWins||0,amateurLosses:f.amateurLosses||0,amateurDraws:f.amateurDraws||0,fxp:f.fxp||0,
  founding:!!f.founding,gym:gymOf(f).name,phase:phaseOf(f),status:f.retired?'retired':'active',rating:f.ovr,nickname:nicknameFor(f),attrs:f.attrs,height:f.height,reach:f.reach,weight:f.weight,build:f.build};};
 
 /* ---------- routes ---------- */
@@ -4544,7 +4594,7 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and ${auctionOpen()?'Auction (Callouts lives here while the auction is open)':'Callouts'} lives here.</p><section class="grid">
-  ${[['🗓️ Schedule','/schedule','4 seasons x 6 weeks · Christmas Week 0 · Season 1 Week 1 Sat Dec 26'],['📣 Callouts','/callouts','Stake Rep, book the smoke — winner takes both stakes'],['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction',auctionPaused()?'⏸️ PAUSED · reset + resume 12:30 PM CT / 1:30 PM ET · winners claim gyms':'Official owners only · first $5,000 max claims · one fighter at a time, beaten escrow back'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏟️ Gym Standings','/standings','Saturday points, Top-4 tournament, $150k prize'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
+  ${[['🗓️ Schedule','/schedule','4 seasons x 6 weeks · Christmas Week 0 · Season 1 Week 1 Sat Dec 26'],['📣 Callouts','/callouts','Stake Rep, book the smoke — winner takes both stakes'],['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Belts vacant · contenders only, no champion off a ranking'],['🔨 Silent Auction','/auction',auctionPaused()?'⏸️ PAUSED · reset + resume 12:30 PM CT / 1:30 PM ET · winners claim gyms':'Official owners only · first $5,000 max claims · one fighter at a time, beaten escrow back'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏟️ Gym Standings','/standings','Saturday points, Top-4 tournament, $150k prize'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Pro / Amateur / All — separate filtered rankings'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
   <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown, callouts and community</p></a>
   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
   ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
@@ -4647,7 +4697,7 @@ const server=http.createServer(async(req,res)=>{
    <p>The loop: <b>win → Elo + Rep heat + Fans → bigger card spot, purse, merch and sponsor value → gym treasury → upgrades → better training and scouting → win again.</b></p>`)}
    ${ch('showdown','7 · Showdown & FXP',`<p><b>Showdown is Discord-only.</b> Draft. Bet. Compete. Earn FXP. Daily drafts 11:30 AM and 6:00 PM CT: community drafts 3 active fighters, counter-picks answer, 3 fights of 3 rounds, 10 attribute dice turns per fighter per round. Bet the card winner (win 2 of 3) at 2x, fold between fights for half back. Draft votes 20 seconds a pick, betting 30 seconds — no waiting around. Active fighters only, no CPU journeymen. Weekly FXP pays Mondays 5:00 AM CT to positive records. Bot commands: <b>!uvc card</b> for the upcoming card, <b>!website</b> for the game link, <b>!sd help</b> for Showdown.</p>
    <p><b>FXP is Fighter Exposure</b> — earned in Showdown, fights, practice, PPV viewers and events. The <b>FXP Shop is locked until you own or sign with a gym</b>; FXP banks meanwhile. Prices: Dev Credit 6, Training Boost 8 (+1 extra next session), Deep Scout Report 8 (+1 Film Room level on one target), Merch Drop 10, Gym Upgrade Fund 10 ($1,000 to treasury), Sponsor Spotlight 12 (+25 sponsor score, +15 Fans).</p>`)}
-   ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division belts, champion and top 15 per division, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 Saturday cards): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title card, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
+   ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division belts, all vacant until a title fight is won (nobody is champion off a ranking), Pro and Amateur records kept separate (Amateur = Regional only, Christmas Card counts Pro), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 Saturday cards): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title card, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
    <p class="muted">Still stuck? <a href="/faq">FAQ</a> for quick answers, <a href="/hub">UVC Hub</a> for every page, #support in Discord for a human. Manual updated ${MANUAL_UPDATED} · ${SITE_VERSION}.</p>`)}
@@ -4706,7 +4756,7 @@ const server=http.createServer(async(req,res)=>{
    ${t.status==='handed-over'?'🔑 Keys handed over'+(t.ownerFighterId?' to <b>'+esc(db.fighters.find(f=>f.id===t.ownerFighterId)?.name||'its winner')+'</b>':''):t.status==='reserved'?'⏳ Reserved — application in founder review':'⏸️ Standby — keys ready for a winner'}</p></div>`).join('')}</section></div>
    <div class="card gold"><h2>🔨 Silent Auction Pool / Pro Free Agents (${freeAgents.length})</h2>
    <p>Christmas Card losers are <b>not free agents</b> — they go through the <a href="/auction">12-hour silent auction</a>: sealed treasury bids ${money(AUCTION_MIN)}–${money(AUCTION_MAX)}, one fighter per gym. Unsigned Pros outside the auction live here. After ${PRO_CONTRACT_FIGHTS} fights a signed fighter can re-sign or head back to the independent market.</p>
-   ${freeAgents.length?freeAgents.map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> · ${esc(f.division)}</span><b>${f.wins}-${f.losses}-${f.draws} · OVR ${f.ovr}</b></div>`).join(''):'<p class="muted">No unsigned Pros outside the auction right now.</p>'}</div>
+   ${freeAgents.length?freeAgents.map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> · ${esc(f.division)}</span><b>Pro ${proRecordOf(f)} · OVR ${f.ovr}</b></div>`).join(''):'<p class="muted">No unsigned Pros outside the auction right now.</p>'}</div>
    ${scoutAccess?gymUpgradesHtml(scoutAccess.gym,viewerFighter):''}
    <div class="card gold" id="scouting"><h2>🔍 Gym Scouting — weakness peek</h2>
    ${scoutAccess?`<p>👁️ ${esc(scoutAccess.gym.name)} ${scoutAccess.role} access${scoutAccess.filmLevel?' · Film Room Lv'+scoutAccess.filmLevel:''}. Weakness is gym-only intel, hidden from public profiles.</p>
@@ -4717,9 +4767,21 @@ const server=http.createServer(async(req,res)=>{
   }
 
   if(p==='/rankings'){
-   const sections=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort(eloSort);
-    return `<div class="card"><h3>${d}</h3>${list.length?list.map((f,i)=>`<div class="slotrow"><span>${i===0?'👑 ':''}#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a> <span class="muted">${esc(f.style)} · ⭐ ${f.reputation||0} Rep (${esc(repTier(f).name)}) · 👥 ${f.fans||0} Fans</span></span><b>${f.wins}-${f.losses}-${f.draws} · Elo ${f.elo||1000}</b></div>`).join(''):empty('🏆','Belt vacant','No fighters signed in this division yet. First signature takes the top spot.')}</div>`;}).join('');
-   return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1><p class="lead">Built from scratch. <b>Rankings are Elo only</b> — official results move them, nothing else. Rep (star power) and Fans (audience money) are shown because they sell the fight and break card/title-shot ties, but they never jump a fighter up this list. Six belts, one champion per division.</p><section class="grid">${sections}</section>${repTiersTableHtml()}`));
+   const level=['pro','amateur','all'].includes(url.searchParams.get('level'))?url.searchParams.get('level'):'pro';
+   const divFilter=DIVISIONS.includes(url.searchParams.get('division'))?url.searchParams.get('division'):null;
+   const inLevel=f=>level==='all'?true:level==='pro'?(f.pro||(f.proWins||0)+(f.proLosses||0)+(f.proDraws||0)>0):!f.pro;
+   const tab=(key,label)=>`<a class="btn${level===key?'':' ghost'}" href="/rankings?level=${key}${divFilter?'&division='+encodeURIComponent(divFilter):''}">${label}</a>`;
+   const divChip=d=>`<a class="btn small${divFilter===d?'':' ghost'}" href="/rankings?level=${level}${d?'&division='+encodeURIComponent(d):''}">${d?esc(d):'All divisions'}</a>`;
+   const recFor=f=>level==='pro'?proRecordOf(f)+' Pro':level==='amateur'?amateurRecordOf(f)+' Am':splitRecordText(f);
+   const sections=(divFilter?[divFilter]:DIVISIONS).map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d&&inLevel(f)).sort(eloSort);
+    return `<div class="card"><h3>${d}</h3>${list.length?list.map((f,i)=>`<div class="slotrow"><span>#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a> <span class="muted">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b>${recFor(f)} · Elo ${f.elo||1000}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
+   const lead=level==='pro'?'Professional fighters only, ranked by Elo. Pro record counts the Christmas Card, Saturday Pro main card and Pro callout smoke. No champion is crowned off a ranking — belts stay vacant until a title fight is won.'
+    :level==='amateur'?'Amateur / Regional fighters only, ranked by Elo. Amateur record counts Regional fights only — the Christmas Card is Pro and never touches this record.'
+    :'Every fighter, both records side by side. Rankings are Elo only; Rep and Fans sell the fight, they never jump a ranking.';
+   return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1>
+   <div style="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0">${tab('pro','🥊 Pro Rankings')}${tab('amateur','🥋 Amateur Rankings')}${tab('all','📋 All Fighters')}</div>
+   <div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px">${divChip(null)}${DIVISIONS.map(divChip).join('')}</div>
+   <p class="lead">${lead}</p><section class="grid">${sections}</section>${repTiersTableHtml()}`));
   }
 
 
@@ -4762,7 +4824,7 @@ const server=http.createServer(async(req,res)=>{
    const gym=db.gyms.find(g=>g.id===f.gymId);
    return send(res,200,layout(f.name,user,`<section class="hero dash"><div class="fighter-hero">${pixelSVG(f,220)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span></div>
    <div><p class="eyebrow">${phaseOf(f)}${f.founding?' · Founding Class':''}${gym?' · '+esc(gym.name):''}</p><h1 class="dash-name">${esc(f.name)}</h1>
-   <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
+   <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${proRecordOf(f)}</b><span>Pro Record</span></div><div class="mini"><b>${amateurRecordOf(f)}</b><span>Amateur Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
    ${ovrProgressHtml(f)}
@@ -4783,12 +4845,12 @@ const server=http.createServer(async(req,res)=>{
    wire(`🖼️ MERCH — ${buyer.name} bought a ${f.name} pixel poster for ${money(price)} (${repTier(f).name} star power). ${money(fighterCut)} to fighter, ${g&&!g.local?money(gymCutM)+' to '+g.name+' treasury, ':''}${money(league)} to league.`);
    await saveCritical();return redirect(res,'/fighter/'+f.id);}
   if(p==='/titles'){
-   const secs=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d).sort(eloSort);
-    const champ=list.find(f=>f.pro)||list[0];
-    const contender=champ?titleContender(list,champ):null;
-    return `<div class="card"><h3>${d}</h3>${champ?`<p>👑 Champion: <a href="/fighter/${champ.id}"><b>${esc(champ.name)}</b></a> ${champ.pro?'':'<span class="muted">(Regional leader, belt vacant until pro)</span>'}<br><span class="muted">${champ.wins}-${champ.losses}-${champ.draws} · Elo ${champ.elo||1000} · Defenses ${champ.titleDefenses||0} · Next contender <b>${esc(contender?.name||'TBA')}</b>${contender?' (Elo '+(contender.elo||1000)+' · ⭐ '+(contender.reputation||0)+' Rep'+(repTier(contender).titleShot?' · title-shot eligible':' · title-shot eligibility at Star tier, 35 Rep')+')':''}</span></p>`:'<p class="muted">Belt vacant.</p>'}
-    <p class="muted">Rankings are Elo only. Among top contenders within 25 Elo, Rep breaks the title-shot tie — star power picks the challenger, it does not jump the queue. Interim belt if champion inactive 3 weeks.</p></div>`;}).join('');
-   return send(res,200,layout('Titles',user,`<h1 class="page-title">👑 Titles</h1><p class="lead">Six belts, champion per division. Elo earns the shot; Rep breaks close contender ties.</p><section class="grid">${secs}</section>`));
+   const secs=DIVISIONS.map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d&&(f.pro||(f.proWins||0)+(f.proLosses||0)+(f.proDraws||0)>0)).sort(eloSort);
+    const top=list[0]||null;
+    const contender=top?titleContender(list,top):null;
+    return `<div class="card"><h3>${d}</h3><p>🏆 <b>Belt vacant</b> <span class="muted">— no champion until a title fight is won. Rankings alone crown nobody.</span></p>${top?`<p>#1 contender: <a href="/fighter/${top.id}"><b>${esc(top.name)}</b></a><br><span class="muted">Pro ${proRecordOf(top)} · Elo ${top.elo||1000} · Next contender <b>${esc(contender?.name||'TBA')}</b>${contender?' (Elo '+(contender.elo||1000)+' · ⭐ '+(contender.reputation||0)+' Rep'+(repTier(contender).titleShot?' · title-shot eligible':' · title-shot eligibility at Star tier, 35 Rep')+')':''}</span></p>`:'<p class="muted">No Pro fighters in this division yet.</p>'}
+    <p class="muted">Pro rankings are Elo only. Among top contenders within 25 Elo, Rep breaks the title-shot tie — star power picks the challenger, it does not jump the queue. Title fights land on the Week 6 title card.</p></div>`;}).join('');
+   return send(res,200,layout('Titles',user,`<h1 class="page-title">🏆 Titles</h1><p class="lead">Six belts, all vacant. Nobody is champion off a ranking — the belt is won in a title fight. <a href="/rankings?level=pro">Pro Rankings</a> · <a href="/rankings?level=amateur">Amateur Rankings</a></p><section class="grid">${secs}</section>`));
   }
 
   if(p==='/auction'){
@@ -5151,7 +5213,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    for(const a of ALL_ATTRS)attrs[a]=Math.max(5,Math.min(climbCap,attrs[a])); /* no maxing at creation */
    const founding=foundingCount(division)<5;
    const f={id:nid(),userId:user.id,name:(b.name||'Fighter').trim().slice(0,40),division,style,build:b.build||'Athletic',
-     height,reach,weight,attrs,ovr:ovrOf(attrs,style),ovrRaw:ovrProgress(attrs,style).raw,wins:0,losses:0,draws:0,elo:1000,streak:0,fxp:0,purse:0,careerEarnings:0,
+     height,reach,weight,attrs,ovr:ovrOf(attrs,style),ovrRaw:ovrProgress(attrs,style).raw,wins:0,losses:0,draws:0,amateurWins:0,amateurLosses:0,amateurDraws:0,proWins:0,proLosses:0,proDraws:0,elo:1000,streak:0,fxp:0,purse:0,careerEarnings:0,
      gymId:1,founding,retired:false,pro:false,freeAgent:false,reputation:0,legacyRep:0,fans:0,peakFans:0,lastActiveAt:new Date().toISOString(),energy:100,energyUpdatedAt:Date.now(),credits:1,lastCreditAt:Date.now(),approach:{pace:'Balanced',range:'Mixed',grappling:'Opportunistic'},
      look:{skin:LOOK.skin.includes(b.skin)?b.skin:LOOK.skin[0],hairStyle:LOOK.hairStyle.includes(b.hairStyle)?b.hairStyle:'short',
        hairColor:LOOK.hairColor.includes(b.hairColor)?b.hairColor:LOOK.hairColor[0],kit:LOOK.kit.includes(b.kit)?b.kit:LOOK.kit[0],
@@ -5178,7 +5240,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <span class="fighter-meta muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(f.build)}</span></div>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
    <h1 class="dash-name">${esc(f.name)}</h1>
-   <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
+   <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${proRecordOf(f)}</b><span>Pro Record</span></div><div class="mini"><b>${amateurRecordOf(f)}</b><span>Amateur Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
@@ -5521,7 +5583,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <button class="btn red small">Wipe beta data</button></form></div>
    </section>
    <div class="card"><h2>Fighters</h2><div class="tablewrap"><table><tr><th>Fighter</th><th>Division</th><th>Style</th><th>OVR</th><th>Record</th><th>Purse</th><th>Gym</th><th>Discord</th><th>Phase</th></tr>
-   ${db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);return `<tr><td>${esc(f.name)}${f.founding?' 👑':''}${f.retired?' (retired)':''}</td><td>${esc(f.division)}</td><td>${esc(f.style)}</td><td>${f.ovr}</td><td>${f.wins}-${f.losses}-${f.draws}</td><td>${money(f.purse)}</td><td>${esc(gymOf(f).name)}</td><td>@${esc(u?.discord||'')}</td><td>${phaseOf(f)}</td></tr>`;}).join('')}</table></div></div>
+   ${db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);return `<tr><td>${esc(f.name)}${f.founding?' 👑':''}${f.retired?' (retired)':''}</td><td>${esc(f.division)}</td><td>${esc(f.style)}</td><td>${f.ovr}</td><td>${splitRecordText(f)}</td><td>${money(f.purse)}</td><td>${esc(gymOf(f).name)}</td><td>@${esc(u?.discord||'')}</td><td>${phaseOf(f)}</td></tr>`;}).join('')}</table></div></div>
    <div class="card"><h2>Audit log</h2>${db.audit.slice(-12).reverse().map(a=>`<p class="wire">${esc(a.at.slice(0,16).replace('T',' '))} · ${esc(a.actor)} · ${esc(a.action)}</p>`).join('')||'<p class="muted">Empty.</p>'}</div>`));
   }
   if(p.startsWith('/admin/')&&req.method==='POST'){
