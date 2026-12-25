@@ -1539,7 +1539,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-auction-owner-gate-instant-max';
+const SITE_VERSION='2026-12-25-auction-nav-tab';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -1717,7 +1717,9 @@ code{white-space:normal;overflow-wrap:anywhere}
 .christmas-headline{font-size:clamp(1.7rem,7.5vw,2.7rem);line-height:1.05;text-transform:uppercase;letter-spacing:.02em;margin:.2rem 0;max-width:100%;overflow-wrap:break-word}
 .christmas-sub{font-size:1.05rem;font-weight:700;color:#f5c542;margin:.35rem 0 .8rem;max-width:100%;overflow-wrap:break-word}
 /* Clean primary nav, same five everywhere: desktop top bar and mobile
-   bottom bar are Home / Fighter / Card / UVC Hub / Callouts only.
+   bottom bar are Home / Fighter / Card / UVC Hub / Callouts — except
+   while the silent auction is open, when Auction takes the fifth tab
+   and Callouts lives in UVC Hub. Reverts to Callouts at close.
    Every extra tab lives inside UVC Hub. */
 @media(min-width:900px){
  header{gap:1rem}
@@ -1729,11 +1731,18 @@ code{white-space:normal;overflow-wrap:anywhere}
 </style>`;
 function layout(title,user,body){
  /* Primary nav is exactly five tabs on desktop (top) and mobile
-    (bottom): Home, Fighter, Card, UVC Hub, Callouts. All extra tabs —
-    Gyms, Rankings, Bracket, Showdown, League, Titles, Auction, Awards,
-    Fight Week, Sponsors, FAQ, Discord, account, Control Room — live
-    inside UVC Hub. */
- const nav=`<a href="/" data-nav="/">Home</a><a href="/dashboard" data-nav="/dashboard">Fighter</a><a href="/card" data-nav="/card">Card</a><a href="/hub" data-nav="/hub">UVC Hub</a><a href="/callouts" data-nav="/callouts">Callouts</a>`;
+    (bottom): Home, Fighter, Card, UVC Hub, Callouts. While the silent
+    auction is open, Auction replaces Callouts as the fifth tab (both
+    bars) and Callouts stays reachable from UVC Hub; the moment the
+    auction closes (status closed or close time reached) the fifth tab
+    reverts to Callouts. All extra tabs — Gyms, Rankings, Bracket,
+    Showdown, League, Titles, Awards, Fight Week, Sponsors, FAQ,
+    Discord, account, Control Room — live inside UVC Hub. */
+ const auctionLive=auctionOpen()&&(!db.auction.closesAt||Date.now()<Date.parse(db.auction.closesAt));
+ const fifthHref=auctionLive?'/auction':'/callouts';
+ const fifthLabel=auctionLive?'Auction':'Callouts';
+ const fifthIcon=auctionLive?'🔨':'📣';
+ const nav=`<a href="/" data-nav="/">Home</a><a href="/dashboard" data-nav="/dashboard">Fighter</a><a href="/card" data-nav="/card">Card</a><a href="/hub" data-nav="/hub">UVC Hub</a><a href="${fifthHref}" data-nav="${fifthHref}">${fifthLabel}</a>`;
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07070c"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css">${MOBILE_CSS}<script defer src="/app.js"></script></head><body>
@@ -1743,12 +1752,12 @@ function layout(title,user,body){
 <nav class="topnav" aria-label="Primary">${nav}</nav></header>
 <div id="update-banner" hidden style="background:#f5c542;color:#111;padding:.7rem;text-align:center;font-weight:700">🔄 UVC updated. <button onclick="location.reload()">Check again / Refresh</button></div><main>${body}</main><script>window.UVC_VERSION=''+SITE_VERSION+'';</script>
 <footer><div class="footer-grid"><div><b>United Virtual Combat</b><p class="muted">One fighter. One Discord. Start at The Local Gym, survive the invitational, earn a gym of your own. The cage decides.</p><div class="chips">${chip('Free to play','gold')}${chip('Discord-synced')}${chip('Founding class 30','red')}</div></div>
-<div><b>Play</b><a href="/">Home</a><a href="/dashboard">Fighter</a><a href="/card">Card</a><a href="/callouts">Callouts</a></div>
-<div><b>Everything else</b><a href="/hub">UVC Hub</a><p class="muted">Gyms, rankings, bracket, Showdown, league, titles, auction, awards, Fight Week, sponsors, FAQ, Discord and account all live in the Hub.</p></div>
+<div><b>Play</b><a href="/">Home</a><a href="/dashboard">Fighter</a><a href="/card">Card</a><a href="${fifthHref}">${fifthLabel}</a></div>
+<div><b>Everything else</b><a href="/hub">UVC Hub</a><p class="muted">Gyms, rankings, bracket, Showdown, league, titles, ${auctionLive?'callouts':'auction'}, awards, Fight Week, sponsors, FAQ, Discord and account all live in the Hub.</p></div>
 <div><b>Community</b><p class="muted">Practice 5 AM CST<br>Showdown 11:30 AM &amp; 6 PM CST<br>Christmas Card TODAY Fri Dec 25 · 12:30 PM EST / 11:30 AM CT<br>Approaches lock 11:15 AM CT</p></div></div></footer>
 <nav class="bottomnav" aria-label="Primary">
-<a href="/" data-nav="/"><span>🏟️</span>Home</a><a href="/dashboard" data-nav="/dashboard"><span>🥊</span>Fighter</a><a href="/card" data-nav="/card"><span>📺</span>Card</a><a href="/hub" data-nav="/hub"><span>🏟️</span>UVC Hub</a><a href="/callouts" data-nav="/callouts"><span>📣</span>Callouts</a></nav>
-<script>(function(){var p=location.pathname,primary=['/','/dashboard','/card','/hub','/callouts'],target=primary.indexOf(p)>-1?p:'/hub';document.querySelectorAll('[data-nav="'+target+'"]').forEach(function(a){a.classList.add('active');});})();</script>
+<a href="/" data-nav="/"><span>🏟️</span>Home</a><a href="/dashboard" data-nav="/dashboard"><span>🥊</span>Fighter</a><a href="/card" data-nav="/card"><span>📺</span>Card</a><a href="/hub" data-nav="/hub"><span>🏟️</span>UVC Hub</a><a href="${fifthHref}" data-nav="${fifthHref}"><span>${fifthIcon}</span>${fifthLabel}</a></nav>
+<script>(function(){var p=location.pathname,primary=['/','/dashboard','/card','/hub','${fifthHref}'],target=primary.indexOf(p)>-1?p:'/hub';document.querySelectorAll('[data-nav="'+target+'"]').forEach(function(a){a.classList.add('active');});})();</script>
 </body></html>`;}
 function send(res,code,html,headers={}){res.writeHead(code,{'Content-Type':'text/html; charset=utf-8',...headers});res.end(html);}
 function redirect(res,to,headers={}){res.writeHead(302,{Location:to,...headers});res.end();}
@@ -4009,8 +4018,8 @@ const server=http.createServer(async(req,res)=>{
      logCallout({kind:'press',fromId:me.id,toId:target.id,fromName:me.name,toName:target.name,message:line,status:'lost the room',stake,detail:`Room turned. -${stake} Rep.`});
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
-  if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and Callouts lives here.</p><section class="grid">
-  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Official owners only · first $5,000 max claims instantly · lower bids sealed'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏟️ Gym Standings','/standings','Saturday points, Top-4 tournament, $150k prize'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
+  if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and ${auctionOpen()?'Auction (Callouts lives here while the auction is open)':'Callouts'} lives here.</p><section class="grid">
+  ${[['📣 Callouts','/callouts','Stake Rep, book the smoke — winner takes both stakes'],['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Official owners only · first $5,000 max claims instantly · lower bids sealed'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏟️ Gym Standings','/standings','Saturday points, Top-4 tournament, $150k prize'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
   <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown, callouts and community</p></a>
   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
   ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
