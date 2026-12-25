@@ -237,8 +237,26 @@ async function initDB(){
   }
   console.log('DB: JSON file at',DB_PATH);
 }
+/* One set of keys per fighter (Jay Dec 25): once keys transfer the
+   fighter is Gym Owner, never also Gym Owner Eligible. A wheel Early
+   Gym Adoption held by a Christmas Card winner (Steve Schaefer) is a
+   duplicate set of keys — consumed by the card gym, no second gym and
+   no leftover eligibility. Idempotent; runs on every boot so live
+   owners granted Eligible before their handover get cleaned up. */
+function consumeDuplicateGymKeys(f){
+ if(!f)return f;
+ const owner=(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id);
+ if(owner||f.giftedGymClaimed){
+  if(f.earlyGymAdoption){f.earlyGymAdoption=false;f.earlyGymAdoptionConsumed=true;f.duplicateKeysRedactedAt=f.duplicateKeysRedactedAt||new Date().toISOString();}
+  f.gymEligible=false;
+ }else if(f.giftedGym&&f.earlyGymAdoption){
+  /* Card gym is the one set of keys; wheel adoption is the duplicate.
+     Eligible stays until those keys actually hand over. */
+  f.earlyGymAdoption=false;f.earlyGymAdoptionConsumed=true;f.duplicateKeysRedactedAt=f.duplicateKeysRedactedAt||new Date().toISOString();
+ }
+ return f;}
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -277,12 +295,13 @@ const nid=()=>db.seq++;
 /* Discord display name = fighter name + OVR, VGSL-style: "Jay Spacely 33".
    Discord nicknames cap at 32 chars, so the name truncates, OVR never does. */
 function nicknameFor(f){const suffix=' '+ovrOf(f.attrs||{},f.style);return String(f.name||'Fighter').slice(0,32-suffix.length).trimEnd()+suffix;}
+const removeRolesFor=f=>(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id)?['Gym Owner Eligible']:[];
 function discordEvent(type,f,text,extraRoles=[],extra={}){
  const u=db.users.find(x=>x.id===f.userId);
  const roles=(type==='fight_result'||type==='ovr_raise')?[]:[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
  db.discordEvents=db.discordEvents||[];
  db.discordEvents.push({id:nid(),type,discord:u?.discord||null,fighter:f.name,division:f.division,
-  style:f.style,roles,text,at:new Date().toISOString(),delivered:false,...extra});
+  style:f.style,roles,removeRoles:removeRolesFor(f),text,at:new Date().toISOString(),delivered:false,...extra});
  if(db.discordEvents.length>300)db.discordEvents=db.discordEvents.slice(-300);
 }
 function audit(actor,action){db.audit.push({id:nid(),actor,action,at:new Date().toISOString()});}
@@ -523,13 +542,13 @@ const WHEEL_DAYS=['2026-12-24','2026-12-25'];
 const WHEEL_PRIZES=[{label:'+5 FXP',w:30,apply:f=>f.fxp=(f.fxp||0)+5},{label:'+10 FXP',w:20,apply:f=>f.fxp=(f.fxp||0)+10},
 {label:'$1,000 purse money',w:20,apply:f=>f.purse=(f.purse||0)+1000},{label:'$2,500 purse money',w:12,apply:f=>f.purse=(f.purse||0)+2500},
 {label:'$5,000 purse money',w:6,apply:f=>f.purse=(f.purse||0)+5000},{label:'+3 Reputation',w:5,apply:f=>addRep(f,3)},
-{label:'+50 Fans',w:4,apply:f=>addFans(f,50)},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{f.earlyGymAdoption=true;f.gymEligible=true;}}];
+{label:'+50 Fans',w:4,apply:f=>addFans(f,50)},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{if(f.giftedGym||f.earlyGymAdoption||(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id)){f.earlyGymAdoption=false;f.earlyGymAdoptionConsumed=true;f.duplicateKeysRedactedAt=f.duplicateKeysRedactedAt||new Date().toISOString();}else{f.earlyGymAdoption=true;f.gymEligible=true;}}}];
 /* Christmas Day wheel: raised rewards, unlocked only at 10 signed fighters.
    Early Gym Adoption stays the best and rarest prize on the wheel. */
 const WHEEL_PRIZES_CHRISTMAS=[{label:'+15 FXP',w:28,apply:f=>f.fxp=(f.fxp||0)+15},{label:'+25 FXP',w:20,apply:f=>f.fxp=(f.fxp||0)+25},
 {label:'$2,500 purse money',w:20,apply:f=>f.purse=(f.purse||0)+2500},{label:'$5,000 purse money',w:13,apply:f=>f.purse=(f.purse||0)+5000},
 {label:'$10,000 purse money',w:7,apply:f=>f.purse=(f.purse||0)+10000},{label:'+5 Reputation',w:5,apply:f=>addRep(f,5)},
-{label:'+100 Fans',w:4,apply:f=>addFans(f,100)},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{f.earlyGymAdoption=true;f.gymEligible=true;}}];
+{label:'+100 Fans',w:4,apply:f=>addFans(f,100)},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{if(f.giftedGym||f.earlyGymAdoption||(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id)){f.earlyGymAdoption=false;f.earlyGymAdoptionConsumed=true;f.duplicateKeysRedactedAt=f.duplicateKeysRedactedAt||new Date().toISOString();}else{f.earlyGymAdoption=true;f.gymEligible=true;}}}];
 const CHRISTMAS_GOAL=10;
 const signedFighters=()=>db.fighters.filter(f=>!f.retired).length;
 const christmasGoalMet=()=>signedFighters()>=CHRISTMAS_GOAL;
@@ -1365,7 +1384,7 @@ function launchGymFromTemplate(f,opts={}){
   upgrades:{equipment:0,recovery:0,film:0,branding:0},lastUpkeepWeek:db.settings?.week||1,upkeepHistory:[],
   arrears:0,arrearsAmount:0,keysHandedOverAt:new Date().toISOString()};
  removeFromGymRosters(f);db.gyms.push(g);
- f.gymId=g.id;f.gymEligible=false;f.freeAgent=false;f.pro=true;
+ f.gymId=g.id;f.gymEligible=false;if(f.earlyGymAdoption){f.earlyGymAdoption=false;f.earlyGymAdoptionConsumed=true;f.duplicateKeysRedactedAt=f.duplicateKeysRedactedAt||new Date().toISOString();}f.freeAgent=false;f.pro=true;
  f.proSince=f.proSince||new Date().toISOString();
  f.contract={gymId:g.id,status:'owner',cut:PRO_GYM_CUT,at:new Date().toISOString()};
  if(opts.gifted)f.giftedGymClaimed=true;
@@ -1421,7 +1440,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-christmas-card-1230-est';
+const SITE_VERSION='2026-12-25-owner-role-cleanup';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -2706,7 +2725,7 @@ function buildChristmasBracket(){
 const bracketMatches=br=>br?[...(br.matches||[]),...(br.opening||[]),...(br.qf||[]),...(br.sf||[]),...(br.final||[])]:[];
 const nextBracketMatch=br=>bracketMatches(br).find(m=>!m.result&&m.aId&&m.bId)||null;
 function giftBracketGym(f,reason){
- f.bracketSemifinalist=true;f.gymEarned=true;f.gymEligible=true;f.pro=true;f.freeAgent=false;
+ f.bracketSemifinalist=true;f.gymEarned=true;f.gymEligible=true;f.pro=true;f.freeAgent=false;if(f.earlyGymAdoption){f.earlyGymAdoption=false;f.earlyGymAdoptionConsumed=true;f.duplicateKeysRedactedAt=f.duplicateKeysRedactedAt||new Date().toISOString();}
  const already=!!f.giftedGym;f.giftedGym=true;
  if(!already){
   const why=reason||'won their Christmas Card match';
@@ -3566,8 +3585,9 @@ function rolesFor(f,u){
  if(f.pro)roles.push('Pro Fighter');
  else{roles.push('Regional Fighter');if(f.gymId===1)roles.push('Local Gym Independent');}
  if(f.gymEarned)roles.push('Invitational Semifinalist');
- if(f.gymEligible)roles.push('Gym Owner Eligible');
- if(db.gyms.some(g=>g.ownerFighterId===f.id))roles.push('Gym Owner','Head Coach');
+ const isOwner=db.gyms.some(g=>!g.local&&g.ownerFighterId===f.id);
+ if(f.gymEligible&&!isOwner)roles.push('Gym Owner Eligible');
+ if(isOwner)roles.push('Gym Owner','Head Coach');
  if(f.retired)roles.push('Retired / Legacy');
  return [...new Set(roles)];
 }
@@ -3603,7 +3623,7 @@ const server=http.createServer(async(req,res)=>{
      return json(res,200,upcomingCardPayload());
    if(p==='/api/bot/roles'&&req.method==='GET')
      return json(res,200,{roles:db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);
-       return{discord:u?.discord||null,fighter:f.name,ovr:f.ovr,nickname:nicknameFor(f),status:f.retired?'retired':'active',roles:rolesFor(f,u)};}).filter(r=>r.discord)});
+       return{discord:u?.discord||null,fighter:f.name,ovr:f.ovr,nickname:nicknameFor(f),status:f.retired?'retired':'active',roles:rolesFor(f,u),removeRoles:removeRolesFor(f)};}).filter(r=>r.discord)});
    if(p==='/api/bot/fxp'&&req.method==='POST'){
      const b=await jsonBody(req),key=String(b.idempotencyKey||b.key||'');
      if(!key)return json(res,400,{error:'idempotencyKey required'});
