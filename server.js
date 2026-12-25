@@ -568,8 +568,8 @@ function fxpShopHtml(f){
  return `<div class="card gold" id="fxp-shop"><h3>🎲 FXP Shop — Fighter Exposure, spendable</h3>
  <p>Balance <b>${bal} FXP</b> · Dev credits ${f.credits||0} · Banked training boosts ${f.fxpTrainingBoosts||0} · Sponsor attention banked ${f.sponsorAttention||0} pts. Earn FXP in Showdown, fights, practice, PPV viewers and the wheel — spend it here. Rolls out with gym upgrades: fund facilities, boost training, scout deeper, push merch, get sponsor eyes on your gym.</p>
  ${f.lastFxpPurchase?`<p>✅ Last purchase: <b>${esc(f.lastFxpPurchase.label)}</b> — ${esc(f.lastFxpPurchase.detail)} (${f.lastFxpPurchase.cost} FXP)</p>`:''}
- ${Object.entries(FXP_SHOP).map(([key,it])=>`<div class="slotrow"><span>${it.icon} <b>${esc(it.name)}</b> — ${it.cost} FXP<br><span class="muted">${esc(it.effect)}${key==='scout-report'&&!access?' <b>Locked until you own/sign with a gym.</b>':''}${key==='gym-fund'&&!access?' <b>Locked until you own/sign with a gym.</b>':''}</span></span>
- <form method="post" action="/fxp-shop"><input type="hidden" name="item" value="${key}">
+ ${Object.entries(FXP_SHOP).map(([key,it])=>`<div class="slotrow fxp-row"><span class="fxp-copy">${it.icon} <b>${esc(it.name)}</b> — ${it.cost} FXP<br><span class="muted">${esc(it.effect)}${key==='scout-report'&&!access?' <b>Locked until you own/sign with a gym.</b>':''}${key==='gym-fund'&&!access?' <b>Locked until you own/sign with a gym.</b>':''}</span></span>
+ <form class="fxp-form" method="post" action="/fxp-shop"><input type="hidden" name="item" value="${key}">
  ${key==='scout-report'?`<select name="targetId" required ${access?'':'disabled'}>${targets.map(t=>`<option value="${t.id}">${esc(t.name)} · ${esc(t.division)}</option>`).join('')}</select>`:''}
  <button class="btn small" ${bal<it.cost||((key==='scout-report'||key==='gym-fund')&&!access)?'disabled':''}>Buy ${it.cost} FXP</button></form></div>`).join('')}
  ${(f.fxpLedger||[]).length?`<p class="muted">Recent FXP spends: ${f.fxpLedger.slice(0,5).map(x=>esc(x.label)+' −'+x.cost).join(' · ')}</p>`:''}
@@ -924,7 +924,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-kill-recovery-block';
+const SITE_VERSION='2026-12-24-mobile-ring-fxp-fix';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -947,7 +947,27 @@ main{width:100%;max-width:1180px;margin:0 auto}
 .card{max-width:100%;overflow-wrap:break-word}
 .fighter-hero{display:flex;flex-direction:column;align-items:center;gap:.35rem;text-align:center;max-width:100%}
 .fighter-hero .pixel{width:min(220px,68vw);margin:0 auto}
-.fighter-hero .ovr-ring{position:static;flex:none;margin:.35rem auto .15rem}
+.fighter-hero .ovr-ring{position:relative;flex:none;align-self:center;margin:.35rem auto .15rem}
+/* OVR ring is a fixed badge, never a stretched oval covering the
+   fighter: explicit square size + aspect-ratio at every viewport,
+   independent of hero/grid/flex stretching or stale style.css. */
+.ovr-ring{width:92px!important;height:92px!important;min-width:92px;max-width:92px;aspect-ratio:1/1;border-radius:50%;flex:0 0 auto;align-self:center}
+.ovr-ring>div{position:relative;z-index:1;text-align:center;line-height:1.1}
+.fighter-hero{min-width:0;width:100%}
+.fighter-hero>*{min-width:0;max-width:100%}
+.fighter-hero .pixel{height:auto;flex:none}
+/* FXP shop rows: copy column can shrink (min-width:0) and the buy
+   form/select/button can never squeeze it into letter stacking or
+   clip past the card edge. */
+#fxp-shop{min-width:0}
+#fxp-shop .fxp-row{grid-template-columns:minmax(0,1fr) minmax(150px,220px);align-items:start}
+#fxp-shop .fxp-copy{min-width:0;overflow-wrap:break-word;word-break:normal}
+#fxp-shop .fxp-form{min-width:0;max-width:100%;display:flex;flex-direction:column;gap:.5rem}
+#fxp-shop .fxp-form select{width:100%;min-width:0;max-width:100%}
+#fxp-shop .fxp-form .btn{width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:break-word}
+.slotrow>*{min-width:0}
+form{min-width:0}
+select{min-width:0}
 .fighter-name{display:block;font-size:1.25rem;line-height:1.15;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
 .fighter-meta{display:block;line-height:1.4;overflow-wrap:anywhere}
 .eyebrow{flex-wrap:wrap;overflow-wrap:anywhere}
@@ -995,11 +1015,16 @@ code{white-space:normal;overflow-wrap:anywhere}
  .bottomnav{left:.5rem;right:.5rem;bottom:calc(.5rem + env(safe-area-inset-bottom,0px));grid-template-columns:repeat(5,minmax(0,1fr));padding:.4rem}
  .bottomnav a{min-width:0;font-size:.6rem;padding:.45rem .05rem;overflow-wrap:anywhere}
  .bottomnav a span{font-size:1.15rem}
+ #fxp-shop .fxp-row{grid-template-columns:minmax(0,1fr);gap:.6rem;padding:.8rem 0}
+ #fxp-shop .fxp-form{width:100%}
+ #fxp-shop .fxp-form .btn{min-height:48px}
+ .slotrow{grid-template-columns:minmax(0,1fr) auto}
+ .slotrow>form{min-width:0;max-width:100%}
 }
 @media(max-width:380px){
  .statgrid,.hub-actions{grid-template-columns:minmax(0,1fr)}
  .fighter-hero .pixel{width:min(190px,72vw)}
- .ovr-ring{width:80px;height:80px}
+ .ovr-ring{width:80px!important;height:80px!important;min-width:80px;max-width:80px}
 }
 /* Clean primary nav, same five everywhere: desktop top bar and mobile
    bottom bar are Home / Fighter / Card / UVC Hub / Callouts only.
