@@ -75,7 +75,7 @@ gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull',
 
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
-bouts:[],betaTests:[],applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
+bouts:[],betaTests:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
 audit:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false};
@@ -238,7 +238,7 @@ async function initDB(){
   console.log('DB: JSON file at',DB_PATH);
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -1051,7 +1051,7 @@ function flushContractExpiry(f){if(!f?.contractExpiryPending)return;const gymNam
  const txt=`🤝 CONTRACT COMPLETE — ${f.name} finished their ${PRO_CONTRACT_FIGHTS}-fight deal with ${gymName} and is a Pro free agent. Re-sign with a gym or stay on the independent market.`;
  wire(txt);discordEvent('major_fight',f,txt,['Pro Fighter']);}
 function countContractFight(f,kind){
- if(kind==='regional'||!hasActiveContract(f))return;
+ if(kind==='regional'||kind==='gym-tournament'||!hasActiveContract(f))return;
  const gym=gymOf(f);f.contract.fightsLeft=contractFightsLeft(f)-1;
  f.contract.fightsCompleted=(f.contract.fightsCompleted||0)+1;
  if(f.contract.fightsLeft<=0){const gymName=gym.name;
@@ -1344,7 +1344,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-wheel-1159-est';
+const SITE_VERSION='2026-12-24-gym-season-tournament';
 const MANUAL_UPDATED='December 24, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -2259,7 +2259,7 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
   addRep(f,repDelta);
   const fanGain=(won?50:10)+(r.finish&&won?25:0)+(opts.spotlight?25:0);
   addFans(f,fanGain+Math.round(fanGain*repTier(f).purseBonus/100));
-  if(gym&&!gym.local){gym.lastBoutAt=new Date().toISOString();if(won)gym.lastWinAt=gym.lastBoutAt;recomputeGymRep(g);}}
+  if(gym&&!gym.local){gym.lastBoutAt=new Date().toISOString();if(won)gym.lastWinAt=gym.lastBoutAt;recomputeGymRep(gym);}}
  const finishTxt=r.finish?` · ${r.finish.method} R${r.finish.round} ${clockFmt(r.finish.clock)}`:` · ${decisionText(r)}`;
  const dedTxt=(r.deductions||[]).length?` · deductions ${r.deductions.map(d=>`${d.fighter===0?f.name:oppName} -${d.points} R${d.round}`).join(', ')}`:'';
  const summary=`${f.name} ${won?'def.':r.winner==='opp'?'lost to':'drew'} ${oppName}${finishTxt} — scorecards ${scorecardsText(r)}${dedTxt}${purse?` · purse ${money(purse)}${repBonus?' (incl. '+money(repBonus)+' Rep tier bonus)':''}${gymCut?' · gym cut '+money(gymCut)+' ('+PRO_GYM_CUT+'% to gym treasury)':''}`:''}`;
@@ -3231,6 +3231,241 @@ function recomputeGymRep(g){
 }
 
 
+
+/* ---------- Gym season standings + Top-4 tournament ----------
+   Saturday stays the day. Every Saturday card bout feeds gym
+   standings for the full initial 6-month season (12-week cycles are
+   structure inside it; points do NOT reset each cycle). Points are
+   earned in the cage only: win 3, draw 1, finish +1, main-event
+   win +1, title win +2, accepted-callout (smoke) win +1.
+   Fighter Rep / Fans / Gym Rep never buy points or a tournament
+   spot — they are tiebreakers only, after points, wins, finishes.
+   End of season: top 4 gyms, semifinals one Saturday (1v4, 2v3),
+   bronze + final the next Saturday. Each gym fields TWO fighters:
+   the owner and the signed fighter (early gyms are owner + 1).
+   Owner fights owner, signed fights signed, fight by fight.
+   Split ties (1-1) break on combined scorecards (decision margin,
+   finish = +5), then star power (Rep + Fans/50), then higher seed.
+   Prize money: $150k / $75k / $25k, split 60% gym treasury /
+   20% owner / 20% signed fighter — no extra gym cut on top. */
+const GYM_TOURNAMENT_PRIZES=[
+ {place:1,label:'🏆 Champion',total:150000},
+ {place:2,label:'🥈 Runner-up',total:75000},
+ {place:3,label:'🥉 Third place',total:25000}];
+const gymPrizeSplit=total=>({total,treasury:Math.round(total*0.6),fighterEach:Math.round(total*0.2)});
+function ensureGymSeason(g){if(!g)return g;
+ g.season=g.season||{points:0,wins:0,losses:0,draws:0,finishes:0,mainWins:0,smokeWins:0,log:[]};
+ g.season.log=g.season.log||[];return g;}
+const gymRoster=g=>db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
+function gymTeam(g){
+ const roster=gymRoster(g);
+ const owner=roster.find(f=>f.id===g.ownerFighterId)||db.fighters.find(f=>f.id===g.ownerFighterId&&!f.retired)||null;
+ const signed=roster.filter(f=>!owner||f.id!==owner.id)
+  .sort((a,b)=>((hasActiveContract(b)?1:0)-(hasActiveContract(a)?1:0))||((b.elo||1000)-(a.elo||1000)))[0]||null;
+ return{owner,signed,fighters:[owner,signed].filter(Boolean),complete:!!(owner&&signed&&owner.id!==signed.id)};}
+function gymStandings(){
+ return db.gyms.filter(g=>!g.local).map(g=>{ensureGymSeason(g);recomputeGymRep(g);
+  const roster=gymRoster(g);
+  return{g,season:g.season,roster,team:gymTeam(g),
+   rep:roster.reduce((a,f)=>a+(f.reputation||0),0),
+   fans:roster.reduce((a,f)=>a+(f.fans||0),0),
+   stars:g.reputation||0.5};})
+ .sort((a,b)=>(b.season.points-a.season.points)||(b.season.wins-a.season.wins)
+  ||(b.season.finishes-a.season.finishes)||(b.rep-a.rep)||(b.fans-a.fans)
+  ||(b.stars-a.stars)||String(a.g.name).localeCompare(String(b.g.name)));}
+function awardGymSeasonPoints(A,B,r,bt,heat){
+ if(bt.seasonPointsAwarded)return bt.seasonPointsAwarded;
+ const gymA=gymOf(A),gymB=gymOf(B);
+ const winner=r.winner==='me'?A:r.winner==='opp'?B:null;
+ const loser=winner?(winner===A?B:A):null;
+ const slot=String(bt.slot||'');
+ const entries=new Map();
+ const entry=g=>{if(!g||g.local)return null;ensureGymSeason(g);
+  if(!entries.has(g.id))entries.set(g.id,{gym:g,points:0,notes:[]});return entries.get(g.id);};
+ if(!winner){ /* draw: 1 pt each gym (once if same gym) */
+  for(const g of[gymA,gymB]){const e=entry(g);if(e&&!e.notes.length){e.points+=1;e.notes.push('draw +1');g.season.draws++;}}
+ }else{
+  const wg=winner===A?gymA:gymB,lg=loser===A?gymA:gymB;
+  const e=entry(wg);
+  if(e){e.points+=3;e.notes.push('win +3');wg.season.wins++;
+   if(r.finish){e.points+=1;e.notes.push('finish +1');wg.season.finishes++;}
+   if(/main event/i.test(slot)){e.points+=1;e.notes.push('main event +1');wg.season.mainWins++;}
+   if(/title/i.test(slot)){e.points+=2;e.notes.push('title +2');}
+   if(heat&&(heat.bookedRepOnLine>0||heat.accepted)){e.points+=1;e.notes.push('smoke +1');wg.season.smokeWins++;}}
+  if(lg&&!lg.local&&(!wg||lg.id!==wg.id)){ensureGymSeason(lg);lg.season.losses++;}
+ }
+ const out=[];
+ for(const e of entries.values()){e.gym.season.points+=e.points;
+  e.gym.season.log.unshift({points:e.points,notes:e.notes.join(', '),
+   bout:`${A.name} vs ${B.name}`,slot,at:new Date().toISOString()});
+  e.gym.season.log=e.gym.season.log.slice(0,100);
+  out.push({gymId:e.gym.id,gymName:e.gym.name,points:e.points,notes:e.notes});}
+ bt.seasonPointsAwarded=out;
+ if(out.length)wire(`🏟️ GYM STANDINGS — ${out.map(o=>`${o.gymName} +${o.points} pts (${o.notes.join(', ')})`).join(' · ')}. Top 4 at season's end fight for $150,000. Table: /standings`);
+ return out;}
+function makeGymTie(label,seedA,rowA,seedB,rowB){
+ const tA=gymTeam(rowA.g),tB=gymTeam(rowB.g);
+ return{id:nid(),label,status:'pending',
+  gymAId:rowA.g.id,gymBId:rowB.g.id,seedA,seedB,
+  teamA:{ownerId:tA.owner.id,signedId:tA.signed.id},
+  teamB:{ownerId:tB.owner.id,signedId:tB.signed.id},
+  bouts:[
+   {role:'signed',label:'Signed vs Signed',aId:tA.signed.id,bId:tB.signed.id,result:null},
+   {role:'owner',label:'Owner vs Owner',aId:tA.owner.id,bId:tB.owner.id,result:null}],
+  winnerGymId:null,loserGymId:null,tiebreak:null};}
+function seedGymTournament(){
+ if(db.gymTournament&&db.gymTournament.status!=='complete')
+  return{error:'A gym tournament is already seeded ('+db.gymTournament.status+'). Run it or reset it first.'};
+ const rows=gymStandings();
+ if(rows.length<4)return{error:'Need 4 pro gyms to seed the Top-4 tournament — only '+rows.length+' live. Nothing seeded.'};
+ const top=rows.slice(0,4);
+ const incomplete=top.filter(r=>!r.team.complete);
+ if(incomplete.length)return{error:'Top-4 gym(s) missing an owner + signed fighter team: '+incomplete.map(r=>r.g.name).join(', ')+'. Sign a fighter first. Nothing seeded.'};
+ const t={id:nid(),season:db.settings.season||1,status:'semifinals',
+  seededAt:new Date().toISOString(),seeds:top.map(r=>r.g.id),
+  semis:[makeGymTie('Semifinal 1 · #1 vs #4',1,top[0],4,top[3]),
+         makeGymTie('Semifinal 2 · #2 vs #3',2,top[1],3,top[2])],
+  bronze:null,final:null,prizesPaidAt:null,placements:null};
+ db.gymTournament=t;
+ wire(`🏆 GYM TOURNAMENT SEEDED — Season ${t.season} Top 4: ${top.map((r,i)=>'#'+(i+1)+' '+r.g.name+' ('+r.season.points+' pts)').join(' · ')}. Semifinals Saturday: #1 vs #4, #2 vs #3. Owner + signed fighter both fight. $150,000 / $75,000 / $25,000 on the line. Bracket: /standings`);
+ return{tournament:t};}
+function gymTieById(id){const t=db.gymTournament;if(!t)return null;
+ return[...(t.semis||[]),t.bronze,t.final].filter(Boolean).find(x=>x.id===id)||null;}
+function nextGymTournamentBout(){
+ const t=db.gymTournament;if(!t||t.status==='complete')return null;
+ const order=[];
+ if(t.status==='semifinals'){
+  for(const role of['signed','owner'])for(const tie of t.semis)
+   order.push({tie,bout:tie.bouts.find(b=>b.role===role)});}
+ else{ /* bronze first, then final; signed bouts before owner mains */
+  for(const role of['signed','owner'])for(const tie of[t.bronze,t.final].filter(Boolean))
+   order.push({tie,bout:tie.bouts.find(b=>b.role===role)});}
+ return order.find(x=>x.bout&&!x.bout.result)||null;}
+function decideGymTie(tie){
+ if(tie.winnerGymId||tie.bouts.some(b=>!b.result))return tie;
+ let winsA=0,winsB=0,marginA=0,marginB=0;
+ for(const b of tie.bouts){
+  if(b.winnerId===b.aId)winsA++;else if(b.winnerId===b.bId)winsB++;
+  marginA+=b.marginA||0;marginB+=b.marginB||0;}
+ const gA=db.gyms.find(g=>g.id===tie.gymAId),gB=db.gyms.find(g=>g.id===tie.gymBId);
+ let winner=null,how='';
+ if(winsA!==winsB){winner=winsA>winsB?gA:gB;how=`team wins ${Math.max(winsA,winsB)}-${Math.min(winsA,winsB)}`;}
+ else if(marginA!==marginB){winner=marginA>marginB?gA:gB;
+  how=`split ${winsA}-${winsB}, combined scorecards ${marginA>0?'+':''}${marginA} vs ${marginB>0?'+':''}${marginB}`;}
+ else{const star=team=>[team.ownerId,team.signedId]
+   .reduce((a,id)=>{const f=db.fighters.find(x=>x.id===id);return a+(f?starPower(f):0);},0);
+  const sA=star(tie.teamA),sB=star(tie.teamB);
+  if(sA!==sB){winner=sA>sB?gA:gB;how=`split, scorecards even, star power ${sA} vs ${sB} (Rep/Fans tiebreak)`;}
+  else{winner=tie.seedA<tie.seedB?gA:gB;how='split, scorecards and star power even, higher seed advances';}}
+ tie.winnerGymId=winner.id;tie.loserGymId=(winner===gA?gB:gA).id;
+ tie.status='complete';tie.tiebreak=how;
+ wire(`🏟️ ${tie.label.toUpperCase()} — ${winner.logo||'🏟️'} ${winner.name} takes the tie (${how}).`);
+ return tie;}
+function gymRowFor(gymId){return gymStandings().find(r=>r.g.id===gymId);}
+function advanceGymTournament(){
+ const t=db.gymTournament;if(!t)return;
+ if(t.status==='semifinals'&&t.semis.every(x=>x.winnerGymId)){
+  const w=t.semis.map(x=>gymRowFor(x.winnerGymId)),l=t.semis.map(x=>gymRowFor(x.loserGymId));
+  const seedOf=id=>t.seeds.indexOf(id)+1;
+  t.bronze=makeGymTie('Bronze · 3rd place $25,000',seedOf(l[0].g.id),l[0],seedOf(l[1].g.id),l[1]);
+  t.final=makeGymTie('🏆 FINAL · $150,000',seedOf(w[0].g.id),w[0],seedOf(w[1].g.id),w[1]);
+  t.status='final';
+  wire(`🏆 GYM TOURNAMENT FINAL SET — ${w[0].g.name} vs ${w[1].g.name} for $150,000 next Saturday. Bronze: ${l[0].g.name} vs ${l[1].g.name} for $25,000. Runner-up takes $75,000.`);
+ }
+ if(t.status==='final'&&t.final?.winnerGymId&&t.bronze?.winnerGymId)
+  payGymTournamentPrizes();}
+function payGymTournamentPrizes(){
+ const t=db.gymTournament;if(!t||t.prizesPaidAt)return null;
+ const placements=[
+  {prize:GYM_TOURNAMENT_PRIZES[0],gymId:t.final.winnerGymId,tie:t.final,rep:10,fans:250,legacy:50},
+  {prize:GYM_TOURNAMENT_PRIZES[1],gymId:t.final.loserGymId,tie:t.final,rep:5,fans:100,legacy:25},
+  {prize:GYM_TOURNAMENT_PRIZES[2],gymId:t.bronze.winnerGymId,tie:t.bronze,rep:3,fans:50,legacy:10}];
+ t.placements=[];
+ for(const pl of placements){
+  const g=db.gyms.find(x=>x.id===pl.gymId);if(!g)continue;
+  const split=gymPrizeSplit(pl.prize.total);
+  const teamIds=pl.gymId===pl.tie.gymAId?[pl.tie.teamA.ownerId,pl.tie.teamA.signedId]
+                                        :[pl.tie.teamB.ownerId,pl.tie.teamB.signedId];
+  g.treasury=(g.treasury||0)+split.treasury;
+  const paid=[];
+  for(const id of teamIds){const f=db.fighters.find(x=>x.id===id);if(!f)continue;
+   f.purse=(f.purse||0)+split.fighterEach;f.careerEarnings=(f.careerEarnings||0)+split.fighterEach;
+   addRep(f,pl.rep);addFans(f,pl.fans);
+   unlockLegacyAchievement(f,'gym-tournament-s'+t.season+'-p'+pl.prize.place,
+    'Gym Tournament '+pl.prize.label.replace(/^\S+\s/,''),'🏆',
+    `${g.name} finished #${pl.prize.place} in the Season ${t.season} Top-4 Gym Tournament.`,pl.legacy);
+   addMilestone(f,'gym-tournament',`🏆 Gym Tournament #${pl.prize.place} — ${g.name}`,
+    `${money(pl.prize.total)} team prize: ${money(split.treasury)} treasury, ${money(split.fighterEach)} to each fighter.`);
+   paid.push(f.name);}
+  recomputeGymRep(g);
+  t.placements.push({place:pl.prize.place,gymId:g.id,gymName:g.name,total:pl.prize.total,
+   treasury:split.treasury,fighterEach:split.fighterEach,fighters:paid});
+  wire(`💰 ${pl.prize.label.toUpperCase()} — ${g.logo||'🏟️'} ${g.name} takes ${money(pl.prize.total)}: ${money(split.treasury)} to gym treasury, ${money(split.fighterEach)} each to ${paid.join(' and ')}. +${pl.rep} Rep, +${pl.fans} Fans each. Legacy locked in.`);}
+ t.prizesPaidAt=new Date().toISOString();t.status='complete';
+ const champ=t.placements.find(x=>x.place===1);
+ if(champ)wire(`👑 SEASON ${t.season} GYM CHAMPIONS — ${champ.gymName}. Standings, smoke, scorecards: earned in the cage, paid like it.`);
+ return t.placements;}
+function runNextGymTournamentBout(){
+ const nx=nextGymTournamentBout();
+ if(!nx)return{error:'No tournament bout left to run — seed the Top 4 first, or the tournament is complete.'};
+ const{tie,bout}=nx;
+ const A=db.fighters.find(f=>f.id===bout.aId),B=db.fighters.find(f=>f.id===bout.bId);
+ if(!A||!B)return{error:'Tournament fighter not found — check the rosters.'};
+ refreshEnergy(A);refreshEnergy(B);
+ const r=simBout(A,B),fightKey='gymt-'+tie.id+'-'+bout.role+'-'+Date.now();
+ const winner=r.winner==='me'?A:r.winner==='opp'?B:null;
+ const spotlight=/final/i.test(tie.label)&&bout.role==='owner';
+ recordBout(A,B.name,r,'gym-tournament',10000+(r.winner==='me'?10000:0),{opponent:B,announce:false,fightKey,spotlight});
+ recordBout(B,A.name,mirroredResult(r),'gym-tournament',10000+(r.winner==='opp'?10000:0),{opponent:A,announce:false,fightKey,spotlight});
+ bout.result=announceFightResult(A,B,r,'gym-tournament');
+ bout.winnerId=winner?winner.id:null;bout.method=r.method||(r.finish?r.finish.method:'Decision');
+ bout.total=r.total;bout.scorecards=r.scorecards||null;bout.finish=!!r.finish;
+ bout.boutId=db.bouts.find(x=>x.fightKey===fightKey&&x.fighterId===A.id)?.id||null;
+ bout.at=new Date().toISOString();
+ /* Combined-scorecard tiebreak margin: finish +5, else judge-total diff. */
+ bout.marginA=r.finish?(r.winner==='me'?5:-5):((r.total?.[0]||0)-(r.total?.[1]||0));
+ bout.marginB=-bout.marginA;
+ const gA=db.gyms.find(g=>g.id===tie.gymAId),gB=db.gyms.find(g=>g.id===tie.gymBId);
+ wire(`🏟️ ${tie.label} · ${bout.label} — ${gA?.name||''} (${A.name}) vs ${gB?.name||''} (${B.name}): ${winner?winner.name+' wins':'draw'} (${bout.method}). Team tie ${tie.bouts.filter(b=>b.result&&b.winnerId===b.aId).length}-${tie.bouts.filter(b=>b.result&&b.winnerId===b.bId).length}.`);
+ decideGymTie(tie);advanceGymTournament();
+ return{tie,bout};}
+function gymTieHtml(tie){
+ if(!tie)return'';
+ const gA=db.gyms.find(g=>g.id===tie.gymAId),gB=db.gyms.find(g=>g.id===tie.gymBId);
+ const name=id=>esc(db.fighters.find(f=>f.id===id)?.name||'TBA');
+ return `<div class="card ${tie.winnerGymId?'gold':''}"><h3>${esc(tie.label)}</h3>
+ <p><b>#${tie.seedA} ${esc(gA?.logo||'🏟️')} ${esc(gA?.name||'TBA')}</b> vs <b>#${tie.seedB} ${esc(gB?.logo||'🏟️')} ${esc(gB?.name||'TBA')}</b></p>
+ ${tie.bouts.map(b=>`<div class="slotrow"><span>${esc(b.label)}: ${name(b.aId)} vs ${name(b.bId)}</span><b>${b.result?esc(b.winnerId?name(b.winnerId)+' · '+b.method:'Draw · '+b.method):'Not run yet'}</b></div>`).join('')}
+ ${tie.winnerGymId?`<p>✅ <b>${esc(db.gyms.find(g=>g.id===tie.winnerGymId)?.name||'')}</b> takes the tie — ${esc(tie.tiebreak||'')}</p>`:'<p class="muted">Split 1-1? Combined scorecards decide (finish = +5), then star power, then seed.</p>'}
+ </div>`;}
+function standingsPageHtml(user){
+ const rows=gymStandings(),t=db.gymTournament;
+ const prizeRows=GYM_TOURNAMENT_PRIZES.map(pz=>{const sp=gymPrizeSplit(pz.total);
+  return `<div class="slotrow"><span>${pz.label}</span><b>${money(pz.total)} = ${money(sp.treasury)} treasury + ${money(sp.fighterEach)} owner + ${money(sp.fighterEach)} signed</b></div>`;}).join('');
+ const table=rows.length?rows.map((r,i)=>`<div class="slotrow" style="${i<4?'border-left:4px solid #f5c542;padding-left:.5rem':''}">
+  <span><b>#${i+1} ${esc(r.g.logo||'🏟️')} ${esc(r.g.name)}</b> ${i<4?'<span class="chip gold">TOP 4</span>':''}<br>
+  <span class="muted">${stars(r.stars)} · Owner ${esc(r.team.owner?.name||'—')} · Signed ${esc(r.team.signed?.name||'—')} · ⭐ ${r.rep} Rep · 👥 ${r.fans} Fans</span></span>
+  <b>${r.season.points} pts<br><span class="muted">${r.season.wins}W-${r.season.losses}L-${r.season.draws}D · ${r.season.finishes} fin</span></b></div>`).join('')
+  :empty('🏟️','No pro gyms yet','Standings light up when the first gym keys hand over. Saturday wins build the table.');
+ const admin=user?.isAdmin?`<div class="card gold"><h2>👑 Tournament control</h2>
+  <p class="muted">Seed at the end of the 6-month season, before careers close. Semis one Saturday, bronze + final the next. Fight by fight, never run-all.</p>
+  ${!t||t.status==='complete'?`<form method="post" action="/admin/gym-tournament-seed" onsubmit="return confirm('Seed Top-4 gym tournament from current standings?')"><button class="btn">🏆 Seed Top 4</button></form>`
+   :`<form method="post" action="/admin/gym-tournament-run-next"><button class="btn red">▶ Run ONE tournament bout</button></form>
+     <form method="post" action="/admin/gym-tournament-reset" onsubmit="return confirm('Reset tournament? Recorded bouts and paid prizes stay recorded.')" style="margin-top:.5rem"><button class="btn small ghost">Reset tournament</button></form>`}
+  </div>`:'';
+ const bracket=t?`<h2 class="page-title">🏆 Top-4 Gym Tournament — Season ${t.season}</h2>
+  <p class="lead">Status: <b>${esc(t.status)}</b> · seeded ${new Date(t.seededAt).toLocaleDateString('en-US',{timeZone:TZ})}. Owner + signed fighter both fight. Semis Saturday, bronze + final next Saturday.</p>
+  <section class="grid">${t.semis.map(gymTieHtml).join('')}${gymTieHtml(t.bronze)}${gymTieHtml(t.final)}</section>
+  ${t.placements?`<div class="card gold"><h3>💰 Prizes paid</h3>${t.placements.map(pl=>`<div class="slotrow"><span>#${pl.place} ${esc(pl.gymName)} · ${esc(pl.fighters.join(' + '))}</span><b>${money(pl.total)}</b></div>`).join('')}</div>`:''}`
+  :`<div class="card"><h2>🏆 Top-4 Gym Tournament</h2><p>Not seeded yet. It seeds from this table at the end of the initial 6-month season: semifinals one Saturday (#1 vs #4, #2 vs #3), bronze + final the next Saturday.</p></div>`;
+ return `<h1 class="page-title">🏟️ Gym Standings</h1>
+ <p class="lead">Saturday is our day. Every Saturday card builds this table for the full 6-month season — points do not reset. <b>Win 3 · draw 1 · finish +1 · main-event win +1 · title win +2 · smoke (accepted callout) win +1.</b> Rep, Fans and Gym Rep never buy points — tiebreakers only, after points, wins and finishes. Top 4 fight for the money.</p>
+ <div class="card gold"><h2>💰 Prize money</h2>${prizeRows}
+ <p class="muted">Split 60/20/20: 60% gym treasury (upgrades, upkeep, recruiting), 20% owner, 20% signed fighter. No extra gym cut on prize money. Tournament bouts also pay standard $10,000 show / $10,000 win.</p></div>
+ <div class="card"><h2>📊 Season table</h2>${table}
+ <p class="muted">Gold line = tournament cut. Early gyms are owner + 1 signed fighter — both fight in the tournament: owner vs owner, signed vs signed.</p></div>
+ ${bracket}${admin}`;}
+
 /* ---------- bot sync API + earned roles ---------- */
 function rolesFor(f,u){
  const roles=['Fighter',f.division,phaseOf(f)];
@@ -3564,7 +3799,7 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and Callouts lives here.</p><section class="grid">
-  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
+  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏟️ Gym Standings','/standings','Saturday points, Top-4 tournament, $150k prize'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
   <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown, callouts and community</p></a>
   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
   ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
@@ -3636,7 +3871,7 @@ const server=http.createServer(async(req,res)=>{
    const ch=(id,title,body)=>`<section class="card" id="${id}"><h2>${title}</h2>${body}</section>`;
    return send(res,200,layout('Game Manual',user,`<h1 class="page-title">📖 UVC Game Manual</h1>
    <p class="lead">One living manual. Every system, plain numbers. Updated ${MANUAL_UPDATED} · Version ${SITE_VERSION}. When a rule changes, this page changes — if Discord and this page disagree, this page wins.</p>
-   <div class="card gold"><h2>Chapters</h2><p>${[['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
+   <div class="card gold"><h2>Chapters</h2><p>${[['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['standings','5.5 Gym Season'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
    <p class="muted">Quick answers: <a href="/faq">FAQ</a> · Everything else: <a href="/hub">UVC Hub</a> · Discord: <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">join the server</a></p></div>
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles, and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
@@ -3656,6 +3891,10 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b>: sealed bids $500–$5,000 in $500 steps, one fighter per gym, owners never in the pool, winning bid is the signing bonus.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
    <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
+   ${ch('standings','5.5 · Gym Season & Top-4 Tournament',`<p><b>Saturday is our day.</b> Every Saturday card builds <b>gym standings</b> for the full initial 6-month season — points do not reset between 12-week cycles. <b>Win 3 points, draw 1, finish +1, main-event win +1, title win +2, smoke win (accepted callout) +1.</b> Live table: <a href="/standings">/standings</a>.</p>
+   <p><b>Rep econ tie-in:</b> Fighter Rep and Fans get you card placement, main events and smoke — which is where the bonus points live — and Gym Rep stars recruit and pull sponsors. But Rep, Fans and stars <b>never buy points or a tournament spot</b>: they only break standings ties after points, wins and finishes. Wins build the table; star power breaks dead heats.</p>
+   <p><b>End of season, before the 6-month careers close:</b> the <b>top 4 gyms</b> enter the tournament. Semifinals one Saturday (#1 vs #4, #2 vs #3), bronze and final the next Saturday. Early gyms start with <b>owner + 1 signed fighter — both fight</b>: signed vs signed, then owner vs owner, fight by fight. Win both and you advance; split 1-1 and <b>combined scorecards</b> decide (a finish counts +5), then star power, then higher seed.</p>
+   <p><b>Prize money: $150,000 champion, $75,000 runner-up, $25,000 third place.</b> Split <b>60/20/20</b> — 60% to the gym treasury ($90,000 / $45,000 / $15,000 for upgrades, upkeep and recruiting), 20% to the owner and 20% to the signed fighter ($30,000 / $15,000 / $5,000 each). No extra gym cut on prize money, and tournament bouts also pay the standard $10,000 show / $10,000 win. Champions lock Legacy achievements and a permanent milestone.</p>`)}
    ${ch('economy','6 · Economy',`<p>A moving economy inside a fighting world. Money in: purse, gate, sponsors, merch. Money out: facilities, upkeep, founding, branding. No printing.</p>
    <p><b>Purse:</b> standard Pro card $10,000 show / $10,000 win plus bonuses and your Rep tier bonus (up to +30%). Signed fighters keep 90%, gym treasury takes 10%. <b>Gate:</b> card views × $100 plus fan draw, split to Pro gyms by fans share. <b>Merch:</b> poster price $500–$1,800 by Rep tier, split 50% fighter / 25% gym / 25% league. <b>Sponsor Wars:</b> five founding sponsors battle for gyms — nobody picks by hand — 3-fight terms, $2,500 treasury per card, camp boost for signed fighters, then they battle again.</p>
    <p>The loop: <b>win → Elo + Rep heat + Fans → bigger card spot, purse, merch and sponsor value → gym treasury → upgrades → better training and scouting → win again.</b></p>`)}
@@ -3701,6 +3940,7 @@ const server=http.createServer(async(req,res)=>{
    <p>Energy regenerates passively at <b>+5% every hour</b> (gym Recovery Suite adds +2%/hr per level for owner/members), capped at 100%. Your dashboard shows your rate and exactly when the next chunk lands. There is <b>no recovery block and no instant refill</b> — hourly regen is the only way back, so spend energy like it matters. No injuries, no suspensions: fatigue only.</p></div>
    </section>`));
   }
+  if(p==='/standings'){return send(res,200,layout('Gym Standings',user,standingsPageHtml(user)));}
   if(p==='/gyms'){
    db.gyms.forEach(g=>{ensureGymUpgrades(g);assessGymUpkeep(g,'gyms check');recomputeGymRep(g);});
    const scoutAccess=gymScoutAccess(user),viewerFighter=fighterOf(user);
@@ -4458,6 +4698,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${substitutionFormHtml()}
    ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next</button></form><form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(db.bracket).slot)}</button></form>`:''}
    ${db.bracket?.status==='complete'&&!db.bracket.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition</button></form>':''}</div>
+   <div class="card"><h3>🏆 Gym Season / Top-4 Tournament</h3><p class="muted">Saturday points build standings all 6 months. Seed Top 4 at season end; semis one Saturday, bronze + final next. Prizes $150k/$75k/$25k split 60% treasury / 20% owner / 20% signed.</p><p><a class="btn small" href="/standings">Open standings</a></p>${!db.gymTournament||db.gymTournament.status==='complete'?'<form method="post" action="/admin/gym-tournament-seed" class="inline"><button class="btn small">Seed Top 4</button></form>':'<form method="post" action="/admin/gym-tournament-run-next" class="inline"><button class="btn small red">▶ Run ONE tournament bout</button></form>'}</div>
    ${betaTestCardHtml()}
    ${revise1010CardHtml()}
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
@@ -4493,6 +4734,19 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      const n=(db.betaTests||[]).length;db.betaTests=[];
      if(n)audit(user.email,'deleted all beta fight tests ('+n+')');
      await saveCritical();return redirect(res,'/admin');}
+   if(p==='/admin/gym-tournament-seed'){
+     const out=seedGymTournament();
+     if(out.error)return errPage(res,user,out.error,'/standings');
+     audit(user.email,'seeded gym tournament top 4');
+     await saveCritical();return redirect(res,'/standings');}
+   if(p==='/admin/gym-tournament-run-next'){
+     const out=runNextGymTournamentBout();
+     if(out.error)return errPage(res,user,out.error,'/standings');
+     audit(user.email,'ran gym tournament bout '+out.tie.label+' '+out.bout.label);
+     await saveCritical();return redirect(res,'/standings');}
+   if(p==='/admin/gym-tournament-reset'){
+     db.gymTournament=null;audit(user.email,'reset gym tournament');
+     await saveCritical();return redirect(res,'/standings');}
    if(p==='/admin/restore-james-devon-callout'){
      if(!isAdminUser(user))return send(res,403,layout('Admin',user,'<h1>Admin/Founder only</h1>'));
      if(db.settings.jamesDevonCalloutRestoredAt)return errPage(res,user,'Already restored — James Carpenter vs Devon callout was corrected once. Nothing changed.','/callouts');
@@ -4682,7 +4936,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        recordBout(A,B.name,r,'saturday',Math.max(0,purseA),{opponent:B,announce:false,fightKey,spotlight});
        const r2=mirroredResult(r);
        recordBout(B,A.name,r2,'saturday',Math.max(0,purseB),{opponent:A,announce:false,fightKey,spotlight});
+       const seasonHeat=pairHeat(A.id,B.id,A.name,B.name);
        settleCalloutStake(A,B,winnerF,fightKey);
+       awardGymSeasonPoints(A,B,r,bt,seasonHeat);
        bt.result=announceFightResult(A,B,r,'saturday');for(const F of[A,B]){F.energyUpdatedAt=Date.now();F.pro=true;if(!ownsGym(F)&&!hasActiveContract(F)&&!(F.giftedGym&&!F.giftedGymClaimed))F.freeAgent=true;}
        const views=db.card.totalViews||0,totalFansRaw=(A.fans||0)+(B.fans||0);
        /* Fans are audience money: their draw lifts PPV FXP tiers and
