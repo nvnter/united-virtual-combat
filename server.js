@@ -561,17 +561,22 @@ const FXP_SHOP={
  'scout-report':{name:'Deep Scout Report',icon:'🔍',cost:8,effect:'Gym feature: deepens your gym film peek on one target by +1 Film Room level (weakness stays gym-only).'},
  'merch-drop':{name:'Merch Drop',icon:'🖼️',cost:10,effect:'Exposure merch push: +1 merch sale, +25 Fans (plus Branding bonus).'},
  'gym-fund':{name:'Gym Upgrade Fund',icon:'🏗️',cost:10,effect:'Convert exposure to $1,000 gym treasury toward facility upgrades. Owner or signed member.'},
- 'sponsor-spotlight':{name:'Sponsor Spotlight',icon:'💰',cost:12,effect:'+25 Sponsor Wars score banked for your gym (consumed when a sponsor claims it) and +15 Fans now.'}};
+ 'sponsor-spotlight':{name:'Sponsor Spotlight',icon:'💰',cost:12,effect:'+25 Sponsor Wars score banked for your gym (consumed when a sponsor claims it) and +15 Fans now. Owner or signed member.'}};
+/* Gym-tied FXP items stay locked until the fighter owns a gym or is
+   signed to one. Dev Credit, Training Boost and Merch Drop stay open
+   to every fighter, gym or no gym. */
+const FXP_GYM_LOCKED=new Set(['scout-report','gym-fund','sponsor-spotlight']);
 function fxpShopHtml(f){
  const bal=f.fxp||0,access=gymScoutAccess({id:f.userId});
  const targets=db.fighters.filter(x=>!x.retired&&x.id!==f.id).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
  return `<div class="card gold" id="fxp-shop"><h3>🎲 FXP Shop — Fighter Exposure, spendable</h3>
  <p>Balance <b>${bal} FXP</b> · Dev credits ${f.credits||0} · Banked training boosts ${f.fxpTrainingBoosts||0} · Sponsor attention banked ${f.sponsorAttention||0} pts. Earn FXP in Showdown, fights, practice, PPV viewers and the wheel — spend it here. Rolls out with gym upgrades: fund facilities, boost training, scout deeper, push merch, get sponsor eyes on your gym.</p>
  ${f.lastFxpPurchase?`<p>✅ Last purchase: <b>${esc(f.lastFxpPurchase.label)}</b> — ${esc(f.lastFxpPurchase.detail)} (${f.lastFxpPurchase.cost} FXP)</p>`:''}
- ${Object.entries(FXP_SHOP).map(([key,it])=>`<div class="slotrow fxp-row"><span class="fxp-copy">${it.icon} <b>${esc(it.name)}</b> — ${it.cost} FXP<br><span class="muted">${esc(it.effect)}${key==='scout-report'&&!access?' <b>Locked until you own/sign with a gym.</b>':''}${key==='gym-fund'&&!access?' <b>Locked until you own/sign with a gym.</b>':''}</span></span>
+ ${Object.entries(FXP_SHOP).map(([key,it])=>{const locked=FXP_GYM_LOCKED.has(key)&&!access;
+  return `<div class="slotrow fxp-row"><span class="fxp-copy">${it.icon} <b>${esc(it.name)}</b> — ${it.cost} FXP${locked?' 🔒':''}<br><span class="muted">${esc(it.effect)}${locked?' <b>🔒 Lock until Own/Signed</b> — own a gym or sign with one to unlock.':''}</span></span>
  <form class="fxp-form" method="post" action="/fxp-shop"><input type="hidden" name="item" value="${key}">
- ${key==='scout-report'?`<select name="targetId" required ${access?'':'disabled'}>${targets.map(t=>`<option value="${t.id}">${esc(t.name)} · ${esc(t.division)}</option>`).join('')}</select>`:''}
- <button class="btn small" ${bal<it.cost||((key==='scout-report'||key==='gym-fund')&&!access)?'disabled':''}>Buy ${it.cost} FXP</button></form></div>`).join('')}
+ ${key==='scout-report'?`<select name="targetId" required ${locked?'disabled':''}>${locked?'<option>🔒 Lock until Own/Signed</option>':targets.map(t=>`<option value="${t.id}">${esc(t.name)} · ${esc(t.division)}</option>`).join('')}</select>`:''}
+ <button class="btn small" ${bal<it.cost||locked?'disabled':''}>${locked?'🔒 Lock until Own/Signed':'Buy '+it.cost+' FXP'}</button></form></div>`;}).join('')}
  ${(f.fxpLedger||[]).length?`<p class="muted">Recent FXP spends: ${f.fxpLedger.slice(0,5).map(x=>esc(x.label)+' −'+x.cost).join(' · ')}</p>`:''}
  </div>`;}
 
@@ -924,7 +929,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-mobile-ring-fxp-fix';
+const SITE_VERSION='2026-12-24-fxp-lock-own-signed';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -2551,7 +2556,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–3: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])}. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
    <div class="card"><h3>🎲 What is FXP and what does it buy?</h3>
-   <p>FXP is <b>Fighter Exposure</b>, earned in Showdown, fights, practice, PPV viewers and the wheel. Spend it in the <a href="/dashboard#fxp-shop">dashboard FXP Shop</a>: Dev Credit ${6} FXP, Training Boost ${8} FXP (+1 extra on your next credited session), Deep Scout Report ${8} FXP (gym members: +1 Film Room level on one target), Merch Drop ${10} FXP (+1 sale, +25 Fans), Gym Upgrade Fund ${10} FXP ($1,000 to your gym treasury for facility upgrades), Sponsor Spotlight ${12} FXP (+25 Sponsor Wars score banked for your gym, +15 Fans). It rolls out with gym upgrades — exposure funds the building.</p></div>
+   <p>FXP is <b>Fighter Exposure</b>, earned in Showdown, fights, practice, PPV viewers and the wheel. Spend it in the <a href="/dashboard#fxp-shop">dashboard FXP Shop</a>: Dev Credit ${6} FXP, Training Boost ${8} FXP (+1 extra on your next credited session), Merch Drop ${10} FXP (+1 sale, +25 Fans). Gym-tied items are 🔒 Lock until Own/Signed (own a gym or sign with one): Deep Scout Report ${8} FXP (+1 Film Room level on one target), Gym Upgrade Fund ${10} FXP ($1,000 to your gym treasury for facility upgrades), Sponsor Spotlight ${12} FXP (+25 Sponsor Wars score banked for your gym, +15 Fans). It rolls out with gym upgrades — exposure funds the building.</p></div>
    <div class="card"><h3>🔍 Who can see a fighter's weakness?</h3>
    <p><b>Only gyms.</b> Gym owners and signed gym members peek weakness on fighter profiles and the <a href="/gyms#scouting">Gym Scouting board</a>. Public profiles hide weakness, camp and gameplan tendency. Film Room upgrades deepen the peek: lowest attribute, then lowest three plus tendencies, then full group averages with a suggested gameplan.</p></div>
    <div class="card"><h3>⚡ How does energy work?</h3>
@@ -3085,7 +3090,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      f.credits=(f.credits||0)+1;detail='Dev credits now '+f.credits+'. Train your chosen attribute.';}
    else if(item==='training-boost'){f.fxpTrainingBoosts=(f.fxpTrainingBoosts||0)+1;detail='Banked boosts: '+f.fxpTrainingBoosts+'. Next credited training gains +1 extra.';}
    else if(item==='scout-report'){const access=gymScoutAccess(user);
-     if(!access)return errPage(res,user,'Scouting weakness is a gym feature. Own or sign with a gym first — no FXP charged.','/gyms#scouting');
+     if(!access)return errPage(res,user,'🔒 Lock until Own/Signed: scouting weakness is a gym feature. Own a gym or sign with one first — no FXP charged.','/gyms#scouting');
      const target=db.fighters.find(x=>x.id===Number(b.targetId)&&!x.retired&&x.id!==f.id);
      if(!target)return errPage(res,user,'Pick a scout target. No FXP charged.','/dashboard#fxp-shop');
      f.fxpScoutReports=f.fxpScoutReports||{};f.fxpScoutReports[target.id]={at:new Date().toISOString(),gymId:access.gym.id};
@@ -3093,9 +3098,11 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    else if(item==='merch-drop'){const fans=25+gymUpgradeLevel(gymOf(f),'branding')*5;
      f.merchSales=(f.merchSales||0)+1;f.fans=(f.fans||0)+fans;detail='Merch sale +1, +'+fans+' Fans (now '+f.fans+').';}
    else if(item==='gym-fund'){const access=gymScoutAccess(user);
-     if(!access)return errPage(res,user,'Gym Upgrade Fund needs a gym: own one or sign with one first — no FXP charged. It rolls out with gym upgrades.','/gyms');
+     if(!access)return errPage(res,user,'🔒 Lock until Own/Signed: Gym Upgrade Fund needs a gym. Own one or sign with one first — no FXP charged.','/gyms');
      access.gym.treasury=(access.gym.treasury||0)+1000;detail=access.gym.name+' treasury +$1,000 (now '+money(access.gym.treasury)+') toward facility upgrades.';}
-   else if(item==='sponsor-spotlight'){f.sponsorAttention=(f.sponsorAttention||0)+25;f.fans=(f.fans||0)+15;
+   else if(item==='sponsor-spotlight'){const access=gymScoutAccess(user);
+     if(!access)return errPage(res,user,'🔒 Lock until Own/Signed: Sponsor Spotlight is gym-tied. Own a gym or sign with one first — no FXP charged.','/gyms');
+     f.sponsorAttention=(f.sponsorAttention||0)+25;f.fans=(f.fans||0)+15;
      detail='+25 Sponsor Wars score banked for your gym (total '+f.sponsorAttention+'), +15 Fans now. Consumed when a sponsor claims your gym.';}
    f.fxp-=it.cost;f.fxpSpent=(f.fxpSpent||0)+it.cost;
    f.lastFxpPurchase={item,label:it.name,cost:it.cost,detail,at:new Date().toISOString()};
