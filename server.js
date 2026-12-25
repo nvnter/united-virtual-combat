@@ -3474,7 +3474,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-callout-reset-card-end';
+const SITE_VERSION='2026-12-25-prize-money-mobile-fix';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -3517,6 +3517,14 @@ main{width:100%;max-width:1180px;margin:0 auto}
 #fxp-shop .fxp-form select{width:100%;min-width:0;max-width:100%}
 #fxp-shop .fxp-form .btn{width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:break-word}
 .slotrow>*{min-width:0}
+/* Prize-money rows (standings): the split line lives under the label
+   and wraps normally; only the short total sits in the right column.
+   The old single-line split in a white-space:nowrap <b> forced the
+   auto grid column past the phone viewport, squeezing the label to
+   one letter per line. */
+.prize-row{grid-template-columns:minmax(0,1fr) auto;align-items:start}
+.prize-row>span{min-width:0;overflow-wrap:break-word;word-break:normal}
+.prize-row>b{white-space:nowrap;text-align:right}
 form{min-width:0}
 select{min-width:0}
 .fighter-name{display:block;font-size:1.25rem;line-height:1.15;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
@@ -3569,7 +3577,10 @@ code{white-space:normal;overflow-wrap:anywhere}
  #fxp-shop .fxp-row{grid-template-columns:minmax(0,1fr);gap:.6rem;padding:.8rem 0}
  #fxp-shop .fxp-form{width:100%}
  #fxp-shop .fxp-form .btn{min-height:48px}
- .slotrow{grid-template-columns:minmax(0,1fr) auto}
+ .slotrow{grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+ .slotrow>b{min-width:0;white-space:normal;overflow-wrap:break-word;text-align:right}
+ .prize-row{grid-template-columns:minmax(0,1fr) auto}
+ .prize-row>b{white-space:nowrap}
  .slotrow>form{min-width:0;max-width:100%}
 }
 @media(max-width:380px){
@@ -6011,7 +6022,7 @@ function gymTieHtml(tie){
 function standingsPageHtml(user){
  const rows=gymStandings(),t=db.gymTournament;
  const prizeRows=GYM_TOURNAMENT_PRIZES.map(pz=>{const sp=gymPrizeSplit(pz.total);
-  return `<div class="slotrow"><span>${pz.label}</span><b>${money(pz.total)} = ${money(sp.treasury)} treasury + ${money(sp.fighterEach)} owner + ${money(sp.fighterEach)} signed</b></div>`;}).join('');
+  return `<div class="slotrow prize-row"><span><b>${pz.label}</b><br><span class="muted">${money(sp.treasury)} treasury · ${money(sp.fighterEach)} owner · ${money(sp.fighterEach)} signed</span></span><b>${money(pz.total)}</b></div>`;}).join('');
  const table=rows.length?rows.map((r,i)=>`<div class="slotrow" style="${i<4?'border-left:4px solid #f5c542;padding-left:.5rem':''}">
   <span><b>#${i+1} ${esc(r.g.logo||'🏟️')} ${esc(r.g.name)}</b> ${i<4?'<span class="chip gold">TOP 4</span>':''}<br>
   <span class="muted">${stars(r.stars)} · Owner ${esc(r.team.owner?.name||'—')} · Signed ${esc(r.team.signed?.name||'—')} · ⭐ ${r.rep} Rep · 👥 ${r.fans} Fans</span></span>
