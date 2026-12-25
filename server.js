@@ -414,7 +414,9 @@ function backfillCalloutsFromWire(){let added=0;
    callout can never jump onto a card that is already booked, and
    being booked on the current card is no excuse to duck one, because
    the fight it books is next week. One open callout per fighter
-   (outgoing OR incoming), same or adjacent division, ranking within
+   (outgoing OR incoming), same gender/division and same level
+   (Pro vs Pro, Regional vs Regional — NO catchweight, and a Pro
+   can never call out a Regional at the presser), ranking within
    5 spots OR Rep close (within 10 Rep or one Rep tier), reason
    required, stake minimum 1 Rep held in escrow from the caller.
    Accepting matches the stake in escrow — NO Rep is paid for posting
@@ -436,15 +438,20 @@ const CALLOUT_REASONS={ranking:'Ranking — I want your spot',rematch:'Rematch �
  'gym-rivalry':'Gym rivalry', 'title-path':'Title path — through you',personal:'Personal — it is on sight'};
 const CALLOUT_EXPIRY_MS=48*3600e3,CALLOUT_PAIR_COOLDOWN_MS=48*3600e3;
 function divisionRank(f){
- const list=db.fighters.filter(x=>!x.retired&&x.division===f.division)
+ /* Rank inside your own level: Pro rankings and Amateur rankings
+    are separate, so a Pro's rank never counts Regional fighters. */
+ const list=db.fighters.filter(x=>!x.retired&&x.division===f.division&&!!x.pro===!!f.pro)
   .sort(eloSort); /* rankings are Elo only — Rep/Fans never move them */
  const i=list.findIndex(x=>x.id===f.id);return i<0?null:i+1;}
 function repTierIndex(f){let idx=0;REP_TIERS.forEach((t,i)=>{if((f?.reputation||0)>=t.min)idx=i;});return idx;}
 function calloutFairness(me,target){
  if(!me||!target||me.id===target.id)return{ok:false,why:'Pick another fighter.'};
- if(me.division!==target.division){
-  const cw=genderOf(me.division)===genderOf(target.division)&&Math.abs(divisionTier(me.division)-divisionTier(target.division))===1;
-  if(!cw)return{ok:false,why:`Same or adjacent division only — you are ${me.division}, ${target.name} is ${target.division}. Adjacent divisions meet at catchweight, size capped. No nonsense targets.`};}
+ if(me.division!==target.division)
+  return{ok:false,why:`No catchweight bouts — same gender and division only. You are ${me.division}, ${target.name} is ${target.division}. Divisions do not cross, period.`};
+ if(!!me.pro!==!!target.pro)
+  return{ok:false,why:me.pro
+   ?`Pros cannot call out a Regional fighter at the presser. ${target.name} is Regional — if nobody in your division can compete with you this card, you fight the Regional the card gives you and take the guaranteed presser Rep/Fans win for saying so, heel or face.`
+   :`Regional fighters cannot call out a Pro at the presser. ${target.name} is Pro — earn the Pro application first, then talk.`};
  const rankMe=divisionRank(me),rankTarget=divisionRank(target);
  const rankDiff=(rankMe&&rankTarget)?Math.abs(rankMe-rankTarget):99;
  const repDiff=Math.abs((me.reputation||0)-(target.reputation||0));
@@ -565,6 +572,22 @@ function ensureRealCallouts(){
     c.resolvedAt=db.settings.realCalloutsV1At;
     c.detail='Closed under real-callout rules (no stake, no reason). Repost with a reason and Rep in escrow if it is still fair. No penalty.';
     changed=true;}}}
+ /* No-catchweight rule (Jay, Dec 25): any live escrow callout that
+    crosses division or level (Pro calling a Regional) is void —
+    escrow back to BOTH sides, no penalty. Legacy no-escrow
+    Christmas callouts are history and stand. */
+ for(const c of db.callouts){
+  if((c.kind||'callout')!=='callout'||!(c.status==='open'||c.status==='accepted'))continue;
+  if(!c.escrowFrom&&!c.escrowMatched)continue;
+  const from=db.fighters.find(f=>f.id===c.fromId),to=db.fighters.find(f=>f.id===c.toId);
+  if(!from||!to)continue;
+  if(from.division===to.division&&!!from.pro===!!to.pro)continue;
+  refundCalloutEscrow(c,'no-catchweight rule');
+  if(c.escrowMatched&&!c.escrowMatchedRefunded){
+   addRep(to,c.escrowMatched,{legacyAmt:0});c.escrowMatchedRefunded=true;}
+  c.status='expired';c.resolvedAt=new Date().toISOString();
+  c.detail='Void under the no-catchweight rule — same gender/division and same level only, and Pros cannot call out Regional fighters at the presser. All escrow refunded, no penalty.';
+  changed=true;}
  for(const c of db.callouts){
   if((c.kind||'callout')==='callout'&&c.status==='open'&&c.expiresAt&&Date.parse(c.expiresAt)<=Date.now()){
    c.status='expired';c.resolvedAt=new Date().toISOString();
@@ -660,15 +683,21 @@ function cardSuggestion(){
  const tbd=active.filter(f=>f.auctionPool);
  const used=new Set([...owners,...draftees,...regional,...tbd].map(f=>f.id));
  if(jay)used.add(jay.id);
+ /* NO catchweight: pair only inside the same gender/division.
+    An odd division leaves its LOWEST-ranked fighter unpaired —
+    for a Pro that is the lonely-Pro slot vs a Regional. */
  const pairGroup=pool=>{
-  const list=[...pool].sort((a,b)=>(b.elo||1000)-(a.elo||1000));
-  const usable=list.length%2?list.slice(0,-1):list;
-  const leftover=list.length%2?[list[list.length-1]]:[];
-  if(usable.length<2)return{pairs:[],leftover:list};
   const fought=(a,b)=>(db.bouts||[]).some(x=>(x.fighterId===a.id&&x.opponentId===b.id)
    ||(x.fighterId===b.id&&x.opponentId===a.id));
-  const pairs=bestPairings(usable,(a,b)=>divisionMismatch(a,b)*10000
-   +Math.abs((a.elo||1000)-(b.elo||1000))*2+(fought(a,b)?5000:0));
+  const groups=new Map();
+  for(const f of pool){if(!groups.has(f.division))groups.set(f.division,[]);groups.get(f.division).push(f);}
+  const pairs=[],leftover=[];
+  for(const list0 of groups.values()){
+   const list=[...list0].sort((a,b)=>(b.elo||1000)-(a.elo||1000));
+   const usable=list.length%2?list.slice(0,-1):list;
+   if(list.length%2)leftover.push(list[list.length-1]);
+   if(usable.length>=2)pairs.push(...bestPairings(usable,(a,b)=>
+    Math.abs((a.elo||1000)-(b.elo||1000))*2+(fought(a,b)?5000:0)));}
   return{pairs,leftover};};
  const ownerPairs=pairGroup(owners),draftPairs=pairGroup(draftees),regPairs=pairGroup(regional);
  const star=pair=>(pair[0].reputation||0)+(pair[1].reputation||0)
@@ -680,24 +709,42 @@ function cardSuggestion(){
     aName:pr[0].name,bName:pr[1].name,note:'Amateur record, no purse, no contract burn. Regional pool splits Wed/Sat — one card bout a week.'}))
   :[{slot:'Regional Undercard',kind:'regional',aName:'Regional newcomers',bName:'walk-on pool',
      note:'Undercard slots held for Regional fighters — newcomers open every card.'}];};
- const wedBouts=[...undercard('wednesday'),
+ /* Lonely Pros: lowest-ranked leftover Pro in an odd division, or
+    a Pro with no other Pro in their gender/division at all, still
+    fights — vs a same-division Regional, stated purse, rank
+    builds. They cannot call that Regional out at the presser;
+    instead the presser smack about nobody competing is a
+    GUARANTEED Rep/Fans win, heel or face, steadfast. */
+ const regLeft=[...regPairs.leftover];
+ const lonelyBout=(pro,day)=>{
+  const i=regLeft.findIndex(r=>r.division===pro.division);
+  if(i<0)return null;
+  const reg=regLeft.splice(i,1)[0];
+  return{slot:'Lonely Pro vs Regional — no catchweight',kind:'lonely-pro',
+   aName:pro.name,bName:reg.name,
+   note:`Lowest-ranked ${pro.division} Pro left with no Pro opponent — fights Regional ${reg.name} in-division. ${day==='wednesday'?'$5k/$5k, burns one contract fight':'$10k/$10k'} purse awards as stated, Elo/rank builds (Pro record for ${pro.name}, Amateur for ${reg.name}). No presser callout of a Regional — guaranteed Rep/Fans presser win instead.`};};
+ const wedLonely=draftPairs.leftover.map(f=>lonelyBout(f,'wednesday')).filter(Boolean);
+ const satLonely=ownerPairs.leftover.map(f=>lonelyBout(f,'saturday')).filter(Boolean);
+ const wedBouts=[...undercard('wednesday'),...wedLonely,
   ...draftPairs.pairs.sort((x,y)=>star(x)-star(y)).map((pr,i,arr)=>({
    slot:i===arr.length-1?'Main Event — Draftees vs Draftees':'Draftees vs Draftees '+(i+1),
    kind:'draftees',aName:pr[0].name,bName:pr[1].name,
-   note:'Wednesday grind: $5k/$5k, burns one contract fight.'}))];
+   note:'Wednesday grind: $5k/$5k, burns one contract fight. Same division only — no catchweight.'}))];
  const satBouts=[...undercard('saturday')];
  if(jay)satBouts.push({slot:'Independent Pro Showcase',kind:'jay-placeholder',
   aName:jay.name,bName:jayWalkonPlaceholder(info.overall).label,
-  note:'Jay is an independent Pro, no gym yet — Regional walk-on is a placeholder only.'});
+  note:'Jay is an independent Pro, no gym yet — same-division Regional walk-on is a placeholder only. No catchweight; stated purse, rank builds, and no presser callout of a Regional.'});
  ownerPairs.pairs.sort((x,y)=>star(x)-star(y))
   .forEach((pr,i,arr)=>satBouts.push({
    slot:i===arr.length-1?'Main Event — Owners vs Owners':'Owners vs Owners '+(i+1),
    kind:'owners',aName:pr[0].name,bName:pr[1].name,
-   note:'Saturday beef: $10k/$10k, keys vs keys pride, no contract to burn.'}));
+   note:'Saturday beef: $10k/$10k, keys vs keys pride, no contract to burn. Same division only — no catchweight.'}));
+ satBouts.splice(1,0,...satLonely);
+ const lonelyNames=new Set([...wedLonely,...satLonely].map(b=>b.aName));
  const tbdNames=[...tbd.map(f=>f.name+' (auction TBD)'),
-  ...ownerPairs.leftover.map(f=>f.name+' (owner, odd one out)'),
-  ...draftPairs.leftover.map(f=>f.name+' (draftee, odd one out)'),
-  ...regPairs.leftover.map(f=>f.name+' (Regional, odd one out)'),
+  ...ownerPairs.leftover.filter(f=>!lonelyNames.has(f.name)).map(f=>f.name+' (owner, lowest in division, no same-division Regional available — guaranteed presser Rep/Fans)'),
+  ...draftPairs.leftover.filter(f=>!lonelyNames.has(f.name)).map(f=>f.name+' (draftee, lowest in division, no same-division Regional available — guaranteed presser Rep/Fans)'),
+  ...regLeft.map(f=>f.name+' (Regional, odd one out)'),
   ...active.filter(f=>!used.has(f.id)).map(f=>f.name)];
  const target=calloutTargetCard();
  return{target,info,
@@ -709,7 +756,7 @@ function cardSuggestionHtml(){
  const block=(title,day)=>`<h4>${title} — ${esc(day.label)} · bell ${esc(fmtCT(day.bellAt))}</h4>`
   +day.bouts.map(b=>`<div class="slotrow"><span><b>${esc(b.slot)}</b><br>${esc(b.aName)} vs ${esc(b.bName)}<br><span class="muted">${esc(b.note)}</span></span></div>`).join('');
  return `<div class="card gold"><h3>📋 Card suggestion — Wed/Sat (NOT submitted)</h3>
- <p class="muted">Regional undercard every card · Pro fights are the meat · Wednesday Draftees grind, Saturday Owners beef · one official card bout per fighter per week. <b>Suggestion only — nothing is booked or submitted.</b> Build/submit stays your final call.</p>
+ <p class="muted">Regional undercard every card · Pro fights are the meat · Wednesday Draftees grind, Saturday Owners beef · <b>no catchweight — same gender/division only</b> · lowest-ranked Pro left without a Pro opponent fights a same-division Regional for stated purse and rank · one official card bout per fighter per week. <b>Suggestion only — nothing is booked or submitted.</b> Build/submit stays your final call.</p>
  ${block('🔥 Saturday Beef',s.saturday)}${block('⚙️ Wednesday Grind',s.wednesday)}
  ${s.tbd.length?`<p class="muted"><b>TBD / still available:</b> ${s.tbd.map(esc).join(' · ')}</p>`:''}</div>`;}
 
@@ -2022,21 +2069,41 @@ function parseChicagoLocal(str){
 function cycleWeek(){return leagueScheduleInfo().week;}
 function cyclePhase(w){return SEASON_WEEK_TYPES[(w||cycleWeek())-1]||'Regular Card';}
 
-/* ---------- Catchweight: adjacent divisions meet in the middle ----------
-   Same gender, different division = catchweight at the average weight.
-   Size advantage is CAPPED in the engine (weight factor pulled halfway
-   to even, reach edge clamped) and there is no missed-weight penalty
-   at an agreed catchweight. Callouts may cross ONE division. */
+/* ---------- NO catchweight + the lonely Pro (Jay, Dec 25) ----------
+   Catchweight bouts are GONE. Every bout is same gender, same
+   division — divisions never cross. When a division's Pro pool is
+   odd (or a Pro is the only Pro in their gender/division), the
+   LOWEST-ranked Pro left without a Pro opponent still competes:
+   vs a same-division Regional fighter, paid the stated purse
+   awards (Wed $5k/$5k, Sat $10k/$10k, bonuses included), Elo and
+   rank build exactly like any Pro bout (Pro record for the Pro,
+   Amateur record for the Regional, who stays Regional). That Pro
+   can NEVER call out a Regional fighter at the presser. Their one
+   privilege instead: presser smack about having nobody in the
+   division to compete with this card is a GUARANTEED Rep win with
+   the Fans — heel or face, the statement stands steadfast. */
 const genderOf=d=>String(d||'').startsWith("Women")?'Women':'Men';
-const divisionTier=d=>String(d||'').includes('Flyweight')?0:String(d||'').includes('Heavyweight')?2:1;
-function catchweightFor(A,B){
- if(!A||!B||!A.division||!B.division||A.division===B.division)return null;
- if(genderOf(A.division)!==genderOf(B.division))return null;
- const lb=Math.round((((A.weight||150)+(B.weight||150))/2)/5)*5;
- return{lb,label:`Catchweight ${lb} lb — size advantage capped`};}
-function annotateCatchweight(bt,A,B){
- const cw=catchweightFor(A,B);
- bt.catchweight=!!cw;bt.catchweightLb=cw?cw.lb:null;return bt;}
+const sameDivision=(A,B)=>!!A&&!!B&&!!A.division&&A.division===B.division;
+function lonelyProInfo(f){
+ if(!f||!f.pro||f.retired)return null;
+ const pros=db.fighters.filter(x=>!x.retired&&x.pro&&x.division===f.division)
+  .sort(eloSort);
+ const proRank=pros.findIndex(x=>x.id===f.id)+1;
+ const peers=pros.filter(x=>x.id!==f.id&&!x.auctionPool);
+ const bookedLonely=[db.card,db.wednesdayCard].some(c=>(c?.bouts||[])
+  .some(bt=>!bt.result&&bt.proRegional&&(bt.aId===f.id||bt.bId===f.id)));
+ if(peers.length&&!bookedLonely)return null;
+ return{division:f.division,proRank,proCount:pros.length,
+  lowest:proRank===pros.length,bookedLonely,
+  regionalOpponents:db.fighters.filter(x=>!x.retired&&!x.pro
+   &&x.division===f.division&&!x.auctionPool).sort(eloSort)};}
+function annotateBoutDivision(bt,A,B){
+ delete bt.catchweight;delete bt.catchweightLb;
+ bt.division=A?.division||B?.division||null;
+ bt.proRegional=!!(A&&B&&!!A.pro!==!!B.pro);
+ if(bt.proRegional){bt.lonelyPro=true;
+  bt.proId=A.pro?A.id:B.id;bt.regionalId=A.pro?B.id:A.id;}
+ return bt;}
 
 
 /* ---------- Viewer FXP loop (Jay, Dec 25) ----------
@@ -2297,15 +2364,23 @@ function runNextCardFight(card,opts={}){
  const bt=(card.bouts||[]).find(x=>!x.result);if(!bt)return null;
  const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
  if(!A||!B){bt.result='Cancelled — fighter unavailable';return bt;}
- annotateCatchweight(bt,A,B);
+ annotateBoutDivision(bt,A,B);
  const kind=opts.kind||card.kind||'saturday';
+ if(!sameDivision(A,B)){
+  /* Legacy cross-division bout built before the rule: it does not
+     run. No catchweight, ever — rebuild the card in-division. */
+  bt.result=`Cancelled — no catchweight bouts. ${A.name} (${A.division}) vs ${B.name} (${B.division}) crosses divisions; rebuild the card same-division.`;
+  bt.cancelled=true;bt.at=new Date().toISOString();card.nextFightAt=null;
+  wire(`🚫 BOUT CANCELLED — ${bt.slot}: ${A.name} vs ${B.name} was a cross-division pairing. No catchweight bouts in UVC. Rebuild the card same gender/division; the lowest-ranked Pro left over fights a same-division Regional instead.`);
+  return bt;}
  const regional=bt.level==='regional';
- const r=simBout(A,B,{catchweight:bt.catchweight});
+ const proRegional=!!bt.proRegional;
+ const r=simBout(A,B);
  const fightKey=(kind==='callout'?'smoke-':kind==='wednesday'?'wed-':'sat-')+A.id+'-'+B.id+'-'+Date.now();
  const base=regional?0:(kind==='wednesday'||kind==='callout')?5000:10000;
  let purseA=base+(r.winner==='me'?base:0),purseB=base+(r.winner==='opp'?base:0);
- const missA=!bt.catchweight&&!regional&&A.weight>(FRAME[A.division]?.w[1]??999);
- const missB=!bt.catchweight&&!regional&&B.weight>(FRAME[B.division]?.w[1]??999);
+ const missA=!regional&&A.weight>(FRAME[A.division]?.w[1]??999);
+ const missB=!regional&&B.weight>(FRAME[B.division]?.w[1]??999);
  const missAmt=base/2;
  if(missA){purseB+=missAmt;purseA-=missAmt;if(r.winner==='me')purseA-=missAmt;
   wire(`⚖️ WEIGHT MISS — ${A.name} over ${FRAME[A.division].w[1]} lb. Half show to ${B.name}, half win bonus lost.`);}
@@ -2335,14 +2410,21 @@ function runNextCardFight(card,opts={}){
  bt.winnerId=winnerF?winnerF.id:null;
  for(const n of bonusNotes)wire(n);
  const spotlight=/main event/i.test(bt.slot||'');
- recordBout(A,B.name,r,kind,Math.max(0,purseA),{opponent:B,announce:false,fightKey,spotlight,level:bt.level||(regional?'regional':'pro'),overallWeek:card.overallWeek||null,cardDay:kind});
- recordBout(B,A.name,mirroredResult(r),kind,Math.max(0,purseB),{opponent:A,announce:false,fightKey,spotlight,level:bt.level||(regional?'regional':'pro'),overallWeek:card.overallWeek||null,cardDay:kind});
+ /* Lonely Pro vs Regional: stated purse awards pay BOTH fighters,
+    the Pro's record/rank build as Pro, the Regional's record stays
+    Amateur and they stay Regional. Elo moves for both. */
+ recordBout(A,B.name,r,kind,Math.max(0,purseA),{opponent:B,announce:false,fightKey,spotlight,level:bt.level||(regional?'regional':'pro'),recordClass:regional?'amateur':(A.pro?'pro':'amateur'),proRegional,overallWeek:card.overallWeek||null,cardDay:kind});
+ recordBout(B,A.name,mirroredResult(r),kind,Math.max(0,purseB),{opponent:A,announce:false,fightKey,spotlight,level:bt.level||(regional?'regional':'pro'),recordClass:regional?'amateur':(B.pro?'pro':'amateur'),proRegional,overallWeek:card.overallWeek||null,cardDay:kind});
  const heat=pairHeat(A.id,B.id,A.name,B.name);
  settleCalloutStake(A,B,winnerF,fightKey);
  awardGymSeasonPoints(A,B,r,bt,heat);
- bt.result=announceFightResult(A,B,r,kind,{level:bt.level||(regional?'regional':'pro')});
+ bt.result=announceFightResult(A,B,r,kind,{level:bt.level||(regional?'regional':'pro'),recordClass:regional?'amateur':'pro',proRegional});
+ if(proRegional){const proF=A.pro?A:B,regF=A.pro?B:A;
+  wire(`🧭 LONELY PRO — ${proF.name} had no other ${proF.division} Pro to compete with this card, so the lowest-ranked Pro fought Regional ${regF.name} in-division. Purse awards paid as stated (${money(Math.max(0,proF===A?purseA:purseB))} to ${proF.name}, ${money(Math.max(0,regF===A?purseA:purseB))} to ${regF.name} incl. bonuses), Elo/rank build like any Pro bout. No presser callout of a Regional — the guaranteed Rep/Fans presser statement is the privilege.`);}
  for(const F of[A,B]){F.energyUpdatedAt=Date.now();
-  if((kind==='saturday'||kind==='wednesday')&&!regional){F.pro=true;
+  /* A Regional stepping up vs a lonely Pro stays Regional — only
+     Pros already Pro get free-agent bookkeeping here. */
+  if((kind==='saturday'||kind==='wednesday')&&!regional&&F.pro){
    if(!ownsGym(F)&&!hasActiveContract(F)&&!(F.giftedGym&&!F.giftedGymClaimed))F.freeAgent=true;}}
  {const views=viewershipCounts(card).unique;
   const vr=awardViewerFxp({cardKey:cardViewerKey(card,kind),
@@ -2416,9 +2498,10 @@ function ensureMidweekCalloutCard(){
   if(db.midweekCard.bouts.some(bt=>!bt.result&&((bt.aId===c.fromId&&bt.bId===c.toId)||(bt.aId===c.toId&&bt.bId===c.fromId))))continue;
   const A=db.fighters.find(f=>f.id===c.fromId),B=db.fighters.find(f=>f.id===c.toId);
   if(!A||!B||A.retired||B.retired)continue;
-  const bt={aId:A.id,bId:B.id,result:null,callout:true,level:'pro',
+  if(!sameDivision(A,B)||!!A.pro!==!!B.pro)continue; /* no catchweight, no Pro-vs-Regional callouts */
+  const bt={aId:A.id,bId:B.id,result:null,callout:true,level:A.pro?'pro':'regional',
    slot:'Midweek Smoke',repOnLine:(c.stake||0)*2};
-  annotateCatchweight(bt,A,B);
+  annotateBoutDivision(bt,A,B);
   db.midweekCard.bouts.push(bt);c.bookedFor='midweek-smoke';added=true;}
  const open=db.midweekCard.bouts.filter(bt=>!bt.result);
  open.forEach((bt,i)=>bt.slot=open.length>1?`Midweek Smoke ${i+1}`:'Midweek Smoke');
@@ -2434,7 +2517,7 @@ function maybeQueueSeasonScheduleAnnouncement(){
    return `${f?f.name:g.name} (${g.name})`;});
  const pros=db.fighters.filter(f=>!f.retired&&f.pro).length;
  const info=leagueScheduleInfo();
- wire(`🎉 CONGRATS TO OUR GYM OWNERS & THE PROS — UVC history was made, win or loss! ${owners.length?'Keys in hand: '+owners.join(' · ')+'. ':''}${pros} fighters are PRO now. Christmas was Week 0. The real run starts Season 1 Week 1 — Sat Dec 26, approaches lock 6:00 PM CT, first bell 8:00 PM CT. NEW: 4 seasons x 6 weeks inside your 6-month career (Climb, Peak, Craft, Farewell), Regional prelims + Pro main card every Saturday, catchweight fights with size capped, presser callouts target the next card and can never jump a booked card, and submitted cards auto-run fight by fight. Full loop: /schedule — see you Saturday.`);
+ wire(`🎉 CONGRATS TO OUR GYM OWNERS & THE PROS — UVC history was made, win or loss! ${owners.length?'Keys in hand: '+owners.join(' · ')+'. ':''}${pros} fighters are PRO now. Christmas was Week 0. The real run starts Season 1 Week 1 — Sat Dec 26, approaches lock 6:00 PM CT, first bell 8:00 PM CT. NEW: 4 seasons x 6 weeks inside your 6-month career (Climb, Peak, Craft, Farewell), Regional prelims + Pro main card every Saturday, NO catchweight (same gender/division only; the lowest-ranked Pro left without a Pro opponent fights a same-division Regional for stated purse and rank), presser callouts target the next card and can never jump a booked card, and submitted cards auto-run fight by fight. Full loop: /schedule — see you Saturday.`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='four-season-schedule';}
  saveDB();return true;}
@@ -2450,9 +2533,16 @@ function maybeQueueWedSatAnnouncement(){
  if(db.settings.wedSatCardsAnnouncedAt)return false;
  db.settings.wedSatCardsAnnouncedAt=new Date().toISOString();
  const info=leagueScheduleInfo();
- wire(`🥊 WEDNESDAY + SATURDAY — the vision is locked. Regional undercard on EVERY card, Pro fights are the meat. ⚙️ Wednesday Grind: Draftee vs Draftee, $5k show / $5k win, burns one contract fight — the grind. 🔥 Saturday Beef: Owner vs Owner, $10k / $10k — the beef simmers all week. One official card bout per fighter per week, approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights. Season 1 Week 1: Saturday Beef ${fmtCT(saturdayBellAt(1))}, Wednesday Grind ${fmtCT(wednesdayBellAt(1))}. Presser callouts target the next unbooked card. Full loop: /schedule`);
+ wire(`🥊 WEDNESDAY + SATURDAY — the vision is locked. Regional undercard on EVERY card, Pro fights are the meat. ⚙️ Wednesday Grind: Draftee vs Draftee, $5k show / $5k win, burns one contract fight — the grind. 🔥 Saturday Beef: Owner vs Owner, $10k / $10k — the beef simmers all week. One official card bout per fighter per week, approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights. Season 1 Week 1: Saturday Beef ${fmtCT(saturdayBellAt(1))}, Wednesday Grind ${fmtCT(wednesdayBellAt(1))}. Presser callouts target the next unbooked card. NO catchweight — same gender/division only; the lowest-ranked Pro left without a Pro opponent fights a same-division Regional for stated purse and rank, and takes the guaranteed Rep/Fans presser win instead of calling a Regional out. Full loop: /schedule`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='wed-sat-cards';}
+ saveDB();return true;}
+function maybeQueueNoCatchweightAnnouncement(){
+ if(db.settings.noCatchweightAnnouncedAt)return false;
+ db.settings.noCatchweightAnnouncedAt=new Date().toISOString();
+ wire(`🚫 NO CATCHWEIGHT — divisions never cross again. Every bout is same gender, same division. The lowest-ranked Pro left with no other Pro in their gender/division still competes: vs a same-division Regional fighter, purse awards paid as stated (Wed $5k/$5k, Sat $10k/$10k + bonuses), Elo and rank build like any Pro bout. That Pro cannot call out a Regional at the presser — nobody can. Their one privilege: talk smack at the presser about having nobody to compete with this card and the Rep win with the Fans is GUARANTEED. Heel or face, steadfast. /schedule has the loop.`);
+ const ev=db.discordEvents[db.discordEvents.length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='no-catchweight-lonely-pro';}
  saveDB();return true;}
 function schedulePageHtml(user){
  const info=leagueScheduleInfo();
@@ -2473,7 +2563,7 @@ function schedulePageHtml(user){
  <div class="card"><h3>⚙️ Wednesday Grind</h3><p><b>Draftee vs Draftee focus.</b> Signed fighters grind: <b>$5,000 show / $5,000 win</b>, half-size bonuses, and it <b>burns one contract fight</b>. A 3-fight contract at one bout a week runs about half a season — then re-sign or hit the market. Owners rest and scout; the beef simmers.</p></div>
  <div class="card"><h3>🔥 Saturday Beef</h3><p><b>Owner vs Owner focus.</b> Keys vs keys pride for <b>$10,000 show / $10,000 win</b> and full bonuses. Owners have no contract to burn. Independent Pros fill the meat when a group is short; Draftees only fill Saturday if Owners cannot fill the card.</p></div>
  <div class="card"><h3>📝 Contracts, plain</h3><p><b>3 fights, 10% gym cut.</b> Only official Pro card bouts burn a fight — Wednesday or Saturday. Regional undercard, legacy callout smoke and the gym tournament never burn one. Presser callouts seeded onto a Wed/Sat card are official, so they burn like any card fight.</p></div>
- <div class="card"><h3>⚖️ Catchweight</h3><p>Divisions are thin while we grow, so adjacent divisions can meet at <b>catchweight</b> — the average weight, agreed up front. <b>Size advantage is capped</b> in the engine and there is <b>no missed-weight penalty</b> at an agreed catchweight. Callouts can cross one division.</p></div>
+ <div class="card"><h3>🚫 No catchweight — the lonely Pro</h3><p><b>Catchweight bouts are gone.</b> Every fight is <b>same gender, same division</b> — divisions never cross, callouts included. When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes</b>: vs a <b>same-division Regional</b> fighter, paid the <b>stated purse awards</b> (Wed $5k/$5k, Sat $10k/$10k, bonuses included), and <b>Elo/rank build</b> like any Pro bout — Pro record for the Pro, Amateur record for the Regional, who stays Regional.</p><p>That Pro <b>cannot call out a Regional fighter at the presser</b> — nobody does. Their one privilege: presser smack about having <b>nobody in the division to compete with this card</b> is a <b>guaranteed Rep win with the Fans</b>. Heel or face, the statement stands steadfast.</p></div>
  <div class="card"><h3>🎤 Presser callouts</h3><p><b>Book the card first, then the presser.</b> Callouts target the <b>next unbooked Wed/Sat card</b> and can never jump a booked one. Stake Rep in escrow, they match it to accept, the pair seeds first when that card is built, <b>winner takes both stakes</b>. Legacy Wednesday smoke already booked stands.</p></div>
  <div class="card"><h3>📺 Submitted cards auto-run</h3><p>Admin builds each card and <b>submits it — that is the final approve</b>. From there it runs itself: 5-minute warning, first bell on time, <b>one fight at a time, 2 minutes between fights</b>, result only after each fight wraps.</p></div>
  <div class="card"><h3>🎓 Careers</h3><p>6 months, 48 cards, then retirement and a next-generation fighter on the same Discord. Gym ownership survives retirement. <b>Attribute caps pace the seasons</b> — Climb cap style max −24, Peak −12, Craft −5, Farewell full cap. Flyweight and Women's founding spots are still open — that is how divisions even out.</p></div>
@@ -2506,7 +2596,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-wed-sat-cards';
+const SITE_VERSION='2026-12-25-no-catchweight-lonely-pro';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -3130,10 +3220,9 @@ const swapRoundCards=cards=>Array.isArray(cards)?cards.map(c=>({...c,
 const swapDeductions=ded=>Array.isArray(ded)?ded.map(d=>({...d,fighter:1-d.fighter})):ded;
 function simBout(me,opp,opts={}){
  const F=[me,opp];F.forEach(f=>refreshEnergy(f));
- /* Catchweight: size advantage capped — both weight factors pulled
-    halfway to even, reach edge clamped in strikeExchange. */
+ /* No catchweight: same-division frames only, natural size/reach
+    edges stand as built. */
  const wf=F.map(f=>weightFactor(f));
- if(opts.catchweight){const avg=(wf[0]+wf[1])/2,capped=1+(avg-1)*0.5;wf[0]=capped;wf[1]=capped;}
  const rt=F.map(f=>({stamina:Math.max(35,Math.min(100,f.energy??100)),head:0,body:0,leg:0,hurt:0,corner:{}}));
  const rounds=[],events=[];let pokes=[0,0],finish=null,curCrit=null;
  const totals=[blankCriteria(),blankCriteria()];
@@ -3190,7 +3279,7 @@ function simBout(me,opp,opts={}){
    const tech=isKick?eff(att,'Kick Technique'):eff(att,'Punch Technique');
    const combo=eff(att,'Combinations');
    const defSkill=(eff(def,'Blocking')+eff(def,'Head Movement')+eff(def,'Footwork'))/3;
-   const reachEdge=opts.catchweight?clampN(((F[att].reach||70)-(F[def].reach||70))*0.35,-2.5,2.5):((F[att].reach||70)-(F[def].reach||70))*0.35;
+   const reachEdge=((F[att].reach||70)-(F[def].reach||70))*0.35;
    const rangeEdge=opts2.clinch?0:reachEdge*(mods[att].outside>1?1.4:1);
    let landed=0,powerLanded=0;
    for(let s=0;s<volume;s++){
@@ -3460,8 +3549,9 @@ function simBout(me,opp,opts={}){
 function announceFightResult(f,opp,r,kind,opts={}){
  const recordClass=boutRecordClass(kind,opts);
  const level=recordClass==='amateur'?'regional':'pro';
- const label=recordClass==='amateur'&&(kind==='saturday'||kind==='wednesday')?'Regional Undercard (Amateur)':({regional:'Regional (Amateur)',invitational:'Invitational',bracket:'Christmas Card',saturday:'Saturday Beef',wednesday:'Wednesday Grind',callout:'Midweek Smoke',pro:'Pro','gym-draft':'Gym Draft'}[kind]||'Pro');
- const rec=x=>x&&typeof x.wins==='number'?(recordClass==='amateur'?amateurRecordOf(x)+' Am':proRecordOf(x)+' Pro'):'walk-on';
+ const baseLabel=recordClass==='amateur'&&(kind==='saturday'||kind==='wednesday')?'Regional Undercard (Amateur)':({regional:'Regional (Amateur)',invitational:'Invitational',bracket:'Christmas Card',saturday:'Saturday Beef',wednesday:'Wednesday Grind',callout:'Midweek Smoke',pro:'Pro','gym-draft':'Gym Draft'}[kind]||'Pro');
+ const label=opts.proRegional?baseLabel+' — Lonely Pro vs Regional (no catchweight)':baseLabel;
+ const rec=x=>x&&typeof x.wins==='number'?((opts.proRegional?!x.pro:recordClass==='amateur')?amateurRecordOf(x)+' Am':proRecordOf(x)+' Pro'):'walk-on';
  const method=r.finish?`${r.finish.method} · Round ${r.finish.round} · ${clockFmt(r.finish.clock)}`
   :`${decisionText(r)} · ${r.rounds.filter(x=>x.completed!==false).length} rounds`;
  const dedTxt=(r.deductions||[]).length?` · Deductions: ${r.deductions.map(d=>`${d.fighter===0?f.name:opp.name} -${d.points} R${d.round} (${d.reason})`).join('; ')}`:'';
@@ -3509,7 +3599,7 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
   result:won?'W':r.winner==='opp'?'L':'D',winner:r.winner,method:r.method||(r.finish?r.finish.method:'Decision'),
   summary,rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,deductions:r.deductions||[],finish:r.finish||null,stats:r.stats||null,events:r.events||[],
   meLook:f.look||null,meBuild:f.build||null,oppLook:oppObj?oppObj.look||null:null,oppBuild:oppObj?oppObj.build||null:null,
-  purse:purse||0,fightKey:opts.fightKey||null,overallWeek:opts.overallWeek||null,cardDay:opts.cardDay||null,at:new Date().toISOString()};
+  purse:purse||0,fightKey:opts.fightKey||null,overallWeek:opts.overallWeek||null,cardDay:opts.cardDay||null,proRegional:!!opts.proRegional,lonelyPro:!!opts.proRegional,at:new Date().toISOString()};
  db.bouts.unshift(bout);countContractFight(f,kind,opts.level);
  if((f.purse||0)>=75000&&!f.gymEligible){f.gymEligible=true;wire(`🏆 ${f.name} crossed ${money(75000)} in earned purse money — Gym Owner Eligible!`);}
  /* Single-record bouts (Regional walk-on, Saturday/pro, gym draft vs
@@ -4571,6 +4661,11 @@ function seedGymTournament(){
  const top=rows.slice(0,4);
  const incomplete=top.filter(r=>!r.team.complete);
  if(incomplete.length)return{error:'Top-4 gym(s) missing an owner + signed fighter team: '+incomplete.map(r=>r.g.name).join(', ')+'. Sign a fighter first. Nothing seeded.'};
+ /* No catchweight: semifinal pairings must be same gender/division. */
+ const crossSemi=[[top[0],top[3]],[top[1],top[2]]].flatMap(([x,y])=>[
+  [x.team.signed,y.team.signed],[x.team.owner,y.team.owner]])
+  .filter(([a,b])=>a&&b&&!sameDivision(a,b));
+ if(crossSemi.length)return{error:'No catchweight bouts — semifinal pairing crosses divisions: '+crossSemi.map(([a,b])=>a.name+' ('+a.division+') vs '+b.name+' ('+b.division+')').join(' · ')+'. Nothing seeded; resolve rosters in-division first.'};
  const t={id:nid(),season:db.settings.season||1,status:'semifinals',
   seededAt:new Date().toISOString(),seeds:top.map(r=>r.g.id),
   semis:[makeGymTie('Semifinal 1 · #1 vs #4',1,top[0],4,top[3]),
@@ -4661,6 +4756,7 @@ function runNextGymTournamentBout(){
  const{tie,bout}=nx;
  const A=db.fighters.find(f=>f.id===bout.aId),B=db.fighters.find(f=>f.id===bout.bId);
  if(!A||!B)return{error:'Tournament fighter not found — check the rosters.'};
+ if(!sameDivision(A,B))return{error:'No catchweight bouts — '+A.name+' ('+A.division+') vs '+B.name+' ('+B.division+') crosses divisions and cannot run. Reset and re-seed with in-division rosters.'};
  refreshEnergy(A);refreshEnergy(B);
  const r=simBout(A,B),fightKey='gymt-'+tie.id+'-'+bout.role+'-'+Date.now();
  const winner=r.winner==='me'?A:r.winner==='opp'?B:null;
@@ -4844,7 +4940,7 @@ const server=http.createServer(async(req,res)=>{
    </section>
    <section class="grid reveal">
     <div class="card feature"><h3>🥋 The Climb</h3><p>Daily practice resets 5 AM CST, 3 training sessions, energy +5%/hr, approach gameplans. Grind, don't spam fights.</p></div>
-    <div class="card feature"><h3>🏟️ Invitational → Gyms</h3><p>Open-weight men's &amp; women's brackets. <b>Top 4 each earn a pro gym.</b> $20k show / $20k win.</p><a href="/league">How gyms are earned →</a></div>
+    <div class="card feature"><h3>🏟️ Invitational → Gyms</h3><p>Same-division brackets — no catchweight, divisions never cross. <b>Top 4 each earn a pro gym.</b> $20k show / $20k win.</p><a href="/league">How gyms are earned →</a></div>
     <div class="card feature"><h3>🎲 Showdown</h3><p>Discord live draft, 3 one-vs-one fights, real 10-9 judging, bet points, earn <b>FXP</b>.</p><a href="/showdown">How Showdown works →</a></div>
     <div class="card feature"><h3>👑 Founding Class — spots taken / open</h3><p class="founding-legend">5 founding spots per division. The bar fills as spots are <b>taken</b>. <b>OPEN</b> means you can still claim a founding spot in that division.</p>${DIVISIONS.map(foundingRow).join('')}</div>
    </section>
@@ -4929,8 +5025,8 @@ const server=http.createServer(async(req,res)=>{
      const wg=gymOf(w),lg=l?gymOf(l):null;gymScore[wg.name]=gymScore[wg.name]||{w:0,l:0,pts:0};gymScore[wg.name].w++;gymScore[wg.name].pts+=3+(bt.finish?1:0);
      if(lg&&lg.name!==wg.name){gymScore[lg.name]=gymScore[lg.name]||{w:0,l:0,pts:0};gymScore[lg.name].l++;}}
    const gymHtml=Object.keys(gymScore).length?`<div class="card"><h3>🏟️ Gym vs Gym — Christmas Card team score</h3>${Object.entries(gymScore).sort((a,b)=>b[1].pts-a[1].pts).map(([n,v])=>`<div class="slotrow"><span>${esc(n)}</span><b>${v.w}W-${v.l}L · ${v.pts} pts</b></div>`).join('')}<p class="muted">Win 3 pts, finish +1. Winning gym draws sponsor heat.</p></div>`:'';
-   let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);if(a&&b)annotateCatchweight(bt,a,b);
-     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.catchweight?' ⚖️':''}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${bt.catchweight?'Catchweight '+bt.catchweightLb+' lb · size capped':esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card')}</div>`;}).join('')
+   let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);if(a&&b)annotateBoutDivision(bt,a,b);
+     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')}${bt.proRegional?' · Lonely Pro vs Regional — stated purse, rank builds':''} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card')}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    const schedInfo=leagueScheduleInfo();
    return send(res,200,layout('Fight Card',user,`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1>🥊 Fight Cards — Wed Grind · Sat Beef</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
@@ -4942,7 +5038,7 @@ const server=http.createServer(async(req,res)=>{
       runAction:'/admin/card-run-next',runLabel:nx?.slot,doneText:'Card complete. Every replay is above.'}):'';})()}
    ${(()=>{const wc=db.wednesdayCard;if(!wc||!(wc.bouts||[]).length)return `<div class="card"><h3>⚙️ Wednesday Grind</h3><p class="muted">Next bell <b>${fmtCT(nextWednesdayCardBell())}</b> · Regional undercard + Draftee vs Draftee meat, $5k/$5k, contract fight. Card builds before fight night.</p></div>`;
      return `<div class="card"><h3>⚙️ Wednesday Grind — Season ${wc.season||leagueScheduleInfo().season} Week ${wc.week||leagueScheduleInfo().week} · ${esc(wc.status)}${wc.scheduledAt?' · bell '+esc(fmtCT(Date.parse(wc.scheduledAt))):''}</h3><p class="muted">Regional undercard first, Draftee Pro meat last. $5k show / $5k win, burns one contract fight.</p>`
-     +wc.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.catchweight?' ⚖️':''}</span><b>${esc(a?.name||'TBA')}</b><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'}</div>`;}).join('')+'</div>';})()}
+     +wc.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);if(a&&b)annotateBoutDivision(bt,a,b);return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'}</div>`;}).join('')+'</div>';})()}
    <h2>🔥 Saturday Beef</h2>${cardHtml}${gymHtml}<div class="card gold"><h2 class="christmas-headline">🎄 Christmas Card<br>${christmasCardSummary().winnerCount} Winners · ${christmasCardSummary().gymCount} Gyms</h2><p class="christmas-sub">${christmasCardSummary().substitution?'🔁 David Pearcy in Jay\'s spot. ':christmasCardSummary().jayIn?'🥊 Jay is in. ':''}Win, take the keys. 🔑</p>${bracketTreeHtml(db.bracket,true,user)}<p><a class="btn" href="/bracket">View full card</a></p></div></div>`));
   }
 
@@ -4970,8 +5066,9 @@ const server=http.createServer(async(req,res)=>{
    const openMine=me?openCalloutFor(me.id):null;
    const bookedMine=me?isBookedFighter(me.id):null;
    const presserTarget=calloutTargetCard();
+   const lonely=me?lonelyProInfo(me):null;
    const stakeCap=me?Math.min(repTier(me).stakeCap,me.reputation||0):0;
-   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1>${christmasRepHtml(me)}<div class="card gold"><h2>🎤 PRESSER CALLOUTS — book the card first, then talk</h2><p><b>Callouts target the NEXT card: ${esc(presserTarget.label)}, first bell ${esc(fmtCT(presserTarget.bellAt))}.</b>${presserTarget.bookedLabel?' The '+esc(presserTarget.bookedLabel)+' card is already booked — no callout jumps onto it.':''} One open callout at a time. Same or adjacent division (adjacent meets at <b>catchweight, size capped</b>), ranking within 5 spots or Rep close, reason required. <b>Booked this week? You can still call somebody out</b> — the fight books next card. Stake at least 1 Rep — it sits in <b>escrow</b>. They accept by <b>matching your stake</b>, the pair seeds first when that next card is built, and the <b>winner takes both stakes</b>. No Rep for posting or accepting — that farm is dead. Accepted smoke earns Fans. Decline a fair callout and lose 1 Rep (their stake refunds) — booking is no excuse now. Unanswered callouts expire in 48 hours with the escrow back. 48-hour same-pair cooldown after a decline/expiry; a post-fight rematch callout at the presser is always on.</p></div><p class="lead">Callouts that mean something. Christmas accepted callouts, legacy Wednesday smoke and press stakes already on the books stand exactly as they are.</p>
+   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1>${christmasRepHtml(me)}<div class="card gold"><h2>🎤 PRESSER CALLOUTS — book the card first, then talk</h2><p><b>Callouts target the NEXT card: ${esc(presserTarget.label)}, first bell ${esc(fmtCT(presserTarget.bellAt))}.</b>${presserTarget.bookedLabel?' The '+esc(presserTarget.bookedLabel)+' card is already booked — no callout jumps onto it.':''} One open callout at a time. <b>Same gender, same division, same level only — no catchweight, and a Pro can never call out a Regional fighter at the presser.</b> Ranking within 5 spots or Rep close, reason required. <b>Booked this week? You can still call somebody out</b> — the fight books next card. Stake at least 1 Rep — it sits in <b>escrow</b>. They accept by <b>matching your stake</b>, the pair seeds first when that next card is built, and the <b>winner takes both stakes</b>. No Rep for posting or accepting — that farm is dead. Accepted smoke earns Fans. Decline a fair callout and lose 1 Rep (their stake refunds) — booking is no excuse now. Unanswered callouts expire in 48 hours with the escrow back. 48-hour same-pair cooldown after a decline/expiry; a post-fight rematch callout at the presser is always on.</p></div><p class="lead">Callouts that mean something. Christmas accepted callouts, legacy Wednesday smoke and press stakes already on the books stand exactly as they are.</p>
    ${me?(openMine?`<div class="card"><h3>📣 Your open callout</h3><p><b>${esc(openMine.fromName)}</b> vs <b>${esc(openMine.toName)}</b> · ⭐ ${openMine.stake||0} Rep in escrow · ${esc(CALLOUT_REASONS[openMine.reason]||openMine.reason||'')} · expires ${openMine.expiresAt?esc(new Date(openMine.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT'):'soon'}. One at a time — it resolves on accept, decline or expiry.</p></div>`
      :`<form method="post" action="/callouts" class="card form"><h3>🎤 Presser: call out a fighter for ${esc(presserTarget.label)}</h3>${bookedMine?`<p class="muted">🥊 You are ${esc(bookedMine)} — that card is locked. This callout targets the <b>next card</b> and cannot jump it.</p>`:''}
    <p class="muted">You: ${esc(me.division)} · rank #${divisionRank(me)||'—'} · Rep ${me.reputation||0}. Only fair targets can be called — booked fighters are fair game for the next card. The list says why when somebody is out.</p>
@@ -4982,11 +5079,12 @@ const server=http.createServer(async(req,res)=>{
    <p class="muted">Stake leaves your Rep now and sits in escrow. Declined or expired: it comes back. Accepted: they match it, the pair queues for ${esc(presserTarget.label)} and seeds first when that card is built, winner takes both, draw refunds both.</p>
    <button class="btn"${eligible.some(x=>x.check.ok)&&stakeCap>=1?'':' disabled'}>Post presser callout — escrow my stake</button></form>`)
      :'<div class="card"><p>Sign in and create a fighter to call someone out.</p></div>'}
-   ${me?`<form method="post" action="/callouts/press" class="card form"><h3>🎤 Press conference trash talk — Rep gamble</h3>
-   <label>Target<select name="toId">${db.fighters.filter(f=>!f.retired&&f.id!==me.id).map(f=>`<option value="${f.id}">${esc(f.name)} · Rep ${f.reputation||0} · Fans ${f.fans||0}</option>`).join('')}</select></label>
-   <label>Stake Rep (1-${repTier(me).stakeCap} at ${esc(repTier(me).name)} tier, you have ${me.reputation||0})<input type="number" name="stake" min="1" max="${repTier(me).stakeCap}" value="2"></label>
-   <label>Line<input name="message" maxlength="180" placeholder="He folds in round two."></label>
-   <p class="muted">Trash talk is separate from a callout: win the room, +double stake Rep and Fans. Lose the room, stake gone. Once per day.</p><button class="btn red">Talk trash</button></form>`:''}
+   ${me?`<form method="post" action="/callouts/press" class="card form"><h3>🎤 Press conference trash talk — ${lonely?'🧭 LONELY PRO: guaranteed Rep/Fans win':'Rep gamble'}</h3>
+   ${lonely?`<p><b>You are the lowest-ranked ${esc(lonely.division)} Pro with nobody in your gender/division to compete with this card.</b> You cannot call out a Regional fighter — instead, say it steadfast at the presser, heel or face, and the <b>Rep win with the Fans is guaranteed</b>: stake comes back double, Fans on top, no gamble. Once per day.</p>`:''}
+   <label>Target<select name="toId">${lonely?`<option value="">The whole ${esc(lonely.division)} division — nobody to compete with</option>`:''}${db.fighters.filter(f=>!f.retired&&f.id!==me.id&&(!lonely||f.pro)).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}${f.pro?' · Pro':' · Regional'} · Rep ${f.reputation||0} · Fans ${f.fans||0}</option>`).join('')}</select></label>
+   <label>Stake Rep (1-${repTier(me).stakeCap} at ${esc(repTier(me).name)} tier, you have ${me.reputation||0}${lonely?' — guaranteed back double':''})<input type="number" name="stake" min="1" max="${repTier(me).stakeCap}" value="2"></label>
+   <label>Line<input name="message" maxlength="180" placeholder="${lonely?'Nobody in this division can compete with me this card. Say it with your chest.':'He folds in round two.'}"></label>
+   <p class="muted">${lonely?'Guaranteed: +stake Rep net and +Fans, win the room every time. This is the lonely-Pro privilege — it replaces any presser callout of a Regional.':'Trash talk is separate from a callout: win the room, +double stake Rep and Fans. Lose the room, stake gone.'} Once per day.</p><button class="btn red">${lonely?'Say it steadfast — guaranteed win':'Talk trash'}</button></form>`:''}
    ${me?repTierHtml(me):''}${repTiersTableHtml()}
    <h2 class="page-title">📜 Callout log (${feed.length})</h2><p class="lead">Every callout, press-conference Rep stake, accept, decline and expiry — logged as it happens, League Wire included.</p>
    <section class="grid">${list||empty('📣','No callouts yet','First real callout starts the first rivalry.')}</section>`));
@@ -5055,11 +5153,38 @@ const server=http.createServer(async(req,res)=>{
    await saveCritical();return redirect(res,'/callouts');}
 
   if(p==='/callouts/press'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
-   const target=db.fighters.find(f=>f.id===+b.toId&&!f.retired&&f.id!==me.id);if(!target)return errPage(res,user,'Fighter not found.','/callouts');
-   const stakeCap=repTier(me).stakeCap;const stake=Math.max(1,Math.min(stakeCap,+b.stake||1));const today=chicagoDay();
+   const lonely=lonelyProInfo(me);
+   let target=db.fighters.find(f=>f.id===+b.toId&&!f.retired&&f.id!==me.id)||null;
+   /* Lonely Pro smack is aimed at the division, never at a Regional
+      fighter — a Regional target is treated as the division. */
+   if(lonely&&target&&!target.pro)target=null;
+   if(!target&&!lonely)return errPage(res,user,'Fighter not found.','/callouts');
+   const stakeCap=repTier(me).stakeCap;
+   const stake=Math.max(1,Math.min(stakeCap,+b.stake||1));
+   const today=chicagoDay();
    if(me.pressDay===today)return errPage(res,user,'Press conference done today. Talk again tomorrow.','/callouts');
-   if((me.reputation||0)<stake)return errPage(res,user,'Not enough Rep to stake. Earn Rep from callouts and wins first.','/callouts');
-   me.pressDay=today;addRep(me,-stake,{activity:false});touchActivity(me);touchActivity(target);
+   if(!lonely&&(me.reputation||0)<stake)return errPage(res,user,'Not enough Rep to stake. Earn Rep from callouts and wins first.','/callouts');
+   me.pressDay=today;touchActivity(me);if(target)touchActivity(target);
+   if(lonely){
+    /* GUARANTEED Rep win with the Fans — the lonely Pro's one
+       privilege. Heel or face, the steadfast statement that
+       nobody in the division can compete with them this card
+       always wins the room. Stake back double (net +stake; a
+       0-Rep lonely Pro still banks the guaranteed +1), Fans on
+       top. No gamble, no Regional called out. */
+    const deducted=Math.min(stake,me.reputation||0);
+    if(deducted)addRep(me,-deducted,{activity:false});
+    const repWin=deducted?stake*2:1;
+    addRep(me,repWin,{legacyAmt:stake});addFans(me,stake*25);
+    const line=String(b.message||'').trim().slice(0,180)
+     ||`Nobody in ${lonely.division} can compete with me this card. I said what I said.`;
+    const toName=target?target.name:lonely.division+' division';
+    logCallout({direct:true,kind:'press',fromId:me.id,toId:target?target.id:null,
+     fromName:me.name,toName,message:line,status:'won the room — guaranteed',stake,
+     detail:`Lonely Pro privilege: lowest-ranked ${lonely.division} Pro with no Pro opponent this card. Guaranteed Rep win with the Fans — +${repWin-deducted} Rep net, +${stake*25} Fans. No Regional called out.`});
+    wire(`🎤 PRESS CONFERENCE — ${me.name} stood on it: "${line}" Nobody in ${lonely.division} to compete with this card, and the Fans felt it. GUARANTEED Rep win: +${repWin-deducted} Rep net, +${stake*25} Fans. Heel or face, steadfast.`);
+    await saveCritical();return redirect(res,'/callouts');}
+   addRep(me,-stake,{activity:false});
    const chance=0.45+Math.min(.2,((me.fans||0)-(target.fans||0))/2000)+Math.min(.1,(me.reputation-(target.reputation||0))/100);
    const line=String(b.message||'He folds in round two.').slice(0,180);
    if(Math.random()<chance){addRep(me,stake*2,{legacyAmt:stake});addFans(me,stake*25);
@@ -5152,12 +5277,12 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Phase caps pace the 4 seasons — nobody maxes early.</b> Attribute cap = your style max minus the phase offset: <b>The Climb (Season 1) −24, The Peak (Season 2) −12, The Craft (Season 3) −5, The Farewell (Season 4) full cap</b> (a 94-cap style trains to 70, then 82, then 89, then 94). <b>Gain rates bend with age:</b> Climb 75%, Peak 100% (prime — best gains), Craft 80% technique / 45% Conditioning, Farewell 55% / 30%. Fractional gains bank as progress toward the next point, so a slow phase still moves every session. Attributes already above a phase cap are grandfathered, never rolled back — they just wait for the next season's cap. Founding careers clock from Season 1 Week 1 (Sat Dec 26, 2026); later signings start their own Climb.</p>
    <p><b>Energy</b> is the only limiter: training costs energy, it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level). No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
-   ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title week. Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> <b>Regional undercard on every card</b> (Amateur, no purse), <b>Pro fights are the meat</b>. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, $5,000 show / $5,000 win, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, $10,000 / $10,000, full bonuses, owners have no contract to burn. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Book the card first, then the presser:</b> callouts target the <b>next unbooked Wed/Sat card</b> and can never jump a card that is already booked. Accepted pairs seed first when that card is built and burn a contract fight like any official Pro card bout. Adjacent divisions may meet at <b>catchweight</b>: average weight, size advantage capped in the engine, no missed-weight penalty. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
+   ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title week. Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> <b>Regional undercard on every card</b> (Amateur, no purse), <b>Pro fights are the meat</b>. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, $5,000 show / $5,000 win, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, $10,000 / $10,000, full bonuses, owners have no contract to burn. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Book the card first, then the presser:</b> callouts target the <b>next unbooked Wed/Sat card</b> and can never jump a card that is already booked. Accepted pairs seed first when that card is built and burn a contract fight like any official Pro card bout. <b>No catchweight bouts — every fight is same gender, same division.</b> When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes vs a same-division Regional</b>: stated purse awards paid (Wed $5,000/$5,000, Sat $10,000/$10,000, bonuses included), Elo/rank build like any Pro bout, Pro record for the Pro and Amateur record for the Regional, who stays Regional. No same-division Regional available means no bout — never a cross-division fill-in. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Predict winners and drop crowd reactions on the Card tab; hype and viewers earn both fighters PPV FXP.</p>
    <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>That is the loop, every card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke: paid as each fight wraps, topped up to the final tier when the card completes, audited in a payout ledger so nobody is ever double-paid, then viewership resets to zero and starts counting toward the upcoming card. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, purse bonus, poster price, sponsor score.</p>
-   <p><b>Presser callouts only:</b> book the card first, then talk. Callouts target the <b>next card</b> and can never jump a card that is already booked — booked this week is no excuse to duck, because the fight books next week. 1 open callout per fighter, same or adjacent division (adjacent = catchweight, size capped), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. No Rep for posting or accepting — farming is dead. Accepting matches the stake and queues the pair for that next card, seeded first when it is built; <b>winner takes both stakes</b>, draw refunds both. Declining a fair callout costs 1 Rep. Unanswered callouts expire in 48 hours with escrow refunded. Cooldown: 48 hours same pair after a decline/expiry — a post-fight rematch callout at the presser is always on. Legacy Wednesday smoke already booked stands. Press-conference trash talk is separate: stake Rep once a day, double or gone. Jay fights as an <b>independent Pro, no gym yet</b>.</p>
+   <p><b>Presser callouts only:</b> book the card first, then talk. Callouts target the <b>next card</b> and can never jump a card that is already booked — booked this week is no excuse to duck, because the fight books next week. 1 open callout per fighter, <b>same gender, same division, same level only — no catchweight, and a Pro can never call out a Regional fighter at the presser</b> (Regional vs Regional and Pro vs Pro only), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. No Rep for posting or accepting — farming is dead. Accepting matches the stake and queues the pair for that next card, seeded first when it is built; <b>winner takes both stakes</b>, draw refunds both. Declining a fair callout costs 1 Rep. Unanswered callouts expire in 48 hours with escrow refunded. Cooldown: 48 hours same pair after a decline/expiry — a post-fight rematch callout at the presser is always on. Legacy Wednesday smoke already booked stands. Press-conference trash talk is separate: stake Rep once a day, double or gone — <b>except the lonely Pro</b>: the lowest-ranked Pro with no other Pro in their gender/division to compete with this card cannot call out a Regional, but their presser smack about exactly that is a <b>guaranteed Rep win with the Fans</b> (stake back double, Fans on top), heel or face, steadfast. That privilege is theirs alone. Jay fights as an <b>independent Pro, no gym yet</b>.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
@@ -5502,7 +5627,7 @@ const server=http.createServer(async(req,res)=>{
    <p><a class="btn small" href="/schedule">Full schedule — all 24 fight weeks, Wed + Sat</a></p>
    <p class="muted">Careers 6 months = 4 seasons. No injuries, no random suspensions, fatigue only.</p></div>
    <section class="grid">
-   <div class="card"><h3>🏟️ Inaugural Invitational</h3><p>Open weight, men's and women's brackets separate, ahead of the pro draft. Purse <b>$20,000 show / $20,000 win</b>. Top 4 of each bracket earn a gym to brand; declining passes to the next fighter.</p></div>
+   <div class="card"><h3>🏟️ Inaugural Invitational</h3><p>Same gender, same division brackets — no catchweight — ahead of the pro draft. Purse <b>$20,000 show / $20,000 win</b>. Top 4 of each bracket earn a gym to brand; declining passes to the next fighter.</p></div>
    <div class="card"><h3>📝 Pro Draft Auction</h3><p><b>2 points per open roster spot</b>, +1 bid increments, up to 2 protections. Roster cap 16 per gym.</p>
    ${db.draftLots.length?db.draftLots.slice(-8).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>`).join(''):'<p class="muted">No lots open yet. Draft follows gym establishment.</p>'}</div>
    <div class="card"><h3>🤝 Founding Sponsors</h3><p>Five sponsors battle on gym tendencies — never assigned by members. Pros only, through gym association, three-fight terms. Camp-first boosts, never bought wins.</p>
@@ -6014,7 +6139,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      return `<p><b>${esc(f?.name||'Fighter')}</b> · ${esc(f?.division||'')} · Regional ${a.regionalBouts} bouts, ${a.regionalWins} wins</p>
      <form method="post" action="/admin/approve-pro" class="inline"><input type="hidden" name="id" value="${a.id}"><button class="btn small">Approve Pro (free agent)</button></form>
      <form method="post" action="/admin/decline-pro" class="inline"><input type="hidden" name="id" value="${a.id}"><button class="btn small ghost">Decline</button></form>`;}).join('')||empty('⬆️','No Pro applications','Newcomers apply after '+REGIONAL_JOURNEY_BOUTS+' Regional bouts and '+REGIONAL_JOURNEY_WINS+' Regional win.')}</div>
-   <div class="card"><h3>🏆 Invitational</h3><p class="muted">Runs open-weight brackets from active fighters, $20k show/$20k win, top 4 per gender earn gyms.</p>
+   <div class="card"><h3>🏆 Invitational</h3><p class="muted">Runs same-division brackets from active fighters (no catchweight), $20k show/$20k win, top 4 per division earn gyms.</p>
    <form method="post" action="/admin/invitational"><button class="btn">Run invitational</button></form>
    <p class="muted">⚔️ Sponsor Wars: <b>${sponsorWarsActive()?'ACTIVE':'⏸️ STANDBY — auto-activates when Christmas winners are announced'}</b></p><form method="post" action="/admin/sponsors" style="margin-top:.6rem"><button class="btn ghost">Run sponsor battle</button></form></div>
    <div class="card"><h3>📝 Draft auction</h3><form method="post" action="/admin/draft-lot" class="form">
@@ -6029,7 +6154,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <label>Announcement<input name="text" placeholder="Christmas Card MAIN EVENT: ..."></label>
    <button class="btn small ghost">Announce major fight</button></form></div>
    ${[['saturday','🔥 Saturday Beef — Owners',db.card,'next Sat 8 PM'],['wednesday','⚙️ Wednesday Grind — Draftees',db.wednesdayCard,'Wed 8 PM']].map(([day,title,c,blank])=>`
-   <div class="card"><h3>${title} — ${esc(leagueScheduleInfo().label)}</h3><p class="muted">Status: <b>${esc(c?.status||'forming')}</b> · ${c?.bouts?.length||0} bouts${c?.scheduledAt?' · scheduled <b>'+esc(fmtCT(Date.parse(c.scheduledAt)))+'</b> (auto-run, 2 min between fights)':''}. Build = Regional undercard + ${day==='wednesday'?'Draftee':'Owner'} Pro meat (catchweight where divisions cross, one card bout per fighter per week). <b>Submit = final approve</b> — then it schedules and auto-runs itself.</p>
+   <div class="card"><h3>${title} — ${esc(leagueScheduleInfo().label)}</h3><p class="muted">Status: <b>${esc(c?.status||'forming')}</b> · ${c?.bouts?.length||0} bouts${c?.scheduledAt?' · scheduled <b>'+esc(fmtCT(Date.parse(c.scheduledAt)))+'</b> (auto-run, 2 min between fights)':''}. Build = Regional undercard + ${day==='wednesday'?'Draftee':'Owner'} Pro meat (<b>no catchweight — same gender/division only</b>; lowest-ranked Pro left without a Pro opponent fights a same-division Regional for stated purse/rank; one card bout per fighter per week). <b>Submit = final approve</b> — then it schedules and auto-runs itself.</p>
    <form method="post" action="/admin/card-build" class="inline"><input type="hidden" name="day" value="${day}"><button class="btn small">Build ${day} card</button></form>
    <form method="post" action="/admin/card-publish" class="inline"><input type="hidden" name="day" value="${day}"><button class="btn small ghost">Publish</button></form>
    <form method="post" action="/admin/card-submit" class="inline"><input type="hidden" name="day" value="${day}"><label class="muted">First bell (CT, blank = ${blank}) <input type="datetime-local" name="startsAt"></label> <button class="btn small red">✅ Submit + schedule (final approve)</button></form>
@@ -6153,8 +6278,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    }
    if(p==='/admin/invitational'){
      const results=[];
-     for(const gender of["Men's","Women's"]){
-       let bracket=db.fighters.filter(f=>!f.retired&&f.division.startsWith(gender)).sort((a,b2)=>b2.ovr-a.ovr).slice(0,16);
+     /* No catchweight: invitational brackets run per division. */
+     for(const gender of DIVISIONS){
+       let bracket=db.fighters.filter(f=>!f.retired&&f.division===gender).sort((a,b2)=>b2.ovr-a.ovr).slice(0,16);
        let round=1;
        while(bracket.length>1){const next=[];
          for(let i=0;i+1<bracket.length;i+=2){const A=bracket[i],B=bracket[i+1],r=simBout(A,B);
@@ -6167,7 +6293,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
            next.push(r.winner==='opp'?B:A);}
          if(bracket.length%2)next.push(bracket[bracket.length-1]);
          bracket=next;round++;if(round>5)break;}
-       const top4=db.fighters.filter(f=>!f.retired&&f.division.startsWith(gender)).sort((a,b2)=>(b2.careerEarnings||0)-(a.careerEarnings||0)).slice(0,4);
+       const top4=db.fighters.filter(f=>!f.retired&&f.division===gender).sort((a,b2)=>(b2.careerEarnings||0)-(a.careerEarnings||0)).slice(0,4);
        top4.forEach(f=>{if(!f.gymEarned){f.gymEarned=true;f.pro=true;f.freeAgent=false;discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} finished top 4 in the ${gender} invitational and earned a professional gym!`,['Pro Fighter','Invitational Semifinalist']);}results.push(`${f.name} (${gender})`);});
      }
      db.settings.invitationalRun=true;wire(`🏆 Invitational complete. Gym-earned: ${results.join(', ')||'not enough fighters yet'}.`);
@@ -6214,83 +6340,144 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       const active=db.fighters.filter(f=>!f.retired&&!f.auctionPool);
       const booked=new Set();
       /* Already booked/fought on either card this week = out. */
-      for(const c of[db.card,db.wednesdayCard,db.midweekCard])
-       (c?.bouts||[]).filter(bt=>!bt.result).forEach(bt=>{booked.add(bt.aId);booked.add(bt.bId);});
+      for(const c of[db.card,db.wednesdayCard,db.midweekCard]){
+       if(c===cardObj)continue; /* rebuilding this card frees its own fighters */
+       (c?.bouts||[]).filter(bt=>!bt.result).forEach(bt=>{booked.add(bt.aId);booked.add(bt.bId);});}
       for(const bout of db.bouts||[])
        if(bout.overallWeek===info.overall&&(bout.kind==='saturday'||bout.kind==='wednesday')&&bout.fighterId)
         booked.add(bout.fighterId);
-      const mkPairs=(pool,max,level)=>{
-       const seeded=pool.filter(f=>!booked.has(f.id))
-        .sort((a,b)=>(b.elo||1000)-(a.elo||1000))
-        .map((f,i)=>({fighter:f,seed:i+1,elo:f.elo||1000,division:f.division,name:f.name}));
-       const usable=seeded.length%2?seeded.slice(0,-1):seeded;
-       if(usable.length<2||max<1)return[];
-       const queuedLater=queuedNextCardCallouts().filter(c=>(c.targetOverallWeek||0)>info.overall
-        ||((c.targetOverallWeek||0)===info.overall&&(c.targetDay||'saturday')!==day));
-       const pairCost=(a,b)=>divisionMismatch(a,b)*10000+Math.abs(a.elo-b.elo)*2+Math.abs(a.seed-b.seed)
-        +(queuedLater.some(c=>(c.fromId===a.fighter.id&&c.toId===b.fighter.id)
-          ||(c.fromId===b.fighter.id&&c.toId===a.fighter.id))?100000:0);
-       return bestPairings(usable,pairCost).slice(0,max).map(([x,y])=>{
-        const A=x.fighter,B=y.fighter,heat=pairHeat(A.id,B.id);
-        booked.add(A.id);booked.add(B.id);
-        const bt={aId:A.id,bId:B.id,result:null,callout:false,level,
-         focus:level==='regional'?'regional':day==='wednesday'?(hasActiveContract(A)&&hasActiveContract(B)?'draftees':'pro-fill'):(ownsGym(A)&&ownsGym(B)?'owners':'pro-fill'),
-         repOnLine:heat.bookedRepOnLine||0,
-         repScore:(A.reputation||0)+(B.reputation||0),
-         starScore:starPower(A)+starPower(B),
-         mainEligible:(repTier(A).mainEvent||repTier(B).mainEvent)?1:0,
-         eloScore:(A.elo||1000)+(B.elo||1000)};
-        return annotateCatchweight(bt,A,B);});};
-      /* Presser callouts queued for THIS card seed first. */
+      /* NO catchweight builder: candidate pairs only inside the
+         same gender/division. An odd division leaves its
+         LOWEST-ranked fighter unpaired; a leftover Pro is the
+         lonely Pro and fights a same-division Regional instead. */
+      const queuedLater=queuedNextCardCallouts().filter(c=>(c.targetOverallWeek||0)>info.overall
+       ||((c.targetOverallWeek||0)===info.overall&&(c.targetDay||'saturday')!==day));
+      const boutFromPair=(A,B,level,focus,extra={})=>{
+       const heat=pairHeat(A.id,B.id);
+       booked.add(A.id);booked.add(B.id);
+       const bt={aId:A.id,bId:B.id,result:null,callout:false,level,focus,
+        repOnLine:heat.bookedRepOnLine||0,
+        repScore:(A.reputation||0)+(B.reputation||0),
+        starScore:starPower(A)+starPower(B),
+        mainEligible:(repTier(A).mainEvent||repTier(B).mainEvent)?1:0,
+        eloScore:(A.elo||1000)+(B.elo||1000),...extra};
+       return annotateBoutDivision(bt,A,B);};
+      const candidatePairs=pool=>{
+       const groups=new Map();
+       for(const f of pool.filter(f=>!booked.has(f.id))){
+        if(!groups.has(f.division))groups.set(f.division,[]);
+        groups.get(f.division).push(f);}
+       const pairs=[],leftovers=[];
+       for(const list0 of groups.values()){
+        const list=[...list0].sort((a,b)=>(b.elo||1000)-(a.elo||1000));
+        const usable=list.length%2?list.slice(0,-1):list;
+        if(list.length%2)leftovers.push(list[list.length-1]); /* lowest ranked */
+        if(usable.length<2)continue;
+        const seeded=usable.map((f,i)=>({fighter:f,seed:i+1,elo:f.elo||1000}));
+        const pairCost=(a,b)=>Math.abs(a.elo-b.elo)*2+Math.abs(a.seed-b.seed)
+         +(queuedLater.some(c=>(c.fromId===a.fighter.id&&c.toId===b.fighter.id)
+           ||(c.fromId===b.fighter.id&&c.toId===a.fighter.id))?100000:0);
+        for(const[x,y]of bestPairings(seeded,pairCost))pairs.push([x.fighter,y.fighter]);}
+       return{pairs,leftovers};};
+      /* Presser callouts queued for THIS card seed first — only if
+         still legal: same division, same level. A Pro can never
+         seed a presser callout vs a Regional. */
       const calloutPairs=[];
       for(const c of queuedNextCardCallouts(info.overall,day)){
        if(calloutPairs.length>=4)break;
        const A=db.fighters.find(f=>f.id===c.fromId),B=db.fighters.find(f=>f.id===c.toId);
        if(!A||!B||A.retired||B.retired||A.auctionPool||B.auctionPool)continue;
+       if(!sameDivision(A,B)||!!A.pro!==!!B.pro)continue;
        if(booked.has(A.id)||booked.has(B.id))continue;
-       booked.add(A.id);booked.add(B.id);
-       const bt={aId:A.id,bId:B.id,result:null,callout:true,calloutId:c.id,focus:'callout',
-        level:(A.pro&&B.pro)?'pro':'regional',repOnLine:(c.stake||0)*2,
-        repScore:(A.reputation||0)+(B.reputation||0),
-        starScore:starPower(A)+starPower(B),
-        mainEligible:(repTier(A).mainEvent||repTier(B).mainEvent)?1:0,
-        eloScore:(A.elo||1000)+(B.elo||1000)};
-       calloutPairs.push(annotateCatchweight(bt,A,B));}
+       calloutPairs.push(boutFromPair(A,B,A.pro?'pro':'regional','callout',
+        {callout:true,calloutId:c.id,repOnLine:(c.stake||0)*2}));}
       const proCallouts=calloutPairs.filter(bt=>bt.level==='pro');
       const regCallouts=calloutPairs.filter(bt=>bt.level!=='pro');
       /* Focus pool first, fillers only to reach a 3-fight Pro meat:
          Wed = signed Draftees, Sat = gym Owners. Fillers are
-         independent/free-agent Pros, then the other group. */
+         independent/free-agent Pros, then the other group. Pairing
+         is same-division only, across focus groups if needed. */
       const primary=day==='wednesday'
        ?active.filter(f=>f.pro&&!ownsGym(f)&&hasActiveContract(f))
        :active.filter(f=>f.pro&&ownsGym(f));
       const fillers=active.filter(f=>f.pro&&!primary.includes(f))
        .sort((a,b)=>((ownsGym(a)||hasActiveContract(a)?1:0)-(ownsGym(b)||hasActiveContract(b)?1:0)));
-      let proPairs=[...proCallouts,...mkPairs(primary,Math.max(0,4-proCallouts.length),'pro')];
-      if(proPairs.length<3)proPairs=[...proPairs,...mkPairs(fillers,3-proPairs.length,'pro')];
+      const focusRank=new Map();
+      primary.forEach(f=>focusRank.set(f.id,0));
+      fillers.forEach(f=>focusRank.set(f.id,(ownsGym(f)||hasActiveContract(f))?2:1));
+      const proPool=[...new Map([...primary,...fillers].map(f=>[f.id,f])).values()];
+      const proCand=candidatePairs(proPool);
+      const pairStar=pr=>starPower(pr[0])+starPower(pr[1]);
+      const pairFocus=pr=>Math.min(...pr.map(f=>focusRank.get(f.id)??2));
+      const sortedProCand=[...proCand.pairs]
+       .sort((x,y)=>(pairFocus(x)-pairFocus(y))||(pairStar(y)-pairStar(x)));
+      const selectedPro=[];
+      for(const pr of sortedProCand){
+       if(proCallouts.length+selectedPro.length>=4)break;
+       if(pairFocus(pr)===0)selectedPro.push(pr);}
+      if(proCallouts.length+selectedPro.length<3)
+       for(const pr of sortedProCand){
+        if(proCallouts.length+selectedPro.length>=3)break;
+        if(!selectedPro.includes(pr))selectedPro.push(pr);}
+      const proFocus=(A,B)=>day==='wednesday'
+       ?(hasActiveContract(A)&&hasActiveContract(B)?'draftees':'pro-fill')
+       :(ownsGym(A)&&ownsGym(B)?'owners':'pro-fill');
+      let proPairs=[...proCallouts,
+       ...selectedPro.map(([A,B])=>boutFromPair(A,B,'pro',proFocus(A,B)))];
+      /* Regional pool splits across Wed/Sat (one bout per fighter
+         per week): hold pairs back for the other card's undercard
+         unless the pool is deep enough for 2 pairs on both. */
+      const regPoolCount=active.filter(f=>!f.pro&&!booked.has(f.id)).length;
+      const regMax=regPoolCount>=8?2:1;
+      /* Lonely Pros: lowest-ranked leftover Pro per odd division
+         (or the only Pro in the division) fights a same-division
+         Regional — stated purse awards, Elo/rank build, Pro record
+         vs Amateur record. No same-division Regional = no bout,
+         never a cross-division catchweight. */
+      const unmatchedLonely=[];
+      const lonelyLeftovers=[...proCand.leftovers]
+       .filter(f=>!booked.has(f.id))
+       .sort((a,b)=>((focusRank.get(a.id)??2)-(focusRank.get(b.id)??2))
+        ||((a.elo||1000)-(b.elo||1000)));
+      for(const pro of lonelyLeftovers){
+       if(proPairs.length>=4)break;
+       if(booked.has(pro.id))continue;
+       const reg=active.filter(f=>!f.pro&&!booked.has(f.id)&&f.division===pro.division)
+        .sort((a,b)=>Math.abs((a.elo||1000)-(pro.elo||1000))-Math.abs((b.elo||1000)-(pro.elo||1000)))[0];
+       if(!reg){unmatchedLonely.push(pro);continue;}
+       proPairs.push(boutFromPair(pro,reg,'pro','lonely-pro',
+        {lonelyPro:true,proRegional:true}));}
       proPairs.sort((x,y)=>(x.repOnLine-y.repOnLine)||((x.mainEligible||0)-(y.mainEligible||0))||((x.starScore||0)-(y.starScore||0))||(x.eloScore-y.eloScore));
       const focusName=day==='wednesday'?'Draftees':'Owners';
       const proSlots=proPairs.length>=4?[focusName+' Preliminaries','Undercard','Co-Main Event','Main Event']
        :['Undercard','Co-Main Event','Main Event'].slice(3-proPairs.length);
-      proPairs.forEach((pr,i)=>pr.slot=proSlots[i]==='Main Event'?'Main Event — '+focusName+' vs '+focusName:proSlots[i]);
-      /* Regional pool splits across Wed/Sat (one bout per fighter
-         per week): hold pairs back for the other card's undercard
-         unless the pool is deep enough for 2 pairs on both. */
-      const regPool=active.filter(f=>!f.pro&&!booked.has(f.id)).length;
-      const regMax=regPool>=8?2:1;
-      const regPairs=[...regCallouts,...mkPairs(active.filter(f=>!f.pro),Math.max(0,regMax-regCallouts.length),'regional')];
+      proPairs.forEach((pr,i)=>{
+       const base=proSlots[i];
+       pr.slot=pr.lonelyPro?base+' — Lonely Pro vs Regional'
+        :base==='Main Event'?'Main Event — '+focusName+' vs '+focusName:base;});
+      const regCand=candidatePairs(active.filter(f=>!f.pro));
+      const regSelected=[...regCand.pairs].sort((x,y)=>pairStar(y)-pairStar(x))
+       .slice(0,Math.max(0,regMax-regCallouts.length));
+      const regPairs=[...regCallouts,
+       ...regSelected.map(([A,B])=>boutFromPair(A,B,'regional','regional'))];
       regPairs.forEach((pr,i)=>pr.slot='Regional Undercard '+(i+1));
       const pairs=[...regPairs,...proPairs];
       const built={status:'built',kind,day,season:info.season,week:info.week,
        overallWeek:info.overall,bouts:pairs,at:new Date().toISOString(),
+       noCatchweight:true,
+       unmatchedLonelyPros:unmatchedLonely.map(f=>f.name+' ('+f.division+')'),
        totalViews:cardObj?.totalViews||0,viewers:cardObj?.viewers||{},
        viewership:cardObj?.viewership||null,uniqueViewers:cardObj?.uniqueViewers||0,
        viewershipArchive:cardObj?.viewershipArchive||null};
       if(day==='wednesday')db.wednesdayCard=built;else db.card=built;
-      const cw=pairs.filter(pr=>pr.catchweight).length;
-      wire(`🥊 ${dayName} card built — Season ${info.season} Week ${info.week} (${info.type}): ${regPairs.length} Regional undercard bout${regPairs.length===1?'':'s'} + ${proPairs.length} Pro bout${proPairs.length===1?'':'s'} (${day==='wednesday'?'Draftee focus, $5k/$5k, contract fight':'Owner focus, $10k/$10k'})${calloutPairs.length?`, ${calloutPairs.length} presser callout${calloutPairs.length===1?'':'s'} seeded first`:''}${cw?`, ${cw} catchweight (size capped)`:''}. One official card bout per fighter this week. Submit to schedule the auto-run — then the presser opens for the next card.`);
+      const lonelyCount=pairs.filter(pr=>pr.proRegional).length;
+      wire(`🥊 ${dayName} card built — Season ${info.season} Week ${info.week} (${info.type}): ${regPairs.length} Regional undercard bout${regPairs.length===1?'':'s'} + ${proPairs.length} Pro bout${proPairs.length===1?'':'s'} (${day==='wednesday'?'Draftee focus, $5k/$5k, contract fight':'Owner focus, $10k/$10k'})${calloutPairs.length?`, ${calloutPairs.length} presser callout${calloutPairs.length===1?'':'s'} seeded first`:''}${lonelyCount?`, ${lonelyCount} lonely Pro vs same-division Regional (stated purse, rank builds)`:''}. NO catchweight — same gender/division only.${unmatchedLonely.length?' Lowest-ranked Pro with no same-division Regional available: '+unmatchedLonely.map(f=>f.name+' ('+f.division+')').join(' · ')+' — guaranteed presser Rep/Fans statement instead.':''} One official card bout per fighter this week. Submit to schedule the auto-run — then the presser opens for the next card.`);
       audit(user.email,day+' card build');}
     if(p==='/admin/card-submit'){
+      const cross=(cardObj.bouts||[]).filter(bt=>!bt.result).find(bt=>{
+       const a=db.fighters.find(f=>f.id===bt.aId),bb=db.fighters.find(f=>f.id===bt.bId);
+       return a&&bb&&!sameDivision(a,bb);});
+      if(cross)return errPage(res,user,'No catchweight bouts — this card has a cross-division pairing. Rebuild the card same gender/division; the lowest-ranked Pro left over fights a same-division Regional.','/admin');
       if(!(cardObj.bouts||[]).length||cardObj.bouts.every(bt=>bt.result))
        return errPage(res,user,'Build a card with unrun fights first, then submit.','/admin');
       const info0=leagueScheduleInfo();
@@ -6306,7 +6493,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       const info=leagueScheduleInfo(startsAt);
       cardObj.season=info.season;cardObj.week=info.week;cardObj.overallWeek=info.overall;
       const lines=cardObj.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),bb=db.fighters.find(f=>f.id===bt.bId);
-       return bt.slot+': '+(a?.name||'TBA')+' vs '+(bb?.name||'TBA')+(bt.catchweight?' (catchweight '+bt.catchweightLb+' lb)':'');}).join(' · ');
+       return bt.slot+': '+(a?.name||'TBA')+' vs '+(bb?.name||'TBA')+(bt.proRegional?' (lonely Pro vs Regional, '+esc(a?.division||'')+')':'');}).join(' · ');
       wire(`🗓️ ${dayName.toUpperCase()} SUBMITTED + SCHEDULED — Season ${info.season} Week ${info.week} (${info.type}). ${lines}. Approaches lock ${fmtCT(startsAt-2*3600e3)}, first bell ${fmtCT(startsAt)}. ${cardFocusText(day)} Auto-run fight by fight, 2 minutes between fights. Final approve done.`);
       const f0=db.fighters.find(f=>f.id===cardObj.bouts[0]?.aId);
       if(f0)discordEvent('major_fight',f0,`🗓️ ${dayName} Season ${info.season} Week ${info.week} scheduled — first bell ${fmtCT(startsAt)}. ${lines}`.slice(0,280),[]);
@@ -6316,7 +6503,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       cardObj.nextFightAt=null;cardObj.announceAt=null;cardObj.announcedAt=null;
       wire(`🗓️ ${dayName} card unscheduled by Admin — auto-run off until it is submitted again.`);
       audit(user.email,day+' card unschedule');}
-    if(p==='/admin/card-publish'){cardObj.status='published';const txt=`🥊 ${dayName.toUpperCase()} CARD PUBLISHED — Season `+(cardObj.season||leagueScheduleInfo().season)+' Week '+(cardObj.week||leagueScheduleInfo().week)+': '+cardObj.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);return bt.slot+': '+(a?.name||'TBA')+' vs '+(b?.name||'TBA')+(bt.catchweight?' (catchweight '+bt.catchweightLb+' lb)':'');}).join(' · ')+(cardObj.scheduledAt?' · Approaches lock '+fmtCT(Date.parse(cardObj.scheduledAt)-2*3600e3)+', first bell '+fmtCT(Date.parse(cardObj.scheduledAt))+', auto-run fight by fight.':' · Submit the card to schedule the auto-run.');wire(txt);const f0=db.fighters.find(f=>f.id===cardObj.bouts[0]?.aId);if(f0)discordEvent('major_fight',f0,txt.slice(0,280),[]);audit(user.email,day+' card publish');}
+    if(p==='/admin/card-publish'){
+      const cross=(cardObj.bouts||[]).filter(bt=>!bt.result).find(bt=>{
+       const a=db.fighters.find(f=>f.id===bt.aId),bb=db.fighters.find(f=>f.id===bt.bId);
+       return a&&bb&&!sameDivision(a,bb);});
+      if(cross)return errPage(res,user,'No catchweight bouts — this card has a cross-division pairing. Rebuild the card same gender/division first.','/admin');
+      cardObj.status='published';const txt=`🥊 ${dayName.toUpperCase()} CARD PUBLISHED — Season `+(cardObj.season||leagueScheduleInfo().season)+' Week '+(cardObj.week||leagueScheduleInfo().week)+': '+cardObj.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);return bt.slot+': '+(a?.name||'TBA')+' vs '+(b?.name||'TBA')+(bt.proRegional?' (lonely Pro vs Regional)':'');}).join(' · ')+(cardObj.scheduledAt?' · Approaches lock '+fmtCT(Date.parse(cardObj.scheduledAt)-2*3600e3)+', first bell '+fmtCT(Date.parse(cardObj.scheduledAt))+', auto-run fight by fight.':' · Submit the card to schedule the auto-run.');wire(txt);const f0=db.fighters.find(f=>f.id===cardObj.bouts[0]?.aId);if(f0)discordEvent('major_fight',f0,txt.slice(0,280),[]);audit(user.email,day+' card publish');}
     if(p==='/admin/card-lock'){cardObj.status='locked';wire(`🔒 ${dayName} card approaches locked.`);audit(user.email,day+' card lock');}
     if(p==='/admin/card-announce-next'){const nx=cardObj.bouts.find(bt=>!bt.result);
       if(!nx)return errPage(res,user,'No next fight to announce — card complete or not built.','/card');
@@ -6402,4 +6594,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
