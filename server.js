@@ -534,6 +534,30 @@ const CHRISTMAS_GOAL=10;
 const signedFighters=()=>db.fighters.filter(f=>!f.retired).length;
 const christmasGoalMet=()=>signedFighters()>=CHRISTMAS_GOAL;
 const wheelPrizesFor=day=>day==='2026-12-25'?WHEEL_PRIZES_CHRISTMAS:WHEEL_PRIZES;
+/* Jay Dec 24: raised Christmas wheel unlocks 11:59 PM EST tonight
+   (= 10:59 PM CST Dec 24), ahead of Chicago midnight. The raised spin is
+   the Dec 25 spin, available early; the Dec 24 spin stays open until
+   Chicago midnight so nobody loses it in the overlap hour. */
+const WHEEL_RAISED_UNLOCK_AT=Date.parse('2026-12-25T04:59:00Z'); /* Dec 24, 11:59 PM EST / 10:59 PM CST */
+const wheelRaisedUnlocked=(now=Date.now())=>now>=WHEEL_RAISED_UNLOCK_AT;
+const wheelRaisedOpen=(now=Date.now())=>wheelRaisedUnlocked(now)&&christmasGoalMet()&&WHEEL_DAYS.includes(chicagoDate());
+function wheelUnlockCountdown(now=Date.now()){const ms=WHEEL_RAISED_UNLOCK_AT-now;
+ if(ms<=0)return christmasGoalMet()?'🎡 Raised Christmas Wheel is OPEN — spin free':'🎡 Raised wheel time is here — unlocks the moment we hit 10 fighters';
+ const m=Math.ceil(ms/60e3);return `🎡 Raised Christmas Wheel unlocks in ${m} min — tonight 11:59 PM EST / 10:59 PM CST`;}
+/* Scheduled unlock announcement: queues exactly once (settings flag) the
+   first time the clock passes unlock with the goal met. Rides the normal
+   League Wire -> Discord outbox, flagged pingRole:'Fighter' so the bot
+   posts it with a real @Fighter role mention (content + allowed_mentions),
+   not just embed text. Checked on every request (bot polls count) and on
+   a 15s interval, so it fires within seconds of 11:59 PM EST. */
+function maybeQueueWheelUnlockAnnouncement(){
+ if(!wheelRaisedUnlocked()||db.settings.wheelRaisedAnnouncedAt)return false;
+ if(!christmasGoalMet())return false; /* waits; fires when goal lands */
+ db.settings.wheelRaisedAnnouncedAt=new Date().toISOString();
+ wire('🎡 @Fighter CHRISTMAS WHEEL UNLOCKED — raised rewards are LIVE NOW! Free spin: https://united-virtual-combat.onrender.com/wheel — +15/+25 FXP, up to $10,000 purse, +5 Rep, +100 Fans, and Early Gym Adoption is still on the wheel. Merry Christmas, fighters! 🎄');
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='wheel-raised-unlock';ev.scheduledFor=new Date(WHEEL_RAISED_UNLOCK_AT).toISOString();}
+ audit('system','wheel raised unlock announcement queued @Fighter');saveDB();return true;}
 const CHRISTMAS_CARD_AT=Date.parse('2026-12-26T02:00:00Z'); /* Dec 25, 8:00 PM CST */
 function christmasCountdown(){const ms=CHRISTMAS_CARD_AT-Date.now();if(ms<=0)return '🎄 Christmas Card is live / bell time has passed';const h=Math.floor(ms/3600e3),m=Math.floor(ms%3600e3/60e3);return `🎄 Christmas Card in ${h}h ${m}m — Fri Dec 25, 8:00 PM CT`;}
 function refFromReq(req,b={}){const raw=String(b.ref||((req.headers.cookie||'').match(/uvc_ref=([^;]+)/)||[])[1]||'');try{return decodeURIComponent(raw).trim().replace(/^@/,'').slice(0,40);}catch{return '';}}
@@ -1320,7 +1344,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-christmas-headline';
+const SITE_VERSION='2026-12-24-wheel-1159-est';
 const MANUAL_UPDATED='December 24, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -3234,7 +3258,7 @@ const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,nam
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);if(user)user.isAdmin=isAdminUser(user);
- try{checkAuctionExpiry();try{applyRepFanDecay();}catch(e){console.error('rep decay',e.message);}
+ try{checkAuctionExpiry();try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{applyRepFanDecay();}catch(e){console.error('rep decay',e.message);}
   if(req.method==='GET'&&url.searchParams.get('ref')&&!p.startsWith('/api/')){
    const ref=url.searchParams.get('ref').trim().replace(/^@/,'').slice(0,40);url.searchParams.delete('ref');
    const dest=p+(url.searchParams.toString()?'?'+url.searchParams.toString():'');
@@ -3540,44 +3564,55 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and Callouts lives here.</p><section class="grid">
-  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · Dec 25 raised wheel unlocks at 10 fighters'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
+  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
   <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown, callouts and community</p></a>
   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
   ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
         :'<div class="card"><h3>👤 Account</h3><p class="muted">One Discord, one fighter.</p><p><a class="btn small" href="/login">Log in</a> <a class="btn small" href="/signup">Join Free</a></p></div>'}
   </section>`));}
   if(p==='/wheel'&&req.method==='GET'){
-   const me=fighterOf(user),today=chicagoDate(),signed=signedFighters(),goal=christmasGoalMet(),locked25=today==='2026-12-25'&&!goal,open=WHEEL_DAYS.includes(today)&&!locked25,prizes=wheelPrizesFor(today==='2026-12-25'?'2026-12-25':'2026-12-24');
-   const spun=me?.wheelSpins?.[today];
+   const me=fighterOf(user),today=chicagoDate(),signed=signedFighters(),goal=christmasGoalMet();
+   const raisedOpen=wheelRaisedOpen(),can24=today==='2026-12-24'&&!me?.wheelSpins?.['2026-12-24'],can25=raisedOpen&&!me?.wheelSpins?.['2026-12-25'];
+   const prizes=wheelPrizesFor(raisedOpen||today==='2026-12-25'?'2026-12-25':'2026-12-24');
    const spins=db.fighters.flatMap(f=>Object.entries(f.wheelSpins||{}).map(([d,prize])=>({f,d,prize}))).sort((a,b)=>b.d.localeCompare(a.d));
    return send(res,200,layout('Christmas Wheel',user,`<h1 class="page-title">🎡 Christmas Wheel</h1>
-   <p class="lead">Invite 1-3 people who would enjoy UVC, then spin free. Dec 24 spin is open. <b>Dec 25 raised wheel unlocks only if we hit 10 fighters signed by Christmas</b> — plus another free +5 Rep that day if we hit it.</p><div class="card gold"><h2>🎄 Christmas goal: ${signed}/10 fighters signed</h2><div class="bar big-bar"><i data-w="${Math.min(100,signed*10)}"></i></div><p>${goal?'✅ Goal met — Dec 25 raised wheel and +5 Rep are unlocked.':`${10-signed} more fighter${10-signed===1?'':'s'} to unlock the Dec 25 raised wheel and free +5 Rep.`}</p><p class="muted">${christmasCountdown()} · Best callouts tonight fill the card.</p></div>
-   <section class="grid">${prizes.map(x=>`<div class="card"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel</p></div>`).join('')}</section>
-   ${today!=='2026-12-25'?`<h2>🎄 Dec 25 raised wheel — unlocks at 10 fighters (${signed}/10)</h2><section class="grid">${WHEEL_PRIZES_CHRISTMAS.map(x=>`<div class="card gold"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel${x.label.includes('GYM')?' · best prize, rarest':''}</p></div>`).join('')}</section><p class="muted">Hit the goal and everyone also gets a free +5 Rep claim on Christmas Day, separate from today's gift.</p>`:''}
-   <div class="card gold"><h2>${locked25?`🔒 Dec 25 wheel locked — ${signed}/10 fighters`:open?'🎄 Wheel is open today':'🎄 Wheel opens Dec 24-25'}</h2>
+   <p class="lead">Invite 1-3 people who would enjoy UVC, then spin free. Dec 24 spin is open. <b>Raised Christmas wheel unlocks tonight 11:59 PM EST / 10:59 PM CST</b> (goal: 10 fighters signed) — plus another free +5 Rep on Christmas Day.</p><div class="card gold"><h2>🎄 Christmas goal: ${signed}/10 fighters signed</h2><div class="bar big-bar"><i data-w="${Math.min(100,signed*10)}"></i></div><p>${goal?(raisedOpen?'✅ Goal met — raised Christmas wheel is OPEN now. Spin free!':'✅ Goal met — raised wheel unlocks tonight 11:59 PM EST / 10:59 PM CST, plus free +5 Rep on Christmas Day.'):`${10-signed} more fighter${10-signed===1?'':'s'} to unlock the raised wheel and free +5 Rep.`}</p><p><b>${wheelUnlockCountdown()}</b></p><p class="muted">${christmasCountdown()} · Best callouts tonight fill the card.</p></div>
+   <section class="grid">${prizes.map(x=>`<div class="card${raisedOpen||today==='2026-12-25'?' gold':''}"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel${x.label.includes('GYM')?' · best prize, rarest':''}</p></div>`).join('')}</section>
+   ${today==='2026-12-24'&&!raisedOpen?`<h2>🎄 Raised Christmas wheel — unlocks tonight 11:59 PM EST / 10:59 PM CST (${signed}/10)</h2><section class="grid">${WHEEL_PRIZES_CHRISTMAS.map(x=>`<div class="card gold"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel${x.label.includes('GYM')?' · best prize, rarest':''}</p></div>`).join('')}</section><p class="muted">Everyone also gets a free +5 Rep claim on Christmas Day, separate from today's gift.</p>`:''}
+   <div class="card gold"><h2>${raisedOpen?'🎡 Raised Christmas Wheel is OPEN':today==='2026-12-24'?'🎄 Dec 24 wheel is open':today==='2026-12-25'&&!goal?`🔒 Raised wheel locked — ${signed}/10 fighters`:'🎄 Wheel opens Dec 24-25'}</h2>
    ${!user?'<p>Sign in with Discord and create your fighter to spin.</p><p><a class="btn discord big" href="/auth/discord">Continue with Discord</a></p>'
     :!me?'<p>Create your fighter first, then spin.</p><p><a class="btn big" href="/create-fighter">Create my fighter</a></p>'
-    :spun?`<p>✅ You spun today, ${esc(me.name)}: <b>${esc(spun)}</b>. ${today==='2026-12-24'?(goal?'Goal met — come back Dec 25 for the raised wheel and +5 Rep.':'Dec 25 raised spin unlocks at 10 fighters — currently '+signed+'/10.'):'Merry Christmas!'}</p>`
-    :open?`<form method="post" action="/wheel/spin"><button class="btn huge" style="width:100%">🎡 SPIN FREE</button></form>`
-    :locked25?`<p>Dec 25 spins need <b>10 fighters signed by Christmas</b>. We are at <b>${signed}/10</b>. Invite your people now — hit the goal and the raised wheel plus free +5 Rep unlock today.</p>`:'<p>Free spins run Dec 24 and Dec 25. Invite your people now so they are in before the Christmas Card.</p>'}
+    :`${me.wheelSpins?.['2026-12-24']?`<p>✅ Dec 24 spin: <b>${esc(me.wheelSpins['2026-12-24'])}</b></p>`:''}
+      ${me.wheelSpins?.['2026-12-25']?`<p>✅ Raised Christmas spin: <b>${esc(me.wheelSpins['2026-12-25'])}</b>. Merry Christmas!</p>`:''}
+      ${can25?'<form method="post" action="/wheel/spin"><input type="hidden" name="day" value="2026-12-25"><button class="btn huge" style="width:100%">🎡 SPIN RAISED WHEEL FREE</button></form>':''}
+      ${can24?'<form method="post" action="/wheel/spin"><input type="hidden" name="day" value="2026-12-24"><button class="btn huge" style="width:100%">🎡 SPIN DEC 24 WHEEL FREE</button></form>':''}
+      ${!can24&&!can25&&today==='2026-12-24'&&!raisedOpen?`<p><b>${wheelUnlockCountdown()}</b> — raised spin lands then, no need to wait for midnight.</p>`:''}
+      ${!can24&&!can25&&today==='2026-12-25'&&!goal?`<p>Raised spins need <b>10 fighters signed</b>. We are at <b>${signed}/10</b>. Invite your people now.</p>`:''}
+      ${!WHEEL_DAYS.includes(today)?'<p>Free spins run Dec 24 and Dec 25. Invite your people now so they are in before the Christmas Card.</p>':''}`}
    ${me?`<p class="muted">Your invite link: <b>${esc((req.headers['x-forwarded-proto']||'https').split(',')[0]+'://'+req.headers.host+'/?ref='+encodeURIComponent(user.discord||''))}</b> · Invites credited: <b>${user.invites||me.invites||0}</b>${me.earlyGymAdoption?' · 🏟️ Early Gym Adoption unlocked':''}</p>`:''}${me&&today==='2026-12-25'?(goal?(me.christmasDayRepClaimed?'<p>✅ Christmas Day +5 Rep claimed.</p>':'<form method="post" action="/christmas-day-rep"><button class="btn">Claim Christmas Day +5 Rep</button></form>'):`<p>🔒 Christmas Day +5 Rep unlocks at 10 fighters — ${signed}/10.</p>`):''}</div>
    ${user?.isAdmin?`<div class="card"><h3>👑 Admin/Founder only</h3><p class="muted">${spins.length} spins recorded. ${spins.slice(0,10).map(x=>esc(x.f.name)+' '+x.d+': '+esc(x.prize)).join(' · ')||'None yet.'}</p>
    <form method="post" action="/wheel/admin-reset"><button class="btn small ghost">Reset today's spins</button></form></div>`:''}`));}
   if(p==='/wheel/spin'&&req.method==='POST'){
    const me=fighterOf(user);if(!me)return redirect(res,user?'/create-fighter':'/login');
-   const today=chicagoDate();
-   if(!WHEEL_DAYS.includes(today))return errPage(res,user,'Christmas Wheel free spins are Dec 24 and Dec 25 only.','/wheel');
-   if(today==='2026-12-25'&&!christmasGoalMet())return errPage(res,user,`Dec 25 wheel is locked — need 10 fighters signed by Christmas. Currently ${signedFighters()}/10.`,'/wheel');
+   const b=await body(req),today=chicagoDate();
+   /* Raised spin = the Dec 25 spin, unlocked early 11:59 PM EST Dec 24.
+      Default day: raised when open and unspun, else today. */
+   let day=['2026-12-24','2026-12-25'].includes(b.day)?b.day:(wheelRaisedOpen()&&!me.wheelSpins?.['2026-12-25']?'2026-12-25':today);
+   if(day==='2026-12-24'&&today!=='2026-12-24')return errPage(res,user,'The Dec 24 wheel has closed. The raised Christmas wheel is the spin now.','/wheel');
+   if(day==='2026-12-25'){
+     if(!WHEEL_DAYS.includes(today))return errPage(res,user,'Christmas Wheel free spins are Dec 24 and Dec 25 only.','/wheel');
+     if(!wheelRaisedUnlocked())return errPage(res,user,`Raised Christmas wheel unlocks tonight 11:59 PM EST / 10:59 PM CST. ${wheelUnlockCountdown()}`,'/wheel');
+     if(!christmasGoalMet())return errPage(res,user,`Raised wheel is locked — need 10 fighters signed by Christmas. Currently ${signedFighters()}/10.`,'/wheel');}
    me.wheelSpins=me.wheelSpins||{};
-   if(me.wheelSpins[today])return errPage(res,user,'One free spin per day. You already spun today: '+me.wheelSpins[today],' /wheel'.trim());
-   const prizes=wheelPrizesFor(today);let roll=Math.random()*100,prize=prizes[0];
+   if(me.wheelSpins[day])return errPage(res,user,'One free spin per wheel. You already spun: '+me.wheelSpins[day],'/wheel');
+   const prizes=wheelPrizesFor(day);let roll=Math.random()*100,prize=prizes[0];
    for(const x of prizes){if(roll<x.w){prize=x;break;}roll-=x.w;}
-   prize.apply(me);me.wheelSpins[today]=prize.label;
-   wire(`🎡 CHRISTMAS WHEEL — ${me.name} spun and won ${prize.label}!`);
-   audit(user.email,'wheel spin '+prize.label);await saveCritical();
+   prize.apply(me);me.wheelSpins[day]=prize.label;
+   wire(`🎡 CHRISTMAS WHEEL — ${me.name} spun${day==='2026-12-25'?' the raised wheel':''} and won ${prize.label}!`);
+   audit(user.email,'wheel spin '+day+' '+prize.label);await saveCritical();
    return send(res,200,layout('You won',user,`<div class="card narrow hero-card" style="text-align:center"><p class="eyebrow">🎡 Christmas Wheel</p><h1>${esc(prize.label)}</h1>
    <p>${esc(me.name)}, it is on your fighter now.${prize.label.includes('GYM')?' Apply to own a gym from your dashboard, founder review still applies.':''}</p>
-   <p><a class="btn big" href="/dashboard">Back to my fighter</a> <a class="btn ghost big" href="/callouts">Make a callout</a></p></div>`));}
+   <p><a class="btn big" href="/dashboard">Back to my fighter</a> <a class="btn ghost big" href="/wheel">Back to the wheel</a></p></div>`));}
   if(p==='/wheel/admin-reset'&&req.method==='POST'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Admin only',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    const today=chicagoDate();let n=0;for(const f of db.fighters)if(f.wheelSpins?.[today]){delete f.wheelSpins[today];n++;}
@@ -4190,7 +4225,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${syncPanel(user,f)}<div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
    <div class="card gold"><h3>🎄 Christmas Rep gift</h3><p>${f.christmasRepClaimed?'✅ +5 Reputation claimed. Put it where your mouth is.':'Free +5 Reputation for your first callouts tonight. Best callouts fill the Christmas Card Dec 25, 8 PM CT.'}</p>
    ${f.christmasRepClaimed?'<a class="btn small" href="/callouts">Go to Callouts</a>':'<form method="post" action="/christmas-rep"><button class="btn">Claim +5 Rep</button></form>'}</div>
-   <div class="card gold"><h3>🎄 Christmas goal: ${signedFighters()}/10 fighters</h3><div class="bar big-bar"><i data-w="${Math.min(100,signedFighters()*10)}"></i></div><p>${christmasGoalMet()?'✅ Goal met — Dec 25 raised wheel unlocked, plus free +5 Rep on Christmas Day.':`Hit 10 fighters by Christmas to unlock the Dec 25 raised wheel and another free +5 Rep. ${10-signedFighters()} to go — invite 1-3 people.`}</p><p class="muted">${christmasCountdown()}</p>${chicagoDate()==='2026-12-25'&&christmasGoalMet()?(f.christmasDayRepClaimed?'<p>✅ Christmas Day +5 Rep claimed.</p>':'<form method="post" action="/christmas-day-rep"><button class="btn">Claim Christmas Day +5 Rep</button></form>'):''}<p><a class="btn small" href="/wheel">🎡 Christmas Wheel</a> <a class="btn small" href="/card">🎄 Christmas Card</a></p></div>
+   <div class="card gold"><h3>🎄 Christmas goal: ${signedFighters()}/10 fighters</h3><div class="bar big-bar"><i data-w="${Math.min(100,signedFighters()*10)}"></i></div><p>${christmasGoalMet()?(wheelRaisedOpen()?'✅ Goal met — raised Christmas wheel is OPEN, plus free +5 Rep on Christmas Day.':'✅ Goal met — raised wheel unlocks tonight 11:59 PM EST / 10:59 PM CST, plus free +5 Rep on Christmas Day.'):`Hit 10 fighters by Christmas to unlock the raised wheel (11:59 PM EST tonight) and another free +5 Rep. ${10-signedFighters()} to go — invite 1-3 people.`}</p><p class="muted"><b>${wheelUnlockCountdown()}</b> · ${christmasCountdown()}</p>${chicagoDate()==='2026-12-25'&&christmasGoalMet()?(f.christmasDayRepClaimed?'<p>✅ Christmas Day +5 Rep claimed.</p>':'<form method="post" action="/christmas-day-rep"><button class="btn">Claim Christmas Day +5 Rep</button></form>'):''}<p><a class="btn small" href="/wheel">🎡 Christmas Wheel</a> <a class="btn small" href="/card">🎄 Christmas Card</a></p></div>
    <div class="card"><h3>🎟️ Invite 1-3 people</h3><p class="muted">Share your link. Signups through it credit you here and on the League Wire.</p>
    <p><input readonly value="${esc((req.headers['x-forwarded-proto']||'https').split(',')[0]+'://'+req.headers.host+'/?ref='+encodeURIComponent(user.discord||''))}" style="width:100%"></p>
    <p>Invites credited: <b>${user.invites||f.invites||0}</b>${user.referredBy?' · You were invited by @'+esc(user.referredBy):''}</p>
@@ -4736,4 +4771,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
