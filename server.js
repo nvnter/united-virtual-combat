@@ -562,17 +562,16 @@ const FXP_SHOP={
  'merch-drop':{name:'Merch Drop',icon:'🖼️',cost:10,effect:'Exposure merch push: +1 merch sale, +25 Fans (plus Branding bonus).'},
  'gym-fund':{name:'Gym Upgrade Fund',icon:'🏗️',cost:10,effect:'Convert exposure to $1,000 gym treasury toward facility upgrades. Owner or signed member.'},
  'sponsor-spotlight':{name:'Sponsor Spotlight',icon:'💰',cost:12,effect:'+25 Sponsor Wars score banked for your gym (consumed when a sponsor claims it) and +15 Fans now. Owner or signed member.'}};
-/* Gym-tied FXP items stay locked until the fighter owns a gym or is
-   signed to one. Dev Credit, Training Boost and Merch Drop stay open
-   to every fighter, gym or no gym. */
-const FXP_GYM_LOCKED=new Set(['scout-report','gym-fund','sponsor-spotlight']);
+/* ALL FXP Shop items stay locked until the fighter owns a gym or is
+   signed to one (Jay, Dec 24). FXP still earns/banks meanwhile. */
+const FXP_GYM_LOCKED=new Set(Object.keys(FXP_SHOP));
 function fxpShopHtml(f){
  const bal=f.fxp||0,access=gymScoutAccess({id:f.userId});
  const targets=db.fighters.filter(x=>!x.retired&&x.id!==f.id).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
  return `<div class="card gold" id="fxp-shop"><h3>🎲 FXP Shop — Fighter Exposure, spendable</h3>
- <p>Balance <b>${bal} FXP</b> · Dev credits ${f.credits||0} · Banked training boosts ${f.fxpTrainingBoosts||0} · Sponsor attention banked ${f.sponsorAttention||0} pts. Earn FXP in Showdown, fights, practice, PPV viewers and the wheel — spend it here. Rolls out with gym upgrades: fund facilities, boost training, scout deeper, push merch, get sponsor eyes on your gym.</p>
+ ${access?'':'<p><b>🔒 Lock until Own/Signed</b> — the whole FXP Shop unlocks when you own a gym or sign with one. Your FXP keeps banking meanwhile.</p>'}<p>Balance <b>${bal} FXP</b> · Dev credits ${f.credits||0} · Banked training boosts ${f.fxpTrainingBoosts||0} · Sponsor attention banked ${f.sponsorAttention||0} pts. Earn FXP in Showdown, fights, practice, PPV viewers and the wheel — spend it here. Rolls out with gym upgrades: fund facilities, boost training, scout deeper, push merch, get sponsor eyes on your gym.</p>
  ${f.lastFxpPurchase?`<p>✅ Last purchase: <b>${esc(f.lastFxpPurchase.label)}</b> — ${esc(f.lastFxpPurchase.detail)} (${f.lastFxpPurchase.cost} FXP)</p>`:''}
- ${Object.entries(FXP_SHOP).map(([key,it])=>{const locked=FXP_GYM_LOCKED.has(key)&&!access;
+ ${Object.entries(FXP_SHOP).map(([key,it])=>{const locked=!access;
   return `<div class="slotrow fxp-row"><span class="fxp-copy">${it.icon} <b>${esc(it.name)}</b> — ${it.cost} FXP${locked?' 🔒':''}<br><span class="muted">${esc(it.effect)}${locked?' <b>🔒 Lock until Own/Signed</b> — own a gym or sign with one to unlock.':''}</span></span>
  <form class="fxp-form" method="post" action="/fxp-shop"><input type="hidden" name="item" value="${key}">
  ${key==='scout-report'?`<select name="targetId" required ${locked?'disabled':''}>${locked?'<option>🔒 Lock until Own/Signed</option>':targets.map(t=>`<option value="${t.id}">${esc(t.name)} · ${esc(t.division)}</option>`).join('')}</select>`:''}
@@ -929,7 +928,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-fxp-lock-own-signed';
+const SITE_VERSION='2026-12-24-fxp-lock-all-own-signed';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -2341,7 +2340,7 @@ const server=http.createServer(async(req,res)=>{
    <ul class="rules"><li>Community drafts 3 fighters (45s picks), CPU counters division-matched.</li>
    <li>Bet the card winner (win 2 of 3) for 2x. Fold between fights for half back.</li>
    <li>Eye poke: warning first, point deduction second.</li>
-   <li>Weekly FXP tiers paid Mondays 5:00 AM CST. FXP is spendable in the dashboard FXP Shop: dev credits, training boosts, gym deep scout reports, merch drops, sponsor spotlight and gym upgrade fund.</li></ul>
+   <li>Weekly FXP tiers paid Mondays 5:00 AM CST. FXP spends in the dashboard FXP Shop once you own a gym or sign with one (🔒 Lock until Own/Signed): dev credits, training boosts, gym deep scout reports, merch drops, sponsor spotlight and gym upgrade fund. FXP banks meanwhile.</li></ul>
    <p><a class="btn big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord to play</a></p>
    <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> <code>!sd fold</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
 
@@ -2475,7 +2474,7 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and Callouts lives here.</p><section class="grid">
-  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','Spend FXP: training boosts, scouting, merch, sponsor attention, gym upgrade fund'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · Dec 25 raised wheel unlocks at 10 fighters'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
+  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · Dec 25 raised wheel unlocks at 10 fighters'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
   <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown, callouts and community</p></a>
   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
   ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
@@ -2556,7 +2555,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–3: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])}. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
    <div class="card"><h3>🎲 What is FXP and what does it buy?</h3>
-   <p>FXP is <b>Fighter Exposure</b>, earned in Showdown, fights, practice, PPV viewers and the wheel. Spend it in the <a href="/dashboard#fxp-shop">dashboard FXP Shop</a>: Dev Credit ${6} FXP, Training Boost ${8} FXP (+1 extra on your next credited session), Merch Drop ${10} FXP (+1 sale, +25 Fans). Gym-tied items are 🔒 Lock until Own/Signed (own a gym or sign with one): Deep Scout Report ${8} FXP (+1 Film Room level on one target), Gym Upgrade Fund ${10} FXP ($1,000 to your gym treasury for facility upgrades), Sponsor Spotlight ${12} FXP (+25 Sponsor Wars score banked for your gym, +15 Fans). It rolls out with gym upgrades — exposure funds the building.</p></div>
+   <p>FXP is <b>Fighter Exposure</b>, earned in Showdown, fights, practice, PPV viewers and the wheel. Spend it in the <a href="/dashboard#fxp-shop">dashboard FXP Shop</a> — the whole shop is 🔒 Lock until Own/Signed (own a gym or sign with one; FXP banks meanwhile): Dev Credit ${6} FXP, Training Boost ${8} FXP (+1 extra on your next credited session), Deep Scout Report ${8} FXP (+1 Film Room level on one target), Merch Drop ${10} FXP (+1 sale, +25 Fans), Gym Upgrade Fund ${10} FXP ($1,000 to your gym treasury for facility upgrades), Sponsor Spotlight ${12} FXP (+25 Sponsor Wars score banked for your gym, +15 Fans). It rolls out with gym upgrades — exposure funds the building.</p></div>
    <div class="card"><h3>🔍 Who can see a fighter's weakness?</h3>
    <p><b>Only gyms.</b> Gym owners and signed gym members peek weakness on fighter profiles and the <a href="/gyms#scouting">Gym Scouting board</a>. Public profiles hide weakness, camp and gameplan tendency. Film Room upgrades deepen the peek: lowest attribute, then lowest three plus tendencies, then full group averages with a suggested gameplan.</p></div>
    <div class="card"><h3>⚡ How does energy work?</h3>
@@ -3084,6 +3083,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const b=await body(req),item=FXP_SHOP[b.item]?b.item:null;
    if(!item)return errPage(res,user,'Pick an FXP shop item: dev credit, training boost, scout report, merch drop, gym fund or sponsor spotlight.','/dashboard#fxp-shop');
    const it=FXP_SHOP[item];
+   if(!gymScoutAccess(user))return errPage(res,user,'🔒 Lock until Own/Signed: the whole FXP Shop unlocks when you own a gym or sign with one. Your FXP keeps banking — no FXP charged.','/dashboard#fxp-shop');
    if((f.fxp||0)<it.cost)return errPage(res,user,`Not enough FXP: ${it.name} costs ${it.cost}, you have ${f.fxp||0}. Earn more in Showdown (11:30 AM & 6 PM CST), fights and practice.`,'/dashboard#fxp-shop');
    let detail='';
    if(item==='dev-credit'){if((f.credits||0)>=10)return errPage(res,user,'Dev credits already full at 10 — train first, then buy. No FXP charged.','/dashboard#fxp-shop');
