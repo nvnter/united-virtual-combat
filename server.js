@@ -76,7 +76,7 @@ gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull',
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
 bouts:[],betaTests:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
-audit:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
+audit:[],viewerFxpLedger:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false};
 let driveAccessToken=null,driveTokenExp=0,driveTimer=null,driveUploading=false,driveDirty=false,driveInitPromise=null;
@@ -300,7 +300,7 @@ function migrateRecords(){
  }
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});migrateRecords();db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});migrateRecords();db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -1861,6 +1861,85 @@ function annotateCatchweight(bt,A,B){
  const cw=catchweightFor(A,B);
  bt.catchweight=!!cw;bt.catchweightLb=cw?cw.lb:null;return bt;}
 
+
+/* ---------- Viewer FXP loop (Jay, Dec 25) ----------
+   Every card: viewers pay BOTH fighters FXP win or lose — 1 under
+   25 effective views, 5 at 25+, 10 at 100+ (card views + combined
+   Fans draw /50). Paid per fight as it wraps, topped up to the
+   final tier when the card completes, then viewership RESETS to
+   zero for the upcoming card. A ledger keyed card|bout|fighter
+   makes every payout idempotent — reboots and re-runs can never
+   double-pay, only top up a tier that rose. Christmas Card never
+   paid this (bracket runner skipped it), so boot settles it once. */
+function viewerFxpTier(views,A,B){
+ const fans=(A?.fans||0)+(B?.fans||0);
+ const effective=(views||0)+Math.floor(fans/50);
+ return{views:views||0,fans,effective,bonus:effective>=100?10:effective>=25?5:1};}
+function cardViewerKey(card,kind){
+ if(!card.viewerCardKey)
+  card.viewerCardKey=(kind||card.kind||'card')+'-'+(card.season?'s'+card.season+'w'+card.week+'-':'')
+   +(card.scheduledAt||card.at||card.builtAt||new Date().toISOString());
+ return card.viewerCardKey;}
+function awardViewerFxp(o){
+ const{A,B}=o;if(!A||!B)return null;
+ const t=viewerFxpTier(o.views,A,B);
+ db.viewerFxpLedger=db.viewerFxpLedger||[];
+ let delta=0;
+ for(const F of[A,B]){
+  const key=o.cardKey+'|'+o.boutKey+'|'+F.id;
+  let e=db.viewerFxpLedger.find(x=>x.key===key);
+  const paid=e?.amount||0,d=Math.max(0,t.bonus-paid);
+  if(d>0){F.fxp=(F.fxp||0)+d;delta+=d;
+   if(e){e.amount=t.bonus;e.views=t.views;e.effectiveViews=t.effective;e.updatedAt=new Date().toISOString();}
+   else db.viewerFxpLedger.push({id:nid(),key,cardKey:o.cardKey,boutKey:o.boutKey,
+    fighterId:F.id,fighterName:F.name,amount:t.bonus,views:t.views,
+    effectiveViews:t.effective,at:new Date().toISOString()});
+   audit('system',`viewer FXP +${d} to ${F.name} (${o.label||o.cardKey} ${o.boutKey}, tier ${t.bonus}, ${t.views} views + ${t.fans} Fans draw)`);}}
+ if(delta>0&&o.announce!==false)
+  wire(`👀 PPV BONUS — ${A.name} and ${B.name} +${t.bonus} FXP each, win or lose (${t.views} card views + ${t.fans} combined Fans draw). Viewers pay the fighters.`);
+ return{...t,delta};}
+function settleCardViewerFxp(card,kind,label){
+ if(!card)return null;
+ const views=card.totalViews||0,cardKey=cardViewerKey(card,kind);
+ let paid=0,fighters=0;
+ for(const bt of card.bouts||[]){
+  if(!bt.result||!bt.aId||!bt.bId)continue;
+  const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
+  if(!A||!B)continue;
+  const r=awardViewerFxp({cardKey,boutKey:bt.slot+'-'+bt.aId+'-'+bt.bId,
+   label:label||cardKey,A,B,views,announce:false});
+  if(r){bt.viewers=views;bt.ppvBonus=r.bonus;paid+=r.delta;fighters+=2;}}
+ card.viewershipArchive={cardKey,views,uniqueViewers:Object.keys(card.viewers||{}).length,
+  settledAt:new Date().toISOString()};
+ card.totalViews=0;card.viewers={};card.viewerFxpSettledAt=card.viewershipArchive.settledAt;
+ audit('system',`viewer FXP settled ${label||cardKey}: ${views} views, +${paid} FXP top-up across ${fighters} fighter slots, viewership reset for upcoming card`);
+ return{views,paid,fighters,cardKey};}
+function settleChristmasViewerFxp(){
+ const br=db.bracket;
+ if(!br||br.status!=='complete'||db.settings.christmasViewerFxpSettledAt)return false;
+ const matches=bracketMatches(br).filter(m=>m.result&&m.aId&&m.bId);
+ if(!matches.length)return false;
+ db.card=db.card||{status:'forming',bouts:[]};
+ const views=db.card.totalViews||0;
+ let paid=0;const lines=[];
+ for(const m of matches){
+  const A=db.fighters.find(f=>f.id===m.aId),B=db.fighters.find(f=>f.id===m.bId);
+  if(!A||!B)continue;
+  const r=awardViewerFxp({cardKey:'christmas-2026',
+   boutKey:m.slot+'-'+m.aId+'-'+m.bId,label:'Christmas Card',A,B,views,announce:false});
+  if(r){m.viewers=views;m.ppvBonus=r.bonus;paid+=r.delta;
+   lines.push(`${A.name} +${r.bonus} · ${B.name} +${r.bonus}`);}}
+ br.viewerFxp={views,totalPaid:paid,settledAt:new Date().toISOString()};
+ db.settings.christmasViewerFxpSettledAt=br.viewerFxp.settledAt;
+ db.card.viewershipArchive={cardKey:'christmas-2026',views,
+  uniqueViewers:Object.keys(db.card.viewers||{}).length,settledAt:br.viewerFxp.settledAt};
+ db.card.totalViews=0;db.card.viewers={};
+ audit('system',`Christmas viewer FXP settled: ${views} views, +${paid} FXP to ${matches.length*2} fighters, viewership reset for upcoming card`);
+ wire(`👀 CHRISTMAS VIEWER FXP PAID — ${views} card views paid both fighters in every match, win or lose: ${lines.join(' · ')}. That's the loop: viewers pay the fighters, then viewership resets to zero for the upcoming card. Season 1 Week 1, bring the eyes.`);
+ const ev=db.discordEvents[db.discordEvents.length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='christmas-viewer-fxp';}
+ saveDB();return true;}
+
 /* ---------- Card runner: submit = final approve, then auto-run ----------
    One fight at a time, result announced only after it wraps, next
    fight 2 minutes later. Used by the Saturday card (kind 'saturday',
@@ -1915,12 +1994,13 @@ function runNextCardFight(card,opts={}){
  for(const F of[A,B]){F.energyUpdatedAt=Date.now();
   if(kind==='saturday'&&!regional){F.pro=true;
    if(!ownsGym(F)&&!hasActiveContract(F)&&!(F.giftedGym&&!F.giftedGymClaimed))F.freeAgent=true;}}
+ {const views=card.totalViews||0;
+  const vr=awardViewerFxp({cardKey:cardViewerKey(card,kind),
+   boutKey:bt.slot+'-'+bt.aId+'-'+bt.bId,
+   label:kind==='callout'?'Midweek Smoke':'Saturday Card',A,B,views});
+  if(vr){bt.viewers=views;bt.ppvBonus=vr.bonus;}}
  if(kind==='saturday'){
-  const views=db.card?.totalViews||0,totalFansRaw=(A.fans||0)+(B.fans||0);
-  const effectiveViews=views+Math.floor(totalFansRaw/50);
-  const bonus=effectiveViews>=100?10:effectiveViews>=25?5:1;
-  A.fxp=(A.fxp||0)+bonus;B.fxp=(B.fxp||0)+bonus;bt.viewers=views;bt.ppvBonus=bonus;
-  wire(`👀 PPV BONUS — ${A.name} and ${B.name} +${bonus} FXP (${views} card views + ${totalFansRaw} combined Fans draw).`);
+  const views=card.totalViews||0,totalFansRaw=(A.fans||0)+(B.fans||0);
   const gate=views*100+Math.min(10000,totalFansRaw*5),totalFans=Math.max(1,totalFansRaw);
   for(const F of[A,B]){const g=gymOf(F);
    if(g&&!g.local){const share=Math.round(gate*((F.fans||0)/totalFans));
@@ -1932,12 +2012,13 @@ function runNextCardFight(card,opts={}){
  card.nextFightAt=null;
  if(card.bouts.every(x=>x.result)){
   card.status='complete';card.completedAt=new Date().toISOString();
+  const vSettle=settleCardViewerFxp(card,kind,kind==='callout'?'Midweek Smoke':'Saturday Card');
   if(kind==='saturday'){
    const info=leagueScheduleInfo();
    db.settings.season=info.season;db.settings.week=info.overall;
    assessAllGymUpkeep('card complete, week rollover');
-   wire(`🏁 CARD COMPLETE — Season ${card.season||info.season} Week ${card.week||info.week} is in the books. Replays on the Card tab, standings at /standings, next Saturday bell ${fmtCT(nextSaturdayBell())}.`);}
-  else wire('🏁 MIDWEEK SMOKE COMPLETE — Rep stakes settled, no contract fights burned. Saturday is still our day.');}
+   wire(`🏁 CARD COMPLETE — Season ${card.season||info.season} Week ${card.week||info.week} is in the books. Viewer FXP settled (${vSettle.views} views, both fighters paid win or lose) and viewership reset to zero for the upcoming card. Replays on the Card tab, standings at /standings, next Saturday bell ${fmtCT(nextSaturdayBell())}.`);}
+  else wire(`🏁 MIDWEEK SMOKE COMPLETE — Rep stakes settled, no contract fights burned. Viewer FXP settled (${vSettle.views} views) and viewership reset for the next card. Saturday is still our day.`);}
  else{card.status='live';
   const nx=card.bouts.find(x=>!x.result);
   wire(`⏭️ NEXT UP — ${nx.slot}: ${db.fighters.find(f=>f.id===nx.aId)?.name||'TBA'} vs ${db.fighters.find(f=>f.id===nx.bId)?.name||'TBA'}. Watch the replay, next bell announced soon.`);}
@@ -1947,7 +2028,7 @@ function scheduleCard(card,startsAt){
  card.scheduledAt=new Date(startsAt).toISOString();
  card.nextFightAt=card.scheduledAt;
  card.announceAt=new Date(startsAt-5*60000).toISOString();
- card.announcedAt=null;return card;}
+ card.announcedAt=null;cardViewerKey(card,card.kind);return card;}
 let autoCardRunning=false;
 function maybeAutoRunCards(){
  if(autoCardRunning)return;autoCardRunning=true;
@@ -1975,7 +2056,7 @@ function ensureMidweekCalloutCard(){
  const accepted=(db.callouts||[]).filter(c=>(c.kind||'callout')==='callout'&&c.status==='accepted'&&c.escrowMatched&&!c.settledAt);
  if(!accepted.length)return db.midweekCard;
  if(!db.midweekCard||db.midweekCard.status==='complete')
-  db.midweekCard={status:'forming',kind:'callout',bouts:[],autoRun:true};
+  db.midweekCard={status:'forming',kind:'callout',bouts:[],autoRun:true,totalViews:0,viewers:{}};
  let added=false;
  for(const c of accepted){
   if(db.midweekCard.bouts.some(bt=>!bt.result&&((bt.aId===c.fromId&&bt.bId===c.toId)||(bt.aId===c.toId&&bt.bId===c.fromId))))continue;
@@ -2053,7 +2134,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-amateur-pro-records';
+const SITE_VERSION='2026-12-25-viewer-fxp-loop';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -3483,6 +3564,10 @@ function runBracketMatch(br,m){
  /* FXP + extra Rep (recordBout already paid base Rep/Fans with purse) */
  const fxpA=advancer===A?rw.fxpW:rw.fxpL,fxpB=advancer===B?rw.fxpW:rw.fxpL;
  A.fxp=(A.fxp||0)+fxpA;B.fxp=(B.fxp||0)+fxpB;m.fxp={[A.id]:fxpA,[B.id]:fxpB};
+ {const vr=awardViewerFxp({cardKey:'christmas-2026',
+   boutKey:m.slot+'-'+m.aId+'-'+m.bId,label:'Christmas Card',A,B,
+   views:db.card?.totalViews||0});
+  if(vr){m.viewers=db.card?.totalViews||0;m.ppvBonus=vr.bonus;}}
  const repA=(advancer===A?3:1)+(advancer===A?rw.repW:rw.repL),
        repB=(advancer===B?3:1)+(advancer===B?rw.repW:rw.repL);
  addRep(A,advancer===A?rw.repW:rw.repL);
@@ -3527,6 +3612,7 @@ function runBracketMatch(br,m){
   const txt=`🎄 CHRISTMAS BRACKET FINAL — ${advancer.name} wins the final and takes the biggest purse and Rep of the night: ${money(advancer===A?purseA:purseB)} purse · +${advancer===A?fxpA:fxpB} FXP · +${advancer===A?repA:repB} Rep · +250 Fans. No belt, no crown — winners leave gifted a gym of their own to brand.`;
   wire(txt);discordEvent('major_fight',advancer,txt.slice(0,280),[]);
  }else br.status='running';
+ if(br.status==='complete')try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}
  if(!br.runAt)br.runAt=new Date().toISOString();
  return m;
 }
@@ -4459,7 +4545,7 @@ const server=http.createServer(async(req,res)=>{
   }
 
   if(p==='/card'){
-   const card=db.card||{status:'forming',bouts:[]};card.viewers=card.viewers||{};card.totalViews=(card.totalViews||0)+1;const vk=user?.discord||req.headers['x-forwarded-for']||'anon';card.viewers[vk]=Date.now();const liveViewers=Object.values(card.viewers).filter(t=>Date.now()-t<120000).length;saveDB();
+   const card=db.card||{status:'forming',bouts:[]};card.viewers=card.viewers||{};card.totalViews=(card.totalViews||0)+1;const vk=user?.discord||req.headers['x-forwarded-for']||'anon';card.viewers[vk]=Date.now();const liveViewers=Object.values(card.viewers).filter(t=>Date.now()-t<120000).length;if(db.midweekCard&&(db.midweekCard.bouts||[]).some(bt=>!bt.result)){db.midweekCard.viewers=db.midweekCard.viewers||{};db.midweekCard.totalViews=(db.midweekCard.totalViews||0)+1;db.midweekCard.viewers[vk]=Date.now();}saveDB();
    const gymScore={};for(const bt of(card.bouts||[])){if(!bt.winnerId)continue;const w=db.fighters.find(f=>f.id===bt.winnerId),l=db.fighters.find(f=>f.id===(bt.winnerId===bt.aId?bt.bId:bt.aId));if(!w)continue;
      const wg=gymOf(w),lg=l?gymOf(l):null;gymScore[wg.name]=gymScore[wg.name]||{w:0,l:0,pts:0};gymScore[wg.name].w++;gymScore[wg.name].pts+=3+(bt.finish?1:0);
      if(lg&&lg.name!==wg.name){gymScore[lg.name]=gymScore[lg.name]||{w:0,l:0,pts:0};gymScore[lg.name].l++;}}
@@ -4470,7 +4556,7 @@ const server=http.createServer(async(req,res)=>{
    const schedInfo=leagueScheduleInfo();
    return send(res,200,layout('Fight Card',user,`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1>🥊 Saturday Fight Card</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
    <p class="lead">Regional prelims first, Pro main card last. Submitted cards auto-run fight by fight, 2 minutes between fights. Full loop: <a href="/schedule">4 seasons × 6 weeks</a>.</p>
-   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10 · Viewer FXP tier now: <b>${card.totalViews>=100?'10 FXP':card.totalViews>=25?'5 FXP':'1 FXP'}</b>${card.totalViews<100?' — '+(card.totalViews>=25?100-card.totalViews:25-card.totalViews)+' more views to the next tier':''}</p>${hypeHtml('card',liveViewers)}${reactHtml('card',user,'/card')}<p class="muted">Admin builds and <b>submits the card — final approve</b> — then it auto-runs <b>one fight at a time</b>, Regional prelims to Main Event, 2 minutes between fights. Train to sharpen a skill but carry fatigue, or rest and let energy regen +5%/hr (faster with a gym Recovery Suite) to enter fresh.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
+   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10 · Viewer FXP tier now: <b>${card.totalViews>=100?'10 FXP':card.totalViews>=25?'5 FXP':'1 FXP'}</b>${card.totalViews<100?' — '+(card.totalViews>=25?100-card.totalViews:25-card.totalViews)+' more views to the next tier':''} · Combined Fans draw can bump the tier. <b>Loop:</b> both fighters paid win or lose, then viewership resets to zero for the upcoming card.</p>${hypeHtml('card',liveViewers)}${reactHtml('card',user,'/card')}<p class="muted">Admin builds and <b>submits the card — final approve</b> — then it auto-runs <b>one fight at a time</b>, Regional prelims to Main Event, 2 minutes between fights. Train to sharpen a skill but carry fatigue, or rest and let energy regen +5%/hr (faster with a gym Recovery Suite) to enter fresh.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
      const nm=bt=>bt?[db.fighters.find(f=>f.id===bt.aId)?.name||'TBA',db.fighters.find(f=>f.id===bt.bId)?.name||'TBA'].join(' vs '):'';
      return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
       nextAt:card.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/card-announce-next',
@@ -4679,7 +4765,7 @@ const server=http.createServer(async(req,res)=>{
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 Saturday cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title card. Full table: <a href="/schedule">/schedule</a>.</p><p>Cards run <b>fight by fight</b>, never all at once: Saturday approaches lock 6:00 PM CT, first bell 8:00 PM CT, one official Saturday bout per fighter. <b>Regional prelims first, Pro main card last</b> (Undercard, Co-Main, Main Event; placement by Rep stake, star power, then ranking). Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Accepted callouts run Wednesday midweek smoke, 8:00 PM CT, and never burn a contract fight.</b> Adjacent divisions may meet at <b>catchweight</b>: average weight, size advantage capped in the engine, no missed-weight penalty. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Predict winners and drop crowd reactions on the Card tab; hype and viewers earn both fighters PPV FXP.</p>
-   <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 views, 5 at 25+, 10 at 100+.</p>`)}
+   <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (card views + combined Fans draw). <b>That is the loop, every card</b> — Christmas, Saturday and Wednesday smoke: paid as each fight wraps, topped up to the final tier when the card completes, audited in a payout ledger so nobody is ever double-paid, then viewership resets to zero and starts counting toward the upcoming card.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, purse bonus, poster price, sponsor score.</p>
    <p><b>Real callouts only:</b> 1 open callout per fighter, same or adjacent division (adjacent = catchweight, size capped), ranking within 5 spots or Rep close, neither fighter already booked, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. No Rep for posting or accepting — farming is dead. Accepting matches the stake; <b>winner takes both stakes</b>, draw refunds both. Declining a fair, unbooked callout costs 1 Rep; declining while booked costs nothing. Unanswered callouts expire in 24 hours with escrow refunded. Cooldowns: 48 hours same pair, 24 hours after a fight. Accepted callouts book for <b>Wednesday midweek smoke, 8:00 PM CT</b> — winner takes both stakes and <b>no contract fight is burned</b> (contracts only count Saturday Pro cards). Press-conference trash talk is separate: stake Rep once a day, double or gone.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
@@ -5754,7 +5840,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        const pairs=[...regPairs,...proPairs];
        const info=leagueScheduleInfo();
        db.card={status:'built',kind:'saturday',season:info.season,week:info.week,
-        overallWeek:info.overall,bouts:pairs,at:new Date().toISOString()};
+        overallWeek:info.overall,bouts:pairs,at:new Date().toISOString(),
+        totalViews:db.card?.totalViews||0,viewers:db.card?.viewers||{}};
        const cw=pairs.filter(pr=>pr.catchweight).length;
        wire(`🥊 Card built — Season ${info.season} Week ${info.week} (${info.type}): ${regPairs.length} Regional prelim${regPairs.length===1?'':'s'} + ${proPairs.length} Pro bout${proPairs.length===1?'':'s'}${cw?`, ${cw} catchweight (size capped)`:''}. Submit to schedule the auto-run.`);
        audit(user.email,'card build');}
@@ -5866,4 +5953,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
