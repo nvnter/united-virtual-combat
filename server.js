@@ -76,7 +76,7 @@ gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull',
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
 bouts:[],applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
-audit:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null}};}
+audit:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false};
 let driveAccessToken=null,driveTokenExp=0,driveTimer=null,driveUploading=false,driveDirty=false,driveInitPromise=null;
@@ -896,7 +896,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-nav-hub-rep-gym-upgrades-scouting';
+const SITE_VERSION='2026-12-24-christmas-david-substitution';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -1466,18 +1466,39 @@ const isJayFighter=f=>{const u=db.users.find(x=>x.id===f.userId);
  return normName(f.name)==='jay spacely'||(ADMIN_DISCORD&&u?.discord?.toLowerCase()===ADMIN_DISCORD);};
 const seedSort=(a,b)=>(b.elo||1000)-(a.elo||1000)||(b.wins||0)-(a.wins||0)||(a.losses||0)-(b.losses||0)||String(a.createdAt||'').localeCompare(String(b.createdAt||''))||a.name.localeCompare(b.name);
 const toSeeded=(list)=>list.map((f,i)=>({fighter:f,seed:i+1,elo:f.elo||1000,division:f.division,name:f.name}));
-/* Jay in/out is dynamic on the signed total: an EVEN total (12 today)
-   puts Jay IN — 12 fighters, 6 matches, 6 winners, 6 gyms. An ODD
-   total sits Jay out so the field stays even (11 signed -> 10 fight,
-   5 matches, 5 gyms). No Jay signed: everyone fights, odd field
-   keeps the bye path. */
+/* Jay in/out is dynamic on the signed total: an EVEN total puts Jay
+   IN, an ODD total sits Jay out so the field stays even. ADMIN
+   SUBSTITUTION OVERRIDE beats parity: Jay gave his Christmas Card
+   spot to David Pearcy (Dec 24) — with 13 signed, Jay is OUT, David
+   is IN vs Bobby Bangers (Jay's spot), field 12, 6 matches. The
+   override applies once the substitute is signed; Admin/Founder can
+   set/clear it in the Control Room or on /bracket. No Jay signed:
+   everyone fights, odd field keeps the bye path. */
+function christmasSubstitution(all){
+ const sub=db.settings?.christmasSubstitution;
+ if(!sub||!sub.outName||!sub.inName)return null;
+ const byName=n=>all.find(f=>normName(f.name)===normName(n))||null;
+ const out=byName(sub.outName),inn=byName(sub.inName),opp=sub.opponentName?byName(sub.opponentName):null;
+ if(!out||!inn||out===inn)return{...sub,applied:false,outFighter:out,inFighter:inn,opponentFighter:opp};
+ return{...sub,applied:true,outFighter:out,inFighter:inn,
+  opponentFighter:opp&&opp!==out&&opp!==inn?opp:null};
+}
 function christmasFieldInfo(){
  const all=db.fighters.filter(f=>!f.retired).sort(seedSort);
  const jay=all.find(f=>isJayFighter(f))||null;
+ const substitution=christmasSubstitution(all);
+ if(substitution?.applied){
+  const eligible=all.filter(f=>f!==substitution.outFighter);
+  const jayOut=!!jay&&substitution.outFighter===jay;
+  return{all,totalSigned:all.length,jay,jayIn:!!jay&&!jayOut&&eligible.includes(jay),
+   jayOut,eligible,substitution};
+ }
  const jayIn=!!jay&&all.length%2===0;
  const eligible=jay&&!jayIn?all.filter(f=>f!==jay):all;
- return{all,totalSigned:all.length,jay,jayIn,jayOut:!!jay&&!jayIn,eligible};
+ return{all,totalSigned:all.length,jay,jayIn,jayOut:!!jay&&!jayIn,eligible,substitution};
 }
+const substitutionText=sub=>sub?.applied
+ ?`${sub.outName} gave his Christmas Card spot to ${sub.inName} — ${sub.inName} fights ${sub.opponentName||'in his place'} in ${sub.outName}'s place, ${sub.outName} runs the card`:null;
 function bracketSeededFighters(){
  return toSeeded(christmasFieldInfo().eligible);
 }
@@ -1491,17 +1512,30 @@ function christmasCardSummary(){
   winnerCount:br.winnerCount??br.gymCount??br.matches.length,
   loserCount:br.loserCount??br.matchCount??br.matches.length,
   totalSigned:br.totalSigned??br.fighterCount??br.matches.length*2,
-  jayIn:!!br.jayIn,jayOut:!!br.excludedJay,bye:br.bye||null};
+  jayIn:!!br.jayIn,jayOut:!!br.excludedJay,bye:br.bye||null,substitution:br.substitution||null};
  const plan=bracketPlan();
  if(plan.ok)return{fighterCount:plan.fighterCount,matchCount:plan.matchCount,
   gymCount:plan.gymCount,winnerCount:plan.winnerCount,loserCount:plan.loserCount,
-  totalSigned:plan.totalSigned,jayIn:plan.jayIn,jayOut:plan.jayOut,bye:plan.bye};
+  totalSigned:plan.totalSigned,jayIn:plan.jayIn,jayOut:plan.jayOut,bye:plan.bye,substitution:plan.substitution||null};
  const info=christmasFieldInfo();
  return{fighterCount:info.eligible.length,matchCount:0,gymCount:0,winnerCount:0,
-  loserCount:0,totalSigned:info.totalSigned,jayIn:info.jayIn,jayOut:info.jayOut,bye:null};
+  loserCount:0,totalSigned:info.totalSigned,jayIn:info.jayIn,jayOut:info.jayOut,bye:null,substitution:info.substitution?.applied?info.substitution:null};
 }
-const jayCardText=sum=>sum.jayIn?'Jay is IN — even field, he fights on the card he runs'
- :(sum.jayOut||sum.excludedJay)?'Jay is out — odd signed total, he sits so the field stays even':'Jay runs the card';
+function substitutionFormHtml(){
+ const sub=db.settings?.christmasSubstitution||{};
+ const info=christmasFieldInfo();
+ const status=sub.outName?`Current override: <b>${esc(sub.inName||'')}</b> in for <b>${esc(sub.outName||'')}</b>${sub.opponentName?' vs <b>'+esc(sub.opponentName)+'</b>':''} — ${info.substitution?.applied?'✅ applied ('+info.totalSigned+' signed, field '+info.eligible.length+')':'⏳ waiting on the substitute to sign'}.`:'No substitution override set.';
+ return `<form method="post" action="/admin/bracket-substitution" class="form" style="margin-top:.7rem">
+ <h4>🔁 Admin substitution override</h4><p class="muted">${status} Beats even/odd parity. Set it, then re-seed before the first result.</p>
+ <label>Fighter OUT<input name="outName" value="${esc(sub.outName||'Jay Spacely')}" required></label>
+ <label>Substitute IN<input name="inName" value="${esc(sub.inName||'David Pearcy')}" required></label>
+ <label>Opponent (the spot)<input name="opponentName" value="${esc(sub.opponentName||'Bobby Bangers')}"></label>
+ <button class="btn small" name="action" value="set">Set substitution</button>
+ <button class="btn small ghost" name="action" value="clear">Clear override</button></form>`;
+}
+const jayCardText=sum=>substitutionText(sum.substitution)
+ ||(sum.jayIn?'Jay is IN — even field, he fights on the card he runs'
+ :(sum.jayOut||sum.excludedJay)?'Jay is out — odd signed total, he sits so the field stays even':'Jay runs the card');
 function bestPairings(items,costFn){
  if(items.length<2)return[[]];
  let best=null,bestCost=Infinity;
@@ -1594,10 +1628,27 @@ function bracketPlan(){
  const info=christmasFieldInfo();
  const seeded=bracketSeededFighters(),n=seeded.length;
  if(n<2)return{ok:false,missing:['at least 2 signed fighters'],seeded,
-  totalSigned:info.totalSigned,jayIn:info.jayIn,jayOut:info.jayOut};
- const field=seeded.slice(0,12),excluded=seeded.slice(12);
+  totalSigned:info.totalSigned,jayIn:info.jayIn,jayOut:info.jayOut,substitution:info.substitution};
+ /* Field capped at 12 (six gyms); the substitution pair is protected
+    from the cap so David vs Bobby can never be seeded out. */
+ const sub=info.substitution?.applied?info.substitution:null;
+ const protectedIds=new Set(sub?[sub.inFighter.id,sub.opponentFighter?.id].filter(Boolean):[]);
+ let field=seeded.slice(),excluded=[];
+ while(field.length>12){
+  let idx=-1;
+  for(let i=field.length-1;i>=0;i--)if(!protectedIds.has(field[i].fighter.id)){idx=i;break;}
+  if(idx<0)break;
+  excluded.unshift(field.splice(idx,1)[0]);
+ }
  const accepted=acceptedCalloutPairs(field);
  const booked=new Set(),forced=[];
+ /* Substitution spot booked FIRST: David Pearcy takes Jay's spot vs
+    Bobby Bangers, ahead of accepted-callout smoke and ranking. */
+ if(sub&&sub.opponentFighter){
+  const a=field.find(x=>x.fighter.id===sub.inFighter.id),
+        b=field.find(x=>x.fighter.id===sub.opponentFighter.id);
+  if(a&&b){forced.push({a,b,substitution:true});booked.add(a.fighter.id);booked.add(b.fighter.id);}
+ }
  for(const pr of accepted){
   if(booked.has(pr.a.fighter.id)||booked.has(pr.b.fighter.id))continue;
   if(forced.length>=6)continue;
@@ -1628,7 +1679,7 @@ function bracketPlan(){
   let a=pair[0],b=pair[1];
   if(heat.calloutFromId===b.fighter.id)[a,b]=[b,a]; /* caller A-side */
   else if(a.seed>b.seed)[a,b]=[b,a];
-  return{a,b,heat,smoke:forced.some(pr=>(pr.a===pair[0]&&pr.b===pair[1])||(pr.a===pair[1]&&pr.b===pair[0]))};
+  return{a,b,heat,substitution:forced.some(pr=>pr.substitution&&((pr.a===pair[0]&&pr.b===pair[1])||(pr.a===pair[1]&&pr.b===pair[0]))),smoke:forced.some(pr=>(pr.a===pair[0]&&pr.b===pair[1])||(pr.a===pair[1]&&pr.b===pair[0]))};
  });
  /* Card placement only (pairings unchanged): total callout Rep on the
     line is the headline key — more Rep, higher placement, main event
@@ -1655,20 +1706,22 @@ function bracketPlan(){
   matchCount:matches.length,gymCount:matches.length+(bye?1:0),
   winnerCount:matches.length+(bye?1:0),loserCount:matches.length,
   totalSigned:info.totalSigned,jayIn:info.jayIn,jayOut:info.jayOut,
-  smokePairs:forced.map(pr=>({a:pr.a.name,b:pr.b.name}))};
+  substitution:sub?{outName:sub.outName,inName:sub.inName,opponentName:sub.opponentName||null,
+   outId:sub.outFighter.id,inId:sub.inFighter.id,opponentId:sub.opponentFighter?.id||null,applied:true}:null,
+  smokePairs:forced.filter(pr=>!pr.substitution).map(pr=>({a:pr.a.name,b:pr.b.name}))};
 }
 function buildChristmasBracket(){
  const plan=bracketPlan();
  if(!plan.ok)return{ok:false,missing:plan.missing};
  const matches=plan.matches.map(mo=>{const m=blankBracketMatch(mo.slot,'CARD',null,null);
-  m.cardLabel=mo.cardLabel;m.placement=mo.placement;m.smoke=!!mo.heat.smoke;m.heat=mo.heat.heat;m.pressStake=mo.heat.pressStake;m.repOnLine=mo.repOnLine;m.rankingScore=mo.rankingScore;m.placementScore=mo.placementScore;
+  m.cardLabel=mo.cardLabel;m.placement=mo.placement;m.substitution=!!mo.substitution;m.smoke=!!mo.heat.smoke;m.heat=mo.heat.heat;m.pressStake=mo.heat.pressStake;m.repOnLine=mo.repOnLine;m.rankingScore=mo.rankingScore;m.placementScore=mo.placementScore;
   m.aId=mo.a.fighter.id;m.aName=mo.a.fighter.name;m.aSeed=mo.a.seed;
   m.bId=mo.b.fighter.id;m.bName=mo.b.fighter.name;m.bSeed=mo.b.seed;return m;});
  const bye=plan.bye?{id:plan.bye.fighter.id,name:plan.bye.fighter.name,seed:plan.bye.seed,
   division:plan.bye.division,gifted:false}:null;
  db.bracket={name:'Christmas Card — '+plan.winnerCount+' Winners, '+plan.gymCount+' Gyms',
   format:'christmas-card-'+plan.gymCount+'-gyms',
-  date:'Fri Dec 25, 8:00 PM CT',openWeight:true,excludedJay:plan.jayOut,jayIn:plan.jayIn,
+  date:'Fri Dec 25, 8:00 PM CT',openWeight:true,excludedJay:plan.jayOut,jayIn:plan.jayIn,substitution:plan.substitution||null,
   status:'seeded',builtAt:new Date().toISOString(),runAt:null,completedAt:null,
   totalSigned:plan.totalSigned,fighterCount:plan.fighterCount,matchCount:plan.matchCount,
   gymCount:plan.gymCount,winnerCount:plan.winnerCount,loserCount:plan.loserCount,
@@ -1676,7 +1729,7 @@ function buildChristmasBracket(){
   matches,bye,opening:[],qf:[],sf:[],final:[],
   semifinalistIds:[],giftedGymIds:[],winnerIds:[],finalWinnerId:null,finalWinnerName:null};
  const smokeTxt=plan.smokePairs?.length?'🔥 SMOKE seeded first — accepted callouts booked together: '+plan.smokePairs.map(pr=>pr.a+' vs '+pr.b).join(' · ')+'. ':'';
- const txt='🎄 CHRISTMAS CARD SEEDED — '+(plan.jayIn?'Jay is IN, even field, he fights on the card he runs':plan.jayOut?'Jay is out, odd signed total, he sits so the field stays even':'Jay runs the card')
+ const txt='🎄 CHRISTMAS CARD SEEDED — '+(substitutionText(plan.substitution)||(plan.jayIn?'Jay is IN, even field, he fights on the card he runs':plan.jayOut?'Jay is out, odd signed total, he sits so the field stays even':'Jay runs the card'))
   +'. '+plan.fighterCount+' fighters, '+plan.matchCount+' match'+(plan.matchCount===1?'':'es')
   +(bye?' + a bye for '+bye.name+' (odd field — the bye is the '+ordinal(plan.gymCount)+' gym recipient)':'')
   +'. '+plan.winnerCount+' WINNERS, '+plan.gymCount+' GYMS: every match winner is gifted a template gym with keys ready (Name, Logo, Color and Specialty submission, no $75k gate). No belt, no champion crowned. '
@@ -1855,13 +1908,13 @@ function bracketPreview(){
  if(!plan.ok)return{matches:[],opening:[],qf:[],sf:[],final:[],bye:null,
   semifinalistIds:[],giftedGymIds:[],status:'preview',fighterCount:plan.seeded.length,
   matchCount:0,gymCount:0,winnerCount:0,loserCount:0,totalSigned:plan.totalSigned,
-  jayIn:plan.jayIn,jayOut:plan.jayOut};
- return{matches:plan.matches.map(mo=>({...mk(mo.slot,'CARD',mo.a,mo.b,mo.heat,mo.cardLabel),placement:mo.placement,rankingScore:mo.rankingScore,placementScore:mo.placementScore})),
+  jayIn:plan.jayIn,jayOut:plan.jayOut,substitution:plan.substitution||null};
+ return{matches:plan.matches.map(mo=>({...mk(mo.slot,'CARD',mo.a,mo.b,mo.heat,mo.cardLabel),placement:mo.placement,substitution:!!mo.substitution,rankingScore:mo.rankingScore,placementScore:mo.placementScore})),
   opening:[],qf:[],sf:[],final:[],
   bye:plan.bye?{id:plan.bye.fighter.id,name:plan.bye.fighter.name,seed:plan.bye.seed,division:plan.bye.division,gifted:false}:null,
   semifinalistIds:[],giftedGymIds:[],status:'preview',fighterCount:plan.fighterCount,
   matchCount:plan.matchCount,gymCount:plan.gymCount,winnerCount:plan.winnerCount,
-  loserCount:plan.loserCount,totalSigned:plan.totalSigned,jayIn:plan.jayIn,jayOut:plan.jayOut};}
+  loserCount:plan.loserCount,totalSigned:plan.totalSigned,jayIn:plan.jayIn,jayOut:plan.jayOut,substitution:plan.substitution||null};}
 
 /* Live pacing: ONE fight at a time. Admin announces next fight (5-min
    countdown), runs it, replay goes prominent, then announce the next. */
@@ -1890,7 +1943,7 @@ function bracketTreeHtml(brIn,mini=false){const br=brIn||bracketPreview();
   <small>${f?`${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws} · ${esc(f.style||'')}`:'TBD'}</small>
   ${gifted?'<br><span class="bt-badge">🏟️ GIFTED GYM</span>':''}${won?'<br><span class="bt-badge">🏆 WINNER</span>':''}</div>`;};
  const match=m=>`<div class="bt-match"><div class="bt-slot">${esc(m.slot)}${m.cardLabel?' · '+esc(m.cardLabel):''} · win = gifted gym</div>
-  ${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}${repOnLineHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
+  ${m.substitution?'<div class="bt-badges"><span class="bt-badge">🔁 SUBSTITUTION — Jay\'s spot, David Pearcy in</span></div>':''}${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}${repOnLineHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
   ${fighter(m,m.aId,m.aName)}<div class="bt-vs">VS</div>${fighter(m,m.bId,m.bName)}
   ${m.result?`<div class="bt-result">${esc(m.result)}${m.boutId?`<br><a class="btn small red" href="/replay/${m.boutId}">▶ Watch replay</a>`:''}</div>`:''}</div>`;
  const gymTotal=br.gymCount??((br.matches||[]).length+(br.bye?1:0));
@@ -1909,7 +1962,7 @@ function bracketMatchHtml(m){
  const side=(f,name)=>f?`<b>${esc(f.name)}</b> <span class="muted">${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws} · ${f.energy??100}% energy${f.giftedGym?' · 🏟️ gifted gym':''}</span>`
   :`<b>${esc(name||'TBD')}</b> <span class="muted">TBD</span>`;
  return `<div class="card"><p class="eyebrow">${esc(m.slot)}${m.cardLabel?' · '+esc(m.cardLabel):''} · ${rw.label} · ${money(rw.show)} show / ${money(rw.win)} win</p>
- ${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}${repOnLineHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
+ ${m.substitution?'<div class="bt-badges"><span class="bt-badge">🔁 SUBSTITUTION — Jay\'s spot, David Pearcy in</span></div>':''}${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}${repOnLineHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
  <p>${side(A,m.aName)}<br><span class="vs-sm">VS</span><br>${side(B,m.bName)}</p>
  ${m.result?`<p>${esc(m.result)}</p><p class="muted">🏆 Winner: <b>${esc(m.winnerName||'')}</b>${m.tiebreak?' (tiebreak)':''} · Energy after: ${A?esc(A.name)+' '+(m.energyAfter?.[A.id]??'')+'%':''} ${B?'· '+esc(B.name)+' '+(m.energyAfter?.[B.id]??'')+'%':''}</p>
  ${m.boutId?`<p><a class="btn small" href="/replay/${m.boutId}">▶ View Replay</a></p>`:''}`
@@ -2193,8 +2246,9 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/bracket'){
    const br=db.bracket,sum=christmasCardSummary();
    const adminHtml=user?.isAdmin?`<div class="card gold"><h3>👑 Admin/Founder only — Jay runs the bracket</h3>
-   <p class="muted">Seed/build: dynamic even/odd — even signed total puts Jay IN (12 fighters, 6 matches, 6 winners, 6 gyms), odd total sits Jay out so the field stays even (11 signed, 5 matches, 5 gyms). Right now: ${sum.totalSigned} signed, ${sum.fighterCount} on the card, ${sum.matchCount} matches, ${sum.gymCount} gyms. 🔥 accepted callouts booked together FIRST, then live Elo rankings + weight class for pairings. Placement order: higher total callout Rep on the line = higher placement (main event last), ranking breaks Rep ties. Re-seed before first result if more fighters join. Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, first bell 8:00 PM CT.</p>
+   <p class="muted">Seed/build: admin substitution override first (Jay gave his spot to David Pearcy vs Bobby Bangers — 13 signed, Jay out, David in, field 12, 6 matches), else dynamic even/odd — even signed total puts Jay IN, odd total sits Jay out so the field stays even. Right now: ${sum.totalSigned} signed, ${sum.fighterCount} on the card, ${sum.matchCount} matches, ${sum.gymCount} gyms. 🔥 accepted callouts booked together FIRST, then live Elo rankings + weight class for pairings. Placement order: higher total callout Rep on the line = higher placement (main event last), ranking breaks Rep ties. Re-seed before first result if more fighters join. Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, first bell 8:00 PM CT.</p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small">${br?'Re-seed bracket':'Seed / build bracket'}</button></form>
+   ${substitutionFormHtml()}
    ${br&&nextBracketMatch(br)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next (5-min countdown)</button></form>
    <form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(br).slot)}</button></form>`:''}
    ${br?.status==='complete'?'<p>✅ Christmas Card complete. Winners gifted gyms — '+(br.winnerCount||br.gymCount||'')+' winners, '+(br.gymCount||'')+' gyms.'+(br.proTransitionAt?' All participants are Pro; losers are in the silent auction pool.':'')+'</p>':''}${br?.status==='complete'&&!br.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition (all Pro, losers to silent auction)</button></form>':''}</div>`:'';
@@ -2296,7 +2350,7 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and Callouts lives here.</p><section class="grid">
-  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · Dec 25 raised wheel unlocks at 10 fighters'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
+  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · Dec 25 raised wheel unlocks at 10 fighters'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
   <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown, callouts and community</p></a>
   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
   ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
@@ -3050,9 +3104,10 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/admin/card-run-next" class="inline"><button class="btn small red">▶ Run ONE fight (next)</button></form>
    <p class="muted">Fight by fight only — no run-all. Replay posts after each fight, then announce the next.</p></div>
    <div class="card"><h3>🔨 Silent Auction</h3><p class="muted">${db.auction?`Status <b>${esc(db.auction.status)}</b> · pool ${(db.auction.poolIds||[]).length} · gyms ${(db.auction.ownerIds||[]).length} · sealed bids ${(db.auction.bids||[]).length} · closes ${esc(auctionClosesText(db.auction))}`:'Opens when Christmas winners are announced; closes 12 hours later. Sealed bids $500–$5,000, one fighter per gym.'}</p><p><a class="btn small" href="/auction">Open auction</a></p>${auctionOpen()?'<form method="post" action="/auction/close" onsubmit="return confirm(\'Close silent auction early?\')"><button class="btn small red">Close auction early</button></form>':''}</div>
-   <div class="card"><h3>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · Fri Dec 25, 8 PM CT</h3><p class="muted">Status: <b>${esc(db.bracket?.status||'not seeded')}</b>${db.bracket?` · ${db.bracket.matchCount??db.bracket.matches?.length??0} matches${db.bracket.bye?' + bye ('+esc(db.bracket.bye.name)+')':''} · gifted gyms: ${(db.bracket.giftedGymIds||[]).length}/${db.bracket.gymCount||christmasCardSummary().gymCount} · ${db.bracket.jayIn?'Jay IN':'Jay out'}${db.bracket.proTransitionAt?' · ⬆️ Pro transition done ('+(db.bracket.proParticipantIds||[]).length+' Pro, '+(db.bracket.auctionPoolIds||[]).length+' silent auction pool)':''}`:' · '+christmasCardSummary().totalSigned+' signed; '+(christmasCardSummary().jayIn?'Jay IN (even field)':'Jay out (odd total, field stays even)')+'; accepted callouts first, then ranking + weight class; every winner gifted a gym.'}</p>
+   <div class="card"><h3>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · Fri Dec 25, 8 PM CT</h3><p class="muted">Status: <b>${esc(db.bracket?.status||'not seeded')}</b>${db.bracket?` · ${db.bracket.matchCount??db.bracket.matches?.length??0} matches${db.bracket.bye?' + bye ('+esc(db.bracket.bye.name)+')':''} · gifted gyms: ${(db.bracket.giftedGymIds||[]).length}/${db.bracket.gymCount||christmasCardSummary().gymCount} · ${db.bracket.substitution?esc(db.bracket.substitution.inName)+' in for '+esc(db.bracket.substitution.outName):db.bracket.jayIn?'Jay IN':'Jay out'}${db.bracket.proTransitionAt?' · ⬆️ Pro transition done ('+(db.bracket.proParticipantIds||[]).length+' Pro, '+(db.bracket.auctionPoolIds||[]).length+' silent auction pool)':''}`:' · '+christmasCardSummary().totalSigned+' signed; '+(christmasCardSummary().jayIn?'Jay IN (even field)':'Jay out (odd total, field stays even)')+'; accepted callouts first, then ranking + weight class; every winner gifted a gym.'}</p>
    <p><a class="btn small" href="/bracket">Open card</a></p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small ghost">Seed / build</button></form>
+   ${substitutionFormHtml()}
    ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next</button></form><form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(db.bracket).slot)}</button></form>`:''}
    ${db.bracket?.status==='complete'&&!db.bracket.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition</button></form>':''}</div>
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
@@ -3238,9 +3293,32 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(p==='/admin/wipe'){
      if(b.confirm!=='WIPE BETA')return errPage(res,user,'Type WIPE BETA exactly to wipe.','/admin');
      db.fighters=[];db.bouts=[];db.applications=[];db.proApplications=[];db.offers=[];db.draftLots=[];db.bracket=null;db.auction=null;db.gyms=db.gyms.filter(g=>g.local);
-     db.settings.invitationalRun=false;db.gymTemplates=[];ensureGymTemplates();db.settings.sponsorWarsStatus='standby';db.settings.sponsorWarsActivatedAt=null;db.settings.sponsorWarsReason=null;db.settings.christmasProTransitionAt=null;wire('🧹 Beta data wiped. Founding class reset. Template gyms back on standby, Sponsor Wars standby, silent auction reset.');audit(user.email,'WIPE BETA');
+     db.settings.invitationalRun=false;db.gymTemplates=[];ensureGymTemplates();db.settings.sponsorWarsStatus='standby';db.settings.sponsorWarsActivatedAt=null;db.settings.sponsorWarsReason=null;db.settings.christmasProTransitionAt=null;db.settings.christmasSubstitution=null;wire('🧹 Beta data wiped. Founding class reset. Template gyms back on standby, Sponsor Wars standby, silent auction reset.');audit(user.email,'WIPE BETA');
    }
    if(p.startsWith('/admin/bracket-')){
+     if(p==='/admin/bracket-substitution'){
+       if(db.bracket&&bracketMatches(db.bracket).some(m=>m.result))
+         return errPage(res,user,'Christmas Card already has results — substitution override is locked. It stays as run.','/bracket');
+       if(b.action==='clear'){
+         db.settings.christmasSubstitution=null;
+         wire('🔁 SUBSTITUTION OVERRIDE CLEARED — Christmas Card seeding returns to dynamic even/odd. Re-seed before the first result.');
+         audit(user.email,'christmas substitution clear');
+       }else{
+         const outName=String(b.outName||'').trim(),inName=String(b.inName||'').trim(),opponentName=String(b.opponentName||'').trim();
+         const all=db.fighters.filter(f=>!f.retired);
+         const find=n=>all.find(f=>normName(f.name)===normName(n));
+         const outF=find(outName),inF=find(inName),oppF=opponentName?find(opponentName):null;
+         if(!outF||!inF||outF===inF)
+           return errPage(res,user,'Substitution needs two different signed fighters — check the OUT and IN names exactly as signed.','/bracket');
+         if(opponentName&&(!oppF||oppF===outF||oppF===inF))
+           return errPage(res,user,'Opponent must be a signed fighter other than the OUT and IN fighters.','/bracket');
+         db.settings.christmasSubstitution={outName:outF.name,inName:inF.name,
+          opponentName:oppF?oppF.name:null,setBy:user.email||'Admin/Founder',setAt:new Date().toISOString()};
+         wire(`🔁 SUBSTITUTION — ${outF.name} gives his Christmas Card spot to ${inF.name}${oppF?' vs '+oppF.name:''}. ${outF.name} is out, ${inF.name} is in. Re-seed locks it before the first result.`);
+         audit(user.email,`christmas substitution ${inF.name} in for ${outF.name}${oppF?' vs '+oppF.name:''}`);
+       }
+       await saveCritical();return redirect(res,'/bracket');
+     }
      if(p==='/admin/bracket-build'){
        if(db.bracket&&bracketMatches(db.bracket).some(m=>m.result))
          return errPage(res,user,'Bracket already has results — re-seeding would wipe recorded bouts. It stays as run.','/bracket');
