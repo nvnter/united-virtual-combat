@@ -1584,11 +1584,42 @@ function ovrProgressHtml(f){
  <div class="bar big-bar" role="progressbar" aria-label="Progress to next OVR" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pr.pct}"><i data-w="${pr.pct}" style="width:${pr.pct}%"></i></div>
  ${pr.maxed?`<p class="muted">Your ${esc(f.style)} cap is ${pr.cap} OVR. Every attribute at cap = ${pr.cap}.</p>`
  :`<p class="muted">Weighted raw <b>${pr.raw.toFixed(2)}</b> — next OVR at ${(pr.ovr+0.5).toFixed(1)}. About <b>${pr.corePts} core attribute point${pr.corePts===1?'':'s'}</b> gets you to ${pr.next} OVR (off-style would take ~${pr.offPts}).</p>
- <p class="muted">⭐ Your ${esc(f.style)} core skills count <b>triple</b> toward OVR: <b>${pr.core.map(esc).join(' · ')}</b>. Same-group support skills count 1.5x, everything else 1x. Train your lane, OVR moves.</p>`}</div>`;}
+ <p class="muted">⭐ Your ${esc(f.style)} core skills count <b>triple</b> toward OVR: <b>${pr.core.map(esc).join(' · ')}</b>. Same-group support skills count 1.5x, everything else 1x. Train your lane, OVR moves.</p>
+ <p class="muted">🎓 <b>${esc(phaseCapText(f))}.</b> ${esc(phaseInfoOf(f).blurb)} Training gains run at <b>${Math.round(phaseInfoOf(f).rate*100)}%</b> this phase${phaseInfoOf(f).condRate!==phaseInfoOf(f).rate?` (Conditioning ${Math.round(phaseInfoOf(f).condRate*100)}%)`:''} — fractional progress banks, nothing is wasted, and nobody maxes before The Farewell.</p>`}</div>`;}
 const attrGroupOf=attr=>Object.keys(ATTRS).find(g=>ATTRS[g].includes(attr))||null;
-const attrCapOf=f=>STYLES[f.style]?.cap||92;
-function phaseOf(f){const m=(Date.now()-new Date(f.createdAt))/ (30.44*864e5);
- return f.retired?'Retired / Legacy':m<1.5?'The Climb':m<3.5?'The Peak':m<5?'The Craft':'The Farewell';}
+const styleCapOf=f=>STYLES[f.style]?.cap||92;
+/* ---------- Career phases pace the 4 seasons (Jay Dec 25) ----------
+   One phase per 6-week season, so nobody maxes early: attribute CAP
+   rises each phase (style cap minus the offset) and training GAIN RATE
+   bends with age — Climb learns, Peak is prime (best gains), Craft
+   keeps technique while Conditioning slows, Farewell everything slows
+   and physical slowest. Fractional gains bank in f.attrProgress, so a
+   slow phase still shows progress instead of eating the session.
+   Founding cohort clock starts Season 1 Week 1 (Sat Dec 26, 2026
+   8 PM CT = 2026-12-27T02:00Z); accounts/founding credit carry in.
+   Later signings start their own Climb at creation. Attributes already
+   above a phase cap are grandfathered (never rolled back) — they just
+   cannot train higher until the next phase raises the cap. */
+const CAREER_CLOCK_START=Date.UTC(2026,11,27,2,0);
+const CAREER_PHASES=[
+ {name:'The Climb',season:1,capOffset:24,rate:0.75,condRate:0.75,blurb:'Learning fast, ceiling low — build the base.'},
+ {name:'The Peak',season:2,capOffset:12,rate:1.0,condRate:1.0,blurb:'Prime years — best gains of the career.'},
+ {name:'The Craft',season:3,capOffset:5,rate:0.8,condRate:0.45,blurb:'Technique still sharpens; conditioning slows.'},
+ {name:'The Farewell',season:4,capOffset:0,rate:0.55,condRate:0.3,blurb:'Final run — full cap unlocked, gains slowest.'}];
+function phaseIndexOf(f,now=Date.now()){
+ const created=new Date(f?.createdAt||now).getTime();
+ const start=Math.max(created,created<CAREER_CLOCK_START?CAREER_CLOCK_START:created);
+ const weeks=Math.floor((now-start)/(7*864e5));
+ return Math.max(0,Math.min(3,Math.floor(weeks/6)));}
+const phaseInfoOf=f=>CAREER_PHASES[phaseIndexOf(f)];
+function phaseOf(f){return f.retired?'Retired / Legacy':phaseInfoOf(f).name;}
+const phaseCapOf=f=>styleCapOf(f)-phaseInfoOf(f).capOffset;
+const attrCapOf=f=>phaseCapOf(f); /* training/UI cap = this phase's cap */
+function phaseGainRate(f,group){const ph=phaseInfoOf(f);
+ return group==='Conditioning'?ph.condRate:ph.rate;}
+function phaseCapText(f){const ph=phaseInfoOf(f),next=CAREER_PHASES[phaseIndexOf(f)+1];
+ return `${ph.name} (Season ${ph.season}) cap ${phaseCapOf(f)} of ${styleCapOf(f)} style max`+
+  (next?` — ${next.name} raises it to ${styleCapOf(f)-next.capOffset}`:' — full cap unlocked');}
 function stars(r){const full=Math.floor(r),half=r-full>=0.5;return '★'.repeat(full)+(half?'½':'')+'☆'.repeat(Math.max(0,5-full-(half?1:0)))+` ${Number(r).toFixed(1)}`;}
 function foundingCount(div){return db.fighters.filter(f=>f.founding&&f.division===div).length;}
 /* Founding spots, said plainly: the bar fills with spots TAKEN, and
@@ -1948,7 +1979,7 @@ function schedulePageHtml(user){
  <div class="card"><h3>⚖️ Catchweight</h3><p>Divisions are thin while we grow, so adjacent divisions can meet at <b>catchweight</b> — the average weight, agreed up front. <b>Size advantage is capped</b> in the engine: heavy power and reach are pulled toward even, the lighter fighter keeps their speed, and there is <b>no missed-weight penalty</b> at an agreed catchweight. Callouts can cross one division.</p></div>
  <div class="card"><h3>🔥 Midweek smoke</h3><p>Accepted callouts do not wait for Saturday. They book for <b>Wednesday 8:00 PM CT</b>, winner takes both Rep stakes — and <b>no contract fight is burned</b>. Your 3-fight deal only counts Saturday Pro cards. Smoke wins still earn gym standings points.</p></div>
  <div class="card"><h3>📺 Submitted cards auto-run</h3><p>Admin builds the card and <b>submits it — that is the final approve</b>. From there the card is scheduled and runs itself: 5-minute warning, first bell on time, <b>one fight at a time, 2 minutes between fights</b>, result announced only after each fight wraps. No buttons on fight night.</p></div>
- <div class="card"><h3>🎓 Careers</h3><p>6 months, 24 cards, then retirement and a next-generation fighter on the same Discord. Gym ownership survives retirement. Flyweight and Women's founding spots are still open — that is how the divisions even out.</p></div>
+ <div class="card"><h3>🎓 Careers</h3><p>6 months, 24 cards, then retirement and a next-generation fighter on the same Discord. Gym ownership survives retirement. <b>Attribute caps pace the seasons</b> — Climb cap is style max −24, Peak −12, Craft −5, Farewell full cap — and training gains peak in Season 2, then technique outlasts conditioning. Nobody maxes early. Flyweight and Women's founding spots are still open — that is how the divisions even out.</p></div>
  </section>
  <div class="card"><h2>📅 All 24 Saturdays</h2>${rows.join('')}
  <p class="muted">Every Saturday: approaches lock 6:00 PM CT, first bell 8:00 PM CT. Wednesdays: midweek smoke 8:00 PM CT when callouts are accepted.</p></div>`;}
@@ -1978,7 +2009,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-four-season-schedule';
+const SITE_VERSION='2026-12-25-phase-caps-control-time';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -2229,7 +2260,13 @@ function errPage(res,user,msg,back='/'){return send(res,400,layout('Hold on',use
    initial round scores are 10-9, 10-8 and 10-7 — never 10-10, 10-6,
    9-9 or any other combination; every judge must name a round winner.
    Plan A: effective striking/grappling first, judged on impact of damage,
-           dominance and duration. A knockdown is a damage event inside
+           dominance and duration. CONTROL TIME IS LOCKED IN here, not
+           Plan C: ACTIVE control (top/clinch time spent landing damage,
+           advancing position, threatening submissions) scores real Plan A
+           points, mount/back heavier than guard; PASSIVE holding (riding
+           top, pinning without offense) scores almost nothing. A takedown
+           scores, sustained active control scores more, an immediate
+           escape claws some back — never all of it. A knockdown is a damage event inside
            Plan A only: it usually wins a CLOSE round 10-9, it is never an
            automatic 10-8, and it can lose the round when the other
            fighter's Plan A damage/dominance/duration outweighs it.
@@ -2282,14 +2319,28 @@ function approachMods(f,corner){
  return m;
 }
 const weightFactor=f=>{const d=f.division||'';return d.includes('Heavyweight')?1.28:d.includes('Flyweight')?0.8:1;};
-const blankCriteria=()=>({striking:0,grappling:0,damage:0,controlSec:0,aggression:0,defense:0,kd:0,wobbles:0,
+const blankCriteria=()=>({striking:0,grappling:0,damage:0,controlSec:0,activeControlSec:0,passiveControlSec:0,
+ advances:0,groundStrikes:0,aggression:0,defense:0,kd:0,wobbles:0,
  takedowns:0,subThreats:0,sigAtt:0,sigLand:0,powerLand:0,tdAtt:0,subAtt:0,impact:0,dominanceSec:0,cageSec:0,planA:0});
 const fmtControl=sec=>`${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,'0')}`;
-/* Plan A points: impact (damage) + effective grappling + dominance/duration.
-   Positional control alone contributes only through active dominance time,
-   capped, so control without damage cannot manufacture a 10-8. */
+/* Control points (Plan A): ACTIVE control — damage, advancement and
+   submission danger from top/clinch — is worth real points, roughly
+   0.8 per minute capped at 4 minutes. PASSIVE holding is worth almost
+   nothing (0.15/min, capped) so riding out a round cannot steal it,
+   and control alone still cannot manufacture a 10-8 (that needs damage
+   margin too). Legacy criteria without the split estimate active time
+   from dominance so old rounds re-score sensibly. */
+function controlSplit(c){
+ if(c.activeControlSec!=null||c.passiveControlSec!=null)
+  return{active:c.activeControlSec||0,passive:c.passiveControlSec||0};
+ const active=Math.min(c.controlSec||0,(c.dominanceSec||0)*1.2);
+ return{active,passive:Math.max(0,(c.controlSec||0)-active)};}
+function controlPoints(c){const{active,passive}=controlSplit(c);
+ return Math.min(active,240)/60*0.8+Math.min(passive,240)/60*0.15;}
+/* Plan A points: impact (damage) + effective grappling + active-control
+   points + dominance/duration. */
 function planAPoints(c){
- return Math.round((c.impact+c.grappling+Math.min(c.dominanceSec,300)/55)*10)/10;
+ return Math.round((c.impact+c.grappling+controlPoints(c)+Math.min(c.dominanceSec,300)/55)*10)/10;
 }
 const judgePoints=c=>planAPoints(c);
 /* Three independent judges. Profiles differ only in legitimate emphasis:
@@ -2300,11 +2351,12 @@ const judgePoints=c=>planAPoints(c);
    judge reaches for a 10-8. None of this can override the Plan A > B > C
    hierarchy or flip a clear round. */
 const JUDGE_PROFILES=[
- {name:'Judge 1',impact:1.08,grappling:0.92,dominance:0.95,noise:1.15,ten8:0.94,lean:0},
- {name:'Judge 2',impact:1.0,grappling:1.0,dominance:1.0,noise:0.95,ten8:1.0,lean:1},
- {name:'Judge 3',impact:0.94,grappling:1.09,dominance:1.07,noise:1.15,ten8:1.06,lean:0}];
+ {name:'Judge 1',impact:1.08,grappling:0.92,control:0.9,dominance:0.95,noise:1.15,ten8:0.94,lean:0},
+ {name:'Judge 2',impact:1.0,grappling:1.0,control:1.0,dominance:1.0,noise:0.95,ten8:1.0,lean:1},
+ {name:'Judge 3',impact:0.94,grappling:1.09,control:1.15,dominance:1.07,noise:1.15,ten8:1.06,lean:0}];
 const judgeNoise=profile=>((Math.random()+Math.random()+Math.random())-1.5)/1.5*profile.noise;
 const judgePlanA=(c,profile)=>c.impact*profile.impact+c.grappling*profile.grappling
+ +controlPoints(c)*(profile.control??1)
  +Math.min(c.dominanceSec,300)/55*profile.dominance+judgeNoise(profile);
 const VALID_ROUND_SCORES=new Set(['10-9','9-10','10-8','8-10','10-7','7-10']);
 const isValidRoundScore=score=>Array.isArray(score)&&VALID_ROUND_SCORES.has(score.join('-'));
@@ -2323,10 +2375,12 @@ function scoreRoundForJudge(a,b,profile,dedA=0,dedB=0){
   const ratio=Math.max(pa,pb)>0?Math.max(0,Math.min(pa,pb))/Math.max(pa,pb):1;
   const damageMargin=W.damage-L.damage;
   const ten7=margin>=16*profile.ten8&&ratio<=0.40&&W.dominanceSec>=160&&damageMargin>=6.5;
-  const ten8=!ten7&&margin>=7.5*profile.ten8&&ratio<=0.63&&W.dominanceSec>=65&&damageMargin>=3.0;
+  const ten8=!ten7&&margin>=8.5*profile.ten8&&ratio<=0.63&&W.dominanceSec>=75&&damageMargin>=3.0;
   loserScore=ten7?7:ten8?8:9;
+  const ctlEdge=controlSplit(W).active-controlSplit(L).active;
   basis=ten7?'Plan A — overwhelming impact, dominance and duration (10-7)'
    :ten8?'Plan A — substantial impact, dominance and duration (10-8)'
+   :ctlEdge>=45?'Plan A — effective grappling + active control (damage/advancement on top)'
    :'Plan A — effective striking/grappling (damage, dominance, duration)';
  }else if(Math.abs(aggA-aggB)>=2){
   winner=aggA>aggB?0:1;loserScore=9;
@@ -2594,7 +2648,7 @@ function simBout(me,opp,opts={}){
    return{health:Math.max(0,Math.min(100,Math.round(100-(x.head*0.55+x.body*0.35+x.leg*0.25)))),
     stamina:Math.round(x.stamina),kd:sum('kd'),sigLand:sum('sigLand'),sigAtt:sum('sigAtt'),
     tdLand:sum('takedowns'),tdAtt:sum('tdAtt'),subAtt:sum('subAtt'),
-    controlSec:Math.round(sum('controlSec'))};});
+    controlSec:Math.round(sum('controlSec')),activeControlSec:Math.round(sum('activeControlSec'))};});
   const e={round,clock:Math.round(clock),clockFmt:clockFmt(clock),state,side,text,kind,hud};
   events.push(e);return e;};
  for(let round=1;round<=3&&!finish;round++){
@@ -2689,7 +2743,7 @@ function simBout(me,opp,opts={}){
      -eff(def,'Takedown Defense')*1.2-((F[def].weight||155)-(F[att].weight||155))*0.05-4)/12),0.06,0.86);
    spend(att,2.1);spend(def,1.1);
    if(Math.random()<p){
-    crit[att].takedowns++;crit[att].grappling+=1.8;crit[att].impact+=0.5;
+    crit[att].takedowns++;crit[att].grappling+=2.0;crit[att].impact+=0.5;
     topSide=att;state=Math.random()<0.3?'guard':'top';
     say(att,`${F[att].name} ${fromClinch?'trips them down from the clinch':'changes levels and completes the takedown'} — ${state==='guard'?'into guard':'settles on top'}.`,'takedown');
     return true;
@@ -2698,7 +2752,7 @@ function simBout(me,opp,opts={}){
    say(def,`${F[def].name} sprawls and stuffs the ${chain?'first shot — chain wrestling coming':'takedown'}.`,'defense');
    if(chain&&Math.random()<0.45&&clock<285){
     clock+=6;say(att,`${F[att].name} re-shoots immediately, driving through the hips!`,'takedown');
-    if(Math.random()<p*0.85){crit[att].takedowns++;crit[att].grappling+=1.8;topSide=att;state='top';
+    if(Math.random()<p*0.85){crit[att].takedowns++;crit[att].grappling+=2.0;topSide=att;state='top';
      say(att,`Second effort pays — ${F[att].name} puts ${F[def].name} on their back.`,'takedown');return true;}
    }
    state=Math.random()<0.4?'cage':'distance';
@@ -2709,15 +2763,19 @@ function simBout(me,opp,opts={}){
    const dur=10+Math.random()*22;clock+=dur;
    crit[att].controlSec+=dur;
    const active=Math.random()<clampN(0.45+archOf(F[att]).topStrike*0.22+archOf(F[att]).sub*0.1,0.3,0.92);
-   if(active)crit[att].dominanceSec+=dur*0.62;
    spend(att,dur*0.045);spend(def,dur*0.07);
    const action=pickW([
     ['advance',0.9+archOf(F[att]).sub*0.25],['groundStrike',archOf(F[att]).topStrike],
     ['sub',archOf(F[att]).sub*0.55],['hold',active?0.35:1.1]]);
+   /* Active vs passive control: working (advance/strikes/sub) scores,
+      holding barely does. Mount/back time weighs heaviest, guard least. */
+   const posMult=state==='mount'||state==='back'?1.3:state==='guard'?0.8:1;
+   if(action==='hold'){crit[att].passiveControlSec+=dur;crit[att].dominanceSec+=dur*0.1;}
+   else{crit[att].activeControlSec+=dur*posMult;crit[att].dominanceSec+=dur*0.5*posMult;}
    if(action==='advance'){
     const p=clampN(logistic((eff(att,'Top Control')-eff(def,'Ground Escapes'))/11),0.12,0.85);
     if(Math.random()<p){state=state==='guard'?'top':(Math.random()<0.55?'mount':'back');
-     crit[att].grappling+=1.25;crit[att].dominanceSec+=6;
+     crit[att].advances++;crit[att].grappling+=1.25;crit[att].dominanceSec+=5;
      say(att,`${F[att].name} advances to ${state==='back'?'back control — hooks in':state} — heavy pressure.`,'advance');}
     else say(def,`${F[def].name} frames and keeps ${F[att].name} from advancing.`,'defense');
    }else if(action==='groundStrike'){
@@ -2726,7 +2784,8 @@ function simBout(me,opp,opts={}){
      if(Math.random()<clampN(logistic((eff(att,'Top Control')+eff(att,'Punch Power')*0.4-eff(def,'Blocking'))/13),0.15,0.8)){
       landed++;crit[att].sigLand++;const dmg=state==='mount'||state==='back'?1.25:0.8;
       crit[att].impact+=dmg;crit[att].damage+=dmg*0.85;rt[def].head+=dmg*2.3;}}
-    crit[att].striking+=landed*0.5;crit[att].aggression+=0.9;
+    crit[att].striking+=landed*0.5;crit[att].aggression+=0.9;crit[att].groundStrikes+=landed;
+    if(landed)crit[att].dominanceSec+=landed;
     if(landed)say(att,`${F[att].name} postures and lands ${landed} heavy ground strikes.`,'power');
     if(rt[def].head>95&&Math.random()<0.16){finish={winner:att===0?'me':'opp',method:'TKO',round,clock:Math.round(clock),
      text:`Unanswered ground strikes — referee stops it. TKO for ${F[att].name}!`};say(att,finish.text,'finish');}
@@ -2750,14 +2809,14 @@ function simBout(me,opp,opts={}){
     if(Math.random()<bt*0.18){crit[def].subThreats++;crit[def].grappling+=4;crit[def].damage+=2.2;crit[def].impact+=2;
      finish={winner:def===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
       text:`${F[def].name} catches it from the bottom — tap! Submission!`};say(def,finish.text,'finish');return;}
-    if(Math.random()<bt){crit[def].subThreats++;crit[def].grappling+=2.4;crit[def].impact+=1.1;
+    if(Math.random()<bt){crit[def].subThreats++;crit[def].grappling+=2.4;crit[def].impact+=1.1;crit[def].activeControlSec+=10;
      say(def,`Submission threat from the bottom — ${F[def].name} nearly finishes it!`,'sub');state='scramble';topSide=null;return;}
     say(att,`${F[att].name} stays heavy and shuts down the guard game.`,'control');
    }
    // Bottom escape / standup / scramble
    const escP=clampN(logistic((eff(def,'Ground Escapes')+eff(def,'Explosiveness')*0.35-eff(att,'Top Control')*1.1+(state==='guard'?5:state==='mount'||state==='back'?-7:0))/11),0.05,0.75);
    if(Math.random()<escP){
-    crit[def].grappling+=1.5;crit[def].defense+=0.8;spend(def,1.6);
+    crit[def].grappling+=1.1;crit[def].defense+=0.8;spend(def,1.6); /* escape claws back some, never all, of the takedown */
     if(Math.random()<0.3){state='scramble';say(def,`Scramble! ${F[def].name} explodes out and they reset in space.`,'escape');state='distance';topSide=null;}
     else{say(def,`${F[def].name} works back to their feet.`,'escape');state='clinch';topSide=null;}
    }
@@ -2768,6 +2827,7 @@ function simBout(me,opp,opts={}){
    const controlEdge=eff(att,'Clinch Control')-eff(def,'Clinch Control');
    const controller=controlEdge+ (Math.random()*16-8)>0?att:def;
    crit[controller].controlSec+=dur*0.8;crit[controller].cageSec+=dur*0.7;
+   crit[controller].passiveControlSec+=dur*0.8; /* reclassified active below if offense lands */
    crit[controller].aggression+=0.8*mods[controller].aggression;
    spend(att,dur*0.05);spend(def,dur*0.055);
    const action=pickW([['knees',archOf(F[controller]).clinch],['trip',archOf(F[controller]).takedown*mods[controller].takedown*0.6],
@@ -2776,7 +2836,8 @@ function simBout(me,opp,opts={}){
     state='clinch';
     const before=crit[controller].sigLand;
     strikeExchange(controller,1-controller,{clinch:true});
-    if(crit[controller].sigLand>before)crit[controller].dominanceSec+=dur*0.42;
+    if(crit[controller].sigLand>before){crit[controller].dominanceSec+=dur*0.42;
+     crit[controller].passiveControlSec-=dur*0.8;crit[controller].activeControlSec+=dur*0.8;}
     if(!finish&&Math.random()<0.5){state='cage';say(controller,`${F[controller].name} pins ${F[1-controller].name} to the fence, grinding.`,'control');}
    }else if(action==='trip'){takedown(controller,1-controller,true);}
    else{state='distance';say(null,'They separate from the clinch and reset at range.','reset');}
@@ -2838,7 +2899,9 @@ function simBout(me,opp,opts={}){
    deductions:dedEvents.map(d=>({round,...d})),lines,criteria:crit,
    judgePoints:scored.points,basis:scored.basis,momentum:Math.round(momentum),
    stats:crit.map(c=>({sigAtt:c.sigAtt,sigLand:c.sigLand,tdAtt:c.tdAtt,tdLand:c.takedowns,
-    controlSec:Math.round(c.controlSec),subAtt:c.subAtt,kd:c.kd}))});
+    controlSec:Math.round(c.controlSec),activeControlSec:Math.round(c.activeControlSec),
+    passiveControlSec:Math.round(c.passiveControlSec),advances:c.advances,
+    groundStrikes:c.groundStrikes,subAtt:c.subAtt,kd:c.kd}))});
   say(null,finish?`Finish in round ${round} at ${clockFmt(finish.clock)}.`:
    `End of round ${round}. Judges' cards stay sealed — scorecards reveal at the final bell.`,'round');
   if(!finish&&round<3){
@@ -2884,7 +2947,9 @@ function simBout(me,opp,opts={}){
   endStamina:rt.map(x=>Math.round(x.stamina)),
   damage:rt.map(x=>({head:Math.round(x.head),body:Math.round(x.body),leg:Math.round(x.leg)})),
   stats:totals.map(c=>({sigAtt:c.sigAtt,sigLand:c.sigLand,tdAtt:c.tdAtt,tdLand:c.takedowns,
-   controlSec:Math.round(c.controlSec),subAtt:c.subAtt,kd:c.kd})),
+   controlSec:Math.round(c.controlSec),activeControlSec:Math.round(c.activeControlSec),
+   passiveControlSec:Math.round(c.passiveControlSec),advances:c.advances,
+   groundStrikes:c.groundStrikes,subAtt:c.subAtt,kd:c.kd})),
   method:finish?finish.method:decision.type};
 }
 /* Fight-result announcements: every completed bout posts to the League
@@ -3667,12 +3732,15 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  const sigRow=r.stats?`<tr><td><b>${r.stats[0].sigLand}/${r.stats[0].sigAtt}</b></td><th>Significant strikes</th><td><b>${r.stats[1].sigLand}/${r.stats[1].sigAtt}</b></td></tr>
   <tr><td><b>${r.stats[0].tdLand}/${r.stats[0].tdAtt}</b></td><th>Takedowns</th><td><b>${r.stats[1].tdLand}/${r.stats[1].tdAtt}</b></td></tr>
   <tr><td><b>${fmtControl(r.stats[0].controlSec)}</b></td><th>Control time</th><td><b>${fmtControl(r.stats[1].controlSec)}</b></td></tr>
+  <tr><td><b>${r.stats[0].activeControlSec!=null?fmtControl(r.stats[0].activeControlSec):'—'}</b></td><th>Active control (damage / advancement)</th><td><b>${r.stats[1].activeControlSec!=null?fmtControl(r.stats[1].activeControlSec):'—'}</b></td></tr>
+  <tr><td><b>${r.stats[0].passiveControlSec!=null?fmtControl(r.stats[0].passiveControlSec):'—'}</b></td><th>Passive holding</th><td><b>${r.stats[1].passiveControlSec!=null?fmtControl(r.stats[1].passiveControlSec):'—'}</b></td></tr>
+  <tr><td><b>${r.stats[0].advances??'—'}</b></td><th>Position advances</th><td><b>${r.stats[1].advances??'—'}</b></td></tr>
   <tr><td><b>${r.stats[0].subAtt}</b></td><th>Submission attempts</th><td><b>${r.stats[1].subAtt}</b></td></tr>
   <tr><td><b>${r.stats[0].kd}</b></td><th>Knockdowns</th><td><b>${r.stats[1].kd}</b></td></tr>`:'';
  const replayData=JSON.stringify(r.events||[]).replace(/</g,'\\u003c');
  return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(meName)} vs ${esc(oppName)}</h1>
  ${opts.beta?`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — never shared public · no record, purse, Rep, wire or Discord</b></p>`:''}
- <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. Result, scorecards and stats stay hidden until you finish or open the spoiler. Three independent judges, 10-Point Must: only 10-9, 10-8 or 10-7 — no even rounds. Plan A effective striking/grappling first, then aggressiveness, then control; a knockdown is damage only, never automatic 10-8.</p>
+ <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. Result, scorecards and stats stay hidden until you finish or open the spoiler. Three independent judges, 10-Point Must: only 10-9, 10-8 or 10-7 — no even rounds. Plan A effective striking/grappling first — active control (top damage, advancement, sub danger) scores inside Plan A, passive holding barely counts — then aggressiveness, then area control; a knockdown is damage only, never automatic 10-8.</p>
  ${walkoutHtml(meF,oppF)}${taleTapeHtml(meF,oppF)}
  ${r.events&&r.events.length?`<section class="replay" id="fightReplay">
   <div class="replay-stage">
@@ -3713,7 +3781,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  var stateClass={distance:'st-distance',pocket:'st-pocket',clinch:'st-clinch',cage:'st-clinch',top:'st-ground',guard:'st-ground',mount:'st-ground',back:'st-ground',scramble:'st-scramble',corner:'st-corner'};
  var kindLabel={knockdown:'💥 KNOCKDOWN',finish:'🏁 FINISH',wobble:'😱 WOBBLED',sub:'🐍 SUB THREAT',takedown:'🤼 TAKEDOWN',power:'💥 POWER',counter:'⚡ COUNTER',corner:'🪑 CORNER',foul:'⚠️ FOUL',round:'🔔 BELL'};
  var crowdLine={knockdown:'📣 The crowd is on its feet!',finish:'📣 Pandemonium in the arena!',wobble:'📣 A gasp rolls through the crowd!',sub:'📣 The crowd holds its breath…',power:'📣 Oohs from the crowd on that one.'};
- function blank(){return{health:100,stamina:100,kd:0,sigLand:0,sigAtt:0,tdLand:0,tdAtt:0,subAtt:0,controlSec:0};}
+ function blank(){return{health:100,stamina:100,kd:0,sigLand:0,sigAtt:0,tdLand:0,tdAtt:0,subAtt:0,controlSec:0,activeControlSec:0};}
  var counts=[blank(),blank()];
  function fmtCtrl(s){return Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');}
  function kdLights(n){return '●'.repeat(Math.min(3,n))+'○'.repeat(Math.max(0,3-n));}
@@ -3724,11 +3792,11 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
    document.getElementById('st'+s).style.width=c.stamina+'%';
    document.getElementById('st'+s+'Txt').textContent=c.stamina;
    document.getElementById('kd'+s).textContent=kdLights(c.kd);
-   document.getElementById('cnt'+s).textContent='Sig '+c.sigLand+'/'+c.sigAtt+' · TD '+c.tdLand+'/'+c.tdAtt+' · Sub '+c.subAtt+' · Ctrl '+fmtCtrl(c.controlSec);});
+   document.getElementById('cnt'+s).textContent='Sig '+c.sigLand+'/'+c.sigAtt+' · TD '+c.tdLand+'/'+c.tdAtt+' · Sub '+c.subAtt+' · Ctrl '+fmtCtrl(c.controlSec)+' (act '+fmtCtrl(c.activeControlSec||0)+')';});
   document.getElementById('rpCrowd').style.width=crowd+'%';
   document.getElementById('rpCrowdTxt').textContent=crowd>=85?'deafening':crowd>=65?'roaring':crowd>=45?'buzzing':crowd>=30?'warming up':'settling in';}
  function derive(e){
-  if(e.hud&&e.hud.length===2){counts=e.hud.map(function(h){return{health:h.health,stamina:h.stamina,kd:h.kd,sigLand:h.sigLand,sigAtt:h.sigAtt,tdLand:h.tdLand,tdAtt:h.tdAtt,subAtt:h.subAtt,controlSec:h.controlSec};});return;}
+  if(e.hud&&e.hud.length===2){counts=e.hud.map(function(h){return{health:h.health,stamina:h.stamina,kd:h.kd,sigLand:h.sigLand,sigAtt:h.sigAtt,tdLand:h.tdLand,tdAtt:h.tdAtt,subAtt:h.subAtt,controlSec:h.controlSec,activeControlSec:h.activeControlSec||0};});return;}
   /* Legacy bouts without HUD snapshots: estimate from exchange kinds. */
   if(e.side===0||e.side===1){var a=counts[e.side],d=counts[1-e.side];
    if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){a.sigLand+=e.kind==='power'?2:1;a.sigAtt+=e.kind==='power'?3:2;d.health=Math.max(0,d.health-(e.kind==='power'?5:3));a.stamina=Math.max(4,a.stamina-1);}
@@ -4555,11 +4623,12 @@ const server=http.createServer(async(req,res)=>{
    <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
    <p>You start independent at <b>The Local Gym</b> (2.5 stars, no cut taken). Founding Class is <b>30 fighters, 5 per division</b> — after that you join as a regular fighter with the same shot at everything except the badge. One free style reset per career.</p>`)}
    ${ch('daily','2 · Daily Grind',`<p><b>Daily practice</b> resets 5:00 AM CT: streak + 2 FXP. <b>Training:</b> up to 3 sessions a day, you pick the exact attribute (⭐ core skills are marked — they count triple toward OVR), +1 plus any camp/gym/sponsor/FXP bonuses stacked on top. The result line shows your OVR before → after and progress to the next OVR, so no session ever feels wasted. At-cap attributes reject free — no session, credit or energy burned. Development credits: free players 1 every 6 hours.</p>
+   <p><b>Phase caps pace the 4 seasons — nobody maxes early.</b> Attribute cap = your style max minus the phase offset: <b>The Climb (Season 1) −24, The Peak (Season 2) −12, The Craft (Season 3) −5, The Farewell (Season 4) full cap</b> (a 94-cap style trains to 70, then 82, then 89, then 94). <b>Gain rates bend with age:</b> Climb 75%, Peak 100% (prime — best gains), Craft 80% technique / 45% Conditioning, Farewell 55% / 30%. Fractional gains bank as progress toward the next point, so a slow phase still moves every session. Attributes already above a phase cap are grandfathered, never rolled back — they just wait for the next season's cap. Founding careers clock from Season 1 Week 1 (Sat Dec 26, 2026); later signings start their own Climb.</p>
    <p><b>Energy</b> is the only limiter: training costs energy, it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level). No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 Saturday cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title card. Full table: <a href="/schedule">/schedule</a>.</p><p>Cards run <b>fight by fight</b>, never all at once: Saturday approaches lock 6:00 PM CT, first bell 8:00 PM CT, one official Saturday bout per fighter. <b>Regional prelims first, Pro main card last</b> (Undercard, Co-Main, Main Event; placement by Rep stake, star power, then ranking). Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Accepted callouts run Wednesday midweek smoke, 8:00 PM CT, and never burn a contract fight.</b> Adjacent divisions may meet at <b>catchweight</b>: average weight, size advantage capped in the engine, no missed-weight penalty. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
-   <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Predict winners and drop crowd reactions on the Card tab; hype and viewers earn both fighters PPV FXP.</p>
+   <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Predict winners and drop crowd reactions on the Card tab; hype and viewers earn both fighters PPV FXP.</p>
    <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 views, 5 at 25+, 10 at 100+.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, purse bonus, poster price, sponsor score.</p>
    <p><b>Real callouts only:</b> 1 open callout per fighter, same or adjacent division (adjacent = catchweight, size capped), ranking within 5 spots or Rep close, neither fighter already booked, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. No Rep for posting or accepting — farming is dead. Accepting matches the stake; <b>winner takes both stakes</b>, draw refunds both. Declining a fair, unbooked callout costs 1 Rep; declining while booked costs nothing. Unanswered callouts expire in 24 hours with escrow refunded. Cooldowns: 48 hours same pair, 24 hours after a fight. Accepted callouts book for <b>Wednesday midweek smoke, 8:00 PM CT</b> — winner takes both stakes and <b>no contract fight is burned</b> (contracts only count Saturday Pro cards). Press-conference trash talk is separate: stake Rep once a day, double or gone.</p>
@@ -4578,7 +4647,7 @@ const server=http.createServer(async(req,res)=>{
    <p>The loop: <b>win → Elo + Rep heat + Fans → bigger card spot, purse, merch and sponsor value → gym treasury → upgrades → better training and scouting → win again.</b></p>`)}
    ${ch('showdown','7 · Showdown & FXP',`<p><b>Showdown is Discord-only.</b> Draft. Bet. Compete. Earn FXP. Daily drafts 11:30 AM and 6:00 PM CT: community drafts 3 active fighters, counter-picks answer, 3 fights of 3 rounds, 10 attribute dice turns per fighter per round. Bet the card winner (win 2 of 3) at 2x, fold between fights for half back. Draft votes 20 seconds a pick, betting 30 seconds — no waiting around. Active fighters only, no CPU journeymen. Weekly FXP pays Mondays 5:00 AM CT to positive records. Bot commands: <b>!uvc card</b> for the upcoming card, <b>!website</b> for the game link, <b>!sd help</b> for Showdown.</p>
    <p><b>FXP is Fighter Exposure</b> — earned in Showdown, fights, practice, PPV viewers and events. The <b>FXP Shop is locked until you own or sign with a gym</b>; FXP banks meanwhile. Prices: Dev Credit 6, Training Boost 8 (+1 extra next session), Deep Scout Report 8 (+1 Film Room level on one target), Merch Drop 10, Gym Upgrade Fund 10 ($1,000 to treasury), Sponsor Spotlight 12 (+25 sponsor score, +15 Fans).</p>`)}
-   ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases: The Climb, The Peak, The Craft, The Farewell. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division belts, champion and top 15 per division, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 Saturday cards): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title card, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
+   ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division belts, champion and top 15 per division, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 Saturday cards): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title card, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
    <p class="muted">Still stuck? <a href="/faq">FAQ</a> for quick answers, <a href="/hub">UVC Hub</a> for every page, #support in Discord for a human. Manual updated ${MANUAL_UPDATED} · ${SITE_VERSION}.</p>`)}
@@ -5078,7 +5147,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const tall=height-(fr.h[0]+fr.h[1])/2,heavy=weight-(fr.w[0]+fr.w[1])/2;
    attrs['Punch Technique']+=Math.round(tall*0.4);attrs.Footwork-=Math.round(tall*0.4);
    attrs['Punch Power']+=Math.round(heavy*0.08);attrs.Endurance-=Math.round(heavy*0.06);
-   for(const a of ALL_ATTRS)attrs[a]=Math.max(5,Math.min(99,attrs[a]));
+   const climbCap=STYLES[style].cap-CAREER_PHASES[0].capOffset;
+   for(const a of ALL_ATTRS)attrs[a]=Math.max(5,Math.min(climbCap,attrs[a])); /* no maxing at creation */
    const founding=foundingCount(division)<5;
    const f={id:nid(),userId:user.id,name:(b.name||'Fighter').trim().slice(0,40),division,style,build:b.build||'Athletic',
      height,reach,weight,attrs,ovr:ovrOf(attrs,style),ovrRaw:ovrProgress(attrs,style).raw,wins:0,losses:0,draws:0,elo:1000,streak:0,fxp:0,purse:0,careerEarnings:0,
@@ -5158,9 +5228,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/walkon"><button class="btn red" ${f.pro||regUsed?'disabled':''}>${f.pro?'⬆️ Pro — no Regional walk-ons':regUsed?'✓ Regional done — resets '+regionalResetText():'🥊 Regional walk-on bout (1/day)'}</button></form>
    </div>
    <form method="post" action="/train" class="card"><h3>🏋️ Training (${trainLeft} sessions left today)</h3>
-   <p class="muted">Pick the exact attribute to build — training goes where you put it, not auto-assigned. +1 to your chosen attribute, plus +1 each for matching gym specialty, camp focus and sponsor${gymUpgradeLevel(gym,'equipment')>=2?' and +1 Training Equipment Lv'+gymUpgradeLevel(gym,'equipment')+' specialty boost':''}. Costs ${gymUpgradeLevel(gym,'equipment')>=3?8:gymUpgradeLevel(gym,'equipment')>=1?10:12} energy and 1 dev credit (you have ${f.credits||0}); no credit = +1 FXP instead. Cap for ${esc(f.style)}: ${attrCapOf(f)}. ⭐ Core skills count <b>triple</b> toward OVR — train your lane and OVR moves.</p>
-   ${f.lastTraining?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b>${f.lastTraining.core?' ⭐ core (triple OVR weight)':''} ${f.lastTraining.gain?'+'+f.lastTraining.gain+' → '+f.lastTraining.value+'/'+attrCapOf(f)+(f.lastTraining.fxpBoost?' (incl. FXP training boost)':''):'(no dev credit, +1 FXP)'}${f.lastTraining.ovrAfter!=null?` · OVR <b>${f.lastTraining.ovrBefore} → ${f.lastTraining.ovrAfter}</b> (raw ${Number(f.lastTraining.ovrRawBefore).toFixed(2)} → ${Number(f.lastTraining.ovrRawAfter).toFixed(2)}${f.lastTraining.ovrNext?', '+f.lastTraining.ovrPct+'% to '+f.lastTraining.ovrNext+' OVR, ~'+f.lastTraining.corePtsToNext+' core pts to go':', maxed'})`:''}.</p>`:''}
-   <label>Attribute to train<select name="attribute" required>${Object.entries(ATTRS).map(([g,list])=>`<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${f.attrs[a]>=attrCapOf(f)?'disabled':''}>${ovrWeightOf(a,f.style)===3?'⭐ ':''}${esc(a)} — ${f.attrs[a]}/${attrCapOf(f)}${ovrWeightOf(a,f.style)===3?' · core x3 OVR':ovrWeightOf(a,f.style)===1.5?' · support x1.5 OVR':''}${f.attrs[a]>=attrCapOf(f)?' (at cap)':''}</option>`).join('')}</optgroup>`).join('')}</select></label>
+   <p class="muted">Pick the exact attribute to build — training goes where you put it, not auto-assigned. +1 to your chosen attribute, plus +1 each for matching gym specialty, camp focus and sponsor${gymUpgradeLevel(gym,'equipment')>=2?' and +1 Training Equipment Lv'+gymUpgradeLevel(gym,'equipment')+' specialty boost':''}. Costs ${gymUpgradeLevel(gym,'equipment')>=3?8:gymUpgradeLevel(gym,'equipment')>=1?10:12} energy and 1 dev credit (you have ${f.credits||0}); no credit = +1 FXP instead. <b>${esc(phaseCapText(f))}</b> — gains run at ${Math.round(phaseInfoOf(f).rate*100)}% in ${esc(phaseInfoOf(f).name)}${phaseInfoOf(f).condRate!==phaseInfoOf(f).rate?' (Conditioning '+Math.round(phaseInfoOf(f).condRate*100)+'%)':''}, fractional progress banks. ⭐ Core skills count <b>triple</b> toward OVR — train your lane and OVR moves.</p>
+   ${f.lastTraining?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b>${f.lastTraining.core?' ⭐ core (triple OVR weight)':''} ${f.lastTraining.gain?'+'+f.lastTraining.gain+' → '+f.lastTraining.value+'/'+attrCapOf(f)+(f.lastTraining.fxpBoost?' (incl. FXP training boost)':''):f.lastTraining.progress!=null?'progress banked '+Math.round(f.lastTraining.progress*100)+'% toward +1 ('+esc(f.lastTraining.phase||'')+' gain rate) — next session crosses it':'(no dev credit, +1 FXP)'}${f.lastTraining.ovrAfter!=null?` · OVR <b>${f.lastTraining.ovrBefore} → ${f.lastTraining.ovrAfter}</b> (raw ${Number(f.lastTraining.ovrRawBefore).toFixed(2)} → ${Number(f.lastTraining.ovrRawAfter).toFixed(2)}${f.lastTraining.ovrNext?', '+f.lastTraining.ovrPct+'% to '+f.lastTraining.ovrNext+' OVR, ~'+f.lastTraining.corePtsToNext+' core pts to go':', maxed'})`:''}.</p>`:''}
+   <label>Attribute to train<select name="attribute" required>${Object.entries(ATTRS).map(([g,list])=>`<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${f.attrs[a]>=attrCapOf(f)?'disabled':''}>${ovrWeightOf(a,f.style)===3?'⭐ ':''}${esc(a)} — ${f.attrs[a]}/${attrCapOf(f)}${ovrWeightOf(a,f.style)===3?' · core x3 OVR':ovrWeightOf(a,f.style)===1.5?' · support x1.5 OVR':''}${f.attrs[a]>=attrCapOf(f)?' (at '+phaseInfoOf(f).name+' cap)':''}</option>`).join('')}</optgroup>`).join('')}</select></label>
    <button class="btn small" ${trainLeft<=0?'disabled':''}>Train chosen attribute</button></form>
    <form method="post" action="/approach" class="card"><h3>🎯 Fight approach</h3>
    <label>Pace<select name="pace">${['Patient','Balanced','Pressure'].map(o=>`<option ${f.approach?.pace===o?'selected':''}>${o}</option>`).join('')}</select></label>
@@ -5253,18 +5323,26 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(f.trainCount>=3)return errPage(res,user,'Training done for today: 3 sessions max. Practice and Showdown still count; energy regens +5%/hr.','/dashboard');
    const target=ALL_ATTRS.includes(b.attribute)?b.attribute:null;
    if(!target)return errPage(res,user,'Pick a specific attribute to train — all 25 are listed by group on your dashboard.','/dashboard');
-   const group=attrGroupOf(target),cap=attrCapOf(f);
-   if((f.attrs[target]??30)>=cap)return errPage(res,user,target+' is already at your '+f.style+' cap of '+cap+'. Pick another attribute — session not used.','/dashboard');
+   const group=attrGroupOf(target),cap=attrCapOf(f),ph=phaseInfoOf(f);
+   if((f.attrs[target]??30)>=cap)return errPage(res,user,target+' is at your '+ph.name+' phase cap of '+cap+' ('+f.style+' max '+styleCapOf(f)+'). '+(phaseIndexOf(f)<3?'The cap rises next season — train something else meanwhile.':'That is the full career cap.')+' Session not used.','/dashboard');
    const gym=gymOf(f),sponsorBoost=SPONSORS.some(sp=>sp.name===gym.sponsor&&sp.tendency===group)?1:0,equipLvl=gymUpgradeLevel(gym,'equipment'),specialtyBonus=(gymSpecialtyMatches(gym,group,target)?1+(equipLvl>=2?1:0):0)+(f.campFocus===group?1:0)+sponsorBoost;
    const oldOvr=ovrOf(f.attrs,f.style),oldRaw=ovrRawOf(f.attrs,f.style); /* capture BEFORE gain */
    f.trainCount++;spendEnergy(f,equipLvl>=3?8:equipLvl>=1?10:12);
-   let gain=0;
+   let gain=0,progress=null;
    let fxpBoost=0;
    if((f.credits||0)>0){f.credits--;const before=f.attrs[target]??30;
      if((f.fxpTrainingBoosts||0)>0){f.fxpTrainingBoosts--;fxpBoost=1;}
-     f.attrs[target]=Math.min(cap,before+1+specialtyBonus+fxpBoost);gain=f.attrs[target]-before;}
+     /* Phase gain rate: raw points scaled, fractional remainder banks
+        in attrProgress so slow phases still move every session. */
+     const rate=phaseGainRate(f,group);
+     f.attrProgress=f.attrProgress||{};
+     const banked=(f.attrProgress[target]||0)+(1+specialtyBonus+fxpBoost)*rate;
+     const whole=Math.floor(banked+1e-9);
+     f.attrs[target]=Math.min(cap,before+whole);gain=f.attrs[target]-before;
+     progress=f.attrs[target]>=cap?0:Math.round((banked-whole)*100)/100;
+     f.attrProgress[target]=progress;}
    else f.fxp=(f.fxp||0)+1;
-   f.lastTraining={attribute:target,group,gain,value:f.attrs[target],cap,fxpBoost,core:ovrWeightOf(target,f.style)===3,at:new Date().toISOString()};touchActivity(f);
+   f.lastTraining={attribute:target,group,gain,progress,phase:ph.name,rate:phaseGainRate(f,group),value:f.attrs[target],cap,fxpBoost,core:ovrWeightOf(target,f.style)===3,at:new Date().toISOString()};touchActivity(f);
    recalcOvr(f);const prAfter=ovrProgress(f.attrs,f.style);
    Object.assign(f.lastTraining,{ovrBefore:oldOvr,ovrAfter:f.ovr,ovrRawBefore:Math.round(oldRaw*100)/100,ovrRawAfter:prAfter.raw,ovrPct:prAfter.pct,ovrNext:prAfter.next,corePtsToNext:prAfter.corePts});
    /* OVR raise -> Discord nickname sync only (Jay: names, not announcements).
