@@ -339,7 +339,33 @@ const nid=()=>db.seq++;
 /* Discord display name = fighter name + OVR, VGSL-style: "Jay Spacely 33".
    Discord nicknames cap at 32 chars, so the name truncates, OVR never does. */
 function nicknameFor(f){const suffix=' '+ovrOf(f.attrs||{},f.style);return String(f.name||'Fighter').slice(0,32-suffix.length).trimEnd()+suffix;}
-const removeRolesFor=f=>(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id)?['Gym Owner Eligible']:[];
+/* ---------- Discord gym roles + Pro role cleanup (Jay, Dec 25) ----------
+   Every claimed gym gets its own Discord role: "<logo> <Gym Name>" in
+   the gym color, logo as the role icon (bot syncs/creates it; Discord
+   role icons need the server ROLE_ICONS feature, otherwise the logo
+   still leads the role name). Owner + signed fighters wear their gym
+   role; leaving/transferring removes every other gym role. Turning
+   Pro strips Regional Fighter + Local Gym Independent for good —
+   Christmas Card pros and Jay (independent Pro, no gym yet) included.
+   Jay wears Pro Fighter and NO gym role until he owns/signs. */
+const gymRoleName=g=>g&&!g.local?`${String(g.logo||'🏟️').trim()||'🏟️'} ${String(g.name||'Gym').trim()}`.slice(0,100):null;
+const claimedGyms=()=>(db.gyms||[]).filter(g=>!g.local&&g.ownerFighterId);
+function gymMembershipFor(f){
+ if(!f)return null;
+ return claimedGyms().find(g=>g.ownerFighterId===f.id
+  ||(f.gymId===g.id&&f.contract&&f.contract.gymId===g.id
+   &&!['expired','completed','owner'].includes(f.contract.status)
+   &&(f.contract.fightsLeft??f.contract.fights??1)>0))||null;}
+const gymRoleDefs=()=>claimedGyms().map(g=>({gymId:g.id,name:g.name,logo:g.logo||'🏟️',
+ color:g.color||'#f5c542',role:gymRoleName(g),ownerFighterId:g.ownerFighterId}));
+function removeRolesFor(f){
+ if(!f)return[];
+ const out=[];
+ if(f.pro)out.push('Regional Fighter','Local Gym Independent');
+ const mine=gymMembershipFor(f);
+ for(const g of claimedGyms())if(!mine||g.id!==mine.id)out.push(gymRoleName(g));
+ if((db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id))out.push('Gym Owner Eligible');
+ return [...new Set(out.filter(Boolean))];}
 function discordEvent(type,f,text,extraRoles=[],extra={}){
  const u=db.users.find(x=>x.id===f.userId);
  const roles=(type==='fight_result'||type==='ovr_raise')?[]:[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
@@ -2596,7 +2622,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-practice-spar-reset-gift';
+const SITE_VERSION='2026-12-25-gym-discord-roles';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -4694,6 +4720,14 @@ function maybeQueueGymSparringAnnouncement(){
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='gym-sparring-daily-practice';}
  saveDB();return true;}
+function maybeQueueGymRolesAnnouncement(){
+ if(db.settings.gymDiscordRolesAnnouncedAt)return false;
+ db.settings.gymDiscordRolesAnnouncedAt=new Date().toISOString();
+ const gyms=claimedGyms();
+ wire(`🎭 @Fighter ROLES CLEANED UP — every Christmas Card fighter is PRO: Regional Fighter and Local Gym Independent roles come OFF, Pro Fighter goes ON. Jay too — independent Pro, no gym yet. 🏟️ Every gym now has its own Discord role: ${gyms.length?gyms.map(g=>gymRoleName(g)).join(' · '):'first claimed gym gets the first one'} — logo up front, gym color on the name, owner and signed fighter wear it. Leave a gym and the role comes off. Rep your colors!`);
+ const ev=db.discordEvents[db.discordEvents.length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='gym-discord-roles';}
+ saveDB();return true;}
 
 /* One-time Christmas gift (Jay, Dec 25): reset TODAY's daily
    practice + gym sparring sessions so every member can try the
@@ -5016,6 +5050,8 @@ function rolesFor(f,u){
  const isOwner=db.gyms.some(g=>!g.local&&g.ownerFighterId===f.id);
  if(f.gymEligible&&!isOwner)roles.push('Gym Owner Eligible');
  if(isOwner)roles.push('Gym Owner','Head Coach');
+ const gymRole=gymRoleName(gymMembershipFor(f));
+ if(gymRole)roles.push(gymRole);
  if(f.retired)roles.push('Retired / Legacy');
  return [...new Set(roles)];
 }
@@ -5050,8 +5086,11 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/bot/card'&&req.method==='GET')
      return json(res,200,upcomingCardPayload());
    if(p==='/api/bot/roles'&&req.method==='GET')
-     return json(res,200,{roles:db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);
-       return{discord:u?.discord||null,fighter:f.name,ovr:f.ovr,nickname:nicknameFor(f),status:f.retired?'retired':'active',roles:rolesFor(f,u),removeRoles:removeRolesFor(f)};}).filter(r=>r.discord)});
+     return json(res,200,{gymRoles:gymRoleDefs(),roles:db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);
+       const gym=gymMembershipFor(f);
+       return{discord:u?.discord||null,fighter:f.name,ovr:f.ovr,nickname:nicknameFor(f),status:f.retired?'retired':'active',pro:!!f.pro,
+        gym:gym?{gymId:gym.id,name:gym.name,logo:gym.logo||'🏟️',color:gym.color||'#f5c542',role:gymRoleName(gym)}:null,
+        roles:rolesFor(f,u),removeRoles:removeRolesFor(f)};}).filter(r=>r.discord)});
    if(p==='/api/bot/fxp'&&req.method==='POST'){
      const b=await jsonBody(req),key=String(b.idempotencyKey||b.key||'');
      if(!key)return json(res,400,{error:'idempotencyKey required'});
@@ -5462,7 +5501,7 @@ const server=http.createServer(async(req,res)=>{
    <p class="lead">One living manual. Every system, plain numbers. Updated ${MANUAL_UPDATED} · Version ${SITE_VERSION}. When a rule changes, this page changes — if Discord and this page disagree, this page wins.</p>
    <div class="card gold"><h2>Chapters</h2><p>${[['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['standings','5.5 Gym Season'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
    <p class="muted">Quick answers: <a href="/faq">FAQ</a> · Everything else: <a href="/hub">UVC Hub</a> · Discord: <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">join the server</a></p></div>
-   ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles, and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
+   ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
    <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
    <p>You start independent at <b>The Local Gym</b> (2.5 stars, no cut taken). Founding Class is <b>30 fighters, 5 per division</b> — after that you join as a regular fighter with the same shot at everything except the badge. One free style reset per career.</p>`)}
@@ -5479,6 +5518,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
+   <p><b>Discord gym role:</b> every claimed gym gets its own Discord role — <b>logo + gym name</b>, in the gym color, logo as the role icon where Discord allows it. The owner and signed fighter wear it; leave or transfer and it comes off. Jay is an independent Pro with no gym role until he owns or signs.</p>
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (paused Christmas morning while winners claimed gyms, then <b>reset and resumed 12:30 PM CT / 1:30 PM ET Fri Dec 25</b> — all previous bids wiped, sealed escrow refunded, fresh 12 hours to 12:30 AM CT Dec 26): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time:</b> each owner holds only one active bid, locked to that fighter until beaten, max-claimed, or the window closes. Lower bid amounts ($500 minimum, $500 steps, escrow from gym treasury) stay sealed, but <b>a beaten bid refunds its escrow to the gym treasury immediately</b> and that owner can bid again; only the current leader per fighter is held, and leaders settle at close. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Reset resume:</b> if bidding pauses while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty), resume wipes every previous bid, refunds all sealed escrow, and runs a fresh 12 hours from resume.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
    <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>🥊 Gym sparring:</b> signed Pros and Owners turn daily practice into sparring with their own members (3 sessions/day, 8 energy, small banked gains both sides, gym-only watchable replays, no record — see Daily Grind). Recent sessions live on your dashboard and the Gyms page; nobody outside the gym can open them. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
@@ -6812,4 +6852,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
