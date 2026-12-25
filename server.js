@@ -500,7 +500,13 @@ const dbKind=()=>pgPool?'postgres':driveConfigured()?'drive':'json';
 const nid=()=>db.seq++;
 /* Discord display name = fighter name + OVR, VGSL-style: "Jay Spacely 33".
    Discord nicknames cap at 32 chars, so the name truncates, OVR never does. */
-function nicknameFor(f){const suffix=' '+ovrOf(effectiveAttrs(f),f.style);return String(f.name||'Fighter').slice(0,32-suffix.length).trimEnd()+suffix;}
+function nicknameFor(f){const suffix=' '+ovrOf(effectiveAttrs(f),f.style);
+ /* Jay Dec 25: signed fighters + owners wear the gym logo as an icon
+    next to their nickname, VGSL-style. Discord nicknames only render
+    unicode emoji, so the prefix is the gym logo emoji; the uploaded
+    image logo rides the gym role icon + custom gym emoji + site. */
+ let prefix='';try{const g=!f.retired&&gymMembershipFor(f);if(g)prefix=String(g.logo||'🏟️').trim()+' ';}catch(e){}
+ return (prefix+String(f.name||'Fighter').slice(0,Math.max(1,32-prefix.length-suffix.length)).trimEnd()+suffix).slice(0,32);}
 /* ---------- Discord gym roles + Pro role cleanup (Jay, Dec 25) ----------
    Every claimed gym gets its own Discord role: "<logo> <Gym Name>" in
    the gym color, logo as the role icon (bot syncs/creates it; Discord
@@ -521,8 +527,11 @@ function gymMembershipFor(f){
   ||(!f.retired&&f.gymId===g.id&&f.contract&&f.contract.gymId===g.id
    &&!['expired','completed','owner'].includes(f.contract.status)
    &&(f.contract.fightsLeft??f.contract.fights??1)>0))||null;}
-const gymRoleDefs=()=>claimedGyms().map(g=>({gymId:g.id,name:g.name,logo:g.logo||'🏟️',
- color:g.color||'#f5c542',role:gymRoleName(g),ownerFighterId:g.ownerFighterId}));
+const gymRoleDefs=()=>claimedGyms().map(g=>{const owner=db.fighters.find(f=>f.id===g.ownerFighterId);
+ const ou=owner&&db.users.find(u=>u.id===owner.userId);
+ return{gymId:g.id,name:g.name,logo:g.logo||'🏟️',logoUrl:g.logoUrl||null,
+  logoEmojiId:g.logoEmojiId||null,logoEmojiName:g.logoEmojiName||null,logoUpdatedAt:g.logoUpdatedAt||null,
+  color:g.color||'#f5c542',role:gymRoleName(g),ownerFighterId:g.ownerFighterId,ownerDiscord:ou?.discord||null};});
 const PHASE_ROLES=['The Climb','The Peak','The Craft','The Farewell'];
 function removeRolesFor(f){
  if(!f)return[];
@@ -580,7 +589,7 @@ function botRoleRows(){
    nickname:nicknameFor(f),status:f.retired?'retired':'active',pro:!!f.pro,
    retiredAt:f.retiredAt||null,
    retiredFighters:(db.fighters||[]).filter(x=>x.userId===f.userId&&x.retired&&x.id!==f.id).map(x=>x.name),
-   gym:gym?{gymId:gym.id,name:gym.name,logo:gym.logo||'🏟️',color:gym.color||'#f5c542',role:gymRoleName(gym)}:null,
+   gym:gym?{gymId:gym.id,name:gym.name,logo:gym.logo||'🏟️',logoUrl:gym.logoUrl||null,color:gym.color||'#f5c542',role:gymRoleName(gym)}:null,
    roles:rolesFor(f,u),removeRoles:removeRolesFor(f)};}).filter(r=>r.discord);}
 function discordEvent(type,f,text,extraRoles=[],extra={}){
  const u=db.users.find(x=>x.id===f.userId);
@@ -870,6 +879,14 @@ function maybeQueueGymWarsAnnouncement(){
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='gym-wars-final-four';}
  audit('system','Gym Wars Final Four announcement queued @Fighter');saveDB();return true;}
+function maybeQueueGymLogoAnnouncement(){
+ db.settings=db.settings||{};
+ if(db.settings.gymLogoUploadsAnnouncedAt)return false;
+ db.settings.gymLogoUploadsAnnouncedAt=new Date().toISOString();
+ wire(`🎨🔑 GYM OWNERS — SEND US YOUR LOGOS. A private #gym-logos channel is open in Discord for the Founder + gym owners only. Drop your gym logo image in there (square PNG, transparent background if you have it) and the bot syncs it everywhere: your gym role icon, a custom gym emoji, the logo next to you and your signed fighter's nickname, and your gym on the site. One logo per gym — re-upload anytime to replace it. Rep your colors properly. 🏟️`);
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Gym Owner';ev.ping=true;ev.mention='@Gym Owner';ev.announcement='gym-logo-uploads';}
+ audit('system','gym logo uploads announcement queued @Gym Owner');saveDB();return true;}
 function ensureRealCallouts(){
  db.callouts=db.callouts||[];db.settings=db.settings||{};
  let changed=false;
@@ -3482,7 +3499,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-copy-headlines-training-access';
+const SITE_VERSION='2026-12-25-gym-logo-uploads';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6136,6 +6153,30 @@ const server=http.createServer(async(req,res)=>{
        res.writeHead(304,{ETag:etag,'Cache-Control':'private,max-age=300'});return res.end();}
      res.writeHead(200,{'Content-Type':'application/json',ETag:etag,'Cache-Control':'private,max-age=300'});
      return res.end(JSON.stringify({hash,etag,...payload,at:new Date().toISOString()}));}
+   if(p==='/api/bot/gym-logo'&&req.method==='POST'){
+     /* Bot intake from private #gym-logos: owner (or Founder) uploads
+        an image, bot makes the custom gym emoji + role icon and posts
+        the stable emoji CDN url here. Only Discord CDN urls accepted. */
+     const b=await jsonBody(req);
+     const gym=claimedGyms().find(g=>String(g.id)===String(b.gymId));
+     if(!gym)return json(res,404,{error:'claimed gym not found'});
+     const owner=db.fighters.find(f=>f.id===gym.ownerFighterId);
+     const ou=owner&&db.users.find(u=>u.id===owner.userId);
+     const who=String(b.discord||'').replace(/^@/,'').toLowerCase();
+     if(who!==(ou?.discord||'').toLowerCase()&&who!=='spacelyp4k')
+       return json(res,403,{error:'only the gym owner or Founder can set this logo'});
+     let url;try{url=new URL(String(b.logoUrl||''));}catch(e){return json(res,400,{error:'bad logoUrl'});}
+     if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordcdn.net','images-ext-1.discordapp.net'].includes(url.hostname))
+       return json(res,400,{error:'logoUrl must be a Discord CDN url'});
+     const same=gym.logoUrl===url.toString();
+     gym.logoUrl=url.toString();gym.logoEmojiId=b.logoEmojiId||gym.logoEmojiId||null;
+     gym.logoEmojiName=b.logoEmojiName||gym.logoEmojiName||null;
+     gym.logoMessageId=b.messageId||gym.logoMessageId||null;
+     gym.logoUpdatedAt=new Date().toISOString();
+     if(!same){wire(`🎨 ${gym.logo||'🏟️'} ${gym.name} logo is IN — synced to their gym role, custom emoji, nicknames and the site. Rep your colors!`);
+       audit('bot','gym logo set '+gym.name+' by '+who);}
+     await saveCritical();
+     return json(res,200,{ok:true,duplicate:same,gymId:gym.id,name:gym.name,logoUrl:gym.logoUrl});}
    if(p==='/api/bot/fxp'&&req.method==='POST'){
      const b=await jsonBody(req),key=String(b.idempotencyKey||b.key||'');
      if(!key)return json(res,400,{error:'idempotencyKey required'});
@@ -6614,7 +6655,7 @@ const server=http.createServer(async(req,res)=>{
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
    <p><b>Discord roles re-verify every 5 minutes</b> against the fighter log (light cached check — unchanged state costs almost nothing, manual role drift gets corrected). Retired fighters wear <b>Retired / Legacy</b> (plus Founding Class, and Gym Owner + gym role if they still own their gym); Pro/Regional/division/phase and signed-gym roles come off. Remake a next-generation fighter and the new fighter's roles take over the same Discord.</p>
-   <p><b>Discord gym role:</b> every claimed gym gets its own Discord role — <b>logo + gym name</b>, in the gym color, logo as the role icon where Discord allows it. The owner and signed fighter wear it; leave or transfer and it comes off. Jay is an independent Pro with no gym role until he owns or signs.</p>
+   <p><b>Discord gym role + logos:</b> every claimed gym gets its own Discord role — <b>logo + gym name</b>, in the gym color. Owners upload their real logo image in the private <b>#gym-logos</b> Discord channel (Founder + gym owners only; square PNG, transparent if you have it): the bot syncs it to the gym role icon (where Discord allows role icons), a custom gym emoji, the site, and the <b>logo icon next to the owner and signed fighter's Discord nickname</b> (VGSL-style, refreshed on the 5-minute re-verify). Re-upload anytime to replace it. Leave or transfer and the gym role + nickname logo come off. Jay is an independent Pro with no gym role until he owns or signs.</p>
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (paused Christmas morning while winners claimed gyms, then <b>reset and resumed 12:30 PM CT / 1:30 PM ET Fri Dec 25</b> — all previous bids wiped, sealed escrow refunded, fresh 12 hours to 12:30 AM CT Dec 26): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time:</b> each owner holds only one active bid, locked to that fighter until beaten, max-claimed, or the window closes. Lower bid amounts ($500 minimum, $500 steps, escrow from gym treasury) stay sealed, but <b>a beaten bid refunds its escrow to the gym treasury immediately</b> and that owner can bid again; only the current leader per fighter is held, and leaders settle at close. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Max 2 fighters per gym</b> — owner plus one signed fighter; a full gym cannot bid, offer, draft or sign. <b>No abolishing a gym, no walking out of a contract, no member transfers:</b> contracts run 3 fights, then re-sign or market; the only exception is a founder-approved admin trade. Retire and remake and your next-generation fighter starts <b>Regional</b> at The Local Gym, journey and all — retirement never shortcuts a contract. <b>Reset resume:</b> if bidding pauses while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty), resume wipes every previous bid, refunds all sealed escrow, and runs a fresh 12 hours from resume.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
    <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>🥊 Gym sparring:</b> signed Pros and Owners turn daily practice into sparring with their own members (3 sessions/day, 8 energy, small banked gains both sides, gym-only watchable replays, no record — see Daily Grind). Recent sessions live on your dashboard and the Gyms page; nobody outside the gym can open them. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
@@ -6674,7 +6715,7 @@ const server=http.createServer(async(req,res)=>{
    const freeAgents=db.fighters.filter(f=>isProFreeAgent(f));
    return send(res,200,layout('Gyms',user,`<h1 class="page-title">🏟️ Gyms</h1><p class="lead">Christmas winners are gifted gyms to brand; every other gym is earned. Signed Pros send ${PRO_GYM_CUT}% of every purse to the gym treasury for equipment, facilities and reputation — and are tied to that gym for ${PRO_CONTRACT_FIGHTS} fights, then re-sign or return to the independent market.</p>
    <section class="grid">${db.gyms.map(g=>{const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
-    return `<div class="card gym" style="border-top:4px solid ${esc(g.color||'#f5c542')}"><h3>${esc(g.logo||'🏟️')} ${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>${g.templateName?`<p class="muted">🔑 Keys handed over from ${esc(g.templateName)}</p>`:''}
+    return `<div class="card gym" style="border-top:4px solid ${esc(g.color||'#f5c542')}"><h3>${g.logoUrl?`<img src="${esc(g.logoUrl)}" alt="${esc(g.name)} logo" style="width:34px;height:34px;object-fit:contain;vertical-align:-9px;border-radius:8px"> `:esc(g.logo||'🏟️')+' '}${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>${g.templateName?`<p class="muted">🔑 Keys handed over from ${esc(g.templateName)}</p>`:''}
     <p>${g.local?'Regional home base for newcomers completing their journey before applying to become Pro. Pro free agents also base here until signed.':`Specialty: <b>${esc(g.specialty)}</b> · Treasury ${money(g.treasury)} · ${PRO_GYM_CUT}% of signed fighters purse money lands here`}</p>
     ${g.local?'':`<p class="muted"><b>Brand:</b> ${stars(gymBrand(g).stars)} · sponsor +${gymBrand(g).sponsorPts} pts${gymBrand(g).equipmentDiscount?' · equipment −'+gymBrand(g).equipmentDiscount+'%':''} · signing cap ${money(gymBrand(g).signingCap)} · free-agent pull ${gymBrand(g).attraction}${gymBrand(g).scoutBonus?' · scouting +1 film level':''} · roster 👥 ${roster.reduce((a,f)=>a+(f.fans||0),0)} Fans</p>`}
     <p class="muted">Roster ${roster.length}${g.local?'':'/'+GYM_ROSTER_MAX+' max'} · Facilities: ${esc(gymFacilitiesList(g).join(', ')||'Basic')}${g.local?'':`<br>Upgrades: ${Object.entries(GYM_UPGRADES).map(([k,u])=>u.icon+' Lv'+gymUpgradeRawLevel(g,k)).join(' · ')} · Upkeep ${money(gymUpkeepPerWeek(g))}/week${g.arrearsAmount?' · Arrears '+money(g.arrearsAmount)+' (boosts suspended)':''}`}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
@@ -8027,4 +8068,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
