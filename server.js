@@ -928,7 +928,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-master-judging';
+const SITE_VERSION='2026-12-24-revise-1010';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -1273,6 +1273,147 @@ function validateScorecards(rounds,cards,decision){
    errors.push(`announced ${decision.type} does not match scorecards (${expected.type})`);
  }
  return errors;
+}
+
+/* ---------- Legacy 10-10 revision (Master Judging) ----------
+   Bouts recorded before the Master Judging directive can carry a 10-10
+   round, which no longer exists. The Control Room previews a re-score of
+   every completed round from the bout's STORED criteria under the master
+   engine (three independent judges, Plan A > B > C, only 10-9/10-8/10-7)
+   and shows whether the result/record would change. Preview never mutates.
+   Apply is Admin/Founder only, typed-confirm, backs up first, updates the
+   bout (and its mirrored record), W-L-D, Elo and win streak, and posts a
+   correction to the League Wire. Judge perception variance is seeded by
+   bout id + round so preview and apply always agree. Purse bouts whose
+   winner would flip are blocked: purse/Rep/Fans/gym-cut money must be
+   settled manually, never silently rewritten. */
+const boutHas1010=b=>(b.rounds||[]).some(x=>x.completed!==false&&
+ ((x.judges&&x.judges[0]===10&&x.judges[1]===10)||
+  (x.cards||[]).some(c=>c.initial&&c.initial[0]===10&&c.initial[1]===10)));
+function withSeededRandom(seed,fn){
+ let st=(seed>>>0)||1;const orig=Math.random;
+ Math.random=()=>{st=(st*1664525+1013904223)>>>0;return st/4294967296;};
+ try{return fn();}finally{Math.random=orig;}
+}
+const cloneJSON=o=>JSON.parse(JSON.stringify(o||null));
+function rescoreBout1010(b){
+ const rounds=cloneJSON(b.rounds||[]);
+ for(const x of rounds){
+  if(x.completed===false)continue;
+  const ded=x.ded||[0,0];
+  if(x.criteria&&x.criteria[0]&&x.criteria[1]){
+   const scored=withSeededRandom((b.id||0)*1000+(x.round||0),
+    ()=>scoreCriteria(cloneJSON(x.criteria[0]),cloneJSON(x.criteria[1]),ded[0],ded[1]));
+   x.judges=scored.judges;x.cards=scored.cards;x.basis=scored.basis;
+   x.judgePoints=scored.points;
+  }else{
+   /* No criteria stored (summary-era bout): keep valid legacy rounds,
+      force a 10-10 to the closest stored edge. */
+   let base=x.judges&&isValidRoundScore(x.judges)?x.judges:null;
+   if(!base){
+    const jp=x.judgePoints||[0,0];
+    const sig=[x.criteria?.[0]?.sigLand||0,x.criteria?.[1]?.sigLand||0];
+    const ctl=[x.criteria?.[0]?.controlSec||0,x.criteria?.[1]?.controlSec||0];
+    const edge=jp[0]!==jp[1]?jp[0]-jp[1]:sig[0]!==sig[1]?sig[0]-sig[1]:ctl[0]-ctl[1];
+    base=edge>=0?[10,9]:[9,10];
+   }
+   x.judges=[base[0]-ded[0],base[1]-ded[1]];
+   x.cards=JUDGE_PROFILES.map(pr=>({judge:pr.name,initial:base,
+    score:[base[0]-ded[0],base[1]-ded[1]],
+    basis:'Legacy revision — closest stored edge (no criteria stored)',
+    points:x.judgePoints||[0,0]}));
+   x.basis='Legacy revision — closest stored edge (no criteria stored)';
+  }
+  x.lines=(x.lines||[]).map(l=>/End of round/.test(l)
+   ?l.replace(/Judges lean [^.]+\./,
+     `Judges lean ${x.judges[0]}-${x.judges[1]} (${x.basis}).`):l);
+ }
+ const scorecards=buildScorecards(rounds);
+ const decision=b.finish?null:decisionFromCards(scorecards);
+ const winner=b.finish?b.winner:decision.winner;
+ const total=[...scorecards].sort((x,y)=>(x.total[0]-x.total[1])-(y.total[0]-y.total[1]))[1].total;
+ const validationErrors=validateScorecards(rounds,scorecards,decision);
+ return{rounds,scorecards,decision,total,winner,
+  result:winner==='me'?'W':winner==='opp'?'L':'D',
+  method:b.finish?(b.method||b.finish.method):decision.type,
+  validation:{ok:validationErrors.length===0,errors:validationErrors}};
+}
+const eloForResult=r=>r==='W'?24:r==='D'?0:-18;
+function revisePreview1010(b){
+ const r=rescoreBout1010(b);
+ const f=db.fighters.find(x=>x.id===b.fighterId);
+ const recAfter=f?{wins:f.wins+(r.result==='W'?1:0)-(b.result==='W'?1:0),
+  losses:f.losses+(r.result==='L'?1:0)-(b.result==='L'?1:0),
+  draws:f.draws+(r.result==='D'?1:0)-(b.result==='D'?1:0)}:null;
+ return{bout:b,rescored:r,fighter:f,changed:r.result!==b.result,
+  eloDelta:eloForResult(r.result)-eloForResult(b.result),recAfter,
+  blocked:!!(b.purse>0&&r.result!==b.result)};
+}
+function reviseBouts1010(){
+ const seen=new Set(),out=[];
+ for(const b of db.bouts||[]){
+  if(!boutHas1010(b))continue;
+  const key=b.fightKey||('id'+b.id);
+  if(seen.has(key))continue;seen.add(key);out.push(b);
+ }
+ return out;
+}
+function applyRevise1010(b,actor){
+ if(!boutHas1010(b))return{error:'No 10-10 round on that bout — nothing changed.'};
+ const preview=revisePreview1010(b);
+ if(preview.blocked)return{error:'Winner would flip on a purse bout — purse/Rep/Fans/gym cut must be settled manually. Nothing changed.'};
+ if(!preview.rescored.validation.ok)return{error:'Re-score failed validation: '+preview.rescored.validation.errors.join('; ')};
+ db.backups=[...(db.backups||[]),{at:new Date().toISOString(),
+  users:cloneJSON(db.users),fighters:cloneJSON(db.fighters),bouts:cloneJSON(db.bouts)}].slice(-5);
+ const targets=[b];
+ if(b.fightKey){const mir=(db.bouts||[]).find(x=>x!==b&&x.fightKey===b.fightKey);
+  if(mir)targets.push(mir);}
+ const summaries=[];
+ for(const t of targets){
+  const r=t===b?preview.rescored:mirroredResult(preview.rescored);
+  const oldResult=t.result;
+  t.revision={at:new Date().toISOString(),by:actor,rule:'Master Judging — no 10-10 rounds',
+   original:{summary:t.summary,result:t.result,winner:t.winner,total:t.total,
+    roundScores:(t.rounds||[]).map(x=>x.judges||null)}};
+  t.rounds=r.rounds;t.total=r.total;t.scorecards=r.scorecards;
+  t.decision=r.decision;t.winner=r.winner;t.result=r.result;t.method=r.method;
+  const oppDisp=t.opponentName+(t.opponentId?'':' (walk-on)');
+  t.summary=`${t.fighterName} ${r.result==='W'?'def.':r.result==='L'?'lost to':'drew'} ${oppDisp} · ${r.method} — scorecards ${scorecardsText(r)}${t.purse?' · purse '+money(t.purse):''} (revised under Master Judging — 10-10 round re-scored)`;
+  t.events=(t.events||[]).map(e=>{
+   if(e.kind!=='round'||!/End of round/.test(e.text||''))return e;
+   const x=(r.rounds||[]).find(y=>y.round===e.round);
+   return x&&x.judges?{...e,text:e.text.replace(/Judges lean [^.]+\./,
+    `Judges lean ${x.judges[0]}-${x.judges[1]} (${x.basis}).`)}:e;});
+  const f=db.fighters.find(x=>x.id===t.fighterId);
+  if(f&&oldResult!==r.result){
+   if(oldResult==='W')f.wins--;else if(oldResult==='L')f.losses--;else f.draws--;
+   if(r.result==='W')f.wins++;else if(r.result==='L')f.losses++;else f.draws++;
+   f.elo=(f.elo||1000)+(eloForResult(r.result)-eloForResult(oldResult));
+  }
+  if(f){let streak=0;
+   for(const x of[...(db.bouts||[])].filter(y=>y.fighterId===f.id)
+     .sort((y,z)=>String(z.at||'').localeCompare(String(y.at||''))||z.id-y.id)){
+    if(x.result==='W')streak++;else break;}
+   f.winStreak=streak;}
+  summaries.push(t.summary);
+ }
+ wire(`🧑‍⚖️ SCORECARD REVISION — ${b.fighterName} vs ${b.opponentName} re-scored under Master Judging (no 10-10 rounds): ${preview.rescored.decision?preview.rescored.decision.type:b.method}, scorecards ${scorecardsText(preview.rescored)}. ${preview.changed?'Result changed: '+b.revision.original.result+' → '+preview.rescored.result+' for '+b.fighterName+'. Records and Elo corrected.':'Result unchanged — record stands.'}`);
+ audit(actor,'revised 10-10 bout '+b.id+' '+b.fighterName+' vs '+b.opponentName+' '+b.revision.original.result+'->'+preview.rescored.result);
+ return{ok:true,preview,summaries};
+}
+function revise1010CardHtml(){
+ const list=reviseBouts1010();
+ if(!list.length)return '<div class="card"><h3>🧑‍⚖️ 10-10 scorecard revision</h3><p class="muted">✅ No recorded bout carries a 10-10 round. Every card is Master Judging legal.</p></div>';
+ return `<div class="card gold"><h3>🧑‍⚖️ 10-10 scorecard revision (${list.length})</h3>
+ <p class="muted">Legacy bouts with a prohibited 10-10 round, re-scored from stored criteria under Master Judging (3 judges, Plan A &gt; B &gt; C). Preview only — nothing changes until you type REVISE and apply. Backup is taken first; W-L-D, Elo and streak are corrected and a wire correction posts.</p>
+ ${list.map(b=>{const pv=revisePreview1010(b);const r=pv.rescored;
+  return `<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(b.fighterName)} vs ${esc(b.opponentName)}</b> <span class="muted">bout ${b.id} · ${esc(b.kind||'')}</span><br>
+  <span class="muted">Was:</span> ${esc(b.summary||'')}<br>
+  <span class="muted">Re-scored:</span> <b>${esc(r.method)}</b> · scorecards <b>${esc(scorecardsText(r))}</b> · rounds ${r.rounds.filter(x=>x.completed!==false).map(x=>x.judges.join('-')).join(', ')}<br>
+  ${pv.changed?`<b>⚠️ Record CHANGES:</b> ${esc(b.fighterName)} ${b.result} → ${r.result}${pv.fighter&&pv.recAfter?` · record ${pv.fighter.wins}-${pv.fighter.losses}-${pv.fighter.draws} → ${pv.recAfter.wins}-${pv.recAfter.losses}-${pv.recAfter.draws} · Elo ${pv.eloDelta>=0?'+':''}${pv.eloDelta}`:''}`:'<b>Result unchanged</b> — record stands, only the card is corrected.'}
+  ${pv.blocked?'<br><b>⛔ Blocked:</b> purse bout with a flipped winner — settle purse/Rep/Fans manually first.':''}</span>
+  ${pv.blocked?'':`<form method="post" action="/admin/revise-1010" class="form" style="min-width:150px"><input type="hidden" name="id" value="${b.id}"><label>Confirm<input name="confirm" placeholder="REVISE"></label><button class="btn small red">Apply revision</button></form>`}
+  </div>`;}).join('')}</div>`;
 }
 const scorecardsText=r=>{
  if(r&&Array.isArray(r.scorecards)&&r.scorecards.length===3
@@ -3441,6 +3582,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${substitutionFormHtml()}
    ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next</button></form><form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(db.bracket).slot)}</button></form>`:''}
    ${db.bracket?.status==='complete'&&!db.bracket.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition</button></form>':''}</div>
+   ${revise1010CardHtml()}
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
    <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form>
    <h3 style="margin-top:1rem">🔧 Callout correction</h3><p class="muted">${db.settings.jamesDevonCalloutRestoredAt?'✅ James Carpenter vs Devon callout already restored to accepted ('+esc(db.settings.jamesDevonCalloutRestoredAt.slice(0,16).replace('T',' '))+'). One-time only.':'James Carpenter clicked Accept on Devon\'s callout but it recorded Decline (-2 Rep). Restore to accepted: +4 Rep swing, wire correction. One-time, idempotent.'}</p>
@@ -3478,6 +3620,16 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      discordEvent('major_fight',james,`🔥 RIVALRY ACCEPTED — Devon vs James Carpenter is ON for the Christmas Card Dec 25! Correction: James clicked Accept, decline was a misclick.`,[]);
      audit(user.email,'restored James Carpenter vs Devon callout to accepted (+4 Rep)');
      await saveCritical();return redirect(res,'/callouts');
+   }
+   if(p==='/admin/revise-1010'){
+     if(!isAdminUser(user))return send(res,403,layout('Admin',user,'<h1>Admin/Founder only</h1>'));
+     if(String(b.confirm||'').trim().toUpperCase()!=='REVISE')
+      return errPage(res,user,'Type REVISE to apply a 10-10 scorecard revision. Nothing changed.','/admin');
+     const bout=(db.bouts||[]).find(x=>x.id===+b.id);
+     if(!bout)return errPage(res,user,'Bout not found. Nothing changed.','/admin');
+     const out=applyRevise1010(bout,user.email||user.discord||'admin');
+     if(out.error)return errPage(res,user,out.error,'/admin');
+     await saveCritical();return redirect(res,'/admin');
    }
    if(p==='/admin/christmas-pro-transition'){
      if(!db.bracket||db.bracket.status!=='complete')return errPage(res,user,'Christmas Card is not complete yet — Pro transition runs when the last match finishes.','/bracket');
