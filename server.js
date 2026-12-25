@@ -44,7 +44,7 @@ const STYLES={'Hybrid/Counter':{boost:{'Counter Timing':8,Blocking:6,Combination
 'Clinch':{boost:{'Clinch Control':9,'Clinch Striking':7,'Body Resilience':5},cap:93},
 'Counter Fighting':{boost:{'Counter Timing':9,'Head Movement':7,Blocking:6},cap:93}};
 const WALKONS=[{name:'Hank Keller',style:'BJJ'},{name:'Rudy Pence',style:'Wrestling'},{name:'Milo Tran',style:'Striking'},{name:'Deshawn Cole',style:'Clinch'},{name:'Ana Ruiz',style:'Kickboxing'},{name:'Tess Malone',style:'Muay Thai'}]
- .map(w=>({...w,ovr:28+Math.floor(Math.random()*4),attrs:Object.fromEntries(ALL_ATTRS.map(a=>[a,24+Math.floor(Math.random()*12)]))}));
+ .map(w=>{const attrs=Object.fromEntries(ALL_ATTRS.map(a=>[a,24+Math.floor(Math.random()*12)]));return{...w,attrs,ovr:ovrOf(attrs,w.style)};});
 const SPONSORS=[{name:'Apex Fuel',tendency:'Striking',boost:'Camp striking + exposure'},{name:'IronWorks Recovery',tendency:'Conditioning',boost:'Recovery + camp conditioning'},
 {name:'Mat Kings',tendency:'Grappling',boost:'Grappling camp boost'},{name:'Clinch Culture',tendency:'Clinch',boost:'Clinch camp boost'},{name:'Ghost Step Athletics',tendency:'Defense & Movement',boost:'Defense/movement camp boost'}];
 const GYM_SPECIALTIES=Object.keys(ATTRS).concat(['Counter Fighting']);
@@ -238,7 +238,7 @@ async function initDB(){
   console.log('DB: JSON file at',DB_PATH);
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -276,7 +276,7 @@ const dbKind=()=>pgPool?'postgres':driveConfigured()?'drive':'json';
 const nid=()=>db.seq++;
 /* Discord display name = fighter name + OVR, VGSL-style: "Jay Spacely 33".
    Discord nicknames cap at 32 chars, so the name truncates, OVR never does. */
-function nicknameFor(f){const suffix=' '+(f.ovr??ovrOf(f.attrs||{}));return String(f.name||'Fighter').slice(0,32-suffix.length).trimEnd()+suffix;}
+function nicknameFor(f){const suffix=' '+ovrOf(f.attrs||{},f.style);return String(f.name||'Fighter').slice(0,32-suffix.length).trimEnd()+suffix;}
 function discordEvent(type,f,text,extraRoles=[],extra={}){
  const u=db.users.find(x=>x.id===f.userId);
  const roles=(type==='fight_result'||type==='ovr_raise')?[]:[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
@@ -1200,7 +1200,46 @@ function settleAuctionOnGymLaunch(gym){
   f.auctionAssignment.gymId=gym.id;f.auctionPendingGym=false;signed.push(f);}
  return{escrow,signed};}
 
-function ovrOf(attrs){return Math.round(ALL_ATTRS.reduce((s,a)=>s+(attrs[a]||30),0)/ALL_ATTRS.length);}
+/* Weighted archetype OVR (Jay, Dec 25): OVR is NOT a flat average of
+   25 attributes — training one attribute barely moved it and fighters
+   felt cheated. Your archetype's core skills (the STYLES boost list)
+   count TRIPLE, other attributes in your core groups count 1.5x, and
+   everything else counts 1x. Train your lane and OVR moves; train
+   off-style and it crawls. All attrs at cap still = cap OVR exactly. */
+function ovrCoreAttrs(style){return Object.keys(STYLES[style]?.boost||STYLES['Hybrid/Counter'].boost);}
+function ovrWeightOf(attr,style){
+ const core=ovrCoreAttrs(style);
+ if(core.includes(attr))return 3;
+ const coreGroups=new Set(core.map(a=>Object.keys(ATTRS).find(g=>ATTRS[g].includes(a))));
+ const group=Object.keys(ATTRS).find(g=>ATTRS[g].includes(attr));
+ return coreGroups.has(group)?1.5:1;}
+function ovrRawOf(attrs,style){
+ let num=0,den=0;
+ for(const a of ALL_ATTRS){const w=ovrWeightOf(a,style);num+=(attrs?.[a]??30)*w;den+=w;}
+ return den?num/den:30;}
+function ovrOf(attrs,style){return Math.round(ovrRawOf(attrs,style));}
+/* Progress to next OVR: raw weighted average sits in a 1-point band
+   (OVR-0.5 .. OVR+0.5). pct = how far through the band; weightedPts =
+   weighted attribute points still needed to cross into next OVR. */
+function ovrProgress(attrs,style){
+ const raw=ovrRawOf(attrs,style),ovr=Math.round(raw),cap=STYLES[style]?.cap||92;
+ const totalWeight=ALL_ATTRS.reduce((s,a)=>s+ovrWeightOf(a,style),0);
+ const maxed=ovr>=cap;
+ const pct=maxed?100:Math.max(0,Math.min(100,Math.round((raw-(ovr-0.5))*100)));
+ const weightedPts=maxed?0:Math.max(0,(ovr+0.5-raw)*totalWeight);
+ return{raw:Math.round(raw*100)/100,ovr,cap,next:maxed?null:ovr+1,pct,maxed,
+  weightedPts:Math.round(weightedPts*10)/10,
+  corePts:maxed?0:Math.ceil(weightedPts/3),
+  offPts:maxed?0:Math.ceil(weightedPts),
+  core:ovrCoreAttrs(style)};}
+function recalcOvr(f){if(!f)return f;const pr=ovrProgress(f.attrs||{},f.style);f.ovr=pr.ovr;f.ovrRaw=pr.raw;return f;}
+function ovrProgressHtml(f){
+ const pr=ovrProgress(f.attrs||{},f.style);
+ return `<div class="card ovr-progress"><h3>📈 OVR progress — ${pr.ovr} OVR${pr.maxed?' · MAXED at your '+esc(f.style)+' cap':` · ${pr.pct}% to ${pr.next} OVR`}</h3>
+ <div class="bar big-bar" role="progressbar" aria-label="Progress to next OVR" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pr.pct}"><i data-w="${pr.pct}" style="width:${pr.pct}%"></i></div>
+ ${pr.maxed?`<p class="muted">Your ${esc(f.style)} cap is ${pr.cap} OVR. Every attribute at cap = ${pr.cap}.</p>`
+ :`<p class="muted">Weighted raw <b>${pr.raw.toFixed(2)}</b> — next OVR at ${(pr.ovr+0.5).toFixed(1)}. About <b>${pr.corePts} core attribute point${pr.corePts===1?'':'s'}</b> gets you to ${pr.next} OVR (off-style would take ~${pr.offPts}).</p>
+ <p class="muted">⭐ Your ${esc(f.style)} core skills count <b>triple</b> toward OVR: <b>${pr.core.map(esc).join(' · ')}</b>. Same-group support skills count 1.5x, everything else 1x. Train your lane, OVR moves.</p>`}</div>`;}
 const attrGroupOf=attr=>Object.keys(ATTRS).find(g=>ATTRS[g].includes(attr))||null;
 const attrCapOf=f=>STYLES[f.style]?.cap||92;
 function phaseOf(f){const m=(Date.now()-new Date(f.createdAt))/ (30.44*864e5);
@@ -1355,8 +1394,8 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-founding-spots-clear';
-const MANUAL_UPDATED='December 24, 2026';
+const SITE_VERSION='2026-12-25-weighted-ovr-progress';
+const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -3166,7 +3205,7 @@ function betaClone(src){const c=JSON.parse(JSON.stringify(src));
 function betaPickOptions(){
  const fighters=db.fighters.filter(f=>!f.retired).sort((a,b)=>a.name.localeCompare(b.name));
  const opts=[...fighters.map(f=>({value:'f:'+f.id,
-   label:`${f.name} · ${f.division||''} · ${f.style||''} · OVR ${f.ovr??ovrOf(f.attrs||{})} · ${f.wins}-${f.losses}-${f.draws}`})),
+   label:`${f.name} · ${f.division||''} · ${f.style||''} · OVR ${ovrOf(f.attrs||{},f.style)} · ${f.wins}-${f.losses}-${f.draws}`})),
   ...WALKONS.map((w,i)=>({value:'w:'+i,label:`${w.name} (walk-on) · ${w.style} · OVR ${w.ovr}`}))];
  return opts.map(o=>`<option value="${o.value}">${esc(o.label)}</option>`).join('');}
 function betaResolvePick(token){
@@ -3900,8 +3939,9 @@ const server=http.createServer(async(req,res)=>{
    <p class="muted">Quick answers: <a href="/faq">FAQ</a> · Everything else: <a href="/hub">UVC Hub</a> · Discord: <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">join the server</a></p></div>
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles, and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
+   <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
    <p>You start independent at <b>The Local Gym</b> (2.5 stars, no cut taken). Founding Class is <b>30 fighters, 5 per division</b> — after that you join as a regular fighter with the same shot at everything except the badge. One free style reset per career.</p>`)}
-   ${ch('daily','2 · Daily Grind',`<p><b>Daily practice</b> resets 5:00 AM CT: streak + 2 FXP. <b>Training:</b> up to 3 sessions a day, you pick the exact attribute, +1 plus any camp/gym/sponsor/FXP bonuses stacked on top. At-cap attributes reject free — no session, credit or energy burned. Development credits: free players 1 every 6 hours.</p>
+   ${ch('daily','2 · Daily Grind',`<p><b>Daily practice</b> resets 5:00 AM CT: streak + 2 FXP. <b>Training:</b> up to 3 sessions a day, you pick the exact attribute (⭐ core skills are marked — they count triple toward OVR), +1 plus any camp/gym/sponsor/FXP bonuses stacked on top. The result line shows your OVR before → after and progress to the next OVR, so no session ever feels wasted. At-cap attributes reject free — no session, credit or energy burned. Development credits: free players 1 every 6 hours.</p>
    <p><b>Energy</b> is the only limiter: training costs energy, it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level). No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p>Cards run <b>fight by fight</b>, never all at once: approach locks 6:00 PM CT, first bell 8:00 PM CT, one official bout per fighter per week. Placement: Rep stake on the line first, then star power, then ranking. Main event last.</p>
@@ -4043,6 +4083,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${f.wins}-${f.losses}-${f.draws}</b><span>Record</span></div>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
+   ${ovrProgressHtml(f)}
    ${careerTimelineHtml(f)}
    <section class="card"><h2>🖼️ Fighter merch</h2><p>Pixel poster — <b>${money(merchPriceFor(f))}</b> purse coins at ${esc(repTier(f).name)} tier (star power sets the price). Split: 50% fighter, 25% gym treasury, 25% league. Sold: ${f.merchSales||0} · Fans ${f.fans||0} (peak ${f.peakFans||f.fans||0})</p>
    ${fighterOf(user)&&fighterOf(user).id!==f.id?`<form method="post" action="/merch/buy"><input type="hidden" name="fighterId" value="${f.id}"><button class="btn small">Buy ${esc(f.name)} poster (${money(merchPriceFor(f))})</button></form>`:'<p class="muted">Sign in with your fighter to buy. You cannot buy your own poster.</p>'}</section>
@@ -4387,7 +4428,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    for(const a of ALL_ATTRS)attrs[a]=Math.max(5,Math.min(99,attrs[a]));
    const founding=foundingCount(division)<5;
    const f={id:nid(),userId:user.id,name:(b.name||'Fighter').trim().slice(0,40),division,style,build:b.build||'Athletic',
-     height,reach,weight,attrs,ovr:ovrOf(attrs),wins:0,losses:0,draws:0,elo:1000,streak:0,fxp:0,purse:0,careerEarnings:0,
+     height,reach,weight,attrs,ovr:ovrOf(attrs,style),ovrRaw:ovrProgress(attrs,style).raw,wins:0,losses:0,draws:0,elo:1000,streak:0,fxp:0,purse:0,careerEarnings:0,
      gymId:1,founding,retired:false,pro:false,freeAgent:false,reputation:0,legacyRep:0,fans:0,peakFans:0,lastActiveAt:new Date().toISOString(),energy:100,energyUpdatedAt:Date.now(),credits:1,lastCreditAt:Date.now(),approach:{pace:'Balanced',range:'Mixed',grappling:'Opportunistic'},
      look:{skin:LOOK.skin.includes(b.skin)?b.skin:LOOK.skin[0],hairStyle:LOOK.hairStyle.includes(b.hairStyle)?b.hairStyle:'short',
        hairColor:LOOK.hairColor.includes(b.hairColor)?b.hairColor:LOOK.hairColor[0],kit:LOOK.kit.includes(b.kit)?b.kit:LOOK.kit[0],
@@ -4418,6 +4459,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
+   ${ovrProgressHtml(f)}
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
    <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🎄 Christmas Card · Fri Dec 25, 8:00 PM CT</h3><p class="muted"><b>${christmasCountdown()}</b> · Approach locks Dec 25, 6:00 PM CT. ${f.pro?'You are Pro — Regional walk-ons are for newcomers now.':regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
    <div class="card gold"><h3>${f.pro?'⬆️ Professional Fighter':'🥋 Regional Journey → Apply Pro'}</h3>
@@ -4461,9 +4503,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/walkon"><button class="btn red" ${f.pro||regUsed?'disabled':''}>${f.pro?'⬆️ Pro — no Regional walk-ons':regUsed?'✓ Regional done — resets '+regionalResetText():'🥊 Regional walk-on bout (1/day)'}</button></form>
    </div>
    <form method="post" action="/train" class="card"><h3>🏋️ Training (${trainLeft} sessions left today)</h3>
-   <p class="muted">Pick the exact attribute to build — training goes where you put it, not auto-assigned. +1 to your chosen attribute, plus +1 each for matching gym specialty, camp focus and sponsor${gymUpgradeLevel(gym,'equipment')>=2?' and +1 Training Equipment Lv'+gymUpgradeLevel(gym,'equipment')+' specialty boost':''}. Costs ${gymUpgradeLevel(gym,'equipment')>=3?8:gymUpgradeLevel(gym,'equipment')>=1?10:12} energy and 1 dev credit (you have ${f.credits||0}); no credit = +1 FXP instead. Cap for ${esc(f.style)}: ${attrCapOf(f)}.</p>
-   ${f.lastTraining?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b> ${f.lastTraining.gain?'+'+f.lastTraining.gain+' → '+f.lastTraining.value+'/'+attrCapOf(f)+(f.lastTraining.fxpBoost?' (incl. FXP training boost)':''):'(no dev credit, +1 FXP)'}.</p>`:''}
-   <label>Attribute to train<select name="attribute" required>${Object.entries(ATTRS).map(([g,list])=>`<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${f.attrs[a]>=attrCapOf(f)?'disabled':''}>${esc(a)} — ${f.attrs[a]}/${attrCapOf(f)}${f.attrs[a]>=attrCapOf(f)?' (at cap)':''}</option>`).join('')}</optgroup>`).join('')}</select></label>
+   <p class="muted">Pick the exact attribute to build — training goes where you put it, not auto-assigned. +1 to your chosen attribute, plus +1 each for matching gym specialty, camp focus and sponsor${gymUpgradeLevel(gym,'equipment')>=2?' and +1 Training Equipment Lv'+gymUpgradeLevel(gym,'equipment')+' specialty boost':''}. Costs ${gymUpgradeLevel(gym,'equipment')>=3?8:gymUpgradeLevel(gym,'equipment')>=1?10:12} energy and 1 dev credit (you have ${f.credits||0}); no credit = +1 FXP instead. Cap for ${esc(f.style)}: ${attrCapOf(f)}. ⭐ Core skills count <b>triple</b> toward OVR — train your lane and OVR moves.</p>
+   ${f.lastTraining?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b>${f.lastTraining.core?' ⭐ core (triple OVR weight)':''} ${f.lastTraining.gain?'+'+f.lastTraining.gain+' → '+f.lastTraining.value+'/'+attrCapOf(f)+(f.lastTraining.fxpBoost?' (incl. FXP training boost)':''):'(no dev credit, +1 FXP)'}${f.lastTraining.ovrAfter!=null?` · OVR <b>${f.lastTraining.ovrBefore} → ${f.lastTraining.ovrAfter}</b> (raw ${Number(f.lastTraining.ovrRawBefore).toFixed(2)} → ${Number(f.lastTraining.ovrRawAfter).toFixed(2)}${f.lastTraining.ovrNext?', '+f.lastTraining.ovrPct+'% to '+f.lastTraining.ovrNext+' OVR, ~'+f.lastTraining.corePtsToNext+' core pts to go':', maxed'})`:''}.</p>`:''}
+   <label>Attribute to train<select name="attribute" required>${Object.entries(ATTRS).map(([g,list])=>`<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${f.attrs[a]>=attrCapOf(f)?'disabled':''}>${ovrWeightOf(a,f.style)===3?'⭐ ':''}${esc(a)} — ${f.attrs[a]}/${attrCapOf(f)}${ovrWeightOf(a,f.style)===3?' · core x3 OVR':ovrWeightOf(a,f.style)===1.5?' · support x1.5 OVR':''}${f.attrs[a]>=attrCapOf(f)?' (at cap)':''}</option>`).join('')}</optgroup>`).join('')}</select></label>
    <button class="btn small" ${trainLeft<=0?'disabled':''}>Train chosen attribute</button></form>
    <form method="post" action="/approach" class="card"><h3>🎯 Fight approach</h3>
    <label>Pace<select name="pace">${['Patient','Balanced','Pressure'].map(o=>`<option ${f.approach?.pace===o?'selected':''}>${o}</option>`).join('')}</select></label>
@@ -4510,7 +4552,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   if(p==='/style-reset'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    if(f.styleResetUsed)return errPage(res,user,'Free style reset already used this career.','/dashboard');
    const b=await body(req);const style=ARCH[b.style]?b.style:f.style;
-   f.style=style;f.styleResetUsed=true;wire(`🔄 ${f.name} used their free style reset — now ${style}.`);await saveCritical();return redirect(res,'/dashboard');}
+   const oldOvrReset=ovrOf(f.attrs,f.style);f.style=style;f.styleResetUsed=true;recalcOvr(f);if(f.ovr!==oldOvrReset)discordEvent('ovr_raise',f,`${f.name} OVR ${oldOvrReset} -> ${f.ovr} (style reset to ${style})`,[],{oldOvr:oldOvrReset,newOvr:f.ovr,attribute:'style reset',nickname:nicknameFor(f)});wire(`🔄 ${f.name} used their free style reset — now ${style}.`);await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/edit-look'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    f.look={skin:LOOK.skin.includes(b.skin)?b.skin:f.look?.skin,hairStyle:LOOK.hairStyle.includes(b.hairStyle)?b.hairStyle:'short',hairColor:LOOK.hairColor.includes(b.hairColor)?b.hairColor:'#14141c',kit:LOOK.kit.includes(b.kit)?b.kit:'#c8102e',gloves:LOOK.gloves.includes(b.gloves)?b.gloves:'#111318',tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'};
    if(['Lean','Athletic','Powerful'].includes(b.build))f.build=b.build;await saveCritical();return redirect(res,'/dashboard');}
@@ -4559,6 +4601,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const group=attrGroupOf(target),cap=attrCapOf(f);
    if((f.attrs[target]??30)>=cap)return errPage(res,user,target+' is already at your '+f.style+' cap of '+cap+'. Pick another attribute — session not used.','/dashboard');
    const gym=gymOf(f),sponsorBoost=SPONSORS.some(sp=>sp.name===gym.sponsor&&sp.tendency===group)?1:0,equipLvl=gymUpgradeLevel(gym,'equipment'),specialtyBonus=(gymSpecialtyMatches(gym,group,target)?1+(equipLvl>=2?1:0):0)+(f.campFocus===group?1:0)+sponsorBoost;
+   const oldOvr=ovrOf(f.attrs,f.style),oldRaw=ovrRawOf(f.attrs,f.style); /* capture BEFORE gain */
    f.trainCount++;spendEnergy(f,equipLvl>=3?8:equipLvl>=1?10:12);
    let gain=0;
    let fxpBoost=0;
@@ -4566,8 +4609,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      if((f.fxpTrainingBoosts||0)>0){f.fxpTrainingBoosts--;fxpBoost=1;}
      f.attrs[target]=Math.min(cap,before+1+specialtyBonus+fxpBoost);gain=f.attrs[target]-before;}
    else f.fxp=(f.fxp||0)+1;
-   f.lastTraining={attribute:target,group,gain,value:f.attrs[target],cap,fxpBoost,at:new Date().toISOString()};touchActivity(f);
-   const oldOvr=f.ovr??ovrOf(f.attrs);f.ovr=ovrOf(f.attrs);
+   f.lastTraining={attribute:target,group,gain,value:f.attrs[target],cap,fxpBoost,core:ovrWeightOf(target,f.style)===3,at:new Date().toISOString()};touchActivity(f);
+   recalcOvr(f);const prAfter=ovrProgress(f.attrs,f.style);
+   Object.assign(f.lastTraining,{ovrBefore:oldOvr,ovrAfter:f.ovr,ovrRawBefore:Math.round(oldRaw*100)/100,ovrRawAfter:prAfter.raw,ovrPct:prAfter.pct,ovrNext:prAfter.next,corePtsToNext:prAfter.corePts});
    /* OVR raise -> Discord nickname sync only (Jay: names, not announcements).
       Bot PATCHes nick to "Fighter Name OVR"; no League Wire post. */
    if(f.ovr>oldOvr)discordEvent('ovr_raise',f,`${f.name} OVR ${oldOvr} -> ${f.ovr} (${target})`,[],{oldOvr,newOvr:f.ovr,attribute:target,nickname:nicknameFor(f)});
