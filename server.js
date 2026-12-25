@@ -1207,6 +1207,17 @@ function phaseOf(f){const m=(Date.now()-new Date(f.createdAt))/ (30.44*864e5);
  return f.retired?'Retired / Legacy':m<1.5?'The Climb':m<3.5?'The Peak':m<5?'The Craft':'The Farewell';}
 function stars(r){const full=Math.floor(r),half=r-full>=0.5;return '★'.repeat(full)+(half?'½':'')+'☆'.repeat(Math.max(0,5-full-(half?1:0)))+` ${Number(r).toFixed(1)}`;}
 function foundingCount(div){return db.fighters.filter(f=>f.founding&&f.division===div).length;}
+/* Founding spots, said plainly: the bar fills with spots TAKEN, and
+   OPEN always means a new fighter can still claim Founding Class in
+   that division. 0 taken is ALL SPOTS OPEN, never "taken up". */
+function foundingSpots(div){const taken=Math.min(5,foundingCount(div));return{taken,open:5-taken};}
+function foundingSpotsLabel(div){const{taken,open}=foundingSpots(div);
+ return taken===0?'0 taken · ALL 5 SPOTS OPEN':open===0?'5 taken · FULL · 0 open':taken+' taken · '+open+' OPEN';}
+function foundingRow(div){const{taken,open}=foundingSpots(div);
+ const note=taken===0?'No founding spots taken yet — all 5 are open to claim.':
+  open===0?'Founding Class is full here. New fighters join as regular fighters.':
+  open+' founding spot'+(open===1?'':'s')+' still open to claim.';
+ return `<div class="founding-row"><div class="founding-head"><span class="founding-div">${esc(div)}</span><b class="founding-count">${taken} taken · <span class="${open?'founding-open':'founding-full'}">${open===5?'ALL 5 SPOTS OPEN':open?open+' OPEN':'FULL · 0 open'}</span></b></div><div class="bar founding-bar" role="progressbar" aria-label="${esc(div)} founding spots taken" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${taken}"><i style="width:${taken*20}%" data-w="${taken*20}"></i></div><p class="founding-note">${note}</p></div>`;}
 const chip=(t,c='')=>`<span class="chip ${c}">${t}</span>`;
 const ovrRing=f=>`<div class="ovr-ring" style="--p:${f.ovr||43}"><div><b>${f.ovr||43}</b><br><span>OVR</span></div></div>`;
 const empty=(icon,title,sub,cta='')=>`<div class="empty"><div class="bigicon">${icon}</div><h3>${title}</h3><p class="muted">${sub}</p>${cta}</div>`;
@@ -1338,13 +1349,13 @@ function scoutHtml(f,user){
 function onboardSteps(){
  const slots=foundingSlotsLeft();
  return `<section class="onboard" aria-label="How to start">
-  <div class="founding-banner">👑 <b>${slots} Founding Class slots left</b><span>30 total · 5 per division</span></div>
+  <div class="founding-banner">👑 <b>${slots} Founding Class spots OPEN</b><span>30 total · 5 per division · open = still claimable</span></div>
   <ol class="onboard-steps">
    <li><i>1</i><div><h3>Sign in with Discord</h3><p>Tap the big Discord button. That is your account, no password to make.</p></div></li>
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-gym-season-tournament';
+const SITE_VERSION='2026-12-25-founding-spots-clear';
 const MANUAL_UPDATED='December 24, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -1503,6 +1514,20 @@ code{white-space:normal;overflow-wrap:anywhere}
  animation:confettiFall linear infinite}
 @keyframes confettiFall{0%{transform:translateY(-5vh) rotate(0)}100%{transform:translateY(115vh) rotate(720deg)}}
 @media(prefers-reduced-motion:reduce){.confetti{display:none}}
+/* Founding Class spots: division + taken/open on their own wrapped
+   line, bar full-width underneath, plain-English note below that.
+   No shared grid cells, no nowrap — text and bar cannot overlap. */
+.founding-legend{margin:.2rem 0 .6rem;color:var(--muted,#b9b9c9);line-height:1.45}
+.founding-row{display:block;padding:.65rem 0;border-bottom:1px solid rgba(255,255,255,.07);min-width:0}
+.founding-row:last-child{border-bottom:0}
+.founding-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.15rem .8rem;min-width:0}
+.founding-div{flex:1 1 10rem;min-width:0;overflow-wrap:break-word}
+.founding-count{flex:0 1 auto;min-width:0;text-align:right;white-space:normal;overflow-wrap:break-word;color:var(--gold2,#ffd34d)}
+.founding-open{color:#37e08b}
+.founding-full{color:#ff5a2a}
+.founding-bar{display:block;clear:both;width:100%;max-width:100%;margin:.45rem 0 .3rem}
+.founding-note{margin:0;color:var(--muted,#b9b9c9);font-size:.88rem;line-height:1.4;overflow-wrap:break-word}
+@media(max-width:899px){.founding-head{flex-direction:column;align-items:flex-start;gap:.1rem}.founding-count{text-align:left}}
 /* Christmas Card headline: short and catchy, never a detailed wall.
    Scales with the phone, wraps clean, subline carries the one detail. */
 .christmas-headline{font-size:clamp(1.7rem,7.5vw,2.7rem);line-height:1.05;text-transform:uppercase;letter-spacing:.02em;margin:.2rem 0;max-width:100%;overflow-wrap:break-word}
@@ -3576,8 +3601,8 @@ const server=http.createServer(async(req,res)=>{
     :`<div class="cta onboard-cta"><a class="btn discord huge" href="/auth/discord">Continue with Discord</a>
     <a class="btn ghost big" href="/signup">Sign up with email instead</a>
     <p class="cta-note">New here? Discord is the fastest way in. One tap, then create your fighter.</p></div>`}
-    <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${slotsLeft}">${slotsLeft}</b><span>Founding slots left</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms earned</span></div></div>
-    <div class="chips">${DIVISIONS.map(d=>chip(d+': '+Math.max(0,5-db.fighters.filter(f=>f.founding&&f.division===d).length)+'/5 founding left')).join('')}</div>
+    <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${slotsLeft}">${slotsLeft}</b><span>Founding spots OPEN</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms earned</span></div></div>
+    <div class="chips">${DIVISIONS.map(d=>chip(d+': '+foundingSpotsLabel(d))).join('')}</div>
     <div class="ticker"><span>🥋 Practice 5 AM CST</span><span>🎲 Showdown 11:30 AM &amp; 6 PM</span><span>🎄 Christmas Card Dec 25 · 8 PM CT</span><span>🏆 Top 4 earn gyms</span></div></div>
     <div><div class="versus"><div class="vs-card gold">${pixelSVG(jay,210)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
     <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,210)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
@@ -3593,7 +3618,7 @@ const server=http.createServer(async(req,res)=>{
     <div class="card feature"><h3>🥋 The Climb</h3><p>Daily practice resets 5 AM CST, 3 training sessions, energy +5%/hr, approach gameplans. Grind, don't spam fights.</p></div>
     <div class="card feature"><h3>🏟️ Invitational → Gyms</h3><p>Open-weight men's &amp; women's brackets. <b>Top 4 each earn a pro gym.</b> $20k show / $20k win.</p><a href="/league">How gyms are earned →</a></div>
     <div class="card feature"><h3>🎲 Showdown</h3><p>Discord live draft, 3 one-vs-one fights, real 10-9 judging, bet points, earn <b>FXP</b>.</p><a href="/showdown">How Showdown works →</a></div>
-    <div class="card feature"><h3>👑 Founding Class</h3>${DIVISIONS.map(d=>`<div class="slotrow"><span>${d}</span><b>${foundingCount(d)} of 5</b><div class="bar"><i data-w="${foundingCount(d)*20}"></i></div></div>`).join('')}</div>
+    <div class="card feature"><h3>👑 Founding Class — spots taken / open</h3><p class="founding-legend">5 founding spots per division. The bar fills as spots are <b>taken</b>. <b>OPEN</b> means you can still claim a founding spot in that division.</p>${DIVISIONS.map(foundingRow).join('')}</div>
    </section>
    <section class="card reveal"><div class="section-head" style="margin:0"><h2>📣 League Wire</h2><a href="/league">Full league →</a></div>${wireFeed(6)}</section>`));
   }
@@ -4187,7 +4212,7 @@ const server=http.createServer(async(req,res)=>{
   }
 
   /* auth */
-  if(p==='/signup'&&req.method==='GET')return send(res,200,layout('Join Free',user,`<div class="auth-split"><div class="auth-art">${pixelSVG({name:'Fighter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'wings'}},220)}<h2>Your fighter.<br>Your gym.<br>Your legacy.</h2><div class="chips">${chip('Founding class','gold')}${chip(foundingSlotsLeft()+' founding slots left','red')}</div></div><div class="card hero-card"><p class="eyebrow">Founding class open</p><h1>Join UVC</h1>
+  if(p==='/signup'&&req.method==='GET')return send(res,200,layout('Join Free',user,`<div class="auth-split"><div class="auth-art">${pixelSVG({name:'Fighter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'wings'}},220)}<h2>Your fighter.<br>Your gym.<br>Your legacy.</h2><div class="chips">${chip('Founding class','gold')}${chip(foundingSlotsLeft()+' founding spots OPEN','red')}</div></div><div class="card hero-card"><p class="eyebrow">Founding class open</p><h1>Join UVC</h1>
    ${onboardSteps()}
    <p><a class="btn discord huge" href="/auth/discord">Continue with Discord</a></p>
    <p class="cta-note">Fastest way in. No password to create.</p>
