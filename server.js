@@ -1320,7 +1320,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-celebration-ceremony';
+const SITE_VERSION='2026-12-24-christmas-headline';
 const MANUAL_UPDATED='December 24, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -1479,6 +1479,10 @@ code{white-space:normal;overflow-wrap:anywhere}
  animation:confettiFall linear infinite}
 @keyframes confettiFall{0%{transform:translateY(-5vh) rotate(0)}100%{transform:translateY(115vh) rotate(720deg)}}
 @media(prefers-reduced-motion:reduce){.confetti{display:none}}
+/* Christmas Card headline: short and catchy, never a detailed wall.
+   Scales with the phone, wraps clean, subline carries the one detail. */
+.christmas-headline{font-size:clamp(1.7rem,7.5vw,2.7rem);line-height:1.05;text-transform:uppercase;letter-spacing:.02em;margin:.2rem 0;max-width:100%;overflow-wrap:break-word}
+.christmas-sub{font-size:1.05rem;font-weight:700;color:#f5c542;margin:.35rem 0 .8rem;max-width:100%;overflow-wrap:break-word}
 /* Clean primary nav, same five everywhere: desktop top bar and mobile
    bottom bar are Home / Fighter / Card / UVC Hub / Callouts only.
    Every extra tab lives inside UVC Hub. */
@@ -2740,7 +2744,12 @@ const BRACKET_CSS=`<style>
 .bt-mini .bt{min-width:640px;gap:1.6rem}
 .bt-mini .bt-match::after{right:-1.6rem;width:1.6rem}
 .bt-mini .bt-col:not(:first-child) .bt-match::before{left:-1.6rem;width:1.6rem}
-@media(max-width:760px){.bt,.bt-mini .bt{min-width:0;flex-direction:column;gap:1.4rem}
+@media(max-width:760px){.bt-wrap{overflow-x:hidden;padding:.5rem 0 1rem}
+.bt,.bt-mini .bt{min-width:0!important;width:100%;max-width:100%;flex-direction:column;gap:1.4rem}
+.bt-col{min-width:0;max-width:100%}
+.bt-match{max-width:100%;overflow-wrap:break-word}
+.bt-slot{overflow-wrap:break-word}
+.bt-col>h3{font-size:1rem;overflow-wrap:break-word}
 .bt-match::after{right:auto;left:50%;top:auto;bottom:-1.4rem;width:0;height:1.4rem;border-top:0;border-left:2px solid rgba(245,197,66,.65)}
 .bt-col:not(:first-child) .bt-match::before{display:none}
 .bt-col{gap:.8rem}}
@@ -2864,10 +2873,10 @@ function bracketTreeHtml(brIn,mini=false,user=null){const br=brIn||bracketPrevie
   ${fighter(null,br.bye.id,br.bye.name)}
   <div class="bt-result">${br.bye.gifted?'🏟️ Gym gifted.':'No fight needed tonight — gifted the '+ordinal(gymTotal)+' gym when the card completes.'}</div></div>`:'';
  const ms=br.matches||[];
- return `${BRACKET_CSS}<div class="bt-wrap ${mini?'bt-mini':''}"><div class="bt" style="min-width:${mini?520:760}px">
-  <div class="bt-col"><h3>🎄 Christmas Card — ${br.matchCount??ms.length} match${(br.matchCount??ms.length)===1?'':'es'}${br.bye?' + bye':''} · ${br.gymCount??(ms.length+(br.bye?1:0))} gyms</h3>
+ return `${BRACKET_CSS}<div class="bt-wrap ${mini?'bt-mini':''}"><div class="bt">
+  <div class="bt-col"><h3>🥊 ${br.matchCount??ms.length} fight${(br.matchCount??ms.length)===1?'':'s'}${br.bye?' + bye':''} · win = gym</h3>
   ${ms.map(match).join('')}${byeHtml}${!ms.length&&!br.bye?'<p class="muted">Card forms once fighters sign.</p>':''}</div></div></div>
- <p class="muted">${jayCardText(br)}. 🔥 Accepted callouts seed first, that smoke is booked together. Then ranking + weight class. <b>Placement:</b> higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. <b>${br.winnerCount??gymTotal} winners, ${gymTotal} gyms:</b> every winner is gifted a gym of their own to brand. No champion crowned.</p>`;}
+ <p class="muted">🔥 Smoke first. Rankings fill the rest. Rep on the line sets the order — main event last. No champion. Just keys. 🔑</p>`;}
 
 function bracketMatchHtml(m){
  const A=db.fighters.find(f=>f.id===m.aId),B=db.fighters.find(f=>f.id===m.bId);
@@ -3374,13 +3383,13 @@ const server=http.createServer(async(req,res)=>{
    ${br&&nextBracketMatch(br)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next (5-min countdown)</button></form>
    <form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(br).slot)}</button></form>`:''}
    ${br?.status==='complete'?'<p>✅ Christmas Card complete. Winners gifted gyms — '+(br.winnerCount||br.gymCount||'')+' winners, '+(br.gymCount||'')+' gyms.'+(br.proTransitionAt?' All participants are Pro; losers are in the silent auction pool.':'')+'</p>':''}${br?.status==='complete'&&!br.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition (all Pro, losers to silent auction)</button></form>':''}</div>`:'';
-   if(!br)return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${sum.totalSigned} signed · ${sum.fighterCount} on the card · ranking seeds · weight class where possible</p><h1>🎄 Christmas Card — ${sum.winnerCount} Winners, ${sum.gymCount} Gyms</h1>
+   if(!br)return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${sum.totalSigned} signed · ${sum.fighterCount} on the card · ranking seeds · weight class where possible</p><h1 class="christmas-headline">🎄 Christmas Card<br>${sum.winnerCount} Winners · ${sum.gymCount} Gyms</h1><p class="christmas-sub">${sum.substitution?'🔁 David Pearcy in Jay\'s spot. ':sum.jayIn?'🥊 Jay is in. ':''}Win, take the keys. 🔑</p>
    <p><b>${christmasCountdown()}</b></p>
    <p class="lead">One night, fight by fight Christmas Day. ${jayCardText(sum)}. 🔥 Accepted callouts seed first, that smoke is booked together, then ranking by Elo + weight class. Placement: higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. Weight classes kept where possible; open weight only where unavoidable.</p>
    <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo, Color and your elected Specialty, no $75k gate.${sum.bye?' Odd field: the bye is the '+ordinal(sum.gymCount)+' gym recipient.':''} There is <b>no belt and no champion crowned</b>.</p>
    ${bracketTreeHtml(null,false,user)}${adminHtml||'<p class="muted">Bracket seeds once Admin/Founder builds it.</p>'}</div>`));
    const semiNames=(br.giftedGymIds||br.semifinalistIds||[]).map(id=>db.fighters.find(f=>f.id===id)?.name).filter(Boolean);
-   return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${br.fighterCount||sum.fighterCount} fighters · ranking seeds · ${esc(br.status)}</p><h1>🎄 Christmas Card — ${sum.winnerCount} Winners, ${sum.gymCount} Gyms</h1>
+   return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${br.fighterCount||sum.fighterCount} fighters · ranking seeds · ${esc(br.status)}</p><h1 class="christmas-headline">🎄 Christmas Card<br>${sum.winnerCount} Winners · ${sum.gymCount} Gyms</h1><p class="christmas-sub">${sum.substitution?'🔁 David Pearcy in Jay\'s spot. ':sum.jayIn?'🥊 Jay is in. ':''}Win, take the keys. 🔑</p>
    <p><b>${christmasCountdown()}</b></p>
    <p class="lead">One night, Christmas Fri Dec 25, first bell 8:00 PM CT, fight by fight. ${jayCardText(sum)}. 🔥 Accepted callouts seeded first, then ranking + weight class; open weight only where unavoidable. Placement by total callout Rep on the line — higher Rep, higher placement, main event last; ranking breaks Rep ties.</p>
    <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo, Color and your elected Specialty, no $75k gate.${br.bye?' Odd field: <b>'+esc(br.bye.name)+'</b> has the bye and is the '+ordinal(sum.gymCount)+' gym recipient.':''} <b>No belt, no champion crowned.</b></p>
@@ -3393,7 +3402,7 @@ const server=http.createServer(async(req,res)=>{
       nextAt:br.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/bracket-announce-next',
       runAction:'/admin/bracket-run-next',runLabel:nx?.slot,doneText:'Christmas Card complete — '+sum.winnerCount+' winners, '+sum.gymCount+' gyms gifted.'});})()}
    ${adminHtml}
-   <h2 class="page-title">🎄 Christmas Card — ${sum.winnerCount} winners, ${sum.gymCount} gyms</h2>${bracketTreeHtml(br,false,user)}`));
+   <h2 class="christmas-headline">🎄 Christmas Card<br>${sum.winnerCount} Winners · ${sum.gymCount} Gyms</h2>${bracketTreeHtml(br,false,user)}`));
   }
 
   if(p==='/card'){
@@ -3412,7 +3421,7 @@ const server=http.createServer(async(req,res)=>{
      return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
       nextAt:card.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/card-announce-next',
       runAction:'/admin/card-run-next',runLabel:nx?.slot,doneText:'Card complete. Every replay is above.'}):'';})()}
-   ${cardHtml}${gymHtml}<div class="card gold"><h2>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · ${jayCardText(christmasCardSummary())}, 🔥 accepted callouts first, then ranking + weight class</h2>${bracketTreeHtml(db.bracket,true,user)}<p><a class="btn" href="/bracket">View full card</a></p></div></div>`));
+   ${cardHtml}${gymHtml}<div class="card gold"><h2 class="christmas-headline">🎄 Christmas Card<br>${christmasCardSummary().winnerCount} Winners · ${christmasCardSummary().gymCount} Gyms</h2><p class="christmas-sub">${christmasCardSummary().substitution?'🔁 David Pearcy in Jay\'s spot. ':christmasCardSummary().jayIn?'🥊 Jay is in. ':''}Win, take the keys. 🔑</p>${bracketTreeHtml(db.bracket,true,user)}<p><a class="btn" href="/bracket">View full card</a></p></div></div>`));
   }
 
   if(p==='/callouts'&&req.method==='GET'){
