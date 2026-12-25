@@ -75,7 +75,7 @@ gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull',
 
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
-bouts:[],applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
+bouts:[],betaTests:[],applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
 audit:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false};
@@ -238,7 +238,7 @@ async function initDB(){
   console.log('DB: JSON file at',DB_PATH);
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.betaTests=db.betaTests||[];db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -1191,7 +1191,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-fight-viewing';
+const SITE_VERSION='2026-12-24-beta-fight-tests';
 const MANUAL_UPDATED='December 24, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -2803,7 +2803,7 @@ function nextFightHtml(){
  const b=db.fighters.find(f=>f.id===nx.bId)?.name||nx.bName||'TBA';
  const at=(br&&nextBracketMatch(br)?br.nextFightAt:card?.nextFightAt)||null;
  return `<div class="next-fight"><b>⏭️ Next up: ${esc(nx.slot)} — ${esc(a)} vs ${esc(b)}</b>${at?` <span class="uvc-countdown" data-at="${esc(at)}">--:--</span><script>(function(){var el=document.currentScript.previousElementSibling;var t=new Date(el.dataset.at).getTime();function tick(){var d=Math.max(0,t-Date.now());el.textContent=d<=0?'· NOW — first bell!':'· in '+Math.floor(d/60000)+':'+String(Math.floor(d%60000/1000)).padStart(2,'0');if(d>0)setTimeout(tick,500);}tick();})();</script>`:' <span class="muted">· countdown starts when Admin announces it</span>'} <a class="btn small" href="/card">Card tab</a></div>`;}
-function boutPage(user,title,summary,r,me,opp){
+function boutPage(user,title,summary,r,me,opp,opts={}){
  const meName=typeof me==='string'?me:me.name,oppName=typeof opp==='string'?opp:opp.name;
  const meF=typeof me==='string'?{name:me}:me,oppF=typeof opp==='string'?{name:opp}:opp;
  const statRow=(label,i)=>{const a=r.stats?.[0],b=r.stats?.[1];if(!a||!b)return'';
@@ -2817,6 +2817,7 @@ function boutPage(user,title,summary,r,me,opp){
   <tr><td><b>${r.stats[0].kd}</b></td><th>Knockdowns</th><td><b>${r.stats[1].kd}</b></td></tr>`:'';
  const replayData=JSON.stringify(r.events||[]).replace(/</g,'\\u003c');
  return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(meName)} vs ${esc(oppName)}</h1>
+ ${opts.beta?`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — never shared public · no record, purse, Rep, wire or Discord</b></p>`:''}
  <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. Result, scorecards and stats stay hidden until you finish or open the spoiler. Three independent judges, 10-Point Must: only 10-9, 10-8 or 10-7 — no even rounds. Plan A effective striking/grappling first, then aggressiveness, then control; a knockdown is damage only, never automatic 10-8.</p>
  ${walkoutHtml(meF,oppF)}${taleTapeHtml(meF,oppF)}
  ${r.events&&r.events.length?`<section class="replay" id="fightReplay">
@@ -2924,7 +2925,7 @@ function boutPage(user,title,summary,r,me,opp){
  speedEl.addEventListener('change',function(){if(timer){clearTimeout(timer);timer=setTimeout(step,1400/parseFloat(speedEl.value));}});
  paintHud();
  })();</script>`:'<p class="muted" style="text-align:center">Replay was not recorded for this older bout — result summary and scorecards below.</p>'}
- ${reactHtml('replay:'+(r.boutId||'live'),user,r.boutId?'/replay/'+r.boutId:'/card')}${nextFightHtml()}
+ ${opts.beta?'':reactHtml('replay:'+(r.boutId||'live'),user,r.boutId?'/replay/'+r.boutId:'/card')+nextFightHtml()}
  <details id="rpSpoiler"><summary><b>🏁 Result, scorecards &amp; stats (spoiler — opens when replay finishes)</b></summary>
  <p><b>${esc(summary)}</b></p>
  ${Array.isArray(r.scorecards)&&r.scorecards.length===3?`<h2>🧑‍⚖️ Official scorecards</h2>
@@ -2941,8 +2942,73 @@ function boutPage(user,title,summary,r,me,opp){
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
- </details><p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/bracket">Bracket</a> <a class="btn ghost" href="/dashboard">My fighter</a></p></div>`);
+ </details>${opts.beta?`<p><a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/bracket">Bracket</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
 }
+
+/* ---------- Private beta fight tests (Control Room only) ----------
+   Jay previews the broadcast fight experience before a card rolls:
+   pick any two fighters (or Regional walk-ons), sim the full bout,
+   watch the exact broadcast replay. QUARANTINED: the sim runs on
+   deep clones at full energy and the result is stored ONLY in
+   db.betaTests — never db.bouts. No record/Elo/purse/Rep/Fans/FXP/
+   energy changes, no League Wire, no Discord event, no predictions
+   or reactions. The replay route is Admin/Founder only, tests are
+   labeled BETA TEST — PRIVATE, capped at the last 25, deletable. */
+const BETA_TEST_LABEL='🧪 BETA TEST — PRIVATE';
+function betaClone(src){const c=JSON.parse(JSON.stringify(src));
+ delete c.userId;c.energy=100;c.energyUpdatedAt=Date.now();return c;}
+function betaPickOptions(){
+ const fighters=db.fighters.filter(f=>!f.retired).sort((a,b)=>a.name.localeCompare(b.name));
+ const opts=[...fighters.map(f=>({value:'f:'+f.id,
+   label:`${f.name} · ${f.division||''} · ${f.style||''} · OVR ${f.ovr??ovrOf(f.attrs||{})} · ${f.wins}-${f.losses}-${f.draws}`})),
+  ...WALKONS.map((w,i)=>({value:'w:'+i,label:`${w.name} (walk-on) · ${w.style} · OVR ${w.ovr}`}))];
+ return opts.map(o=>`<option value="${o.value}">${esc(o.label)}</option>`).join('');}
+function betaResolvePick(token){
+ const m=String(token||'').match(/^([fw]):(\d+)$/);if(!m)return null;
+ if(m[1]==='f'){const f=db.fighters.find(x=>x.id===+m[2]&&!x.retired);
+  return f?{clone:betaClone(f),fighterId:f.id,walkon:false}:null;}
+ const w=WALKONS[+m[2]];if(!w)return null;
+ const c=betaClone(w);c.division='Regional walk-on';
+ c.approach={pace:'Balanced',range:'Mixed',grappling:'Opportunistic'};
+ return{clone:c,fighterId:null,walkon:true};}
+function betaSummary(a,b,r){
+ const finishTxt=r.finish?` · ${r.finish.method} R${r.finish.round} ${clockFmt(r.finish.clock)}`
+  :` · ${decisionText(r)}`;
+ const winner=r.winner==='me'?a:r.winner==='opp'?b:null;
+ return winner?`${winner.name} def. ${winner===a?b.name:a.name}${finishTxt} — scorecards ${scorecardsText(r)}`
+  :`Draw — ${a.name} vs ${b.name}${finishTxt} — scorecards ${scorecardsText(r)}`;}
+function runBetaTest(aToken,bToken,actor){
+ const A=betaResolvePick(aToken),B=betaResolvePick(bToken);
+ if(!A||!B)return{error:'Pick two fighters (or walk-ons) for the beta test.'};
+ if(A.fighterId&&A.fighterId===B.fighterId)
+  return{error:'A fighter cannot beta-test against themselves. Pick two different fighters.'};
+ const r=simBout(A.clone,B.clone);
+ const test={id:nid(),beta:true,private:true,label:BETA_TEST_LABEL,
+  aId:A.fighterId,bId:B.fighterId,aWalkon:A.walkon,bWalkon:B.walkon,
+  aName:A.clone.name,bName:B.clone.name,
+  aSnapshot:A.clone,bSnapshot:B.clone,
+  summary:betaSummary(A.clone,B.clone,r),
+  winner:r.winner,method:r.method,finish:r.finish||null,
+  rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,
+  decision:r.decision||null,deductions:r.deductions||[],
+  stats:r.stats||null,events:r.events||[],
+  createdBy:actor||'Admin/Founder',at:new Date().toISOString()};
+ db.betaTests=db.betaTests||[];db.betaTests.unshift(test);
+ db.betaTests=db.betaTests.slice(0,25);
+ audit(actor||'admin','beta fight test '+test.aName+' vs '+test.bName+' (private, no record)');
+ return{test};}
+function betaTestCardHtml(){
+ const list=db.betaTests||[];
+ return `<div class="card gold"><h3>${BETA_TEST_LABEL} — fight preview</h3>
+ <p class="muted">Preview the full broadcast fight experience before tomorrow rolls. Pick any two fighters or Regional walk-ons and sim it here. <b>Private:</b> never shared public, no League Wire, no Discord post — only you can open these replays. <b>Quarantined:</b> records, Elo, purse, Rep, Fans, FXP and energy do not move; the sim runs on clones at full energy.</p>
+ <form method="post" action="/admin/beta-test" class="form">
+ <label>Fighter A<select name="a">${betaPickOptions()}</select></label>
+ <label>Fighter B<select name="b">${betaPickOptions()}</select></label>
+ <button class="btn red">🧪 Run private beta test</button></form>
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
+ ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
+ </div>`;}
 
 /* Gym Rep = brand trust (0.5-5 stars, half-star steps). Earned from
    roster wins, star power (Rep), audience (Fans), facilities and
@@ -3477,6 +3543,15 @@ const server=http.createServer(async(req,res)=>{
   }
 
 
+  if(p.startsWith('/admin/beta-test/')&&req.method==='GET'){
+   if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Beta test',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">Beta fight tests are private to the Control Room and are never shared public.</p></div>'));
+   const t=(db.betaTests||[]).find(x=>x.id===+p.split('/')[3]);
+   if(!t)return errPage(res,user,'That beta test was not found. It may have been deleted.','/admin');
+   const r={rounds:t.rounds||[],total:t.total||[0,0],scorecards:t.scorecards||null,decision:t.decision||null,deductions:t.deductions||[],finish:t.finish||null,stats:t.stats||null,events:t.events||[],winner:t.winner,method:t.method,boutId:null};
+   return send(res,200,boutPage(user,BETA_TEST_LABEL+' · '+(t.at?new Date(t.at).toLocaleString():''),
+    t.summary||'Beta test result',r,t.aSnapshot||{name:t.aName},t.bSnapshot||{name:t.bName},
+    {beta:true,betaId:t.id}));
+  }
   if(p.startsWith('/replay/')&&req.method==='GET'){
    const b=db.bouts.find(x=>x.id===+p.split('/')[2]);
    if(!b)return errPage(res,user,'That fight replay was not found. It may predate fight history.','/league');
@@ -4177,6 +4252,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${substitutionFormHtml()}
    ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next</button></form><form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(db.bracket).slot)}</button></form>`:''}
    ${db.bracket?.status==='complete'&&!db.bracket.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition</button></form>':''}</div>
+   ${betaTestCardHtml()}
    ${revise1010CardHtml()}
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
    <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form>
@@ -4196,8 +4272,21 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="card"><h2>Audit log</h2>${db.audit.slice(-12).reverse().map(a=>`<p class="wire">${esc(a.at.slice(0,16).replace('T',' '))} · ${esc(a.actor)} · ${esc(a.action)}</p>`).join('')||'<p class="muted">Empty.</p>'}</div>`));
   }
   if(p.startsWith('/admin/')&&req.method==='POST'){
-   if(!user.isAdmin)return send(res,403,layout('Admin',user,'<h1>Admin only</h1>'));
+   if(!user?.isAdmin)return send(res,403,layout('Admin',user,'<h1>Admin only</h1>'));
    const b=await body(req);
+   if(p==='/admin/beta-test'){
+     const out=runBetaTest(b.a,b.b,user.email);
+     if(out.error)return errPage(res,user,out.error,'/admin');
+     await saveCritical();return redirect(res,'/admin/beta-test/'+out.test.id);}
+   if(p==='/admin/beta-test-delete'){
+     const before=(db.betaTests||[]).length;
+     db.betaTests=(db.betaTests||[]).filter(x=>x.id!==+b.id);
+     if(db.betaTests.length!==before)audit(user.email,'deleted beta fight test '+b.id);
+     await saveCritical();return redirect(res,'/admin');}
+   if(p==='/admin/beta-test-clear'){
+     const n=(db.betaTests||[]).length;db.betaTests=[];
+     if(n)audit(user.email,'deleted all beta fight tests ('+n+')');
+     await saveCritical();return redirect(res,'/admin');}
    if(p==='/admin/restore-james-devon-callout'){
      if(!isAdminUser(user))return send(res,403,layout('Admin',user,'<h1>Admin/Founder only</h1>'));
      if(db.settings.jamesDevonCalloutRestoredAt)return errPage(res,user,'Already restored — James Carpenter vs Devon callout was corrected once. Nothing changed.','/callouts');
