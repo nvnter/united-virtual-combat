@@ -352,20 +352,74 @@ const gymRoleName=g=>g&&!g.local?`${String(g.logo||'🏟️').trim()||'🏟️'}
 const claimedGyms=()=>(db.gyms||[]).filter(g=>!g.local&&g.ownerFighterId);
 function gymMembershipFor(f){
  if(!f)return null;
+ /* Retirement ends a signed roster spot (gym role comes off), but gym
+    ownership survives retirement/remake, so a retired owner keeps
+    Gym Owner / Head Coach / gym role until they delegate. */
  return claimedGyms().find(g=>g.ownerFighterId===f.id
-  ||(f.gymId===g.id&&f.contract&&f.contract.gymId===g.id
+  ||(!f.retired&&f.gymId===g.id&&f.contract&&f.contract.gymId===g.id
    &&!['expired','completed','owner'].includes(f.contract.status)
    &&(f.contract.fightsLeft??f.contract.fights??1)>0))||null;}
 const gymRoleDefs=()=>claimedGyms().map(g=>({gymId:g.id,name:g.name,logo:g.logo||'🏟️',
  color:g.color||'#f5c542',role:gymRoleName(g),ownerFighterId:g.ownerFighterId}));
+const PHASE_ROLES=['The Climb','The Peak','The Craft','The Farewell'];
 function removeRolesFor(f){
  if(!f)return[];
  const out=[];
- if(f.pro)out.push('Regional Fighter','Local Gym Independent');
+ const isOwner=(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id);
+ if(f.retired){
+  /* Retired = legacy only: active competitive roles come off. Owner
+     roles stay only for a retired gym owner (ownership survives). */
+  out.push('Pro Fighter','Regional Fighter','Local Gym Independent',
+   'Invitational Semifinalist','Gym Owner Eligible',f.division,...PHASE_ROLES);
+  if(!isOwner)out.push('Gym Owner','Head Coach');
+ }else{
+  out.push('Retired / Legacy');
+  if(f.pro)out.push('Regional Fighter','Local Gym Independent');
+  else out.push('Pro Fighter');
+  for(const ph of PHASE_ROLES)if(ph!==phaseOf(f))out.push(ph);
+  if(!isOwner)out.push('Gym Owner','Head Coach');
+ }
  const mine=gymMembershipFor(f);
  for(const g of claimedGyms())if(!mine||g.id!==mine.id)out.push(gymRoleName(g));
- if((db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id))out.push('Gym Owner Eligible');
+ if(isOwner)out.push('Gym Owner Eligible');
  return [...new Set(out.filter(Boolean))];}
+/* Fighter-log counts (Jay, Dec 25: 13 -> 12 check). /version fighters
+   has always meant ACTIVE (non-retired), so a retirement drops it by
+   one while the fighter log still holds the retired fighter. Expose
+   total/active/retired + accounts with no active fighter everywhere
+   the count is reported, so a drop is diagnosable at a glance:
+   total steady + retired up = retirement; total down = data loss. */
+function fighterCounts(){
+ const fighters=db.fighters||[],users=db.users||[];
+ const active=fighters.filter(f=>!f.retired),retired=fighters.filter(f=>f.retired);
+ const activeUserIds=new Set(active.map(f=>f.userId));
+ const byDiscord={};
+ for(const f of active){const u=users.find(x=>x.id===f.userId);
+  const d=(u?.discord||'').toLowerCase();if(d)byDiscord[d]=(byDiscord[d]||0)+1;}
+ return{users:users.length,fighters:active.length,fightersActive:active.length,
+  fightersTotal:fighters.length,fightersRetired:retired.length,
+  retiredFighters:retired.map(f=>f.name),
+  usersWithoutActiveFighter:users.filter(u=>!activeUserIds.has(u.id)).length,
+  duplicateActiveDiscord:Object.keys(byDiscord).filter(d=>byDiscord[d]>1)};}
+/* One canonical role row per Discord account. A retired fighter and
+   their next-generation remake share one Discord; sending both rows
+   made the bot grant/strip against itself. Active fighter wins;
+   retired row only when the account has no active fighter. */
+function botRoleRows(){
+ const byUser=new Map();
+ for(const f of db.fighters||[]){
+  const prev=byUser.get(f.userId);
+  if(!prev||(prev.retired&&!f.retired)
+   ||(!!prev.retired===!!f.retired&&String(f.retiredAt||'')>String(prev.retiredAt||'')))
+   byUser.set(f.userId,f);}
+ return [...byUser.values()].map(f=>{const u=db.users.find(x=>x.id===f.userId);
+  const gym=gymMembershipFor(f);
+  return{discord:u?.discord||null,fighter:f.name,fighterId:f.id,ovr:f.ovr,
+   nickname:nicknameFor(f),status:f.retired?'retired':'active',pro:!!f.pro,
+   retiredAt:f.retiredAt||null,
+   retiredFighters:(db.fighters||[]).filter(x=>x.userId===f.userId&&x.retired&&x.id!==f.id).map(x=>x.name),
+   gym:gym?{gymId:gym.id,name:gym.name,logo:gym.logo||'🏟️',color:gym.color||'#f5c542',role:gymRoleName(gym)}:null,
+   roles:rolesFor(f,u),removeRoles:removeRolesFor(f)};}).filter(r=>r.discord);}
 function discordEvent(type,f,text,extraRoles=[],extra={}){
  const u=db.users.find(x=>x.id===f.userId);
  const roles=(type==='fight_result'||type==='ovr_raise')?[]:[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
@@ -2622,7 +2676,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-gym-discord-roles';
+const SITE_VERSION='2026-12-25-role-reverify-5min';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -5041,18 +5095,27 @@ function standingsPageHtml(user){
 
 /* ---------- bot sync API + earned roles ---------- */
 function rolesFor(f,u){
+ const isOwner=db.gyms.some(g=>!g.local&&g.ownerFighterId===f.id);
+ if(f.retired){
+  /* Legacy set only — no Pro/Regional/division/phase/contract roles.
+     Retired owner keeps owner roles + gym role (ownership survives). */
+  const roles=['Fighter','Retired / Legacy'];
+  if(f.founding)roles.push('Founding Class');
+  if(u&&isAdminUser(u))roles.push('Admin/Founder');
+  if(isOwner)roles.push('Gym Owner','Head Coach');
+  const gymRole=gymRoleName(gymMembershipFor(f));
+  if(gymRole)roles.push(gymRole);
+  return [...new Set(roles)];}
  const roles=['Fighter',f.division,phaseOf(f)];
  if(f.founding)roles.push('Founding Class');
  if(u&&isAdminUser(u))roles.push('Admin/Founder');
  if(f.pro)roles.push('Pro Fighter');
  else{roles.push('Regional Fighter');if(f.gymId===1)roles.push('Local Gym Independent');}
  if(f.gymEarned)roles.push('Invitational Semifinalist');
- const isOwner=db.gyms.some(g=>!g.local&&g.ownerFighterId===f.id);
  if(f.gymEligible&&!isOwner)roles.push('Gym Owner Eligible');
  if(isOwner)roles.push('Gym Owner','Head Coach');
  const gymRole=gymRoleName(gymMembershipFor(f));
  if(gymRole)roles.push(gymRole);
- if(f.retired)roles.push('Retired / Legacy');
  return [...new Set(roles)];
 }
 const json=(res,code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
@@ -5085,12 +5148,19 @@ const server=http.createServer(async(req,res)=>{
      return json(res,200,{poolMode:'active-fighters-only',fighters:db.fighters.filter(f=>!f.retired).map(poolEntry).filter(f=>f.status==='active'),at:new Date().toISOString()});
    if(p==='/api/bot/card'&&req.method==='GET')
      return json(res,200,upcomingCardPayload());
-   if(p==='/api/bot/roles'&&req.method==='GET')
-     return json(res,200,{gymRoles:gymRoleDefs(),roles:db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);
-       const gym=gymMembershipFor(f);
-       return{discord:u?.discord||null,fighter:f.name,ovr:f.ovr,nickname:nicknameFor(f),status:f.retired?'retired':'active',pro:!!f.pro,
-        gym:gym?{gymId:gym.id,name:gym.name,logo:gym.logo||'🏟️',color:gym.color||'#f5c542',role:gymRoleName(gym)}:null,
-        roles:rolesFor(f,u),removeRoles:removeRolesFor(f)};}).filter(r=>r.discord)});
+   if(p==='/api/bot/roles'&&req.method==='GET'){
+     /* Light 5-minute reverify: canonical payload + hash/ETag. Bot
+        sends If-None-Match; unchanged desired state = 304, bot
+        reuses its cached payload and still re-reads Discord member
+        roles to catch manual drift. No payload rebuild cost beyond
+        the hash, no writes either side when nothing changed. */
+     const payload={counts:fighterCounts(),gymRoles:gymRoleDefs(),roles:botRoleRows()};
+     const hash=crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0,32);
+     const etag='"'+hash+'"';
+     if((req.headers['if-none-match']||'')===etag){
+       res.writeHead(304,{ETag:etag,'Cache-Control':'private,max-age=300'});return res.end();}
+     res.writeHead(200,{'Content-Type':'application/json',ETag:etag,'Cache-Control':'private,max-age=300'});
+     return res.end(JSON.stringify({hash,etag,...payload,at:new Date().toISOString()}));}
    if(p==='/api/bot/fxp'&&req.method==='POST'){
      const b=await jsonBody(req),key=String(b.idempotencyKey||b.key||'');
      if(!key)return json(res,400,{error:'idempotencyKey required'});
@@ -5139,8 +5209,8 @@ const server=http.createServer(async(req,res)=>{
    audit(user.email,'backup export');saveDB();await flushDrive(5000);
    res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':`attachment; filename="uvc-backup-${new Date().toISOString().slice(0,10)}.json"`});
    return res.end(JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:db.schemaVersion||2,db},null,2));}
-  if(p==='/version'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({version:SITE_VERSION,users:db.users.length,fighters:db.fighters.filter(f=>!f.retired).length}));}
-  if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,users:db.users.length,fighters:db.fighters.filter(f=>!f.retired).length,gyms:db.gyms.length,db:dbKind(),driveSync:driveConfigured()?{configured:true,space:driveSync.space,lastOk:driveSync.lastOk,lastAttempt:driveSync.lastAttempt,error:driveSync.error,pending:driveSync.pending||driveUploading,blocked:driveSync.blocked}:{configured:false}}));}
+  if(p==='/version'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({version:SITE_VERSION,...fighterCounts()}));}
+  if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,...fighterCounts(),gyms:db.gyms.length,db:dbKind(),driveSync:driveConfigured()?{configured:true,space:driveSync.space,lastOk:driveSync.lastOk,lastAttempt:driveSync.lastAttempt,error:driveSync.error,pending:driveSync.pending||driveUploading,blocked:driveSync.blocked}:{configured:false}}));}
 
   if(p==='/'&&req.method==='GET'){
    const jay=db.fighters.find(f=>f.name==='Jay Spacely')||{name:'Jay Spacely',division:"Men's Lightweight",style:'Hybrid/Counter',build:'Powerful',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}};
@@ -5518,6 +5588,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
+   <p><b>Discord roles re-verify every 5 minutes</b> against the fighter log (light cached check — unchanged state costs almost nothing, manual role drift gets corrected). Retired fighters wear <b>Retired / Legacy</b> (plus Founding Class, and Gym Owner + gym role if they still own their gym); Pro/Regional/division/phase and signed-gym roles come off. Remake a next-generation fighter and the new fighter's roles take over the same Discord.</p>
    <p><b>Discord gym role:</b> every claimed gym gets its own Discord role — <b>logo + gym name</b>, in the gym color, logo as the role icon where Discord allows it. The owner and signed fighter wear it; leave or transfer and it comes off. Jay is an independent Pro with no gym role until he owns or signs.</p>
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (paused Christmas morning while winners claimed gyms, then <b>reset and resumed 12:30 PM CT / 1:30 PM ET Fri Dec 25</b> — all previous bids wiped, sealed escrow refunded, fresh 12 hours to 12:30 AM CT Dec 26): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time:</b> each owner holds only one active bid, locked to that fighter until beaten, max-claimed, or the window closes. Lower bid amounts ($500 minimum, $500 steps, escrow from gym treasury) stay sealed, but <b>a beaten bid refunds its escrow to the gym treasury immediately</b> and that owner can bid again; only the current leader per fighter is held, and leaders settle at close. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Reset resume:</b> if bidding pauses while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty), resume wipes every previous bid, refunds all sealed escrow, and runs a fresh 12 hours from resume.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
@@ -6376,7 +6447,14 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    audit(user.email,'gym application '+gymName);await saveCritical();
    return send(res,200,layout('Application sent',user,`<div class="card narrow" style="border-top:6px solid ${esc(branding.color)}"><h1>🏟️ ${esc(branding.logo)} ${esc(gymName)}</h1><p>${tpl?esc(tpl.templateName)+' is <b>reserved for you</b> while founder review runs. ':''}${money(75000)} reserved during founder review: $50,000 founding stake + $25,000 league fee on approval, then the keys hand over.</p><a class="btn" href="/dashboard">Back</a></div>`));}
   if(p==='/retire'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/dashboard');
-   f.retired=true;f.retiredAt=new Date().toISOString();wire(`🏛️ ${f.name} retired at ${f.wins}-${f.losses}-${f.draws}. Legacy preserved.`);
+   f.retired=true;f.retiredAt=new Date().toISOString();
+   /* Signed roster spot ends with retirement; gym ownership does not. */
+   const owns=(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id);
+   if(!owns&&f.contract&&!['expired','completed','owner'].includes(f.contract.status))
+    f.contract={...f.contract,status:'retired',retiredAt:f.retiredAt};
+   f.auctionPool=false;
+   wire(`🏛️ ${f.name} retired at ${f.wins}-${f.losses}-${f.draws}. Legacy preserved.`);
+   discordEvent('retirement',f,`🏛️ ${f.name} retired — Retired / Legacy role on, active roles off. Legacy preserved.`);
    audit(user.email,'retired '+f.name);saveDB();return redirect(res,'/dashboard');}
 
   /* admin Control Room */
