@@ -928,7 +928,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-fxp-lock-all-own-signed';
+const SITE_VERSION='2026-12-24-master-judging';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -1079,7 +1079,10 @@ function errPage(res,user,msg,back='/'){return send(res,400,layout('Hold on',use
    (pace/range/grappling), all 25 attributes in context, frame, fatigue and
    accumulated damage, with corner adjustments between rounds.
 
-   Judging — Unified Rules order:
+   Judging — MASTER DIRECTIVE, Unified Rules / 10-Point Must:
+   Three INDEPENDENT judges score every completed round. The only valid
+   initial round scores are 10-9, 10-8 and 10-7 — never 10-10, 10-6,
+   9-9 or any other combination; every judge must name a round winner.
    Plan A: effective striking/grappling first, judged on impact of damage,
            dominance and duration. A knockdown is a damage event inside
            Plan A only: it usually wins a CLOSE round 10-9, it is never an
@@ -1087,9 +1090,18 @@ function errPage(res,user,msg,back='/'){return send(res,400,layout('Hold on',use
            fighter's Plan A damage/dominance/duration outweighs it.
    Plan B: effective aggressiveness — ONLY if Plan A is even.
    Plan C: fighting-area control — ONLY if Plan A and B are even.
-   10-8 = large-margin round: damage + dominance + duration together
-          (knockdowns are nowhere in the criteria; positional control
-          without damage is not a 10-8). 10-7 = total domination.
+   Lower priorities NEVER override higher ones; reputation, narrative
+   and entertainment never enter a score. Judges differ only by slight
+   legitimate weighting (damage-lean / balanced / grappling-dominance)
+   and small perception variance, so they can split close rounds but
+   cannot manufacture a result in a clear one.
+   10-9 = clear but not overwhelming. 10-8 = substantial superiority:
+          impact + dominance + duration together (a knockdown is not
+          required; activity, aggression or control alone is not enough).
+   10-7 = overwhelming, extremely rare. Referee point deductions are
+          documented separately and applied AFTER the initial score.
+   Scorecards are mathematically validated before any decision is
+   announced; the announced UD/SD/MD must match the three cards.
    Knockdowns are rare: tuned ~0.4-0.6 per bout in even matchups
    (heavyweight higher, flyweight lower), in line with real MMA
    (~0.44/bout, ~36% of bouts have one). Eye poke: warning, then deduction. */
@@ -1135,36 +1147,159 @@ function planAPoints(c){
  return Math.round((c.impact+c.grappling+Math.min(c.dominanceSec,300)/55)*10)/10;
 }
 const judgePoints=c=>planAPoints(c);
+/* Three independent judges. Profiles differ only in legitimate emphasis:
+   Judge 1 leans damage/impact, Judge 2 is balanced, Judge 3 leans
+   effective grappling and dominance/duration. `noise` is small perception
+   variance (sd ~0.3-0.4 Plan A points, also applied lightly to Plan
+   B/C perception); `ten8` scales how readily that
+   judge reaches for a 10-8. None of this can override the Plan A > B > C
+   hierarchy or flip a clear round. */
+const JUDGE_PROFILES=[
+ {name:'Judge 1',impact:1.08,grappling:0.92,dominance:0.95,noise:1.15,ten8:0.94,lean:0},
+ {name:'Judge 2',impact:1.0,grappling:1.0,dominance:1.0,noise:0.95,ten8:1.0,lean:1},
+ {name:'Judge 3',impact:0.94,grappling:1.09,dominance:1.07,noise:1.15,ten8:1.06,lean:0}];
+const judgeNoise=profile=>((Math.random()+Math.random()+Math.random())-1.5)/1.5*profile.noise;
+const judgePlanA=(c,profile)=>c.impact*profile.impact+c.grappling*profile.grappling
+ +Math.min(c.dominanceSec,300)/55*profile.dominance+judgeNoise(profile);
+const VALID_ROUND_SCORES=new Set(['10-9','9-10','10-8','8-10','10-7','7-10']);
+const isValidRoundScore=score=>Array.isArray(score)&&VALID_ROUND_SCORES.has(score.join('-'));
+function scoreRoundForJudge(a,b,profile,dedA=0,dedB=0){
+ const pa=judgePlanA(a,profile),pb=judgePlanA(b,profile);
+ /* Slight perception variance on Plan B/C too, computed once per judge so
+    the hierarchy test and the winner always use the same perceived values. */
+ const aggA=a.aggression+judgeNoise(profile)*1.5,aggB=b.aggression+judgeNoise(profile)*1.5;
+ const ctlA=(a.cageSec+a.controlSec)+judgeNoise(profile)*25,
+       ctlB=(b.cageSec+b.controlSec)+judgeNoise(profile)*25;
+ const margin=Math.abs(pa-pb);let winner,loserScore,basis;
+ if(margin>=1.0){
+  /* Plan A decides. 10-8/10-7 need impact + dominance + duration together;
+     a knockdown alone, or control without damage, never qualifies. */
+  winner=pa>pb?0:1;const W=winner===0?a:b,L=winner===0?b:a;
+  const ratio=Math.max(pa,pb)>0?Math.max(0,Math.min(pa,pb))/Math.max(pa,pb):1;
+  const damageMargin=W.damage-L.damage;
+  const ten7=margin>=16*profile.ten8&&ratio<=0.40&&W.dominanceSec>=160&&damageMargin>=6.5;
+  const ten8=!ten7&&margin>=7.5*profile.ten8&&ratio<=0.63&&W.dominanceSec>=65&&damageMargin>=3.0;
+  loserScore=ten7?7:ten8?8:9;
+  basis=ten7?'Plan A — overwhelming impact, dominance and duration (10-7)'
+   :ten8?'Plan A — substantial impact, dominance and duration (10-8)'
+   :'Plan A — effective striking/grappling (damage, dominance, duration)';
+ }else if(Math.abs(aggA-aggB)>=2){
+  winner=aggA>aggB?0:1;loserScore=9;
+  basis='Plan B — effective aggressiveness (Plan A even)';
+ }else if(Math.abs(ctlA-ctlB)>=45){
+  winner=ctlA>ctlB?0:1;loserScore=9;
+  basis='Plan C — fighting-area control (Plan A and B even)';
+ }else{
+  /* No 10-10 exists: the judge must still name a winner, on the closest
+     legitimate edge in hierarchy order. */
+  loserScore=9;
+  const edges=[[pa-pb,'Plan A'],[aggA-aggB,'Plan B'],[ctlA-ctlB,'Plan C'],
+   [a.damage-b.damage,'damage'],[a.sigLand-b.sigLand,'significant strikes'],
+   [a.subThreats-b.subThreats,'submission danger'],[a.takedowns-b.takedowns,'takedowns']];
+  const edge=edges.find(([v])=>v!==0);
+  if(edge){winner=edge[0]>0?0:1;basis=`Forced 10-9 — closest ${edge[1]} edge (no even rounds)`;}
+  else{winner=profile.lean;basis='Forced 10-9 — no measurable edge in any criterion (no even rounds)';}
+ }
+ const initial=winner===0?[10,loserScore]:[loserScore,10];
+ /* Deductions are NOT a round score: documented separately, applied after
+    the initial 10-9/10-8/10-7, identically on every judge's card. */
+ const score=[initial[0]-dedA,initial[1]-dedB];
+ return{judge:profile.name,initial,score,basis,
+  points:[Math.round(pa*10)/10,Math.round(pb*10)/10]};
+}
 function scoreCriteria(a,b,dedA=0,dedB=0){
  const pa=planAPoints(a),pb=planAPoints(b);a.planA=pa;b.planA=pb;
- const margin=Math.abs(pa-pb);let judges,basis;
- if(margin>=1.2){basis='Plan A — effective striking/grappling (damage, dominance, duration)';
-  const w=pa>pb?0:1,W=w===0?a:b,L=w===0?b:a;
-  const ratio=Math.max(pa,pb)>0?Math.min(pa,pb)/Math.max(pa,pb):1;
-  const damageMargin=W.damage-L.damage;
-  const ten7=margin>=17&&ratio<=0.38&&W.dominanceSec>=170&&damageMargin>=7;
-  const ten8=!ten7&&margin>=8&&ratio<=0.62&&W.dominanceSec>=70&&damageMargin>=3.2;
-  judges=w===0?[10,ten7?7:ten8?8:9]:[ten7?7:ten8?8:9,10];
- }else if(Math.abs(a.aggression-b.aggression)>=2){
-  basis='Plan B — effective aggressiveness (Plan A even)';
-  judges=a.aggression>b.aggression?[10,9]:[9,10];
- }else if(Math.abs((a.cageSec+a.controlSec)-(b.cageSec+b.controlSec))>=45){
-  basis='Plan C — fighting-area control (Plan A and B even)';
-  judges=(a.cageSec+a.controlSec)>(b.cageSec+b.controlSec)?[10,9]:[9,10];
- }else{basis='Even round — no Plan A, B or C edge';judges=[10,10];}
- judges[0]=Math.max(7,judges[0]-dedA);judges[1]=Math.max(7,judges[1]-dedB);
- return{judges,points:[pa,pb],margin:Math.round(margin*10)/10,basis};
+ const cards=JUDGE_PROFILES.map(profile=>scoreRoundForJudge(a,b,profile,dedA,dedB));
+ /* Consensus (median-margin card) kept for legacy displays only; the
+    official result always comes from the three independent cards. */
+ const consensus=[...cards].sort((x,y)=>(x.score[0]-x.score[1])-(y.score[0]-y.score[1]))[1].score;
+ const basisCounts={};for(const c of cards){const k=c.basis.split(' — ')[0];basisCounts[k]=(basisCounts[k]||0)+1;}
+ const basis=Object.entries(basisCounts).sort((x,y)=>y[1]-x[1])
+  .map(([k,n])=>`${k} (${n} judge${n===1?'':'s'})`).join(' · ');
+ return{judges:consensus,cards,points:[pa,pb],
+  margin:Math.round(Math.abs(pa-pb)*10)/10,basis};
 }
+/* Build the three official scorecards from completed rounds only.
+   Generic over round count, so 3- and 5-round cards validate identically. */
+function buildScorecards(rounds){
+ return JUDGE_PROFILES.map((profile,i)=>{
+  const completed=(rounds||[]).filter(r=>r.completed!==false&&r.cards&&r.cards[i]);
+  const cardRounds=completed.map(r=>r.cards[i].score);
+  const total=cardRounds.reduce((t,sc)=>[t[0]+sc[0],t[1]+sc[1]],[0,0]);
+  return{judge:profile.name,rounds:cardRounds,
+   initialRounds:completed.map(r=>r.cards[i].initial),
+   total,winner:total[0]===total[1]?'draw':total[0]>total[1]?'me':'opp'};
+ });
+}
+function decisionFromCards(cards){
+ const votes={me:0,opp:0,draw:0};for(const c of cards)votes[c.winner]++;
+ let type,abbr,winner;
+ if(votes.me===3||votes.opp===3){type='Unanimous Decision';abbr='UD';winner=votes.me===3?'me':'opp';}
+ else if(votes.me===2&&votes.opp===1){type='Split Decision';abbr='SD';winner='me';}
+ else if(votes.opp===2&&votes.me===1){type='Split Decision';abbr='SD';winner='opp';}
+ else if(votes.me===2&&votes.draw===1){type='Majority Decision';abbr='MD';winner='me';}
+ else if(votes.opp===2&&votes.draw===1){type='Majority Decision';abbr='MD';winner='opp';}
+ else if(votes.draw===3){type='Unanimous Draw';abbr='Draw';winner='draw';}
+ else if(votes.draw===2){type='Majority Draw';abbr='Draw';winner='draw';}
+ else{type='Split Draw';abbr='Draw';winner='draw';}
+ return{type,abbr,winner,votes};
+}
+/* Final validation gate: valid initial scores only, deductions applied
+   exactly, totals are the sum of the rounds, announced decision matches
+   the cards. Returns every violation found; empty means clean. */
+function validateScorecards(rounds,cards,decision){
+ const errors=[];
+ if(!Array.isArray(cards)||cards.length!==3)errors.push('scorecards must contain exactly 3 judges');
+ (rounds||[]).filter(r=>r.completed!==false).forEach(r=>{
+  if(!r.cards||r.cards.length!==3){errors.push(`round ${r.round}: missing judge cards`);return;}
+  r.cards.forEach((c,i)=>{
+   if(!isValidRoundScore(c.initial))
+    errors.push(`round ${r.round} ${c.judge||('judge '+(i+1))}: invalid initial score ${(c.initial||[]).join('-')}`);
+   const ded=r.ded||[0,0];
+   if(c.score[0]!==c.initial[0]-ded[0]||c.score[1]!==c.initial[1]-ded[1])
+    errors.push(`round ${r.round} ${c.judge}: deduction not applied exactly`);
+  });
+ });
+ (cards||[]).forEach(c=>{
+  const sum=(c.rounds||[]).reduce((t,sc)=>[t[0]+sc[0],t[1]+sc[1]],[0,0]);
+  if(sum[0]!==c.total[0]||sum[1]!==c.total[1])
+   errors.push(`${c.judge}: total ${c.total.join('-')} != rounds sum ${sum.join('-')}`);
+  const w=c.total[0]===c.total[1]?'draw':c.total[0]>c.total[1]?'me':'opp';
+  if(w!==c.winner)errors.push(`${c.judge}: card winner does not match total`);
+ });
+ if(decision&&cards&&cards.length===3){
+  const expected=decisionFromCards(cards);
+  if(expected.type!==decision.type||expected.winner!==decision.winner)
+   errors.push(`announced ${decision.type} does not match scorecards (${expected.type})`);
+ }
+ return errors;
+}
+const scorecardsText=r=>{
+ if(r&&Array.isArray(r.scorecards)&&r.scorecards.length===3
+   &&r.scorecards.some(c=>(c.rounds||[]).length))
+  return r.scorecards.map(c=>c.total.join('-')).join(', ');
+ return r&&r.total?r.total.join('-'):'';
+};
+const decisionText=r=>r&&r.decision?r.decision.type:'Decision';
+const swapPair=a=>Array.isArray(a)?[a[1],a[0]]:a;
+const swapScorecards=cards=>Array.isArray(cards)?cards.map(c=>({...c,
+ rounds:(c.rounds||[]).map(swapPair),initialRounds:(c.initialRounds||[]).map(swapPair),
+ total:swapPair(c.total),winner:c.winner==='me'?'opp':c.winner==='opp'?'me':'draw'})):cards;
+const swapDecision=d=>d?{...d,winner:d.winner==='me'?'opp':d.winner==='opp'?'me':'draw',
+ votes:{me:d.votes?.opp||0,opp:d.votes?.me||0,draw:d.votes?.draw||0}}:d;
+const swapRoundCards=cards=>Array.isArray(cards)?cards.map(c=>({...c,
+ initial:swapPair(c.initial),score:swapPair(c.score),points:swapPair(c.points)})):cards;
+const swapDeductions=ded=>Array.isArray(ded)?ded.map(d=>({...d,fighter:1-d.fighter})):ded;
 function simBout(me,opp,opts={}){
  const F=[me,opp];F.forEach(f=>refreshEnergy(f));
  const rt=F.map(f=>({stamina:Math.max(35,Math.min(100,f.energy??100)),head:0,body:0,leg:0,hurt:0,corner:{}}));
- const rounds=[],events=[];let pokes=[0,0],total=[0,0],finish=null;
+ const rounds=[],events=[];let pokes=[0,0],finish=null;
  const totals=[blankCriteria(),blankCriteria()];
  const ev=(round,clock,state,side,text,kind='action')=>{
   const e={round,clock:Math.round(clock),clockFmt:clockFmt(clock),state,side,text,kind};
   events.push(e);return e;};
  for(let round=1;round<=3&&!finish;round++){
-  const crit=[blankCriteria(),blankCriteria()];let ded=[0,0];
+  const crit=[blankCriteria(),blankCriteria()];let ded=[0,0];const dedEvents=[];
   const lines=[];let state='distance',topSide=null,clock=0;
   const say=(side,text,kind)=>{const e=ev(round,clock,state,side,text,kind);
    lines.push(`R${round} ${e.clockFmt} — ${text}`);};
@@ -1355,7 +1490,8 @@ function simBout(me,opp,opts={}){
    if(['distance','pocket'].includes(state)&&Math.random()<0.0009){
     const att=Math.random()<0.5?0:1;pokes[att]++;
     if(pokes[att]===1)say(att,`⚠️ Eye poke by ${F[att].name} — referee warning, recovery time.`,'foul');
-    else{ded[att]++;say(att,`👁️ Eye poke #${pokes[att]} by ${F[att].name} — point deduction!`,'foul');}
+    else{ded[att]++;dedEvents.push({fighter:att,points:1,reason:'Repeated eye poke'});
+     say(att,`👁️ Eye poke #${pokes[att]} by ${F[att].name} — referee deducts 1 point, applied to every judge's card after the round score.`,'foul');}
     clock+=12;continue;
    }
    if(['top','guard','mount','back'].includes(state)){groundPhase();continue;}
@@ -1391,17 +1527,20 @@ function simBout(me,opp,opts={}){
     finish={winner:i===0?'opp':'me',method:'TKO (doctor stoppage)',round,clock:Math.round(clock),
      text:`Doctor waves it off — too much damage for ${F[i].name}.`};say(1-i,finish.text,'finish');}
   }
+  /* Only COMPLETED rounds are scored. A round ended by a finish stays in
+     the replay record unscored; the cards carry completed rounds only. */
+  const completed=!finish;
   const scored=scoreCriteria(crit[0],crit[1],ded[0],ded[1]);
-  if(!finish){total[0]+=scored.judges[0];total[1]+=scored.judges[1];}
-  else{total[0]+=scored.judges[0];total[1]+=scored.judges[1];}
   for(const i of[0,1])for(const k of Object.keys(totals[i]))totals[i][k]+=(crit[i][k]||0);
   const momentum=clampN(50+(scored.points[0]-scored.points[1])*2.2,4,96);
-  rounds.push({round,judges:scored.judges,kd:[crit[0].kd,crit[1].kd],ded,lines,criteria:crit,
+  rounds.push({round,completed,judges:completed?scored.judges:null,
+   cards:completed?scored.cards:null,kd:[crit[0].kd,crit[1].kd],ded,
+   deductions:dedEvents.map(d=>({round,...d})),lines,criteria:crit,
    judgePoints:scored.points,basis:scored.basis,momentum:Math.round(momentum),
    stats:crit.map(c=>({sigAtt:c.sigAtt,sigLand:c.sigLand,tdAtt:c.tdAtt,tdLand:c.takedowns,
     controlSec:Math.round(c.controlSec),subAtt:c.subAtt,kd:c.kd}))});
   say(null,finish?`Finish in round ${round} at ${clockFmt(finish.clock)}.`:
-   `End of round ${round}. Judges lean ${scored.judges[0]}-${scored.judges[1]} (${scored.basis}).`,'round');
+   `End of round ${round}. Unofficial cards: ${scored.cards.map(c=>c.score.join('-')).join(', ')} (${scored.basis}).`,'round');
   if(!finish&&round<3){
    // Corner adjustments: trailing fighter's corner changes the plan
    for(const i of[0,1]){
@@ -1424,12 +1563,29 @@ function simBout(me,opp,opts={}){
    }
   }
  }
- const winner=finish?finish.winner:(total[0]===total[1]?'draw':total[0]>total[1]?'me':'opp');
- return{rounds,total,winner,pokes,finish,events,endStamina:rt.map(x=>Math.round(x.stamina)),
+ const scorecards=buildScorecards(rounds);
+ const decision=finish?null:decisionFromCards(scorecards);
+ /* Final validation gate before anything is announced: if a card ever
+    failed, the decision is re-derived from the cards themselves so the
+    announced result can never contradict the scorecards. */
+ let validationErrors=validateScorecards(rounds,scorecards,decision);
+ if(validationErrors.length){
+  console.error('UVC judging validation failed:',validationErrors.join('; '));
+  if(decision)Object.assign(decision,decisionFromCards(scorecards));
+  validationErrors=validateScorecards(rounds,scorecards,decision);
+ }
+ const winner=finish?finish.winner:decision.winner;
+ /* Legacy single total = median judge's card, for close-fight bonuses and
+    old displays. The official result is the three cards above. */
+ const total=[...scorecards].sort((x,y)=>(x.total[0]-x.total[1])-(y.total[0]-y.total[1]))[1].total;
+ return{rounds,total,scorecards,decision,winner,pokes,finish,events,
+  deductions:rounds.flatMap(r=>r.deductions||[]),
+  validation:{ok:validationErrors.length===0,errors:validationErrors},
+  endStamina:rt.map(x=>Math.round(x.stamina)),
   damage:rt.map(x=>({head:Math.round(x.head),body:Math.round(x.body),leg:Math.round(x.leg)})),
   stats:totals.map(c=>({sigAtt:c.sigAtt,sigLand:c.sigLand,tdAtt:c.tdAtt,tdLand:c.takedowns,
    controlSec:Math.round(c.controlSec),subAtt:c.subAtt,kd:c.kd})),
-  method:finish?finish.method:'Decision'};
+  method:finish?finish.method:decision.type};
 }
 /* Fight-result announcements: every completed bout posts to the League
    Wire AND queues a discordEvents fight_result for the bot, which posts
@@ -1442,8 +1598,10 @@ function announceFightResult(f,opp,r,kind){
  const level=kind==='regional'?'regional':'pro';
  const label={regional:'Regional',invitational:'Invitational',bracket:'Christmas Bracket',saturday:'Christmas Card',pro:'Pro','gym-draft':'Gym Draft'}[kind]||'Pro';
  const rec=x=>x&&typeof x.wins==='number'?`${x.wins}-${x.losses}-${x.draws}`:'walk-on';
- const method=r.finish?`${r.finish.method} · Round ${r.finish.round} · ${clockFmt(r.finish.clock)}`:'Decision · 3 rounds';
- const cards=`Scorecards ${f.name} ${r.total[0]}-${r.total[1]} ${opp.name} [${r.rounds.map(x=>x.judges.join('-')).join(', ')}]`;
+ const method=r.finish?`${r.finish.method} · Round ${r.finish.round} · ${clockFmt(r.finish.clock)}`
+  :`${decisionText(r)} · ${r.rounds.filter(x=>x.completed!==false).length} rounds`;
+ const dedTxt=(r.deductions||[]).length?` · Deductions: ${r.deductions.map(d=>`${d.fighter===0?f.name:opp.name} -${d.points} R${d.round} (${d.reason})`).join('; ')}`:'';
+ const cards=`Scorecards ${f.name} vs ${opp.name}: ${scorecardsText(r)}${dedTxt}`;
  const division=f.division&&opp.division&&f.division!==opp.division?`${f.division} vs ${opp.division}`:(f.division||opp.division||'Open weight');
  const winner=r.winner==='me'?f:r.winner==='opp'?opp:null;
  const loser=r.winner==='me'?opp:r.winner==='opp'?f:null;
@@ -1454,7 +1612,7 @@ function announceFightResult(f,opp,r,kind){
  discordEvent('fight_result',winner&&winner.userId?winner:f,text,[],{
   level,kind,division,winner:winner?winner.name:null,loser:loser?loser.name:null,
   method,round:r.finish?r.finish.round:3,time:r.finish?clockFmt(r.finish.clock):null,
-  scorecards:{total:r.total,rounds:r.rounds.map(x=>x.judges)},
+  scorecards:r.scorecards||{total:r.total},decision:r.decision||null,deductions:r.deductions||[],
   records:{[f.name]:rec(f),[opp.name]:rec(opp)}});
  flushContractExpiry(f);flushContractExpiry(opp);
  return text;
@@ -1466,14 +1624,15 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
  const repBonus=purse?repPurseBonus(f,purse):0;
  if(purse)purse=purse+repBonus; /* Rep tier purse bonus; gym cut on boosted total */
  let gymCut=0;if(purse){const gym=gymOf(f);gymCut=gym&&!gym.local?Math.round(purse*(PRO_GYM_CUT/100)):0;if(gymCut)gym.treasury=(gym.treasury||0)+gymCut;f.purse=(f.purse||0)+(purse-gymCut);f.careerEarnings=(f.careerEarnings||0)+purse;f.reputation=(f.reputation||0)+(won?3:1);const fanGain=(won?50:10)+(r.finish?25:0);f.fans=(f.fans||0)+fanGain+Math.round(fanGain*repTier(f).purseBonus/100);}
- const finishTxt=r.finish?` · ${r.finish.method} R${r.finish.round} ${clockFmt(r.finish.clock)}`:' · Decision';
- const summary=`${f.name} ${won?'def.':r.winner==='opp'?'lost to':'drew'} ${oppName}${finishTxt} — judges ${r.total[0]}-${r.total[1]} [${r.rounds.map(x=>x.judges.join('-')).join(', ')}]${purse?` · purse ${money(purse)}${repBonus?' (incl. '+money(repBonus)+' Rep tier bonus)':''}${gymCut?' · gym cut '+money(gymCut)+' ('+PRO_GYM_CUT+'% to gym treasury)':''}`:''}`;
+ const finishTxt=r.finish?` · ${r.finish.method} R${r.finish.round} ${clockFmt(r.finish.clock)}`:` · ${decisionText(r)}`;
+ const dedTxt=(r.deductions||[]).length?` · deductions ${r.deductions.map(d=>`${d.fighter===0?f.name:oppName} -${d.points} R${d.round}`).join(', ')}`:'';
+ const summary=`${f.name} ${won?'def.':r.winner==='opp'?'lost to':'drew'} ${oppName}${finishTxt} — scorecards ${scorecardsText(r)}${dedTxt}${purse?` · purse ${money(purse)}${repBonus?' (incl. '+money(repBonus)+' Rep tier bonus)':''}${gymCut?' · gym cut '+money(gymCut)+' ('+PRO_GYM_CUT+'% to gym treasury)':''}`:''}`;
  const oppObj=opts.opponent&&typeof opts.opponent==='object'?opts.opponent:null;
  const bout={id:nid(),fighterId:f.id,fighterName:f.name,opponentId:oppObj&&oppObj.id?oppObj.id:null,
   opponentName:oppObj?oppObj.name:oppName.replace(/ \(walk-on\)$/,''),opponentStyle:oppObj?oppObj.style||null:null,
   division:f.division||(oppObj&&oppObj.division)||null,kind,level:kind==='regional'?'regional':'pro',
   result:won?'W':r.winner==='opp'?'L':'D',winner:r.winner,method:r.method||(r.finish?r.finish.method:'Decision'),
-  summary,rounds:r.rounds,total:r.total,finish:r.finish||null,stats:r.stats||null,events:r.events||[],
+  summary,rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,deductions:r.deductions||[],finish:r.finish||null,stats:r.stats||null,events:r.events||[],
   meLook:f.look||null,meBuild:f.build||null,oppLook:oppObj?oppObj.look||null:null,oppBuild:oppObj?oppObj.build||null:null,
   purse:purse||0,fightKey:opts.fightKey||null,at:new Date().toISOString()};
  db.bouts.unshift(bout);countContractFight(f,kind);
@@ -1841,9 +2000,12 @@ function completeChristmasProTransition(br){
 }
 function mirroredResult(r){
  const sw=a=>Array.isArray(a)?[a[1],a[0]]:a;
- return{rounds:r.rounds.map(x=>({...x,judges:sw(x.judges),kd:sw(x.kd),ded:sw(x.ded),
+ return{rounds:r.rounds.map(x=>({...x,judges:sw(x.judges),cards:swapRoundCards(x.cards),
+   deductions:swapDeductions(x.deductions),kd:sw(x.kd),ded:sw(x.ded),
    judgePoints:sw(x.judgePoints),criteria:sw(x.criteria),momentum:100-(x.momentum||50)})),
-  total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw',
+  total:[r.total[1],r.total[0]],scorecards:swapScorecards(r.scorecards),
+  decision:swapDecision(r.decision),deductions:swapDeductions(r.deductions),
+  winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw',
   finish:r.finish?{...r.finish,winner:r.finish.winner==='me'?'opp':'me'}:null,method:r.method,
   stats:r.stats?sw(r.stats):null,events:(r.events||[]).map(e=>({...e,side:e.side===0?1:e.side===1?0:e.side})),
   endStamina:r.endStamina?sw(r.endStamina):null};
@@ -1871,7 +2033,7 @@ function runBracketMatch(br,m){
  const bout=db.bouts.find(b=>b.fightKey===fightKey&&b.fighterId===A.id);
  m.boutId=bout?bout.id:null;
  m.result=announceFightResult(A,B,r,'bracket');
- m.method=r.method;m.total=r.total;m.finish=r.finish||null;m.at=new Date().toISOString();
+ m.method=r.method;m.total=r.total;m.scorecards=r.scorecards;m.decision=r.decision;m.deductions=r.deductions;m.finish=r.finish||null;m.at=new Date().toISOString();
  m.winnerId=advancer.id;m.winnerName=advancer.name;m.tiebreak=tiebreak;
  const boutB=db.bouts.find(b=>b.fightKey===fightKey&&b.fighterId===B.id);
  m.purse={[A.id]:bout?bout.purse:purseA,[B.id]:boutB?boutB.purse:purseB};
@@ -2127,7 +2289,7 @@ function boutPage(user,title,summary,r,me,opp){
   <tr><td><b>${r.stats[0].kd}</b></td><th>Knockdowns</th><td><b>${r.stats[1].kd}</b></td></tr>`:'';
  const replayData=JSON.stringify(r.events||[]).replace(/</g,'\\u003c');
  return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(meName)} vs ${esc(oppName)}</h1>
- <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. Result, scorecards and stats stay hidden until you finish or open the spoiler. Plan A effective striking/grappling first; knockdown is damage only, never automatic 10-8.</p>
+ <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. Result, scorecards and stats stay hidden until you finish or open the spoiler. Three independent judges, 10-Point Must: only 10-9, 10-8 or 10-7 — no even rounds. Plan A effective striking/grappling first, then aggressiveness, then control; a knockdown is damage only, never automatic 10-8.</p>
  ${r.events&&r.events.length?`<section class="replay" id="fightReplay">
   <div class="replay-stage">
    <div class="replay-fighter" id="replayMe">${pixelSVG(meF,170)}<b>${esc(meName)}</b></div>
@@ -2181,10 +2343,18 @@ function boutPage(user,title,summary,r,me,opp){
  speedEl.addEventListener('change',function(){if(timer){clearTimeout(timer);timer=setTimeout(step,1400/parseFloat(speedEl.value));}});
  })();</script>`:'<p class="muted" style="text-align:center">Replay was not recorded for this older bout — result summary and scorecards below.</p>'}
  <details id="rpSpoiler"><summary><b>🏁 Result, scorecards &amp; stats (spoiler — opens when replay finishes)</b></summary>
- <p><b>${esc(summary)}</b></p><div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div>
- <p class="muted">${r.finish?esc(r.finish.method)+' R'+r.finish.round+' '+clockFmt(r.finish.clock):'Decision'}</p>
+ <p><b>${esc(summary)}</b></p>
+ ${Array.isArray(r.scorecards)&&r.scorecards.length===3?`<h2>🧑‍⚖️ Official scorecards</h2>
+ <div class="tablewrap"><table><tr><th>Judge</th>${r.rounds.filter(x=>x.completed!==false).map(x=>`<th>R${x.round}</th>`).join('')}<th>Total</th></tr>
+ ${r.scorecards.map(c=>`<tr><td>${esc(c.judge)}</td>${(c.rounds||[]).map(sc=>`<td>${sc[0]}-${sc[1]}</td>`).join('')}<td><b>${c.total[0]}-${c.total[1]}</b></td></tr>`).join('')}
+ </table></div>
+ <p class="muted">${esc(meName)} vs ${esc(oppName)} · ${r.finish?'Cards show completed rounds only.':esc(decisionText(r))+' — the announced result matches these three cards.'}${(r.deductions||[]).length?` Deductions: ${r.deductions.map(d=>`${esc(d.fighter===0?meName:oppName)} -${d.points} in R${d.round} (${esc(d.reason)}), applied after the round score on every card`).join('; ')}.`:' No point deductions.'}</p>`
+ :`<div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div>`}
+ <p class="muted">${r.finish?esc(r.finish.method)+' R'+r.finish.round+' '+clockFmt(r.finish.clock):esc(decisionText(r))}</p>
  <h2>Fight stats</h2><div class="tablewrap"><table>${sigRow}</table></div>
- ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${esc(meName)} ${x.judges[0]} — ${x.judges[1]} ${esc(oppName)} <span class="muted">(knockdowns ${(x.kd||[0,0])[0]}-${(x.kd||[0,0])[1]}${x.ded&&(x.ded[0]||x.ded[1])?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
+ ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${x.completed===false?`finish — round not scored`:`${esc(meName)} vs ${esc(oppName)}`} <span class="muted">(knockdowns ${(x.kd||[0,0])[0]}-${(x.kd||[0,0])[1]}${x.ded&&(x.ded[0]||x.ded[1])?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
+ ${Array.isArray(x.cards)?x.cards.map(c=>`<p class="muted">🧑‍⚖️ ${esc(c.judge)}: <b>${c.score[0]}-${c.score[1]}</b>${(x.ded&&(x.ded[0]||x.ded[1]))?` (initial ${c.initial[0]}-${c.initial[1]}, deduction applied after)`:''} · ${esc(c.basis)}</p>`).join('')
+  :(x.judges?`<p class="muted">🧑‍⚖️ Judges: <b>${x.judges[0]}-${x.judges[1]}</b> (legacy card)</p>`:'')}
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
@@ -2336,7 +2506,7 @@ const server=http.createServer(async(req,res)=>{
    <p class="lead">Draft. Bet. Compete. Earn FXP.</p>
    <div class="grid"><div class="mini"><b>11:30 AM &amp; 6:00 PM CST</b><span>Live draft daily</span></div>
    <div class="mini"><b>3 fights · 1 vs 1</b><span>Never tag-team</span></div><div class="mini"><b>3 rounds · 10 turns</b><span>Per fighter, per round</span></div>
-   <div class="mini"><b>10-9 / 10-8</b><span>Pro MMA judging: striking/grappling, damage, control</span></div></div>
+   <div class="mini"><b>10-9 / 10-8 / 10-7</b><span>Website bouts: 3 independent judges, Plan A striking/grappling, then aggressiveness, then control</span></div></div>
    <ul class="rules"><li>Community drafts 3 fighters (45s picks), CPU counters division-matched.</li>
    <li>Bet the card winner (win 2 of 3) for 2x. Fold between fights for half back.</li>
    <li>Eye poke: warning first, point deduction second.</li>
@@ -2558,6 +2728,8 @@ const server=http.createServer(async(req,res)=>{
    <p>FXP is <b>Fighter Exposure</b>, earned in Showdown, fights, practice, PPV viewers and the wheel. Spend it in the <a href="/dashboard#fxp-shop">dashboard FXP Shop</a> — the whole shop is 🔒 Lock until Own/Signed (own a gym or sign with one; FXP banks meanwhile): Dev Credit ${6} FXP, Training Boost ${8} FXP (+1 extra on your next credited session), Deep Scout Report ${8} FXP (+1 Film Room level on one target), Merch Drop ${10} FXP (+1 sale, +25 Fans), Gym Upgrade Fund ${10} FXP ($1,000 to your gym treasury for facility upgrades), Sponsor Spotlight ${12} FXP (+25 Sponsor Wars score banked for your gym, +15 Fans). It rolls out with gym upgrades — exposure funds the building.</p></div>
    <div class="card"><h3>🔍 Who can see a fighter's weakness?</h3>
    <p><b>Only gyms.</b> Gym owners and signed gym members peek weakness on fighter profiles and the <a href="/gyms#scouting">Gym Scouting board</a>. Public profiles hide weakness, camp and gameplan tendency. Film Room upgrades deepen the peek: lowest attribute, then lowest three plus tendencies, then full group averages with a suggested gameplan.</p></div>
+   <div class="card"><h3>🧑‍⚖️ How is a fight judged?</h3>
+   <p>Unified Rules, 10-Point Must, <b>three independent judges</b>. Every completed round is scored <b>10-9, 10-8 or 10-7 only</b> — no 10-10, no even rounds; each judge must name a round winner. Priority order is strict: <b>Plan A</b> effective striking/grappling (impact, damage, dominance, duration) first, <b>Plan B</b> effective aggressiveness only if Plan A is even, <b>Plan C</b> fighting-area control only if both are even. A knockdown is damage inside Plan A — it usually wins a close round 10-9, is never an automatic 10-8, and can lose to heavier sustained offense. A 10-8 needs substantial impact plus dominance and duration; a 10-7 is overwhelming and extremely rare. Referee point deductions (repeated fouls) are documented and applied after the round score on every card. Decisions are announced as <b>Unanimous, Split or Majority</b> and always match the three official scorecards in the replay.</p></div>
    <div class="card"><h3>⚡ How does energy work?</h3>
    <p>Energy regenerates passively at <b>+5% every hour</b> (gym Recovery Suite adds +2%/hr per level for owner/members), capped at 100%. Your dashboard shows your rate and exactly when the next chunk lands. There is <b>no recovery block and no instant refill</b> — hourly regen is the only way back, so spend energy like it matters. No injuries, no suspensions: fatigue only.</p></div>
    </section>`));
@@ -2603,7 +2775,7 @@ const server=http.createServer(async(req,res)=>{
    const meF=me||{name:b.fighterName||'Fighter',look:b.meLook,build:b.meBuild};
    const opp=db.fighters.find(x=>x.id===b.opponentId);
    const oppF=opp||{name:b.opponentName||'Opponent',look:b.oppLook,build:b.oppBuild};
-   const r={rounds:b.rounds||[],total:b.total||[0,0],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method};
+   const r={rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,decision:b.decision||null,deductions:b.deductions||[],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method};
    return send(res,200,boutPage(user,`${boutLevelLabel(b)} replay${b.at?' · '+new Date(b.at).toLocaleDateString():''}`,b.summary||'Fight result',r,meF,oppF));
   }
   if(p.startsWith('/fighter/')&&req.method==='GET'){
@@ -3345,11 +3517,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
          for(let i=0;i+1<bracket.length;i+=2){const A=bracket[i],B=bracket[i+1],r=simBout(A,B);
            const fightKey='inv-'+A.id+'-'+B.id+'-'+Date.now();
            recordBout(A,B.name,r,'invitational',20000+(r.winner==='me'?20000:0),{opponent:B,announce:false,fightKey});
-           const swap2=a=>Array.isArray(a)?[a[1],a[0]]:a;
-           const r2={rounds:r.rounds.map(x=>({...x,judges:swap2(x.judges),kd:swap2(x.kd),ded:swap2(x.ded),judgePoints:swap2(x.judgePoints),criteria:swap2(x.criteria),momentum:100-(x.momentum||50)})),
-            total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw',
-            finish:r.finish?{...r.finish,winner:r.finish.winner==='me'?'opp':'me'}:null,method:r.method,
-            stats:r.stats?swap2(r.stats):null,events:(r.events||[]).map(e=>({...e,side:e.side===0?1:e.side===1?0:e.side}))};
+           const r2=mirroredResult(r);
            recordBout(B,A.name,r2,'invitational',20000+(r.winner==='opp'?20000:0),{opponent:A,announce:false,fightKey});
            announceFightResult(A,B,r,'invitational');
            next.push(r.winner==='opp'?B:A);}
@@ -3415,7 +3583,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        bt.weightMiss={A:missA,B:missB};
        /* bonuses: performance $5k, finish, streak, main event — purse coins, gym cut applies in recordBout */
        const bonusNotes=[];let bonusA=0,bonusB=0;
-       const close=Math.abs(r.total[0]-r.total[1])<=1;
+       const close=!r.finish&&(Math.abs(r.total[0]-r.total[1])<=1||['SD','MD'].includes(r.decision?.abbr));
        if(close||(r.finish&&r.finish.round>=3)){bonusA+=5000;bonusB+=5000;bonusNotes.push(`🏆 FIGHT BONUS — ${A.name} and ${B.name} +$5,000 each.`);}
        if(r.finish){const fin=r.finish.winner==='me'?A:B;const kind2=/submission/i.test(r.finish.method)?'SUBMISSION':'KO';
          if(fin===A)bonusA+=5000+2500;else bonusB+=5000+2500;
@@ -3428,8 +3596,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        purseA+=bonusA;purseB+=bonusB;bt.bonuses={A:bonusA,B:bonusB};bt.finish=!!r.finish;
        bt.winnerId=winnerF?winnerF.id:null;for(const n of bonusNotes)wire(n);
        recordBout(A,B.name,r,'saturday',Math.max(0,purseA),{opponent:B,announce:false,fightKey});
-       const sw=a=>Array.isArray(a)?[a[1],a[0]]:a;
-       const r2={rounds:r.rounds.map(x=>({...x,judges:sw(x.judges),kd:sw(x.kd),ded:sw(x.ded),judgePoints:sw(x.judgePoints),criteria:sw(x.criteria),momentum:100-(x.momentum||50)})),total:[r.total[1],r.total[0]],winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw',finish:r.finish?{...r.finish,winner:r.finish.winner==='me'?'opp':'me'}:null,method:r.method,stats:r.stats?sw(r.stats):null,events:(r.events||[]).map(e=>({...e,side:e.side===0?1:e.side===1?0:e.side}))};
+       const r2=mirroredResult(r);
        recordBout(B,A.name,r2,'saturday',Math.max(0,purseB),{opponent:A,announce:false,fightKey});
        bt.result=announceFightResult(A,B,r,'saturday');for(const F of[A,B]){F.energyUpdatedAt=Date.now();F.pro=true;if(!ownsGym(F)&&!hasActiveContract(F)&&!(F.giftedGym&&!F.giftedGymClaimed))F.freeAgent=true;}const views=db.card.totalViews||0;const bonus=views>=100?10:views>=25?5:1;A.fxp=(A.fxp||0)+bonus;B.fxp=(B.fxp||0)+bonus;bt.viewers=views;bt.ppvBonus=bonus;wire(`👀 PPV BONUS — ${A.name} and ${B.name} +${bonus} FXP (${views} card views).`);
        const gate=views*100,totalFans=Math.max(1,(A.fans||0)+(B.fans||0));
