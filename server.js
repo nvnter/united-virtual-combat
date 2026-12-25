@@ -300,7 +300,11 @@ function migrateRecords(){
  }
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});migrateRecords();ensureJayIndependentPro();db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});migrateRecords();ensureJayIndependentPro();
+ /* Roster arrays hold ACTIVE fighters only (retired signed spot is
+    open; a retired owner keeps their gym). Max 2 counts actives. */
+ for(const g of db.gyms)g.roster=(g.roster||[]).filter(id=>{const f=db.fighters.find(x=>x.id===id);
+  return f&&(!f.retired||g.ownerFighterId===f.id)&&f.gymId===g.id;});db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -991,6 +995,21 @@ const fighterOf=u=>{if(!u)return null;const f=db.fighters.find(x=>x.userId===u.i
    back to free agency. Regional is for newcomers again: complete the
    Regional journey, then apply to become Pro. */
 const PRO_CONTRACT_FIGHTS=3,PRO_GYM_CUT=10,REGIONAL_JOURNEY_BOUTS=3,REGIONAL_JOURNEY_WINS=1;
+/* Gym structure (Jay, Dec 25): MAX 2 fighters per gym for now —
+   the Owner plus ONE signed fighter. Why: rosters stay tight, no
+   gym stacks talent early, every owner needs exactly one signing
+   so the auction / free-agency market stays competitive, and
+   Wed Draftee vs Sat Owner cards stay clean. The Local Gym is the
+   Regional home base and is exempt. No abolishing a gym, no
+   walking out of a contract, no member-to-member transfers:
+   a signed fighter moves only when the 3-fight contract completes
+   (re-sign or market) or by a founder-approved admin trade.
+   Retire and remake = next generation starts Regional at the
+   Local Gym and earns Pro through the journey like any newcomer. */
+const GYM_ROSTER_MAX=2;
+const gymActiveRoster=g=>g?db.fighters.filter(f=>f.gymId===g.id&&!f.retired):[];
+const gymRosterFull=(g,exceptId)=>!!g&&!g.local&&gymActiveRoster(g).filter(f=>f.id!==exceptId).length>=GYM_ROSTER_MAX;
+const gymOpenSpots=g=>g&&!g.local?Math.max(0,GYM_ROSTER_MAX-gymActiveRoster(g).length):Infinity;
 function regionalJourney(f){const bouts=db.bouts.filter(b=>b.fighterId===f.id&&b.kind==='regional');
  const wins=bouts.filter(b=>b.result==='W').length;
  return{bouts:bouts.length,wins,complete:bouts.length>=REGIONAL_JOURNEY_BOUTS&&wins>=REGIONAL_JOURNEY_WINS};}
@@ -1403,12 +1422,14 @@ function ceremonyPage(user,f,c){
  ${careerTimelineHtml(f)}`);}
 
 function signFighterToGym(f,gym,source,opts={}){
+ if(!f||!gym||f.retired)return null;
+ if(gymRosterFull(gym,f.id))return null; /* max 2 per gym: owner + one signed */
  removeFromGymRosters(f);f.gymId=gym.id;f.pro=true;f.freeAgent=false;delete f.freeAgentAt;delete f.independentPro;
  f.contract={gymId:gym.id,fights:PRO_CONTRACT_FIGHTS,fightsLeft:PRO_CONTRACT_FIGHTS,fightsCompleted:0,
   cut:PRO_GYM_CUT,status:'active',source:source||'free-agency',at:new Date().toISOString(),
   signingBonus:opts.signingBonus||0};
  gym.roster=[...new Set([...(gym.roster||[]),f.id])];
- const celebration=celebrateProContract(f,gym,{signingBonus:opts.signingBonus||0,
+ const celebration=celebrateProContract(f,gym,{signingBonus:opts.signingBonus||0,quiet:!!opts.quiet,
   source:source||'free-agency',detail:opts.detail||''});
  f.contract.celebrationId=celebration.id;return f.contract;}
 function releaseFighterToFreeAgency(f,reason){
@@ -1590,7 +1611,7 @@ function settleInstantMaxBids(){
   const fighter=db.fighters.find(f=>f.id===bid.fighterId);
   const gym=auctionOfficialGym(bid.ownerFighterId);
   if(!owner||!fighter||!gym||!fighter.auctionPool)continue;
-  if(auctionAssignmentForOwner(owner.id)||auctionAssignmentForFighter(fighter.id))continue;
+  if(auctionAssignmentForOwner(owner.id)||auctionAssignmentForFighter(fighter.id)||gymRosterFull(gym))continue;
   if(!bid.escrowFunded){gym.treasury=(gym.treasury||0)-bid.amount;bid.escrowFunded=true;bid.gymId=gym.id;}
   claimAuctionFighter(owner,gym,fighter,bid);claimed++;}
  return claimed;}
@@ -1742,6 +1763,8 @@ function placeAuctionBid(owner,fighter,amount){
  if(!gym)return{ok:false,error:'Claim your keys first — submit your gym Name, Logo and Color and elect your Specialty on your dashboard to become an official owner. Pending winners cannot bid in the silent auction.'};
  if(auctionAssignmentForOwner(owner.id))
   return{ok:false,error:'Your gym already has its one auction fighter. One fighter per gym — no more bids.'};
+ if(gymRosterFull(gym))
+  return{ok:false,error:gym.name+' roster is FULL ('+GYM_ROSTER_MAX+' max — owner + one signed fighter). No room to bid.'};
  if(!fighter||!a.poolIds.includes(fighter.id)||!fighter.auctionPool||auctionAssignmentForFighter(fighter.id))
   return{ok:false,error:'That fighter is off the board — already claimed or not in the silent auction pool.'};
  amount=Math.round(+amount||0);
@@ -1798,13 +1821,14 @@ function closeChristmasAuction(reason,force=false){
  const usedFighters=new Set(assignments.map(x=>x.fighterId));
  for(const bid of sealed){
   if(usedOwners.has(bid.ownerFighterId)||usedFighters.has(bid.fighterId))continue;
+  if(gymRosterFull(auctionOfficialGym(bid.ownerFighterId)))continue; /* max 2 per gym */
   usedOwners.add(bid.ownerFighterId);usedFighters.add(bid.fighterId);
   assignments.push({ownerFighterId:bid.ownerFighterId,fighterId:bid.fighterId,
    amount:bid.amount,bidId:bid.id,auto:false});}
  /* Unbid/unmatched: auto-assign remaining fighters to remaining gyms
     at the $500 minimum, strongest remaining fighter to highest-Rep
     remaining owner, so every gym leaves with exactly one fighter. */
- const leftOwners=a.ownerIds.filter(id=>!usedOwners.has(id))
+ const leftOwners=a.ownerIds.filter(id=>!usedOwners.has(id)&&!gymRosterFull(auctionOfficialGym(id)))
   .sort((x,y)=>(ownerRep(y)-ownerRep(x))||(ownerElo(y)-ownerElo(x)));
  const leftFighters=a.poolIds.filter(id=>!usedFighters.has(id))
   .map(id=>db.fighters.find(f=>f.id===id)).filter(Boolean)
@@ -1839,8 +1863,8 @@ function closeChristmasAuction(reason,force=false){
    amount:asg.amount,auto:!!asg.auto,at:new Date().toISOString()};
   if(gym){
    if(bid&&!bid.escrowFunded){gym.treasury=(gym.treasury||0)-asg.amount;bid.escrowFunded=true;bid.gymId=gym.id;}
-   signFighterToGym(fighter,gym,'christmas-silent-auction',{signingBonus:asg.amount,detail:'Won in the Christmas silent auction — sealed bid revealed at close, one fighter per gym'});
-   fighter.auctionPendingGym=false;
+   const signedNow=signFighterToGym(fighter,gym,'christmas-silent-auction',{signingBonus:asg.amount,detail:'Won in the Christmas silent auction — sealed bid revealed at close, one fighter per gym'});
+   fighter.auctionPendingGym=!signedNow; /* roster full (max 2): signs when a spot opens */
   }else{
    fighter.auctionPendingGym=true; /* signs the moment owner claims keys */
    discordEvent('pro_promotion',fighter,`🔨 AUCTION ASSIGNED — ${fighter.name} is assigned to ${owner?.name||'a Christmas winner'}'s gym for a ${money(asg.amount)} signing bonus, ${PRO_CONTRACT_FIGHTS}-fight, ${PRO_GYM_CUT}%-cut contract on keys handover.`,['Pro Fighter']);}}
@@ -1868,9 +1892,84 @@ function settleAuctionOnGymLaunch(gym){
   bid.escrowFunded=true;bid.gymId=gym.id;}
  for(const f of db.fighters){
   if(!f.auctionPendingGym||f.auctionAssignment?.ownerFighterId!==gym.ownerFighterId)continue;
-  signFighterToGym(f,gym,'christmas-silent-auction',{signingBonus:f.auctionAssignment.amount||AUCTION_MIN,detail:'Christmas silent auction, signed on keys handover'});
+  if(gymRosterFull(gym,f.id))continue; /* max 2 per gym */
+  if(!signFighterToGym(f,gym,'christmas-silent-auction',{signingBonus:f.auctionAssignment.amount||AUCTION_MIN,detail:'Christmas silent auction, signed on keys handover'}))continue;
   f.auctionAssignment.gymId=gym.id;f.auctionPendingGym=false;signed.push(f);}
  return{escrow,signed};}
+
+/* ---------- Gym structure + founder-approved admin trade (Jay, Dec 25) ----------
+   Things happened: Mason retired his signed fighter and rebuilt as a
+   next-generation Heavyweight, Steve asked for Mason on his gym with
+   his other fighter going to Tee, Dylan asked to abolish his gym.
+   Structure, locked: max 2 per gym (owner + one signed), NO
+   abolishing a gym, NO walking out / member transfers — contracts
+   run their 3 fights, then re-sign or market. The ONE exception is
+   a founder-approved admin trade, executed here exactly once:
+   Mason's next-gen fighter signs with Steve's gym, Steve's signed
+   fighter's contract transfers to Tee's gym (fights left and cut
+   preserved). Order matters for max 2: Steve's fighter moves out
+   first (Tee 1->2), then Mason signs (Steve 1->2). If a piece is
+   not in place yet (Mason not remade, Steve not signed yet, Tee
+   full), nothing moves and it retries on boot / interval / request
+   until it can complete cleanly. */
+function transferContractToGym(f,fromGym,toGym,detail){
+ if(!f||!toGym||gymRosterFull(toGym,f.id))return false;
+ removeFromGymRosters(f);f.gymId=toGym.id;f.pro=true;f.freeAgent=false;delete f.freeAgentAt;
+ if(f.contract)f.contract={...f.contract,gymId:toGym.id,status:'active',
+  source:'admin-trade',transferredAt:new Date().toISOString(),
+  previousGymId:fromGym?fromGym.id:null,previousGymName:fromGym?fromGym.name:''};
+ toGym.roster=[...new Set([...(toGym.roster||[]),f.id])];
+ if(f.auctionAssignment){f.auctionAssignment.gymId=toGym.id;
+  f.auctionAssignment.ownerFighterId=toGym.ownerFighterId;}
+ addMilestone(f,'admin-trade','🔁 Traded to '+(toGym.logo||'🏟️')+' '+toGym.name,
+  detail||'Founder-approved admin trade — contract transferred, fights left preserved.');
+ return true;}
+function maybeAdminTradeMasonSteveTee(){
+ if(db.settings.masonSteveTeeTradeAt)return false;
+ const norm=n=>String(n||'').trim().toLowerCase();
+ const retiredMason=db.fighters.find(f=>f.retired&&norm(f.name)==='mason jaxon');
+ const masonNew=retiredMason?db.fighters.find(f=>!f.retired&&f.userId===retiredMason.userId&&f.id!==retiredMason.id):null;
+ const steve=db.fighters.find(f=>!f.retired&&norm(f.name)==='steve schaefer');
+ const tee=db.fighters.find(f=>!f.retired&&norm(f.name)==='tee bonez');
+ const steveGym=steve?db.gyms.find(g=>!g.local&&g.ownerFighterId===steve.id):null;
+ const teeGym=tee?db.gyms.find(g=>!g.local&&g.ownerFighterId===tee.id):null;
+ if(!retiredMason||!masonNew||!steve||!tee||!steveGym||!teeGym)return false; /* pieces not in place yet */
+ if(masonNew.gymId===steveGym.id&&hasActiveContract(masonNew)){
+  db.settings.masonSteveTeeTradeAt=new Date().toISOString();saveDB();return false;} /* already placed */
+ if(hasActiveContract(masonNew)||ownsGym(masonNew))return false; /* never steal a signed fighter */
+ const steveSigned=gymActiveRoster(steveGym).find(f=>f.id!==steve.id&&hasActiveContract(f));
+ if(!steveSigned)return false; /* Steve's other fighter not signed yet — retry later */
+ if(gymRosterFull(teeGym,steveSigned.id))return false; /* Tee must have the open spot */
+ const now=new Date().toISOString();
+ /* 1) Steve's signed fighter -> Tee (contract transfers as-is). */
+ if(!transferContractToGym(steveSigned,steveGym,teeGym,
+  'Founder-approved admin trade: '+steveGym.name+' -> '+teeGym.name+', contract and fights left preserved.'))return false;
+ /* 2) Mason's next-gen fighter -> Steve (standard contract). */
+ const signed=signFighterToGym(masonNew,steveGym,'admin-trade',{quiet:true,
+  detail:'Founder-approved admin trade — Mason next generation signs with '+steveGym.name});
+ if(!signed)return false; /* cannot happen after step 1 freed the spot */
+ masonNew.auctionPool=false;masonNew.auctionPendingGym=false;
+ db.settings.masonSteveTeeTradeAt=now;
+ db.settings.masonSteveTeeTrade={masonFighterId:masonNew.id,masonName:masonNew.name,
+  steveGymId:steveGym.id,steveGymName:steveGym.name,
+  tradedFighterId:steveSigned.id,tradedFighterName:steveSigned.name,
+  teeGymId:teeGym.id,teeGymName:teeGym.name,at:now};
+ addMilestone(masonNew,'admin-trade','🔁 Signed with '+(steveGym.logo||'🏟️')+' '+steveGym.name,
+  'Founder-approved admin trade — next-generation fighter, '+PRO_CONTRACT_FIGHTS+'-fight contract, '+PRO_GYM_CUT+'% gym cut.');
+ wire(`🔁 @Fighter ADMIN TRADE DONE — ${masonNew.name} (Mason's next-generation fighter) signs with ${steveGym.logo||'🏟️'} ${steveGym.name}, and ${steveSigned.name}'s contract transfers to ${teeGym.logo||'🏟️'} ${teeGym.name} (fights left preserved). Both gyms sit at the ${GYM_ROSTER_MAX}-fighter max: owner + one signed. That is the structure now — no abolishing gyms, no walking out of contracts, no member transfers. Contracts run ${PRO_CONTRACT_FIGHTS} fights, then re-sign or hit the market. Founder-approved trades are the only exception.`);
+ const ev=db.discordEvents[db.discordEvents.length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='admin-trade-mason-steve-tee';}
+ discordEvent('pro_promotion',masonNew,`🔁 ADMIN TRADE — ${masonNew.name} signs with ${steveGym.logo||'🏟️'} ${steveGym.name}.`,['Pro Fighter']);
+ discordEvent('major_fight',steveSigned,`🔁 ADMIN TRADE — ${steveSigned.name}'s contract transfers to ${teeGym.logo||'🏟️'} ${teeGym.name}.`,['Pro Fighter']);
+ audit('system','admin trade: '+masonNew.name+' -> '+steveGym.name+', '+steveSigned.name+' -> '+teeGym.name);
+ saveDB();return true;}
+function maybeQueueGymStructureAnnouncement(){
+ if(db.settings.gymStructureAnnouncedAt)return false;
+ db.settings.gymStructureAnnouncedAt=new Date().toISOString();
+ wire(`🏟️ @Fighter GYM STRUCTURE LOCKED — MAX ${GYM_ROSTER_MAX} FIGHTERS PER GYM for now: the Owner plus ONE signed fighter. Rosters stay tight, nobody stacks talent early, and every signing matters. NO abolishing a gym — the keys are permanent. NO walking out of a contract and NO member-to-member transfers: signed fighters run their ${PRO_CONTRACT_FIGHTS} fights, then re-sign or hit the market. Retire and remake? Your next-generation fighter starts REGIONAL at The Local Gym and earns Pro through the journey like any newcomer — retirement is not a shortcut around a contract. The only exception is a founder-approved admin trade. Structure is structure.`);
+ const ev=db.discordEvents[db.discordEvents.length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='gym-structure-max2';}
+ audit('system','gym structure announcement queued @Fighter');saveDB();return true;}
 
 /* Weighted archetype OVR (Jay, Dec 25): OVR is NOT a flat average of
    25 attributes — training one attribute barely moved it and fighters
@@ -2646,6 +2745,7 @@ function schedulePageHtml(user){
  <div class="card"><h3>🚫 No catchweight — the lonely Pro</h3><p><b>Catchweight bouts are gone.</b> Every fight is <b>same gender, same division</b> — divisions never cross, callouts included. When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes</b>: vs a <b>same-division Regional</b> fighter, paid the <b>stated purse awards</b> (Wed $5k/$5k, Sat $10k/$10k, bonuses included), and <b>Elo/rank build</b> like any Pro bout — Pro record for the Pro, Amateur record for the Regional, who stays Regional.</p><p>That Pro <b>cannot call out a Regional fighter at the presser</b> — nobody does. Their one privilege: presser smack about having <b>nobody in the division to compete with this card</b> is a <b>guaranteed Rep win with the Fans</b>. Heel or face, the statement stands steadfast.</p></div>
  <div class="card"><h3>🎤 Presser callouts</h3><p><b>Book the card first, then the presser.</b> Callouts target the <b>next unbooked Wed/Sat card</b> and can never jump a booked one. Stake Rep in escrow, they match it to accept, the pair seeds first when that card is built, <b>winner takes both stakes</b>. Legacy Wednesday smoke already booked stands.</p></div>
  <div class="card"><h3>📺 Submitted cards auto-run</h3><p>Admin builds each card and <b>submits it — that is the final approve</b>. From there it runs itself: 5-minute warning, first bell on time, <b>one fight at a time, 2 minutes between fights</b>, result only after each fight wraps.</p></div>
+ <div class="card"><h3>🏟️ Gym structure</h3><p><b>Max 2 fighters per gym</b> for now — Owner + one signed fighter. Tight rosters, no talent stacking, every signing matters. <b>No abolishing a gym, no walking out, no member transfers:</b> 3-fight contracts run, then re-sign or market. Founder-approved admin trades are the only exception. Retire/remake = next generation starts <b>Regional</b> and earns Pro through the journey.</p></div>
  <div class="card"><h3>🎓 Careers</h3><p>6 months, 48 cards, then retirement and a next-generation fighter on the same Discord. Gym ownership survives retirement. <b>Attribute caps pace the seasons</b> — Climb cap style max −24, Peak −12, Craft −5, Farewell full cap. Flyweight and Women's founding spots are still open — that is how divisions even out.</p></div>
  </section>
  <div class="card"><h2>📅 All 24 fight weeks — Wed + Sat</h2>${rows.join('')}
@@ -2676,7 +2776,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-role-reverify-5min';
+const SITE_VERSION='2026-12-25-gym-structure-max2-trade';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -5590,7 +5690,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
    <p><b>Discord roles re-verify every 5 minutes</b> against the fighter log (light cached check — unchanged state costs almost nothing, manual role drift gets corrected). Retired fighters wear <b>Retired / Legacy</b> (plus Founding Class, and Gym Owner + gym role if they still own their gym); Pro/Regional/division/phase and signed-gym roles come off. Remake a next-generation fighter and the new fighter's roles take over the same Discord.</p>
    <p><b>Discord gym role:</b> every claimed gym gets its own Discord role — <b>logo + gym name</b>, in the gym color, logo as the role icon where Discord allows it. The owner and signed fighter wear it; leave or transfer and it comes off. Jay is an independent Pro with no gym role until he owns or signs.</p>
-   <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (paused Christmas morning while winners claimed gyms, then <b>reset and resumed 12:30 PM CT / 1:30 PM ET Fri Dec 25</b> — all previous bids wiped, sealed escrow refunded, fresh 12 hours to 12:30 AM CT Dec 26): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time:</b> each owner holds only one active bid, locked to that fighter until beaten, max-claimed, or the window closes. Lower bid amounts ($500 minimum, $500 steps, escrow from gym treasury) stay sealed, but <b>a beaten bid refunds its escrow to the gym treasury immediately</b> and that owner can bid again; only the current leader per fighter is held, and leaders settle at close. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Reset resume:</b> if bidding pauses while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty), resume wipes every previous bid, refunds all sealed escrow, and runs a fresh 12 hours from resume.</p>
+   <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (paused Christmas morning while winners claimed gyms, then <b>reset and resumed 12:30 PM CT / 1:30 PM ET Fri Dec 25</b> — all previous bids wiped, sealed escrow refunded, fresh 12 hours to 12:30 AM CT Dec 26): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time:</b> each owner holds only one active bid, locked to that fighter until beaten, max-claimed, or the window closes. Lower bid amounts ($500 minimum, $500 steps, escrow from gym treasury) stay sealed, but <b>a beaten bid refunds its escrow to the gym treasury immediately</b> and that owner can bid again; only the current leader per fighter is held, and leaders settle at close. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Max 2 fighters per gym</b> — owner plus one signed fighter; a full gym cannot bid, offer, draft or sign. <b>No abolishing a gym, no walking out of a contract, no member transfers:</b> contracts run 3 fights, then re-sign or market; the only exception is a founder-approved admin trade. Retire and remake and your next-generation fighter starts <b>Regional</b> at The Local Gym, journey and all — retirement never shortcuts a contract. <b>Reset resume:</b> if bidding pauses while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty), resume wipes every previous bid, refunds all sealed escrow, and runs a fresh 12 hours from resume.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
    <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>🥊 Gym sparring:</b> signed Pros and Owners turn daily practice into sparring with their own members (3 sessions/day, 8 energy, small banked gains both sides, gym-only watchable replays, no record — see Daily Grind). Recent sessions live on your dashboard and the Gyms page; nobody outside the gym can open them. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
    ${ch('standings','5.5 · Gym Season & Top-4 Tournament',`<p><b>Saturday is our day.</b> Every Saturday card builds <b>gym standings</b> for the full initial 6-month season — points build across all 4 seasons and do not reset between them. <b>Win 3 points, draw 1, finish +1, main-event win +1, title win +2, smoke win (accepted callout) +1.</b> Live table: <a href="/standings">/standings</a>.</p>
@@ -5652,7 +5752,7 @@ const server=http.createServer(async(req,res)=>{
     return `<div class="card gym" style="border-top:4px solid ${esc(g.color||'#f5c542')}"><h3>${esc(g.logo||'🏟️')} ${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>${g.templateName?`<p class="muted">🔑 Keys handed over from ${esc(g.templateName)}</p>`:''}
     <p>${g.local?'Regional home base for newcomers completing their journey before applying to become Pro. Pro free agents also base here until signed.':`Specialty: <b>${esc(g.specialty)}</b> · Treasury ${money(g.treasury)} · ${PRO_GYM_CUT}% of signed fighters purse money lands here`}</p>
     ${g.local?'':`<p class="muted"><b>Brand:</b> ${stars(gymBrand(g).stars)} · sponsor +${gymBrand(g).sponsorPts} pts${gymBrand(g).equipmentDiscount?' · equipment −'+gymBrand(g).equipmentDiscount+'%':''} · signing cap ${money(gymBrand(g).signingCap)} · free-agent pull ${gymBrand(g).attraction}${gymBrand(g).scoutBonus?' · scouting +1 film level':''} · roster 👥 ${roster.reduce((a,f)=>a+(f.fans||0),0)} Fans</p>`}
-    <p class="muted">Roster ${roster.length}/16 · Facilities: ${esc(gymFacilitiesList(g).join(', ')||'Basic')}${g.local?'':`<br>Upgrades: ${Object.entries(GYM_UPGRADES).map(([k,u])=>u.icon+' Lv'+gymUpgradeRawLevel(g,k)).join(' · ')} · Upkeep ${money(gymUpkeepPerWeek(g))}/week${g.arrearsAmount?' · Arrears '+money(g.arrearsAmount)+' (boosts suspended)':''}`}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
+    <p class="muted">Roster ${roster.length}${g.local?'':'/'+GYM_ROSTER_MAX+' max'} · Facilities: ${esc(gymFacilitiesList(g).join(', ')||'Basic')}${g.local?'':`<br>Upgrades: ${Object.entries(GYM_UPGRADES).map(([k,u])=>u.icon+' Lv'+gymUpgradeRawLevel(g,k)).join(' · ')} · Upkeep ${money(gymUpkeepPerWeek(g))}/week${g.arrearsAmount?' · Arrears '+money(g.arrearsAmount)+' (boosts suspended)':''}`}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
     ${roster.length?roster.slice(0,8).map(f=>`<div class="slotrow"><span>${esc(f.name)} <span class="muted">${esc(proStatusLabel(f))}</span></span><b>OVR ${f.ovr}</b></div>`).join(''):empty('🥋','Roster open','Christmas losers arrive by silent auction — one fighter per gym, '+PRO_CONTRACT_FIGHTS+'-fight contracts.')}</div>`;}).join('')}</section>
    <div class="card gold"><h2>🔑 Template Gyms — Keys Ready (${availableGymTemplates().length} on standby)</h2>
    <p>${GYM_TEMPLATES.length} open shells are built and waiting for the Christmas winners — template is only a shell, no specialty forced. Win your match, submit your <b>Name, Logo and Color</b>, <b>elect your specialty</b>, and the keys hand over instantly — the keys are yours, branded gym, $50,000 founding treasury, Sponsor Wars ${sponsorWarsActive()?'active and battling for gyms':'switches on automatically when winners are announced'}. Owners can change specialty later from their dashboard.</p>
@@ -5886,7 +5986,7 @@ const server=http.createServer(async(req,res)=>{
    const f=db.fighters.find(x=>x.id===+b.fighterId&&!x.retired);if(!f)return errPage(res,user,'Fighter not found.','/free-agency');
    if(f.auctionPool||f.auctionPendingGym)return errPage(res,user,f.name+' is in the Christmas silent auction — no free-agency offers. Official gym owners bid at /auction — first $5,000 max claims instantly.','/auction');
    if(!isProFreeAgent(f))return errPage(res,user,f.pro?f.name+' is not a Pro free agent right now ('+proStatusLabel(f)+').':f.name+' is still Regional — they complete the Regional journey and apply to become Pro before signing.','/free-agency');
-   if(db.fighters.filter(x=>x.gymId===gym.id&&!x.retired).length>=16)return errPage(res,user,gym.name+' roster is full (16).','/free-agency');
+   if(gymRosterFull(gym))return errPage(res,user,gym.name+' roster is FULL ('+GYM_ROSTER_MAX+' max — owner + one signed fighter). No open spot.','/free-agency');
    const signing=Math.max(0,+b.signing||0);
    const brand=gymBrand(gym);
    if(signing>brand.signingCap)return errPage(res,user,'Signing bonus over '+gym.name+' brand cap: '+stars(brand.stars)+' gyms can offer up to '+money(brand.signingCap)+'. Build Gym Rep (wins, roster star power, fans, facilities, sponsor, retention) to raise the cap.','/free-agency');
@@ -5900,7 +6000,7 @@ const server=http.createServer(async(req,res)=>{
    if(b.action==='accept'){
      if(!gym)return errPage(res,user,'That gym no longer exists. Nothing changed.','/free-agency');
      if(!isProFreeAgent(me))return errPage(res,user,'You are not a Pro free agent right now ('+proStatusLabel(me)+'). Nothing changed.','/free-agency');
-     if(db.fighters.filter(x=>x.gymId===gym.id&&!x.retired).length>=16)return errPage(res,user,gym.name+' roster is full (16). Nothing changed.','/free-agency');
+     if(gymRosterFull(gym,me.id))return errPage(res,user,gym.name+' roster is FULL ('+GYM_ROSTER_MAX+' max — owner + one signed fighter). Nothing changed.','/free-agency');
      if((o.signing||0)>(gym.treasury||0))return errPage(res,user,gym.name+' treasury cannot cover the signing bonus anymore. Nothing changed.','/free-agency');
      o.status='accepted';signFighterToGym(me,gym,'free-agency',{signingBonus:o.signing||0,detail:'Accepted a free-agency offer'});
      addFans(me,Math.round(gymBrand(gym).stars*10),{activity:true}); /* brand exposure on signing */
@@ -5933,7 +6033,7 @@ const server=http.createServer(async(req,res)=>{
    <p class="muted">Careers 6 months = 4 seasons. No injuries, no random suspensions, fatigue only.</p></div>
    <section class="grid">
    <div class="card"><h3>🏟️ Inaugural Invitational</h3><p>Same gender, same division brackets — no catchweight — ahead of the pro draft. Purse <b>$20,000 show / $20,000 win</b>. Top 4 of each bracket earn a gym to brand; declining passes to the next fighter.</p></div>
-   <div class="card"><h3>📝 Pro Draft Auction</h3><p><b>2 points per open roster spot</b>, +1 bid increments, up to 2 protections. Roster cap 16 per gym.</p>
+   <div class="card"><h3>📝 Pro Draft Auction</h3><p><b>2 points per open roster spot</b>, +1 bid increments, up to 2 protections. Roster cap <b>2 per gym</b> — owner + one signed fighter.</p>
    ${db.draftLots.length?db.draftLots.slice(-8).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>`).join(''):'<p class="muted">No lots open yet. Draft follows gym establishment.</p>'}</div>
    <div class="card"><h3>🤝 Founding Sponsors</h3><p>Five sponsors battle on gym tendencies — never assigned by members. Pros only, through gym association, three-fight terms. Camp-first boosts, never bought wins.</p>
    ${SPONSORS.map(s=>`<div class="slotrow"><span><b>${s.name}</b> · ${s.tendency}</span><span class="muted">${s.boost}</span></div>`).join('')}</div>
@@ -6118,15 +6218,16 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    attrs['Punch Power']+=Math.round(heavy*0.08);attrs.Endurance-=Math.round(heavy*0.06);
    const climbCap=STYLES[style].cap-CAREER_PHASES[0].capOffset;
    for(const a of ALL_ATTRS)attrs[a]=Math.max(5,Math.min(climbCap,attrs[a])); /* no maxing at creation */
-   const founding=foundingCount(division)<5;
+   const generation=db.fighters.filter(x=>x.userId===user.id&&x.retired).length+1;
+   const founding=generation===1&&foundingCount(division)<5; /* next-gen never re-takes a founding spot */
    const f={id:nid(),userId:user.id,name:(b.name||'Fighter').trim().slice(0,40),division,style,build:b.build||'Athletic',
      height,reach,weight,attrs,ovr:ovrOf(attrs,style),ovrRaw:ovrProgress(attrs,style).raw,wins:0,losses:0,draws:0,amateurWins:0,amateurLosses:0,amateurDraws:0,proWins:0,proLosses:0,proDraws:0,elo:1000,streak:0,fxp:0,purse:0,careerEarnings:0,
-     gymId:1,founding,retired:false,pro:false,freeAgent:false,reputation:0,legacyRep:0,fans:0,peakFans:0,lastActiveAt:new Date().toISOString(),energy:100,energyUpdatedAt:Date.now(),credits:1,lastCreditAt:Date.now(),approach:{pace:'Balanced',range:'Mixed',grappling:'Opportunistic'},
+     gymId:1,founding,generation,retired:false,pro:false,freeAgent:false,reputation:0,legacyRep:0,fans:0,peakFans:0,lastActiveAt:new Date().toISOString(),energy:100,energyUpdatedAt:Date.now(),credits:1,lastCreditAt:Date.now(),approach:{pace:'Balanced',range:'Mixed',grappling:'Opportunistic'},
      look:{skin:LOOK.skin.includes(b.skin)?b.skin:LOOK.skin[0],hairStyle:LOOK.hairStyle.includes(b.hairStyle)?b.hairStyle:'short',
        hairColor:LOOK.hairColor.includes(b.hairColor)?b.hairColor:LOOK.hairColor[0],kit:LOOK.kit.includes(b.kit)?b.kit:LOOK.kit[0],
        gloves:LOOK.gloves.includes(b.gloves)?b.gloves:LOOK.gloves[0],tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'},
      trainDay:null,trainCount:0,lastPracticeDay:null,createdAt:new Date().toISOString()};
-   db.fighters.push(f);wire(`🥊 ${f.name} signed ${founding?'as a Founding Class fighter':''} — ${division}, ${style}. Discord @${user.discord}.`);
+   db.fighters.push(f);wire(generation>1?`🥊 ${f.name} — next generation (gen ${generation}) starts REGIONAL at The Local Gym, ${division}, ${style}. The journey runs again: ${REGIONAL_JOURNEY_BOUTS} Regional bouts and ${REGIONAL_JOURNEY_WINS} win, then apply Pro. Discord @${user.discord}.`:`🥊 ${f.name} signed ${founding?'as a Founding Class fighter':''} — ${division}, ${style}. Discord @${user.discord}.`);
    discordEvent('fighter_created',f,`🥊 REGIONAL MARKET SIGNING — ${f.name} (@${user.discord}) signed ${founding?'as a Founding Class fighter ':''}in ${division}, ${style}. Welcome to United Virtual Combat!`,[],{ovr:f.ovr,nickname:nicknameFor(f)});audit(user.email,'create fighter '+f.name);await saveCritical();return redirect(res,'/dashboard');
   }
 
@@ -6452,6 +6553,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const owns=(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id);
    if(!owns&&f.contract&&!['expired','completed','owner'].includes(f.contract.status))
     f.contract={...f.contract,status:'retired',retiredAt:f.retiredAt};
+   if(!owns)removeFromGymRosters(f); /* signed spot opens; next-gen starts Regional */
    f.auctionPool=false;
    wire(`🏛️ ${f.name} retired at ${f.wins}-${f.losses}-${f.draws}. Legacy preserved.`);
    discordEvent('retirement',f,`🏛️ ${f.name} retired — Retired / Legacy role on, active roles off. Legacy preserved.`);
@@ -6499,6 +6601,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/admin/card-run-next" class="inline"><input type="hidden" name="day" value="${day}"><button class="btn small ghost">▶ Run ONE fight manually</button></form></div>`).join('')}
    <div class="card"><p class="muted">🎤 Presser callouts target the <b>next unbooked card (${esc(calloutTargetCard().label)})</b> and cannot jump a booked card · <b>${queuedNextCardCallouts().length} accepted pair${queuedNextCardCallouts().length===1?'':'s'} queued</b> to seed first when that card is built. Legacy midweek smoke: <b>${db.midweekCard?(db.midweekCard.bouts||[]).filter(bt=>!bt.result).length+' booked':'none booked'}</b>. Fight by fight only — no run-all.</p>
    ${cardSuggestionHtml()}</div>
+   <div class="card"><h3>🏟️ Gym structure — max 2 per gym</h3><p class="muted">Owner + ONE signed fighter. No abolishing gyms, no walking out, no member transfers — contracts run ${PRO_CONTRACT_FIGHTS} fights, then re-sign or market. Retire/remake = next-gen Regional. <b>Admin trade Mason → Steve / Steve's signed → Tee:</b> ${db.settings.masonSteveTeeTradeAt?'✅ done '+esc(db.settings.masonSteveTeeTradeAt.slice(0,16).replace('T',' '))+(db.settings.masonSteveTeeTrade?' — '+esc(db.settings.masonSteveTeeTrade.masonName)+' → '+esc(db.settings.masonSteveTeeTrade.steveGymName)+', '+esc(db.settings.masonSteveTeeTrade.tradedFighterName)+' → '+esc(db.settings.masonSteveTeeTrade.teeGymName):''):'⏳ pending — executes automatically once Mason next-gen exists, Steve has a signed fighter, and Tee has an open spot (checked on boot + every 15s).'}</p><p class="muted">${db.gyms.filter(g=>!g.local).map(g=>esc(g.name)+' '+gymActiveRoster(g).length+'/'+GYM_ROSTER_MAX).join(' · ')||'No pro gyms yet'}</p></div>
    <div class="card"><h3>🔨 Silent Auction</h3><p class="muted">${db.auction?`Status <b>${esc(db.auction.status)}${db.auction.bidsPaused?' · ⏸️ BIDS PAUSED (reset + resume 12:30 PM CT / 1:30 PM ET, bids wiped + escrow refunded)':''}</b> · pool ${(db.auction.poolIds||[]).length} · gyms ${(db.auction.ownerIds||[]).length} · sealed bids ${(db.auction.bids||[]).length} · closes ${esc(auctionClosesText(db.auction))}`:'Opens when Christmas winners are announced; reset + resumed 12:30 PM CT / 1:30 PM ET Dec 25 for a fresh 12 hours. Official owners only (keys claimed); $500 minimum, first $5,000 max bid wins outright, one fighter at a time, beaten escrow back immediately, one fighter per gym.'}</p><p><a class="btn small" href="/auction">Open auction</a></p>${auctionOpen()?'<form method="post" action="/auction/close" onsubmit="return confirm(\'Close silent auction early?\')"><button class="btn small red">Close auction early</button></form>':''}</div>
    <div class="card"><h3>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · Fri Dec 25, 12:30 PM EST / 11:30 AM CT · approaches lock 11:15 AM CT</h3><p class="muted">Status: <b>${esc(db.bracket?.status||'not seeded')}</b>${db.bracket?` · ${db.bracket.matchCount??db.bracket.matches?.length??0} matches${db.bracket.bye?' + bye ('+esc(db.bracket.bye.name)+')':''} · gifted gyms: ${(db.bracket.giftedGymIds||[]).length}/${db.bracket.gymCount||christmasCardSummary().gymCount} · ${db.bracket.substitution?esc(db.bracket.substitution.inName)+' in for '+esc(db.bracket.substitution.outName):db.bracket.jayIn?'Jay IN':'Jay out'}${db.bracket.proTransitionAt?' · ⬆️ Pro transition done ('+(db.bracket.proParticipantIds||[]).length+' Pro, '+(db.bracket.auctionPoolIds||[]).length+' silent auction pool)':''}`:' · '+christmasCardSummary().totalSigned+' signed; '+(christmasCardSummary().jayIn?'Jay IN (even field)':'Jay out (odd total, field stays even)')+'; accepted callouts first, then ranking + weight class; every winner gifted a gym.'}</p>
    <p><a class="btn small" href="/bracket">Open card</a></p>
@@ -6861,9 +6964,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     await saveCritical();return redirect(res,'/card#live-pacing');
    }
    if(p==='/admin/draft-bid'){const lot=db.draftLots.find(l=>l.id===+b.lotId&&l.status==='open');const g=db.gyms.find(x=>x.id===+b.gymId);
+     if(lot&&g&&!g.local&&gymRosterFull(g))return errPage(res,user,g.name+' roster is FULL ('+GYM_ROSTER_MAX+' max — owner + one signed fighter).','/admin');
      if(lot&&g&&!g.local){lot.currentBid=(lot.currentBid||1)+1;lot.leaderGymId=g.id;lot.bids.push({gymId:g.id,bid:lot.currentBid,at:new Date().toISOString()});audit(user.email,'draft bid '+lot.fighterName);}}
    if(p==='/admin/draft-close'){const lot=db.draftLots.find(l=>l.id===+b.lotId&&l.status==='open');
-     if(lot){lot.status='closed';const f=db.fighters.find(x=>x.id===lot.fighterId),g=db.gyms.find(x=>x.id===lot.leaderGymId);
+     if(lot){const f=db.fighters.find(x=>x.id===lot.fighterId),g=db.gyms.find(x=>x.id===lot.leaderGymId);
+       if(f&&g&&gymRosterFull(g,f.id))return errPage(res,user,g.name+' roster is FULL ('+GYM_ROSTER_MAX+' max — owner + one signed fighter). Lot stays open.','/admin');
+       lot.status='closed';
        if(f&&g){signFighterToGym(f,g,'draft',{detail:`Drafted for ${lot.currentBid} pts`});}
        audit(user.email,'draft close '+lot.fighterName);}}
    if(p==='/admin/wipe'){
@@ -6930,4 +7036,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
