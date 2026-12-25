@@ -1191,7 +1191,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-living-manual';
+const SITE_VERSION='2026-12-24-fight-viewing';
 const MANUAL_UPDATED='December 24, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -1293,6 +1293,43 @@ code{white-space:normal;overflow-wrap:anywhere}
  .statgrid,.hub-actions{grid-template-columns:minmax(0,1fr)}
  .fighter-hero .pixel{width:min(190px,72vw)}
  .ovr-ring{width:80px!important;height:80px!important;min-width:80px;max-width:80px}
+}
+
+/* Fight viewing broadcast layer: tale of the tape, walkouts, HUD
+   health/stamina/KD lights/counters, crowd hype, predictions,
+   reactions. Mobile vertical: HUD stacks, controls sticky thumb bar. */
+.tale-tape table{width:100%;text-align:center}
+.tale-tape th{color:#f5c542;text-transform:uppercase;font-size:.72rem;letter-spacing:.08em}
+.walkout-grid{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.6rem;align-items:center;text-align:center}
+.walkout-side{display:flex;flex-direction:column;gap:.2rem;padding:.8rem;border:1px solid rgba(245,197,66,.35);border-radius:14px;min-width:0;overflow-wrap:anywhere}
+.broadcast-hud{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.8rem;margin:.8rem 0;align-items:start}
+.hud-side{min-width:0}.hud-side label{display:block;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;margin-top:.45rem}
+.hud-counters{font-size:.85rem;margin:.4rem 0 0}
+.kd-lights{color:#ff5a2a;letter-spacing:.2em}
+.hudbar{height:12px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden}
+.hudbar i{display:block;height:100%;transition:width .45s ease}
+.hudbar.hp i{background:linear-gradient(90deg,#e33,#f5c542)}
+.hudbar.st i{background:linear-gradient(90deg,#2ea6ff,#37e08b)}
+.hypebar{height:10px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.35rem 0}
+.hypebar i{display:block;height:100%;background:#f5c542;transition:width .45s ease}
+.hype-fire i{background:linear-gradient(90deg,#f5c542,#ff5a2a)}
+.predict,.reactions,.hype,.next-fight{margin:.7rem 0;padding:.7rem;border:1px solid rgba(255,255,255,.14);border-radius:14px}
+.predict-btns{display:flex;gap:.5rem;flex-wrap:wrap}
+.replay-feed p.corner{border-left:4px solid #2ea6ff;padding-left:.5rem}
+.replay-feed p.crowd{color:#f5c542;font-weight:700}
+.replay-feed p.finish-line{font-size:1.15rem;font-weight:800}
+#rpSpoiler.revealed{animation:rpReveal .8s ease}
+@keyframes rpReveal{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(max-width:899px){
+ .broadcast-hud{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .hud-mid{grid-column:1/-1;order:3;text-align:center}
+ .walkout-grid{grid-template-columns:minmax(0,1fr)}
+ .walkout-grid .vs{margin:0 auto}
+ .replay-controls{position:sticky;bottom:calc(5.2rem + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;gap:.45rem;background:rgba(7,7,12,.94);padding:.55rem;border-radius:14px;z-index:5}
+ .replay-controls .btn{flex:1 1 42%;min-height:52px}
+ .replay-fighter b{font-size:1.05rem;overflow-wrap:anywhere}
+ .predict-btns form{flex:1 1 45%}.predict-btns .btn{width:100%;min-height:52px}
+ .reactions .btn{min-height:48px;min-width:64px}
 }
 /* Clean primary nav, same five everywhere: desktop top bar and mobile
    bottom bar are Home / Fighter / Card / UVC Hub / Callouts only.
@@ -1698,13 +1735,22 @@ const swapDeductions=ded=>Array.isArray(ded)?ded.map(d=>({...d,fighter:1-d.fight
 function simBout(me,opp,opts={}){
  const F=[me,opp];F.forEach(f=>refreshEnergy(f));
  const rt=F.map(f=>({stamina:Math.max(35,Math.min(100,f.energy??100)),head:0,body:0,leg:0,hurt:0,corner:{}}));
- const rounds=[],events=[];let pokes=[0,0],finish=null;
+ const rounds=[],events=[];let pokes=[0,0],finish=null,curCrit=null;
  const totals=[blankCriteria(),blankCriteria()];
+ /* Broadcast HUD snapshot on every exchange: health (from accumulated
+    head/body/leg damage), stamina, knockdown count and live counters,
+    so the replay paints bars/lights/counters without guessing. */
  const ev=(round,clock,state,side,text,kind='action')=>{
-  const e={round,clock:Math.round(clock),clockFmt:clockFmt(clock),state,side,text,kind};
+  const hud=rt.map((x,idx)=>{const c=curCrit?curCrit[idx]:null,t=totals[idx];
+   const sum=k=>(t[k]||0)+(c?(c[k]||0):0);
+   return{health:Math.max(0,Math.min(100,Math.round(100-(x.head*0.55+x.body*0.35+x.leg*0.25)))),
+    stamina:Math.round(x.stamina),kd:sum('kd'),sigLand:sum('sigLand'),sigAtt:sum('sigAtt'),
+    tdLand:sum('takedowns'),tdAtt:sum('tdAtt'),subAtt:sum('subAtt'),
+    controlSec:Math.round(sum('controlSec'))};});
+  const e={round,clock:Math.round(clock),clockFmt:clockFmt(clock),state,side,text,kind,hud};
   events.push(e);return e;};
  for(let round=1;round<=3&&!finish;round++){
-  const crit=[blankCriteria(),blankCriteria()];let ded=[0,0];const dedEvents=[];
+  const crit=[blankCriteria(),blankCriteria()];curCrit=crit;let ded=[0,0];const dedEvents=[];
   const lines=[];let state='distance',topSide=null,clock=0;
   const say=(side,text,kind)=>{const e=ev(round,clock,state,side,text,kind);
    lines.push(`R${round} ${e.clockFmt} — ${text}`);};
@@ -1937,6 +1983,7 @@ function simBout(me,opp,opts={}){
   const completed=!finish;
   const scored=scoreCriteria(crit[0],crit[1],ded[0],ded[1]);
   for(const i of[0,1])for(const k of Object.keys(totals[i]))totals[i][k]+=(crit[i][k]||0);
+  curCrit=null; /* totals now carry the round; HUD must not double-count */
   const momentum=clampN(50+(scored.points[0]-scored.points[1])*2.2,4,96);
   rounds.push({round,completed,judges:completed?scored.judges:null,
    cards:completed?scored.cards:null,kd:[crit[0].kd,crit[1].kd],ded,
@@ -1945,7 +1992,7 @@ function simBout(me,opp,opts={}){
    stats:crit.map(c=>({sigAtt:c.sigAtt,sigLand:c.sigLand,tdAtt:c.tdAtt,tdLand:c.takedowns,
     controlSec:Math.round(c.controlSec),subAtt:c.subAtt,kd:c.kd}))});
   say(null,finish?`Finish in round ${round} at ${clockFmt(finish.clock)}.`:
-   `End of round ${round}. Unofficial cards: ${scored.cards.map(c=>c.score.join('-')).join(', ')} (${scored.basis}).`,'round');
+   `End of round ${round}. Judges' cards stay sealed — scorecards reveal at the final bell.`,'round');
   if(!finish&&round<3){
    // Corner adjustments: trailing fighter's corner changes the plan
    for(const i of[0,1]){
@@ -2651,7 +2698,7 @@ function pacingHtml(opts){
  </div>`;}
 function lastBracketMatch(br){const done=bracketMatches(br).filter(m=>m.result);return done[done.length-1]||null;}
 
-function bracketTreeHtml(brIn,mini=false){const br=brIn||bracketPreview();
+function bracketTreeHtml(brIn,mini=false,user=null){const br=brIn||bracketPreview();
  const giftedIds=new Set([...(br.giftedGymIds||[]),...(br.semifinalistIds||[])]);
  const fighter=(m,id,name)=>{const f=id?db.fighters.find(x=>x.id===id):db.fighters.find(x=>x.name===name);
   const won=m&&m.winnerId&&id&&m.winnerId===id, lost=m&&m.winnerId&&id&&m.winnerId!==id;
@@ -2659,10 +2706,11 @@ function bracketTreeHtml(brIn,mini=false){const br=brIn||bracketPreview();
   return `<div class="bt-fighter ${won?'bt-win':lost?'bt-lose':''}"><b>${won?'✅ ':''}${esc(f?.name||name||'TBD')}</b>
   <small>${f?`${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws} · ${esc(f.style||'')}`:'TBD'}</small>
   ${gifted?'<br><span class="bt-badge">🏟️ GIFTED GYM</span>':''}${won?'<br><span class="bt-badge">🏆 WINNER</span>':''}</div>`;};
- const match=m=>`<div class="bt-match"><div class="bt-slot">${esc(m.slot)}${m.cardLabel?' · '+esc(m.cardLabel):''} · win = gifted gym</div>
+ const match=m=>{const pA=db.fighters.find(f=>f.id===m.aId),pB=db.fighters.find(f=>f.id===m.bId);
+  return `<div class="bt-match"><div class="bt-slot">${esc(m.slot)}${m.cardLabel?' · '+esc(m.cardLabel):''} · win = gifted gym</div>
   ${m.substitution?'<div class="bt-badges"><span class="bt-badge">🔁 SUBSTITUTION — Jay\'s spot, David Pearcy in</span></div>':''}${smokeBadgeHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}${repOnLineHtml(pairHeat(m.aId,m.bId,m.aName,m.bName))}
   ${fighter(m,m.aId,m.aName)}<div class="bt-vs">VS</div>${fighter(m,m.bId,m.bName)}
-  ${m.result?`<div class="bt-result">${esc(m.result)}${m.boutId?`<br><a class="btn small red" href="/replay/${m.boutId}">▶ Watch replay</a>`:''}</div>`:''}</div>`;
+  ${m.result?`<div class="bt-result">${esc(m.result)}${m.boutId?`<br><a class="btn small red" href="/replay/${m.boutId}">▶ Watch replay</a>`:''}</div>`:predictHtml(pA,pB,user,mini?'/card':'/bracket')}</div>`;};
  const gymTotal=br.gymCount??((br.matches||[]).length+(br.bye?1:0));
  const byeHtml=br.bye?`<div class="bt-match"><div class="bt-slot">BYE · odd field · ${br.bye.gifted?'gifted gym':ordinal(gymTotal)+' gym recipient'}</div>
   ${fighter(null,br.bye.id,br.bye.name)}
@@ -2708,6 +2756,53 @@ function recentResultsHtml(limit=10){
  }
  return out.length?out.map(boutListItem).join(''):empty('🥊','No results yet','First completed fight lands here with a full replay.');
 }
+
+/* ---------- fight viewing: tale of the tape, walkouts, predictions,
+   crowd reactions, hype, next-fight countdown ---------- */
+const predictKey=(aId,bId)=>aId&&bId?`f:${aId}v${bId}`:null;
+function predictionCounts(key){const m=(db.predictions||{})[key]||{};let a=0,b=0;
+ for(const v of Object.values(m)){if(v==='a')a++;else if(v==='b')b++;}return{a,b,total:a+b};}
+function predictHtml(a,b,user,back){
+ if(!a||!b||!a.id||!b.id)return'';
+ const key=predictKey(a.id,b.id),c=predictionCounts(key);
+ const pa=c.total?Math.round(c.a/c.total*100):50;
+ const mine=user?(db.predictions||{})[key]?.[user.id]:null;
+ const btn=(pick,f,pct)=>user?`<form method="post" action="/predict" class="inline"><input type="hidden" name="key" value="${key}"><input type="hidden" name="pick" value="${pick}"><input type="hidden" name="back" value="${esc(back||'/card')}"><button class="btn small ${mine===pick?'red':'ghost'}">${mine===pick?'✅ ':''}${esc(f.name)} ${pct}%</button></form>`
+  :`<span class="chip">${esc(f.name)} ${pct}%</span>`;
+ return `<div class="predict"><b>🔮 Predict the winner</b> <span class="muted">${c.total} pick${c.total===1?'':'s'}${mine?' · your pick is in':user?'':' · sign in to pick'}</span><div class="hypebar"><i style="width:${pa}%"></i></div><div class="predict-btns">${btn('a',a,pa)}${btn('b',b,100-pa)}</div></div>`;}
+const REACTION_EMOJI=['🔥','😱','👏','💥'];
+const reactionCounts=key=>(db.reactions||{})[key]||{};
+function reactHtml(key,user,back){const c=reactionCounts(key);
+ const total=REACTION_EMOJI.reduce((s,e)=>s+(c[e]||0),0);
+ return `<div class="reactions"><b>📣 Crowd reactions</b> <span class="muted">${total} total${user?'':' · sign in to react'}</span> ${REACTION_EMOJI.map(e=>user?`<form method="post" action="/react" class="inline"><input type="hidden" name="key" value="${esc(key)}"><input type="hidden" name="emoji" value="${e}"><input type="hidden" name="back" value="${esc(back||'/card')}"><button class="btn small ghost">${e} ${c[e]||0}</button></form>`:`<span class="chip">${e} ${c[e]||0}</span>`).join(' ')}</div>`;}
+function hypeHtml(key,viewers){const rc=reactionCounts(key);
+ const reacts=REACTION_EMOJI.reduce((s,e)=>s+(rc[e]||0),0);
+ const preds=Object.values(db.predictions||{}).reduce((s,m)=>s+Object.keys(m||{}).length,0);
+ const hype=Math.min(100,Math.round(reacts*4+preds*3+(viewers||0)*6));
+ return `<div class="hype"><b>🔥 Hype meter ${hype}%</b><div class="hypebar hype-fire"><i style="width:${hype}%"></i></div><span class="muted">Reactions, predictions and live viewers drive it. Viewers earn both fighters PPV FXP win or lose — 1 / 5 / 10 by views.</span></div>`;}
+function taleTapeHtml(me,opp){
+ const rec=f=>typeof f.wins==='number'?`${f.wins}-${f.losses}-${f.draws}`:'walk-on';
+ const frame=f=>f.height?`${Math.floor(f.height/12)}'${f.height%12}" / ${f.reach||'—'}" reach`:'—';
+ const row=(label,fn)=>`<tr><td><b>${esc(String(fn(me)??'—'))}</b></td><th>${label}</th><td><b>${esc(String(fn(opp)??'—'))}</b></td></tr>`;
+ return `<section class="tale-tape"><h2>📏 Tale of the tape</h2><div class="tablewrap"><table>
+ ${row('Record',rec)}${row('Division',f=>f.division||'Open weight')}${row('Style',f=>f.style||'—')}
+ ${row('OVR',f=>f.ovr??'—')}${row('Elo',f=>f.elo??'—')}
+ ${row('Rep',f=>f.reputation!=null?`${f.reputation} · ${repTier(f).name}`:'—')}
+ ${row('Fans',f=>f.fans??'—')}${row('Height / reach',frame)}
+ ${row('Weight',f=>f.weight?f.weight+' lb':'—')}
+ ${row('Gym',f=>f.gymId?gymOf(f).name:'Independent')}
+ </table></div></section>`;}
+function walkoutHtml(me,opp){
+ const side=f=>`<div class="walkout-side"><p class="eyebrow">🎵 ${esc(repTier(f).walkout)}</p><b>${esc(f.name)}</b><span>${esc(f.walkoutSong||'House walkout — no song picked yet')}</span><span class="muted">⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></div>`;
+ return `<section class="walkouts"><h2>🚶 Walkouts</h2><div class="walkout-grid">${side(me)}<div class="vs">VS</div>${side(opp)}</div><p class="muted" style="text-align:center">Lights down. Songs up. Then the bell — nothing spoils before it.</p></section>`;}
+function nextFightHtml(){
+ const br=db.bracket,card=db.card;
+ const nx=(br&&nextBracketMatch(br))||((card?.bouts||[]).find(bt=>!bt.result&&bt.aId&&bt.bId));
+ if(!nx)return `<p class="muted">📺 Next fight: card complete or forming — watch the <a href="/card">Card tab</a>.</p>`;
+ const a=db.fighters.find(f=>f.id===nx.aId)?.name||nx.aName||'TBA';
+ const b=db.fighters.find(f=>f.id===nx.bId)?.name||nx.bName||'TBA';
+ const at=(br&&nextBracketMatch(br)?br.nextFightAt:card?.nextFightAt)||null;
+ return `<div class="next-fight"><b>⏭️ Next up: ${esc(nx.slot)} — ${esc(a)} vs ${esc(b)}</b>${at?` <span class="uvc-countdown" data-at="${esc(at)}">--:--</span><script>(function(){var el=document.currentScript.previousElementSibling;var t=new Date(el.dataset.at).getTime();function tick(){var d=Math.max(0,t-Date.now());el.textContent=d<=0?'· NOW — first bell!':'· in '+Math.floor(d/60000)+':'+String(Math.floor(d%60000/1000)).padStart(2,'0');if(d>0)setTimeout(tick,500);}tick();})();</script>`:' <span class="muted">· countdown starts when Admin announces it</span>'} <a class="btn small" href="/card">Card tab</a></div>`;}
 function boutPage(user,title,summary,r,me,opp){
  const meName=typeof me==='string'?me:me.name,oppName=typeof opp==='string'?opp:opp.name;
  const meF=typeof me==='string'?{name:me}:me,oppF=typeof opp==='string'?{name:opp}:opp;
@@ -2723,58 +2818,113 @@ function boutPage(user,title,summary,r,me,opp){
  const replayData=JSON.stringify(r.events||[]).replace(/</g,'\\u003c');
  return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(meName)} vs ${esc(oppName)}</h1>
  <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. Result, scorecards and stats stay hidden until you finish or open the spoiler. Three independent judges, 10-Point Must: only 10-9, 10-8 or 10-7 — no even rounds. Plan A effective striking/grappling first, then aggressiveness, then control; a knockdown is damage only, never automatic 10-8.</p>
+ ${walkoutHtml(meF,oppF)}${taleTapeHtml(meF,oppF)}
  ${r.events&&r.events.length?`<section class="replay" id="fightReplay">
   <div class="replay-stage">
    <div class="replay-fighter" id="replayMe">${pixelSVG(meF,170)}<b>${esc(meName)}</b></div>
    <div class="replay-center"><div class="replay-clock" id="rpClock">R1 5:00</div>
    <div class="replay-state" id="rpState">distance</div>
-   <div class="momentum"><i id="rpMomentum" style="width:50%"></i></div>
+   <p class="muted" style="margin:.3rem 0 0">Momentum</p><div class="momentum"><i id="rpMomentum" style="width:50%"></i></div>
    <p class="muted" id="rpProgress">Exchange 0 / ${(r.events||[]).length}</p>
    <div class="replay-controls">
     <button class="btn small ghost" id="rpPrev" type="button">⏮ Prev exchange</button>
     <button class="btn small red" id="rpPlay" type="button">▶ Play</button>
     <button class="btn small ghost" id="rpNext" type="button">Next exchange ⏭</button>
     <button class="btn small ghost" id="rpRestart" type="button">↻ Restart</button>
+    <button class="btn small gold" id="rpFinish" type="button" hidden>🎬 Finish replay (slow-mo)</button>
     <label>Speed <select id="rpSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
    </div></div>
    <div class="replay-fighter" id="replayOpp">${pixelSVG(oppF,170)}<b>${esc(oppName)}</b></div>
   </div>
+
+  <div class="broadcast-hud" aria-label="Broadcast HUD">
+   <div class="hud-side"><b>${esc(meName)}</b> <span class="kd-lights" id="kdMe" title="Knockdowns">○○○</span>
+    <label>Health <span id="hpMeTxt">100</span></label><div class="hudbar hp"><i id="hpMe" style="width:100%"></i></div>
+    <label>Stamina <span id="stMeTxt">100</span></label><div class="hudbar st"><i id="stMe" style="width:100%"></i></div>
+    <p class="hud-counters" id="cntMe">Sig 0/0 · TD 0/0 · Sub 0 · Ctrl 0:00</p></div>
+   <div class="hud-mid"><b>📣 Crowd</b><div class="hypebar hype-fire"><i id="rpCrowd" style="width:20%"></i></div><span class="muted" id="rpCrowdTxt">settling in</span></div>
+   <div class="hud-side"><b>${esc(oppName)}</b> <span class="kd-lights" id="kdOpp" title="Knockdowns">○○○</span>
+    <label>Health <span id="hpOppTxt">100</span></label><div class="hudbar hp"><i id="hpOpp" style="width:100%"></i></div>
+    <label>Stamina <span id="stOppTxt">100</span></label><div class="hudbar st"><i id="stOpp" style="width:100%"></i></div>
+    <p class="hud-counters" id="cntOpp">Sig 0/0 · TD 0/0 · Sub 0 · Ctrl 0:00</p></div>
+  </div>
   <div class="replay-feed" id="rpFeed" style="max-height:320px;overflow:auto"><p class="muted">Press ▶ Play or step exchange by exchange. Nothing spoils ahead — rounds reveal as they happen.</p></div>
  </section>
- <script>(function(){var events=${replayData};var i=0,timer=null,momentum=50,lastRound=0;
+ <script>(function(){var events=${replayData};var i=0,timer=null,momentum=50,lastRound=0,crowd=20,finishIdx=-1;
  var feed=document.getElementById('rpFeed'),clock=document.getElementById('rpClock'),stateEl=document.getElementById('rpState'),
  bar=document.getElementById('rpMomentum'),play=document.getElementById('rpPlay'),prog=document.getElementById('rpProgress'),
- speedEl=document.getElementById('rpSpeed'),me=document.getElementById('replayMe'),opp=document.getElementById('replayOpp');
+ speedEl=document.getElementById('rpSpeed'),me=document.getElementById('replayMe'),opp=document.getElementById('replayOpp'),
+ finishBtn=document.getElementById('rpFinish');
  var stateClass={distance:'st-distance',pocket:'st-pocket',clinch:'st-clinch',cage:'st-clinch',top:'st-ground',guard:'st-ground',mount:'st-ground',back:'st-ground',scramble:'st-scramble',corner:'st-corner'};
+ var kindLabel={knockdown:'💥 KNOCKDOWN',finish:'🏁 FINISH',wobble:'😱 WOBBLED',sub:'🐍 SUB THREAT',takedown:'🤼 TAKEDOWN',power:'💥 POWER',counter:'⚡ COUNTER',corner:'🪑 CORNER',foul:'⚠️ FOUL',round:'🔔 BELL'};
+ var crowdLine={knockdown:'📣 The crowd is on its feet!',finish:'📣 Pandemonium in the arena!',wobble:'📣 A gasp rolls through the crowd!',sub:'📣 The crowd holds its breath…',power:'📣 Oohs from the crowd on that one.'};
+ function blank(){return{health:100,stamina:100,kd:0,sigLand:0,sigAtt:0,tdLand:0,tdAtt:0,subAtt:0,controlSec:0};}
+ var counts=[blank(),blank()];
+ function fmtCtrl(s){return Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');}
+ function kdLights(n){return '●'.repeat(Math.min(3,n))+'○'.repeat(Math.max(0,3-n));}
+ function paintHud(){
+  [['Me',0],['Opp',1]].forEach(function(pair){var c=counts[pair[1]],s=pair[0];
+   document.getElementById('hp'+s).style.width=c.health+'%';
+   document.getElementById('hp'+s+'Txt').textContent=c.health;
+   document.getElementById('st'+s).style.width=c.stamina+'%';
+   document.getElementById('st'+s+'Txt').textContent=c.stamina;
+   document.getElementById('kd'+s).textContent=kdLights(c.kd);
+   document.getElementById('cnt'+s).textContent='Sig '+c.sigLand+'/'+c.sigAtt+' · TD '+c.tdLand+'/'+c.tdAtt+' · Sub '+c.subAtt+' · Ctrl '+fmtCtrl(c.controlSec);});
+  document.getElementById('rpCrowd').style.width=crowd+'%';
+  document.getElementById('rpCrowdTxt').textContent=crowd>=85?'deafening':crowd>=65?'roaring':crowd>=45?'buzzing':crowd>=30?'warming up':'settling in';}
+ function derive(e){
+  if(e.hud&&e.hud.length===2){counts=e.hud.map(function(h){return{health:h.health,stamina:h.stamina,kd:h.kd,sigLand:h.sigLand,sigAtt:h.sigAtt,tdLand:h.tdLand,tdAtt:h.tdAtt,subAtt:h.subAtt,controlSec:h.controlSec};});return;}
+  /* Legacy bouts without HUD snapshots: estimate from exchange kinds. */
+  if(e.side===0||e.side===1){var a=counts[e.side],d=counts[1-e.side];
+   if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){a.sigLand+=e.kind==='power'?2:1;a.sigAtt+=e.kind==='power'?3:2;d.health=Math.max(0,d.health-(e.kind==='power'?5:3));a.stamina=Math.max(4,a.stamina-1);}
+   if(e.kind==='takedown'){a.tdAtt++;a.tdLand++;a.controlSec+=15;}
+   if(e.kind==='sub')a.subAtt++;
+   if(e.kind==='wobble')d.health=Math.max(0,d.health-9);
+   if(e.kind==='knockdown'){a.kd++;d.health=Math.max(0,d.health-18);}
+   if(e.kind==='finish')d.health=Math.max(0,d.health-25);}}
  function render(e){clock.textContent='R'+e.round+' '+e.clockFmt;stateEl.textContent=e.state;
   if(e.side===0)momentum=Math.min(96,momentum+4);else if(e.side===1)momentum=Math.max(4,momentum-4);
   if(e.kind==='knockdown')momentum=e.side===0?Math.min(97,momentum+16):Math.max(3,momentum-16);
   bar.style.width=momentum+'%';
+  crowd=Math.max(15,Math.min(100,crowd+(e.kind==='finish'?45:e.kind==='knockdown'?30:e.kind==='wobble'||e.kind==='sub'?18:e.kind==='power'?8:-1)));
+  derive(e);paintHud();
   [me,opp].forEach(function(el){el.className='replay-fighter '+(stateClass[e.state]||'');});
   if(e.side===0)me.classList.add('acting');if(e.side===1)opp.classList.add('acting');
   if(e.kind==='knockdown')(e.side===0?opp:me).classList.add('dropped');
-  if(e.kind==='finish')(e.side===0?opp:me).classList.add('finished');
+  if(e.kind==='finish'){finishIdx=i-1;(e.side===0?opp:me).classList.add('finished');}
   if(i===1)feed.innerHTML='';
-  if(e.round!==lastRound){lastRound=e.round;var h=document.createElement('p');h.innerHTML='<b>— ROUND '+e.round+' —</b>';feed.appendChild(h);}
-  var p=document.createElement('p');p.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> ';
-  p.appendChild(document.createTextNode(e.text));feed.appendChild(p);feed.scrollTop=feed.scrollHeight;
+  if(e.round!==lastRound){if(lastRound>0&&e.kind!=='corner'){var cb=document.createElement('p');cb.className='corner';cb.innerHTML='<b>🪑 Corner break</b> — ice, water, instructions. Cards stay sealed.';feed.appendChild(cb);}
+   lastRound=e.round;var h=document.createElement('p');h.innerHTML='<b>— ROUND '+e.round+' —</b>';feed.appendChild(h);}
+  var p=document.createElement('p');
+  if(e.kind==='corner')p.className='corner';if(e.kind==='finish')p.className='finish-line';
+  p.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> '+(kindLabel[e.kind]?'<b>'+kindLabel[e.kind]+'</b> ':'');
+  p.appendChild(document.createTextNode(e.text));feed.appendChild(p);
+  if(crowdLine[e.kind]){var cp=document.createElement('p');cp.className='crowd';cp.textContent=crowdLine[e.kind];feed.appendChild(cp);}
+  feed.scrollTop=feed.scrollHeight;
   prog.textContent='Exchange '+i+' / '+events.length+' · Round '+e.round;}
- function rebuild(){feed.innerHTML='';momentum=50;lastRound=0;var target=i;i=0;
-  if(!target){feed.innerHTML='<p class="muted">Press ▶ Play or step exchange by exchange.</p>';prog.textContent='Exchange 0 / '+events.length;clock.textContent='R1 5:00';return;}
+ function reveal(){var d=document.getElementById('rpSpoiler');if(d){d.open=true;d.classList.add('revealed');}
+  if(finishIdx>=0)finishBtn.hidden=false;}
+ function rebuild(){feed.innerHTML='';momentum=50;lastRound=0;crowd=20;finishIdx=-1;counts=[blank(),blank()];finishBtn.hidden=true;paintHud();
+  var target=i;i=0;
+  if(!target){feed.innerHTML='<p class="muted">Press ▶ Play or step exchange by exchange. Walkouts done, tale of the tape read — bell next.</p>';prog.textContent='Exchange 0 / '+events.length;clock.textContent='R1 5:00';return;}
   while(i<target){i++;render(events[i-1]);}}
  function pause(){if(timer)clearTimeout(timer);timer=null;play.textContent=i>=events.length?'↻ Replay again':'▶ Play';}
- function step(){if(i>=events.length){pause();var d=document.getElementById('rpSpoiler');if(d)d.open=true;return;}
+ function step(){if(i>=events.length){pause();reveal();return;}
   i++;render(events[i-1]);
-  if(i>=events.length){pause();var d2=document.getElementById('rpSpoiler');if(d2)d2.open=true;return;}
+  if(i>=events.length){pause();reveal();return;}
   timer=setTimeout(step,1400/parseFloat(speedEl.value));}
  play.addEventListener('click',function(){if(timer){pause();return;}
   if(i>=events.length){i=0;rebuild();}
   play.textContent='⏸ Pause';step();});
- document.getElementById('rpNext').addEventListener('click',function(){pause();if(i<events.length){i++;render(events[i-1]);}});
+ document.getElementById('rpNext').addEventListener('click',function(){pause();if(i<events.length){i++;render(events[i-1]);if(i>=events.length)reveal();}});
  document.getElementById('rpPrev').addEventListener('click',function(){pause();if(i>0){i--;rebuild();}});
  document.getElementById('rpRestart').addEventListener('click',function(){pause();i=0;rebuild();});
+ finishBtn.addEventListener('click',function(){if(finishIdx<0)return;pause();speedEl.value='0.5';
+  i=Math.max(0,finishIdx-3);rebuild();play.textContent='⏸ Pause';step();});
  speedEl.addEventListener('change',function(){if(timer){clearTimeout(timer);timer=setTimeout(step,1400/parseFloat(speedEl.value));}});
+ paintHud();
  })();</script>`:'<p class="muted" style="text-align:center">Replay was not recorded for this older bout — result summary and scorecards below.</p>'}
+ ${reactHtml('replay:'+(r.boutId||'live'),user,r.boutId?'/replay/'+r.boutId:'/card')}${nextFightHtml()}
  <details id="rpSpoiler"><summary><b>🏁 Result, scorecards &amp; stats (spoiler — opens when replay finishes)</b></summary>
  <p><b>${esc(summary)}</b></p>
  ${Array.isArray(r.scorecards)&&r.scorecards.length===3?`<h2>🧑‍⚖️ Official scorecards</h2>
@@ -3014,7 +3164,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>${christmasCountdown()}</b></p>
    <p class="lead">One night, fight by fight Christmas Day. ${jayCardText(sum)}. 🔥 Accepted callouts seed first, that smoke is booked together, then ranking by Elo + weight class. Placement: higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. Weight classes kept where possible; open weight only where unavoidable.</p>
    <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo, Color and your elected Specialty, no $75k gate.${sum.bye?' Odd field: the bye is the '+ordinal(sum.gymCount)+' gym recipient.':''} There is <b>no belt and no champion crowned</b>.</p>
-   ${bracketTreeHtml(null)}${adminHtml||'<p class="muted">Bracket seeds once Admin/Founder builds it.</p>'}</div>`));
+   ${bracketTreeHtml(null,false,user)}${adminHtml||'<p class="muted">Bracket seeds once Admin/Founder builds it.</p>'}</div>`));
    const semiNames=(br.giftedGymIds||br.semifinalistIds||[]).map(id=>db.fighters.find(f=>f.id===id)?.name).filter(Boolean);
    return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${br.fighterCount||sum.fighterCount} fighters · ranking seeds · ${esc(br.status)}</p><h1>🎄 Christmas Card — ${sum.winnerCount} Winners, ${sum.gymCount} Gyms</h1>
    <p><b>${christmasCountdown()}</b></p>
@@ -3029,7 +3179,7 @@ const server=http.createServer(async(req,res)=>{
       nextAt:br.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/bracket-announce-next',
       runAction:'/admin/bracket-run-next',runLabel:nx?.slot,doneText:'Christmas Card complete — '+sum.winnerCount+' winners, '+sum.gymCount+' gyms gifted.'});})()}
    ${adminHtml}
-   <h2 class="page-title">🎄 Christmas Card — ${sum.winnerCount} winners, ${sum.gymCount} gyms</h2>${bracketTreeHtml(br)}`));
+   <h2 class="page-title">🎄 Christmas Card — ${sum.winnerCount} winners, ${sum.gymCount} gyms</h2>${bracketTreeHtml(br,false,user)}`));
   }
 
   if(p==='/card'){
@@ -3039,16 +3189,16 @@ const server=http.createServer(async(req,res)=>{
      if(lg&&lg.name!==wg.name){gymScore[lg.name]=gymScore[lg.name]||{w:0,l:0,pts:0};gymScore[lg.name].l++;}}
    const gymHtml=Object.keys(gymScore).length?`<div class="card"><h3>🏟️ Gym vs Gym — Christmas Card team score</h3>${Object.entries(gymScore).sort((a,b)=>b[1].pts-a[1].pts).map(([n,v])=>`<div class="slotrow"><span>${esc(n)}</span><b>${v.w}W-${v.l}L · ${v.pts} pts</b></div>`).join('')}<p class="muted">Win 3 pts, finish +1. Winning gym draws sponsor heat.</p></div>`:'';
    let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);
-     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'}</div>`;}).join('')
+     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card')}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    return send(res,200,layout('Christmas Card',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.some(f=>f.pro)?'Weekly official pro card':'Regional Showcase Card'} · ${esc(card.status)}</p><h1>🎄 ${db.fighters.some(f=>f.pro)?'Christmas Card':'Christmas Regional Showcase'}</h1><p><b>${christmasCountdown()}</b></p>
    <p class="lead">Moved up from Saturday as our Christmas gift. Approach locks <b>Fri Dec 25, 6:00 PM CT</b>. First bell <b>Fri Dec 25, 8:00 PM CT</b>. Best callouts from tonight fill this card.</p>
-   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card — <b>one fight at a time</b>, Preliminaries to Main Event. Announce, run one, replay, next bell. Christmas strategy: train to sharpen a skill but carry fatigue, or rest and let energy regen +5%/hr (faster with a gym Recovery Suite) to enter fresh.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
+   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10 · Viewer FXP tier now: <b>${card.totalViews>=100?'10 FXP':card.totalViews>=25?'5 FXP':'1 FXP'}</b>${card.totalViews<100?' — '+(card.totalViews>=25?100-card.totalViews:25-card.totalViews)+' more views to the next tier':''}</p>${hypeHtml('card',liveViewers)}${reactHtml('card',user,'/card')}<p class="muted">Only Admin/Founder + Commissioner build and run the card — <b>one fight at a time</b>, Preliminaries to Main Event. Announce, run one, replay, next bell. Christmas strategy: train to sharpen a skill but carry fatigue, or rest and let energy regen +5%/hr (faster with a gym Recovery Suite) to enter fresh.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
      const nm=bt=>bt?[db.fighters.find(f=>f.id===bt.aId)?.name||'TBA',db.fighters.find(f=>f.id===bt.bId)?.name||'TBA'].join(' vs '):'';
      return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
       nextAt:card.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/card-announce-next',
       runAction:'/admin/card-run-next',runLabel:nx?.slot,doneText:'Card complete. Every replay is above.'}):'';})()}
-   ${cardHtml}${gymHtml}<div class="card gold"><h2>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · ${jayCardText(christmasCardSummary())}, 🔥 accepted callouts first, then ranking + weight class</h2>${bracketTreeHtml(db.bracket,true)}<p><a class="btn" href="/bracket">View full card</a></p></div></div>`));
+   ${cardHtml}${gymHtml}<div class="card gold"><h2>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · ${jayCardText(christmasCardSummary())}, 🔥 accepted callouts first, then ranking + weight class</h2>${bracketTreeHtml(db.bracket,true,user)}<p><a class="btn" href="/bracket">View full card</a></p></div></div>`));
   }
 
   if(p==='/callouts'&&req.method==='GET'){
@@ -3238,7 +3388,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p>Cards run <b>fight by fight</b>, never all at once: approach locks 6:00 PM CT, first bell 8:00 PM CT, one official bout per fighter per week. Placement: Rep stake on the line first, then star power, then ranking. Main event last.</p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
-   <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays step exchange by exchange with Prev/Play/Next and speed control.</p>
+   <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Predict winners and drop crowd reactions on the Card tab; hype and viewers earn both fighters PPV FXP.</p>
    <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 views, 5 at 25+, 10 at 100+.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, purse bonus, poster price, sponsor score.</p>
    <p><b>Real callouts only:</b> 1 open callout per fighter, same division, ranking within 5 spots or Rep close, neither fighter already booked, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. No Rep for posting or accepting — farming is dead. Accepting matches the stake; <b>winner takes both stakes</b>, draw refunds both. Declining a fair, unbooked callout costs 1 Rep; declining while booked costs nothing. Unanswered callouts expire in 24 hours with escrow refunded. Cooldowns: 48 hours same pair, 24 hours after a fight. Accepted callouts book first on the next card, highest stake highest placement. Press-conference trash talk is separate: stake Rep once a day, double or gone.</p>
@@ -3334,7 +3484,7 @@ const server=http.createServer(async(req,res)=>{
    const meF=me||{name:b.fighterName||'Fighter',look:b.meLook,build:b.meBuild};
    const opp=db.fighters.find(x=>x.id===b.opponentId);
    const oppF=opp||{name:b.opponentName||'Opponent',look:b.oppLook,build:b.oppBuild};
-   const r={rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,decision:b.decision||null,deductions:b.deductions||[],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method};
+   const r={rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,decision:b.decision||null,deductions:b.deductions||[],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method,boutId:b.id};
    return send(res,200,boutPage(user,`${boutLevelLabel(b)} replay${b.at?' · '+new Date(b.at).toLocaleDateString():''}`,b.summary||'Fight result',r,meF,oppF));
   }
   if(p.startsWith('/fighter/')&&req.method==='GET'){
@@ -3881,6 +4031,24 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/gameplan'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    if(GAMEPLANS.includes(b.gameplan))f.gameplan=b.gameplan;await saveCritical();return redirect(res,'/dashboard');}
+
+  if((p==='/predict'||p==='/react')&&req.method==='POST'){
+   if(!user)return redirect(res,'/login');
+   const b=await body(req);
+   const back=typeof b.back==='string'&&b.back.startsWith('/')&&!b.back.startsWith('//')?b.back:'/card';
+   const key=String(b.key||'').slice(0,60);
+   if(p==='/predict'){
+    if(!/^f:\d+v\d+$/.test(key)||!['a','b'].includes(b.pick))
+     return errPage(res,user,'That prediction did not parse. Pick a fighter on the card and try again.','/card');
+    db.predictions=db.predictions||{};db.predictions[key]=db.predictions[key]||{};
+    db.predictions[key][user.id]=b.pick;
+   }else{
+    if(!/^[a-z0-9:_-]{1,60}$/i.test(key)||!REACTION_EMOJI.includes(b.emoji))
+     return errPage(res,user,'That reaction did not parse. Tap a crowd reaction and try again.','/card');
+    db.reactions=db.reactions||{};db.reactions[key]=db.reactions[key]||{};
+    db.reactions[key][b.emoji]=(db.reactions[key][b.emoji]||0)+1;
+   }
+   saveDB();return redirect(res,back);}
   if(p==='/walkout-song'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    f.walkoutSong=String(b.custom||'').trim().slice(0,60)||(WALKOUT_SONGS.includes(b.song)?b.song:WALKOUT_SONGS[0]);
    await saveCritical();return redirect(res,'/dashboard');}
