@@ -501,7 +501,7 @@ function christmasRepHtml(me){
  if(!me)return `<div class="card gold"><h2>🎄 FREE +5 CHRISTMAS REP</h2><p>Create your fighter (Discord sign-in), then claim your free +5 Reputation for callouts right here.</p><p><a class="btn big" href="/auth/discord">Continue with Discord</a></p></div>`;
  const day=chicagoDate()==='2026-12-25'&&christmasGoalMet()&&!me.christmasDayRepClaimed;
  return `<div class="card gold"><h2>🎄 FREE +5 CHRISTMAS REP ${me.christmasRepClaimed?'— claimed ✅':''}</h2>
- <p>${me.christmasRepClaimed?`Claimed, ${esc(me.name)}. Your Rep: <b>${me.reputation||0}</b>. Put it where your mouth is below.`:`${esc(me.name)}, claim your free <b>+5 Reputation</b> for your first callouts tonight. Best callouts fill the Christmas Card Dec 25, 8 PM CT. Your Rep now: <b>${me.reputation||0}</b>.`}</p>
+ <p>${me.christmasRepClaimed?`Claimed, ${esc(me.name)}. Your Rep: <b>${me.reputation||0}</b>. Put it where your mouth is below.`:`${esc(me.name)}, claim your free <b>+5 Reputation</b> for your first callouts. Best callouts fill the Christmas Card TODAY Dec 25, 12:30 PM EST / 11:30 AM CT — approaches lock 11:15 AM CT. Your Rep now: <b>${me.reputation||0}</b>.`}</p>
  ${me.christmasRepClaimed?'':'<form method="post" action="/christmas-rep"><button class="btn huge" style="width:100%">🎄 CLAIM +5 FREE REP</button></form>'}
  ${day?'<form method="post" action="/christmas-day-rep"><button class="btn huge red" style="width:100%">🎄 CLAIM CHRISTMAS DAY +5 REP</button></form>':''}</div>`;}
 
@@ -558,8 +558,35 @@ function maybeQueueWheelUnlockAnnouncement(){
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='wheel-raised-unlock';ev.scheduledFor=new Date(WHEEL_RAISED_UNLOCK_AT).toISOString();}
  audit('system','wheel raised unlock announcement queued @Fighter');saveDB();return true;}
-const CHRISTMAS_CARD_AT=Date.parse('2026-12-26T02:00:00Z'); /* Dec 25, 8:00 PM CST */
-function christmasCountdown(){const ms=CHRISTMAS_CARD_AT-Date.now();if(ms<=0)return '🎄 Christmas Card is live / bell time has passed';const h=Math.floor(ms/3600e3),m=Math.floor(ms%3600e3/60e3);return `🎄 Christmas Card in ${h}h ${m}m — Fri Dec 25, 8:00 PM CT`;}
+/* Jay Dec 25: Christmas Card EXPEDITED (10 reacts hit) — bell moved from
+   8:00 PM CT to TODAY Fri Dec 25, 12:30 PM EST / 11:30 AM CT, approaches
+   lock 11:15 AM CT. Saturday weekly cards keep 6 PM lock / 8 PM bell. */
+const CHRISTMAS_CARD_AT=Date.parse('2026-12-25T17:30:00Z'); /* Dec 25, 12:30 PM EST / 11:30 AM CST */
+const CHRISTMAS_LOCK_AT=Date.parse('2026-12-25T17:15:00Z'); /* Dec 25, 11:15 AM CST */
+const CHRISTMAS_BELL_LABEL='Fri Dec 25, 12:30 PM EST / 11:30 AM CT';
+const CHRISTMAS_BELL_SHORT='12:30 PM EST / 11:30 AM CT';
+const CHRISTMAS_LOCK_LABEL='11:15 AM CT';
+function christmasCountdown(now=Date.now()){const ms=CHRISTMAS_CARD_AT-now;
+ if(ms<=0)return '🎄 Christmas Card is live / bell time has passed — '+CHRISTMAS_BELL_LABEL;
+ const h=Math.floor(ms/3600e3),m=Math.floor(ms%3600e3/60e3);
+ const lock=now>=CHRISTMAS_LOCK_AT?'approaches LOCKED':'approaches lock '+CHRISTMAS_LOCK_LABEL;
+ return `🎄 Christmas Card in ${h?h+'h ':''}${m}m — ${CHRISTMAS_BELL_LABEL} · ${lock}`;}
+/* Approaches really lock at 11:15 AM CT for the Christmas Card, then reopen
+   once the card completes (next Saturday card uses the normal 6 PM lock). */
+function christmasApproachLocked(now=Date.now()){
+ return now>=CHRISTMAS_LOCK_AT&&now<CHRISTMAS_CARD_AT+6*3600e3&&db.bracket?.status!=='complete';}
+/* Expedite announcement: queues exactly once on boot (settings flag) via
+   League Wire -> Discord outbox with a real @Fighter ping, same pattern as
+   the wheel unlock. Skips if boot somehow lands well past bell time. */
+function maybeQueueChristmasCardMovedAnnouncement(){
+ if(db.settings.christmasCardMovedAnnouncedAt)return false;
+ if(Date.now()>CHRISTMAS_CARD_AT+15*60e3)return false;
+ db.settings.christmasCardMovedAnnouncedAt=new Date().toISOString();
+ if(db.bracket&&db.bracket.status!=='complete')db.bracket.date=CHRISTMAS_BELL_LABEL;
+ wire('🚨🎄 @Fighter CHRISTMAS CARD MOVED UP — TODAY '+CHRISTMAS_BELL_SHORT+' bell! Approaches LOCK '+CHRISTMAS_LOCK_LABEL+' — set your approach NOW on your dashboard. 6 winners, 6 gyms, win and take the keys 🔑 Fight by fight on the Card tab: https://united-virtual-combat.onrender.com/card');
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='christmas-card-moved';ev.scheduledFor=new Date(CHRISTMAS_CARD_AT).toISOString();}
+ audit('system','christmas card moved announcement queued @Fighter');saveDB();return true;}
 function refFromReq(req,b={}){const raw=String(b.ref||((req.headers.cookie||'').match(/uvc_ref=([^;]+)/)||[])[1]||'');try{return decodeURIComponent(raw).trim().replace(/^@/,'').slice(0,40);}catch{return '';}}
 function creditInvite(newUser,ref){
  if(!ref||newUser.referredBy)return null;
@@ -1394,7 +1421,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-weighted-ovr-progress';
+const SITE_VERSION='2026-12-25-christmas-card-1230-est';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -1593,14 +1620,14 @@ function layout(title,user,body){
 <meta name="theme-color" content="#07070c"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css">${MOBILE_CSS}<script defer src="/app.js"></script></head><body>
 <div class="arena-glow"></div>
-<div class="topstrip"><span>Founding class open</span><span>Showdown 11:30 AM &amp; 6 PM CST</span><span>🎄 Christmas Card Fri Dec 25 · 8 PM CT</span></div>
+<div class="topstrip"><span>Founding class open</span><span>Showdown 11:30 AM &amp; 6 PM CST</span><span>🎄 Christmas Card TODAY Fri Dec 25 · 12:30 PM EST / 11:30 AM CT</span></div>
 <header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
 <nav class="topnav" aria-label="Primary">${nav}</nav></header>
 <div id="update-banner" hidden style="background:#f5c542;color:#111;padding:.7rem;text-align:center;font-weight:700">🔄 UVC updated. <button onclick="location.reload()">Check again / Refresh</button></div><main>${body}</main><script>window.UVC_VERSION=''+SITE_VERSION+'';</script>
 <footer><div class="footer-grid"><div><b>United Virtual Combat</b><p class="muted">One fighter. One Discord. Start at The Local Gym, survive the invitational, earn a gym of your own. The cage decides.</p><div class="chips">${chip('Free to play','gold')}${chip('Discord-synced')}${chip('Founding class 30','red')}</div></div>
 <div><b>Play</b><a href="/">Home</a><a href="/dashboard">Fighter</a><a href="/card">Card</a><a href="/callouts">Callouts</a></div>
 <div><b>Everything else</b><a href="/hub">UVC Hub</a><p class="muted">Gyms, rankings, bracket, Showdown, league, titles, auction, awards, Fight Week, sponsors, FAQ, Discord and account all live in the Hub.</p></div>
-<div><b>Community</b><p class="muted">Practice 5 AM CST<br>Showdown 11:30 AM &amp; 6 PM CST<br>Christmas Card Fri Dec 25 · 8 PM CT</p></div></div></footer>
+<div><b>Community</b><p class="muted">Practice 5 AM CST<br>Showdown 11:30 AM &amp; 6 PM CST<br>Christmas Card TODAY Fri Dec 25 · 12:30 PM EST / 11:30 AM CT<br>Approaches lock 11:15 AM CT</p></div></div></footer>
 <nav class="bottomnav" aria-label="Primary">
 <a href="/" data-nav="/"><span>🏟️</span>Home</a><a href="/dashboard" data-nav="/dashboard"><span>🥊</span>Fighter</a><a href="/card" data-nav="/card"><span>📺</span>Card</a><a href="/hub" data-nav="/hub"><span>🏟️</span>UVC Hub</a><a href="/callouts" data-nav="/callouts"><span>📣</span>Callouts</a></nav>
 <script>(function(){var p=location.pathname,primary=['/','/dashboard','/card','/hub','/callouts'],target=primary.indexOf(p)>-1?p:'/hub';document.querySelectorAll('[data-nav="'+target+'"]').forEach(function(a){a.classList.add('active');});})();</script>
@@ -2347,7 +2374,8 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
 
 
 /* ---------- Christmas ranking bracket with opening fights ----------
-   Fri Dec 25, 8 PM CT. QF -> SF -> Final, run sequentially by
+   Fri Dec 25, 12:30 PM EST / 11:30 AM CT (expedited Dec 25; approaches
+   lock 11:15 AM CT). QF -> SF -> Final, run sequentially by
    Admin/Founder (Jay). NO belt and NO champion crowned: the top 4
    semifinalists (quarterfinal winners) are gifted gym ownership
    eligibility — a gym of their own to brand, founder review, no
@@ -2655,7 +2683,7 @@ function buildChristmasBracket(){
   division:plan.bye.division,gifted:false}:null;
  db.bracket={name:'Christmas Card — '+plan.winnerCount+' Winners, '+plan.gymCount+' Gyms',
   format:'christmas-card-'+plan.gymCount+'-gyms',
-  date:'Fri Dec 25, 8:00 PM CT',openWeight:true,excludedJay:plan.jayOut,jayIn:plan.jayIn,substitution:plan.substitution||null,
+  date:CHRISTMAS_BELL_LABEL,openWeight:true,excludedJay:plan.jayOut,jayIn:plan.jayIn,substitution:plan.substitution||null,
   status:'seeded',builtAt:new Date().toISOString(),runAt:null,completedAt:null,
   totalSigned:plan.totalSigned,fighterCount:plan.fighterCount,matchCount:plan.matchCount,
   gymCount:plan.gymCount,winnerCount:plan.winnerCount,loserCount:plan.loserCount,
@@ -2669,7 +2697,7 @@ function buildChristmasBracket(){
   +'. '+plan.winnerCount+' WINNERS, '+plan.gymCount+' GYMS: every match winner is gifted a template gym with keys ready (Name, Logo, Color and Specialty submission, no $75k gate). No belt, no champion crowned. '
   +smokeTxt+'Ranking + weight class after the smoke; open weight only where unavoidable. Card placement by total callout Rep on the line (higher Rep = higher placement, main event last), ranking breaks Rep ties. '
   +matches.map(m=>m.slot+' ('+m.cardLabel+', ⭐ '+(m.repOnLine||0)+' Rep on the line): '+m.aName+' vs '+m.bName).join(' · ')
-  +'. Fight by fight Christmas Fri Dec 25, 8 PM CT — announce, run ONE, replay, next bell.';
+  +'. Fight by fight Christmas Fri Dec 25, 12:30 PM EST / 11:30 AM CT (approaches lock 11:15 AM CT) — announce, run ONE, replay, next bell.';
  wire(txt);
  const f0=db.fighters.find(f=>f.id===matches[0]?.aId);
  if(f0)discordEvent('major_fight',f0,txt.slice(0,280),[]);
@@ -2870,9 +2898,9 @@ function upcomingCardPayload(){
   return{ok:true,source:'christmas-bracket',status:br.status||'seeded',
    event:{name:override.name||('🎄 Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms'),
     startsAt:override.startsAt||new Date(CHRISTMAS_CARD_AT).toISOString(),
-    lockAt:override.lockAt||new Date(CHRISTMAS_CARD_AT-2*3600e3).toISOString(),
+    lockAt:override.lockAt||new Date(CHRISTMAS_LOCK_AT).toISOString(),
     timezone:TZ,venue:override.venue||null,url,
-    details:override.details||('One and done, fight by fight. Every winner is gifted a gym — keys ready on Name, Logo, Color and Specialty. $10,000 show / $10,000 win. No belt, no champion crowned. '+jayCardText(sum)+'. Placement by total callout Rep on the line — higher Rep, higher placement, main event last.')},
+    details:override.details||('One and done, fight by fight. Every winner is gifted a gym — keys ready on Name, Logo, Color and Specialty. $10,000 show / $10,000 win. No belt, no champion crowned. '+jayCardText(sum)+'. Placement by total callout Rep on the line — higher Rep, higher placement, main event last. Approaches lock 11:15 AM CT, first bell 12:30 PM EST / 11:30 AM CT.')},
    matches,nextOrder:next?next.order:null,bye:br.bye?{name:br.bye.name}:null,
    at:new Date().toISOString()};}
  const card=db.card;
@@ -2899,8 +2927,8 @@ function upcomingCardPayload(){
    repOnLine:m.repOnLine||0,smoke:!!m.smoke,substitution:!!m.substitution,result:null,winnerName:null}));
   return{ok:true,source:'preview',status:'preview — not seeded yet',
    event:{name:override.name||'🎄 Christmas Card',startsAt:override.startsAt||new Date(CHRISTMAS_CARD_AT).toISOString(),
-    lockAt:override.lockAt||new Date(CHRISTMAS_CARD_AT-2*3600e3).toISOString(),timezone:TZ,venue:override.venue||null,url,
-    details:override.details||'Preview from current signups — Admin/Founder seeds the final card before first bell.'},
+    lockAt:override.lockAt||new Date(CHRISTMAS_LOCK_AT).toISOString(),timezone:TZ,venue:override.venue||null,url,
+    details:override.details||'Preview from current signups — Admin/Founder seeds the final card before first bell. Approaches lock 11:15 AM CT, first bell 12:30 PM EST / 11:30 AM CT.'},
    matches,nextOrder:1,bye:preview.bye?{name:preview.bye.name}:null,at:new Date().toISOString()};}
  return{ok:true,source:'forming',status:'forming',event:{name:override.name||'🥊 UVC Fight Night',
   startsAt:override.startsAt||null,lockAt:override.lockAt||null,timezone:TZ,venue:override.venue||null,url,
@@ -3642,7 +3670,7 @@ const server=http.createServer(async(req,res)=>{
     <p class="cta-note">New here? Discord is the fastest way in. One tap, then create your fighter.</p></div>`}
     <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${slotsLeft}">${slotsLeft}</b><span>Founding spots OPEN</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms earned</span></div></div>
     <div class="chips">${DIVISIONS.map(d=>chip(d+': '+foundingSpotsLabel(d))).join('')}</div>
-    <div class="ticker"><span>🥋 Practice 5 AM CST</span><span>🎲 Showdown 11:30 AM &amp; 6 PM</span><span>🎄 Christmas Card Dec 25 · 8 PM CT</span><span>🏆 Top 4 earn gyms</span></div></div>
+    <div class="ticker"><span>🥋 Practice 5 AM CST</span><span>🎲 Showdown 11:30 AM &amp; 6 PM</span><span>🎄 Christmas Card TODAY Dec 25 · 12:30 PM EST / 11:30 AM CT</span><span>🏆 Top 4 earn gyms</span></div></div>
     <div><div class="versus"><div class="vs-card gold">${pixelSVG(jay,210)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
     <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,210)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
     <div class="tape"><span>Hybrid / Counter</span><b>Style</b><span>Pressure</span><span>Local Gym</span><b>Home</b><span>CPU Pool</span><span>Founding Class</span><b>Status</b><span>Gatekeeper</span></div></div>
@@ -3650,7 +3678,7 @@ const server=http.createServer(async(req,res)=>{
    ${user?'':onboardSteps()}
    <div class="section-head reveal"><div><p class="eyebrow">Your career</p><h2>From walk-on to gym owner</h2></div></div>
    <section class="steps reveal">
-    <div class="step"><i>🥋</i><div><h3>Grind the week</h3><p class="muted">Daily practice, training, energy regen +5%/hr, Showdown FXP. Christmas Card Fri Dec 25, 8 PM CT, moved up from Saturday as our gift.</p></div></div>
+    <div class="step"><i>🥋</i><div><h3>Grind the week</h3><p class="muted">Daily practice, training, energy regen +5%/hr, Showdown FXP. Christmas Card TODAY Fri Dec 25, 12:30 PM EST / 11:30 AM CT (approaches lock 11:15 AM CT), expedited as our gift.</p></div></div>
     <div class="step"><i>🏟️</i><div><h3>Earn the gym</h3><p class="muted">Top 4 in the invitational — or $75k earned purse money — and the gym is yours to brand.</p></div></div>
    </section>
    <section class="grid reveal">
@@ -3683,8 +3711,8 @@ const server=http.createServer(async(req,res)=>{
     <p class="muted">🎵 ${esc(a.name)}: ${esc(a.walkoutSong||'not picked')} <span>(${esc(repTier(a).walkout)} · ⭐ ${a.reputation||0} Rep · 👥 ${a.fans||0} Fans)</span><br>🎵 ${esc(b.name)}: ${esc(b.walkoutSong||'not picked')} <span>(${esc(repTier(b).walkout)} · ⭐ ${b.reputation||0} Rep · 👥 ${b.fans||0} Fans)</span></p>${wrow(a)}${wrow(b)}
     ${bt.result?`<p>${esc(bt.result)}</p><p><a class="btn small" href="/callouts">🎤 Post-fight interview — call out next</a></p>`:''}</div>`;}).join('');
    const last=db.bouts[0];
-   return send(res,200,layout('Fight Week',user,`<h1 class="page-title">🎤 Fight Week</h1><p class="lead">🎄 Christmas Card week — callouts tonight, weigh-in and walkouts Christmas Day. Card moved up from Saturday as our gift to the community.</p><p><b>${christmasCountdown()}</b></p>
-   <section class="grid"><div class="card"><h3>📅 Week</h3><p>Wed Dec 24: callouts, faceoff and press conference — best callouts fill the card<br>Fri Dec 25: weigh-in (miss = half show to opponent, half win bonus lost)<br>Fri Dec 25, 6 PM CT: approach lock · <b>8 PM CT: Christmas Card first bell</b><br>Post-fight: interview and next callout</p></div>
+   return send(res,200,layout('Fight Week',user,`<h1 class="page-title">🎤 Fight Week</h1><p class="lead">🎄 Christmas Card TODAY — expedited! Weigh-in and walkouts this morning, approaches lock 11:15 AM CT, first bell 12:30 PM EST / 11:30 AM CT.</p><p><b>${christmasCountdown()}</b></p>
+   <section class="grid"><div class="card"><h3>📅 Week</h3><p>Wed Dec 24: callouts, faceoff and press conference — best callouts fill the card<br>Fri Dec 25: weigh-in (miss = half show to opponent, half win bonus lost)<br>Fri Dec 25, 11:15 AM CT: approach lock · <b>12:30 PM EST / 11:30 AM CT: Christmas Card first bell</b><br>Post-fight: interview and next callout</p></div>
    <div class="card"><h3>🎵 Your walkout</h3>${me?`<p>${esc(me.walkoutSong||'No song picked yet — pick on your dashboard.')}</p><p><a class="btn small" href="/dashboard">Pick walkout song</a></p>`:'<p>Sign in with Discord and create a fighter to pick a walkout.</p>'}</div>
    <div class="card"><h3>🎤 Post-fight interview</h3><p>${last?esc(last.summary):'No fights yet.'}</p><p><a class="btn small red" href="/callouts">Call out your next opponent</a></p></div></section>
    <section class="grid">${rows||empty('🥊','No card built yet','Admin builds the Christmas Card from the best callouts and rankings. Faceoffs and weigh-ins appear here.')}</section>`));
@@ -3700,7 +3728,7 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/bracket'){
    const br=db.bracket,sum=christmasCardSummary();
    const adminHtml=user?.isAdmin?`<div class="card gold"><h3>👑 Admin/Founder only — Jay runs the bracket</h3>
-   <p class="muted">Seed/build: admin substitution override first (Jay gave his spot to David Pearcy vs Bobby Bangers — 13 signed, Jay out, David in, field 12, 6 matches), else dynamic even/odd — even signed total puts Jay IN, odd total sits Jay out so the field stays even. Right now: ${sum.totalSigned} signed, ${sum.fighterCount} on the card, ${sum.matchCount} matches, ${sum.gymCount} gyms. 🔥 accepted callouts booked together FIRST, then live Elo rankings + weight class for pairings. Placement order: higher total callout Rep on the line = higher placement (main event last), ranking breaks Rep ties. Re-seed before first result if more fighters join. Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, first bell 8:00 PM CT.</p>
+   <p class="muted">Seed/build: admin substitution override first (Jay gave his spot to David Pearcy vs Bobby Bangers — 13 signed, Jay out, David in, field 12, 6 matches), else dynamic even/odd — even signed total puts Jay IN, odd total sits Jay out so the field stays even. Right now: ${sum.totalSigned} signed, ${sum.fighterCount} on the card, ${sum.matchCount} matches, ${sum.gymCount} gyms. 🔥 accepted callouts booked together FIRST, then live Elo rankings + weight class for pairings. Placement order: higher total callout Rep on the line = higher placement (main event last), ranking breaks Rep ties. Re-seed before first result if more fighters join. Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, approaches lock 11:15 AM CT, first bell 12:30 PM EST / 11:30 AM CT.</p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small">${br?'Re-seed bracket':'Seed / build bracket'}</button></form>
    ${substitutionFormHtml()}
    ${br&&nextBracketMatch(br)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next (5-min countdown)</button></form>
@@ -3714,7 +3742,7 @@ const server=http.createServer(async(req,res)=>{
    const semiNames=(br.giftedGymIds||br.semifinalistIds||[]).map(id=>db.fighters.find(f=>f.id===id)?.name).filter(Boolean);
    return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${br.fighterCount||sum.fighterCount} fighters · ranking seeds · ${esc(br.status)}</p><h1 class="christmas-headline">🎄 Christmas Card<br>${sum.winnerCount} Winners · ${sum.gymCount} Gyms</h1><p class="christmas-sub">${sum.substitution?'🔁 David Pearcy in Jay\'s spot. ':sum.jayIn?'🥊 Jay is in. ':''}Win, take the keys. 🔑</p>
    <p><b>${christmasCountdown()}</b></p>
-   <p class="lead">One night, Christmas Fri Dec 25, first bell 8:00 PM CT, fight by fight. ${jayCardText(sum)}. 🔥 Accepted callouts seeded first, then ranking + weight class; open weight only where unavoidable. Placement by total callout Rep on the line — higher Rep, higher placement, main event last; ranking breaks Rep ties.</p>
+   <p class="lead">Christmas Day, Fri Dec 25 — approaches lock 11:15 AM CT, first bell 12:30 PM EST / 11:30 AM CT, fight by fight. ${jayCardText(sum)}. 🔥 Accepted callouts seeded first, then ranking + weight class; open weight only where unavoidable. Placement by total callout Rep on the line — higher Rep, higher placement, main event last; ranking breaks Rep ties.</p>
    <p><b>🏟️ ${sum.winnerCount} winners, ${sum.gymCount} gyms.</b> Every match winner is gifted gym ownership — a template gym with keys ready — submit Name, Logo, Color and your elected Specialty, no $75k gate.${br.bye?' Odd field: <b>'+esc(br.bye.name)+'</b> has the bye and is the '+ordinal(sum.gymCount)+' gym recipient.':''} <b>No belt, no champion crowned.</b></p>
    <p class="muted">Purse: ${money(10000)} show / ${money(10000)} win every match, plus FXP and Rep. Win and the gym is yours to brand. <b>When the card completes, all participants turn Pro</b> — winners gifted gyms, losers into a 12-hour sealed silent auction (no free agency). Regional returns to newcomers.</p>${br.proTransitionAt?`<p>⬆️ <b>Pro transition complete:</b> ${(br.proParticipantIds||[]).length} participants are Pro fighters; ${(br.auctionPoolIds||[]).length} losers are in the <a href="/auction">12-hour silent auction</a> (sealed bids ${money(AUCTION_MIN)}–${money(AUCTION_MAX)}, one fighter per gym, ${PRO_CONTRACT_FIGHTS}-fight contracts, ${PRO_GYM_CUT}% purse to gym treasury).</p>`:''}
    ${semiNames.length?`<p>🏟️ <b>Gifted gyms (${semiNames.length}/${br.gymCount||sum.gymCount}):</b> ${semiNames.map(esc).join(' · ')}</p>`:''}
@@ -3738,7 +3766,7 @@ const server=http.createServer(async(req,res)=>{
      return `<div class="boutrow"><span class="slot">${esc(bt.slot)}</span><b>${esc(a?.name||'TBA')}</b><span class="muted">${esc(a?.division||'')} · ${a?a.wins+'-'+a.losses+'-'+a.draws:''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||'TBA')}</b>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card')}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    return send(res,200,layout('Christmas Card',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.some(f=>f.pro)?'Weekly official pro card':'Regional Showcase Card'} · ${esc(card.status)}</p><h1>🎄 ${db.fighters.some(f=>f.pro)?'Christmas Card':'Christmas Regional Showcase'}</h1><p><b>${christmasCountdown()}</b></p>
-   <p class="lead">Moved up from Saturday as our Christmas gift. Approach locks <b>Fri Dec 25, 6:00 PM CT</b>. First bell <b>Fri Dec 25, 8:00 PM CT</b>. Best callouts from tonight fill this card.</p>
+   <p class="lead">Expedited as our Christmas gift. Approach locks <b>Fri Dec 25, 11:15 AM CT</b>. First bell <b>Fri Dec 25, 12:30 PM EST / 11:30 AM CT</b>. Best callouts fill this card — set your approach before the lock.</p>
    <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10 · Viewer FXP tier now: <b>${card.totalViews>=100?'10 FXP':card.totalViews>=25?'5 FXP':'1 FXP'}</b>${card.totalViews<100?' — '+(card.totalViews>=25?100-card.totalViews:25-card.totalViews)+' more views to the next tier':''}</p>${hypeHtml('card',liveViewers)}${reactHtml('card',user,'/card')}<p class="muted">Only Admin/Founder + Commissioner build and run the card — <b>one fight at a time</b>, Preliminaries to Main Event. Announce, run one, replay, next bell. Christmas strategy: train to sharpen a skill but carry fatigue, or rest and let energy regen +5%/hr (faster with a gym Recovery Suite) to enter fresh.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
      const nm=bt=>bt?[db.fighters.find(f=>f.id===bt.aId)?.name||'TBA',db.fighters.find(f=>f.id===bt.bId)?.name||'TBA'].join(' vs '):'';
      return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
@@ -3875,7 +3903,7 @@ const server=http.createServer(async(req,res)=>{
    const prizes=wheelPrizesFor(raisedOpen||today==='2026-12-25'?'2026-12-25':'2026-12-24');
    const spins=db.fighters.flatMap(f=>Object.entries(f.wheelSpins||{}).map(([d,prize])=>({f,d,prize}))).sort((a,b)=>b.d.localeCompare(a.d));
    return send(res,200,layout('Christmas Wheel',user,`<h1 class="page-title">🎡 Christmas Wheel</h1>
-   <p class="lead">Invite 1-3 people who would enjoy UVC, then spin free. Dec 24 spin is open. <b>Raised Christmas wheel unlocks tonight 11:59 PM EST / 10:59 PM CST</b> (goal: 10 fighters signed) — plus another free +5 Rep on Christmas Day.</p><div class="card gold"><h2>🎄 Christmas goal: ${signed}/10 fighters signed</h2><div class="bar big-bar"><i data-w="${Math.min(100,signed*10)}"></i></div><p>${goal?(raisedOpen?'✅ Goal met — raised Christmas wheel is OPEN now. Spin free!':'✅ Goal met — raised wheel unlocks tonight 11:59 PM EST / 10:59 PM CST, plus free +5 Rep on Christmas Day.'):`${10-signed} more fighter${10-signed===1?'':'s'} to unlock the raised wheel and free +5 Rep.`}</p><p><b>${wheelUnlockCountdown()}</b></p><p class="muted">${christmasCountdown()} · Best callouts tonight fill the card.</p></div>
+   <p class="lead">Invite 1-3 people who would enjoy UVC, then spin free. Dec 24 spin is open. <b>Raised Christmas wheel unlocks tonight 11:59 PM EST / 10:59 PM CST</b> (goal: 10 fighters signed) — plus another free +5 Rep on Christmas Day.</p><div class="card gold"><h2>🎄 Christmas goal: ${signed}/10 fighters signed</h2><div class="bar big-bar"><i data-w="${Math.min(100,signed*10)}"></i></div><p>${goal?(raisedOpen?'✅ Goal met — raised Christmas wheel is OPEN now. Spin free!':'✅ Goal met — raised wheel unlocks tonight 11:59 PM EST / 10:59 PM CST, plus free +5 Rep on Christmas Day.'):`${10-signed} more fighter${10-signed===1?'':'s'} to unlock the raised wheel and free +5 Rep.`}</p><p><b>${wheelUnlockCountdown()}</b></p><p class="muted">${christmasCountdown()} · Best callouts fill the card — approaches lock 11:15 AM CT.</p></div>
    <section class="grid">${prizes.map(x=>`<div class="card${raisedOpen||today==='2026-12-25'?' gold':''}"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel${x.label.includes('GYM')?' · best prize, rarest':''}</p></div>`).join('')}</section>
    ${today==='2026-12-24'&&!raisedOpen?`<h2>🎄 Raised Christmas wheel — unlocks tonight 11:59 PM EST / 10:59 PM CST (${signed}/10)</h2><section class="grid">${WHEEL_PRIZES_CHRISTMAS.map(x=>`<div class="card gold"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel${x.label.includes('GYM')?' · best prize, rarest':''}</p></div>`).join('')}</section><p class="muted">Everyone also gets a free +5 Rep claim on Christmas Day, separate from today's gift.</p>`:''}
    <div class="card gold"><h2>${raisedOpen?'🎡 Raised Christmas Wheel is OPEN':today==='2026-12-24'?'🎄 Dec 24 wheel is open':today==='2026-12-25'&&!goal?`🔒 Raised wheel locked — ${signed}/10 fighters`:'🎄 Wheel opens Dec 24-25'}</h2>
@@ -3944,7 +3972,7 @@ const server=http.createServer(async(req,res)=>{
    ${ch('daily','2 · Daily Grind',`<p><b>Daily practice</b> resets 5:00 AM CT: streak + 2 FXP. <b>Training:</b> up to 3 sessions a day, you pick the exact attribute (⭐ core skills are marked — they count triple toward OVR), +1 plus any camp/gym/sponsor/FXP bonuses stacked on top. The result line shows your OVR before → after and progress to the next OVR, so no session ever feels wasted. At-cap attributes reject free — no session, credit or energy burned. Development credits: free players 1 every 6 hours.</p>
    <p><b>Energy</b> is the only limiter: training costs energy, it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level). No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
-   ${ch('fight','3 · Fight Night',`<p>Cards run <b>fight by fight</b>, never all at once: approach locks 6:00 PM CT, first bell 8:00 PM CT, one official bout per fighter per week. Placement: Rep stake on the line first, then star power, then ranking. Main event last.</p>
+   ${ch('fight','3 · Fight Night',`<p>Cards run <b>fight by fight</b>, never all at once: Saturday approach locks 6:00 PM CT, first bell 8:00 PM CT, one official bout per fighter per week. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b> Placement: Rep stake on the line first, then star power, then ranking. Main event last.</p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Predict winners and drop crowd reactions on the Card tab; hype and viewers earn both fighters PPV FXP.</p>
    <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 views, 5 at 25+, 10 at 100+.</p>`)}
@@ -4120,7 +4148,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>One fighter per gym.</b> Highest bids win first; ties go to the earliest bid, then the higher-Rep gym owner. Unbid/unmatched fighters auto-assign to a remaining gym at the ${money(AUCTION_MIN)} minimum. Winning amount is paid to the fighter as a signing bonus on a <b>${PRO_CONTRACT_FIGHTS}-fight, ${PRO_GYM_CUT}%-cut contract</b>. Losing escrow refunds to treasury.</p></div>`;
    if(!a)return send(res,200,layout('Silent Auction',user,`<h1 class="page-title">🔨 Silent Auction</h1>
    <p class="lead">Opens the moment Christmas Card winners are announced. Closes 12 hours later.</p>${rules}
-   <div class="card"><p class="muted">⏸️ Not open yet — the Christmas Card decides the ${ownerCount} gym owners and the ${poolCount}-fighter pool first. Fri Dec 25, 8 PM CT, fight by fight.</p></div>`));
+   <div class="card"><p class="muted">⏸️ Not open yet — the Christmas Card decides the ${ownerCount} gym owners and the ${poolCount}-fighter pool first. Fri Dec 25, 12:30 PM EST / 11:30 AM CT, fight by fight.</p></div>`));
    const owners=a.ownerIds.map(id=>db.fighters.find(f=>f.id===id)).filter(Boolean);
    const pool=a.poolIds.map(id=>db.fighters.find(f=>f.id===id)).filter(Boolean);
    const myOwnerId=me&&a.ownerIds.includes(me.id)?me.id:null;
@@ -4461,7 +4489,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    ${ovrProgressHtml(f)}
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Dev credits ${f.credits||0} (free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
-   <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🎄 Christmas Card · Fri Dec 25, 8:00 PM CT</h3><p class="muted"><b>${christmasCountdown()}</b> · Approach locks Dec 25, 6:00 PM CT. ${f.pro?'You are Pro — Regional walk-ons are for newcomers now.':regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
+   <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🎄 Christmas Card · Fri Dec 25, 12:30 PM EST / 11:30 AM CT</h3><p class="muted"><b>${christmasCountdown()}</b> · Approach locks Dec 25, 11:15 AM CT. ${f.pro?'You are Pro — Regional walk-ons are for newcomers now.':regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p></div>
    <div class="card gold"><h3>${f.pro?'⬆️ Professional Fighter':'🥋 Regional Journey → Apply Pro'}</h3>
    <p><b>${esc(proStatusLabel(f))}</b> · ${esc(gym.name)}</p>
    ${f.pro?`<p>${ownsGym(f)?'You own your gym. Signed fighters send '+PRO_GYM_CUT+'% of purse to your treasury for equipment, facilities and reputation. Your Christmas fighter arrives by silent auction — sealed bids at /auction, one fighter per gym.'
@@ -4511,7 +4539,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <label>Pace<select name="pace">${['Patient','Balanced','Pressure'].map(o=>`<option ${f.approach?.pace===o?'selected':''}>${o}</option>`).join('')}</select></label>
    <label>Range<select name="range">${['Outside','Mixed','Clinch'].map(o=>`<option ${f.approach?.range===o?'selected':''}>${o}</option>`).join('')}</select></label>
    <label>Grappling<select name="grappling">${['Avoid','Opportunistic','Wrestle-heavy'].map(o=>`<option ${f.approach?.grappling===o?'selected':''}>${o}</option>`).join('')}</select></label>
-   <button class="btn small ghost">Save approach (locks Dec 25, 6 PM CT)</button></form>
+   <button class="btn small ghost" ${christmasApproachLocked()?'disabled':''}>${christmasApproachLocked()?'🔒 Approaches locked (11:15 AM CT)':'Save approach (locks Dec 25, 11:15 AM CT)'}</button></form>
    <form method="post" action="/camp" class="card"><h3>⛺ Camp focus (weekly)</h3>
    <label>Focus<select name="campFocus">${CAMP_FOCI.map(o=>`<option ${f.campFocus===o?'selected':''}>${o}</option>`).join('')}</select></label>
    <p class="muted">Striking/Grappling/Conditioning boost that training group. Media grows Fans/Rep. Energy only regens hourly: +5%/hr, faster with a gym Recovery Suite.</p>
@@ -4530,7 +4558,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${Object.entries(ATTRS).map(([g,list])=>`<h4>${g} <span class="muted">${Math.round(attrAvg(f,g))}</span></h4>${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}/${attrCapOf(f)}</b><div class="bar"><i data-w="${f.attrs[a]}"></i></div></div>`).join('')}`).join('')}</div>
    <div><div class="card"><h2>🥊 Fight History</h2><p class="muted">Every result saved. Relive any fight with its full replay.</p>${fightHistoryHtml(f.id,20)}</div>
    ${syncPanel(user,f)}<div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
-   <div class="card gold"><h3>🎄 Christmas Rep gift</h3><p>${f.christmasRepClaimed?'✅ +5 Reputation claimed. Put it where your mouth is.':'Free +5 Reputation for your first callouts tonight. Best callouts fill the Christmas Card Dec 25, 8 PM CT.'}</p>
+   <div class="card gold"><h3>🎄 Christmas Rep gift</h3><p>${f.christmasRepClaimed?'✅ +5 Reputation claimed. Put it where your mouth is.':'Free +5 Reputation for your first callouts. Best callouts fill the Christmas Card TODAY Dec 25, 12:30 PM EST / 11:30 AM CT — approaches lock 11:15 AM CT.'}</p>
    ${f.christmasRepClaimed?'<a class="btn small" href="/callouts">Go to Callouts</a>':'<form method="post" action="/christmas-rep"><button class="btn">Claim +5 Rep</button></form>'}</div>
    <div class="card gold"><h3>🎄 Christmas goal: ${signedFighters()}/10 fighters</h3><div class="bar big-bar"><i data-w="${Math.min(100,signedFighters()*10)}"></i></div><p>${christmasGoalMet()?(wheelRaisedOpen()?'✅ Goal met — raised Christmas wheel is OPEN, plus free +5 Rep on Christmas Day.':'✅ Goal met — raised wheel unlocks tonight 11:59 PM EST / 10:59 PM CST, plus free +5 Rep on Christmas Day.'):`Hit 10 fighters by Christmas to unlock the raised wheel (11:59 PM EST tonight) and another free +5 Rep. ${10-signedFighters()} to go — invite 1-3 people.`}</p><p class="muted"><b>${wheelUnlockCountdown()}</b> · ${christmasCountdown()}</p>${chicagoDate()==='2026-12-25'&&christmasGoalMet()?(f.christmasDayRepClaimed?'<p>✅ Christmas Day +5 Rep claimed.</p>':'<form method="post" action="/christmas-day-rep"><button class="btn">Claim Christmas Day +5 Rep</button></form>'):''}<p><a class="btn small" href="/wheel">🎡 Christmas Wheel</a> <a class="btn small" href="/card">🎄 Christmas Card</a></p></div>
    <div class="card"><h3>🎟️ Invite 1-3 people</h3><p class="muted">Share your link. Signups through it credit you here and on the League Wire.</p>
@@ -4617,6 +4645,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(f.ovr>oldOvr)discordEvent('ovr_raise',f,`${f.name} OVR ${oldOvr} -> ${f.ovr} (${target})`,[],{oldOvr,newOvr:f.ovr,attribute:target,nickname:nicknameFor(f)});
    saveDB();return redirect(res,'/dashboard');}
   if(p==='/approach'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   if(christmasApproachLocked())return errPage(res,user,'Approaches locked at 11:15 AM CT for the Christmas Card (bell 12:30 PM EST / 11:30 AM CT). Your saved approach rides into the fight.','/dashboard');
    const b=await body(req);f.approach={pace:b.pace,range:b.range,grappling:b.grappling};saveDB();return redirect(res,'/dashboard');}
   if(p==='/camp'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    if(CAMP_FOCI.includes(b.campFocus)){f.campFocus=b.campFocus;f.campWeek=db.settings.week;
@@ -4753,7 +4782,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></label>
    <label>Announcement<input name="text" placeholder="Christmas Card MAIN EVENT: ..."></label>
    <button class="btn small ghost">Announce major fight</button></form></div>
-   <div class="card"><h3>🎄 Christmas Card — Fri Dec 25, 8 PM CT</h3><p class="muted">Status: <b>${esc(db.card?.status||'forming')}</b> · ${db.card?.bouts?.length||0} bouts. Build pairs by ranking, publish, lock approaches, run in order Prelims to Main.</p>
+   <div class="card"><h3>🎄 Christmas Card — Fri Dec 25, 12:30 PM EST / 11:30 AM CT · approaches lock 11:15 AM CT</h3><p class="muted">Status: <b>${esc(db.card?.status||'forming')}</b> · ${db.card?.bouts?.length||0} bouts. Build pairs by ranking, publish, lock approaches, run in order Prelims to Main.</p>
    <form method="post" action="/admin/card-build" class="inline"><button class="btn small">Build card</button></form>
    <form method="post" action="/admin/card-publish" class="inline"><button class="btn small ghost">Publish</button></form>
    <form method="post" action="/admin/card-lock" class="inline"><button class="btn small ghost">Lock</button></form>
@@ -4761,7 +4790,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/admin/card-run-next" class="inline"><button class="btn small red">▶ Run ONE fight (next)</button></form>
    <p class="muted">Fight by fight only — no run-all. Replay posts after each fight, then announce the next.</p></div>
    <div class="card"><h3>🔨 Silent Auction</h3><p class="muted">${db.auction?`Status <b>${esc(db.auction.status)}</b> · pool ${(db.auction.poolIds||[]).length} · gyms ${(db.auction.ownerIds||[]).length} · sealed bids ${(db.auction.bids||[]).length} · closes ${esc(auctionClosesText(db.auction))}`:'Opens when Christmas winners are announced; closes 12 hours later. Sealed bids $500–$5,000, one fighter per gym.'}</p><p><a class="btn small" href="/auction">Open auction</a></p>${auctionOpen()?'<form method="post" action="/auction/close" onsubmit="return confirm(\'Close silent auction early?\')"><button class="btn small red">Close auction early</button></form>':''}</div>
-   <div class="card"><h3>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · Fri Dec 25, 8 PM CT</h3><p class="muted">Status: <b>${esc(db.bracket?.status||'not seeded')}</b>${db.bracket?` · ${db.bracket.matchCount??db.bracket.matches?.length??0} matches${db.bracket.bye?' + bye ('+esc(db.bracket.bye.name)+')':''} · gifted gyms: ${(db.bracket.giftedGymIds||[]).length}/${db.bracket.gymCount||christmasCardSummary().gymCount} · ${db.bracket.substitution?esc(db.bracket.substitution.inName)+' in for '+esc(db.bracket.substitution.outName):db.bracket.jayIn?'Jay IN':'Jay out'}${db.bracket.proTransitionAt?' · ⬆️ Pro transition done ('+(db.bracket.proParticipantIds||[]).length+' Pro, '+(db.bracket.auctionPoolIds||[]).length+' silent auction pool)':''}`:' · '+christmasCardSummary().totalSigned+' signed; '+(christmasCardSummary().jayIn?'Jay IN (even field)':'Jay out (odd total, field stays even)')+'; accepted callouts first, then ranking + weight class; every winner gifted a gym.'}</p>
+   <div class="card"><h3>🎄 Christmas Card — ${christmasCardSummary().winnerCount} winners, ${christmasCardSummary().gymCount} gyms · Fri Dec 25, 12:30 PM EST / 11:30 AM CT · approaches lock 11:15 AM CT</h3><p class="muted">Status: <b>${esc(db.bracket?.status||'not seeded')}</b>${db.bracket?` · ${db.bracket.matchCount??db.bracket.matches?.length??0} matches${db.bracket.bye?' + bye ('+esc(db.bracket.bye.name)+')':''} · gifted gyms: ${(db.bracket.giftedGymIds||[]).length}/${db.bracket.gymCount||christmasCardSummary().gymCount} · ${db.bracket.substitution?esc(db.bracket.substitution.inName)+' in for '+esc(db.bracket.substitution.outName):db.bracket.jayIn?'Jay IN':'Jay out'}${db.bracket.proTransitionAt?' · ⬆️ Pro transition done ('+(db.bracket.proParticipantIds||[]).length+' Pro, '+(db.bracket.auctionPoolIds||[]).length+' silent auction pool)':''}`:' · '+christmasCardSummary().totalSigned+' signed; '+(christmasCardSummary().jayIn?'Jay IN (even field)':'Jay out (odd total, field stays even)')+'; accepted callouts first, then ranking + weight class; every winner gifted a gym.'}</p>
    <p><a class="btn small" href="/bracket">Open card</a></p>
    <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small ghost">Seed / build</button></form>
    ${substitutionFormHtml()}
@@ -5096,4 +5125,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
