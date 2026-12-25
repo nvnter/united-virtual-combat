@@ -896,7 +896,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-christmas-david-substitution';
+const SITE_VERSION='2026-12-24-uvc-card-command';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -1898,6 +1898,71 @@ const BRACKET_CSS=`<style>
 .bt-col:not(:first-child) .bt-match::before{display:none}
 .bt-col{gap:.8rem}}
 </style>`;
+
+/* ---------- Upcoming card payload for Discord (!uvc card / /card) ----------
+   Reusable every fight night: seeded Christmas bracket first, then the
+   weekly db.card, then a live preview. Future events override name/
+   times/details via db.settings.nextCard {name,startsAt,lockAt,venue,
+   details,url} without code changes. Fight order = card order
+   (opening first, main event last); Rep on the line is live. */
+function cardFighterPayload(id,name){
+ const f=(id&&db.fighters.find(x=>x.id===id))||db.fighters.find(x=>x.name===name)||null;
+ if(!f)return{name:name||'TBD',division:null,record:null,style:null,elo:null,rep:null};
+ return{id:f.id,name:f.name,division:f.division,record:`${f.wins}-${f.losses}-${f.draws}`,
+  style:f.style||null,elo:f.elo||1000,rep:f.reputation||0,fans:f.fans||0,gym:gymOf(f).name};}
+function upcomingCardPayload(){
+ const override=db.settings?.nextCard||{};
+ const url=override.url||'https://united-virtual-combat.onrender.com/card';
+ const br=db.bracket;
+ if(br&&(br.matches||[]).length&&br.status!=='complete'){
+  const sum=christmasCardSummary();
+  const matches=[...br.matches].sort((a,b)=>(a.placement||99)-(b.placement||99)).map((m,i)=>{
+   const heat=pairHeat(m.aId,m.bId,m.aName,m.bName);
+   return{order:i+1,slot:m.slot,label:m.cardLabel||null,
+    a:cardFighterPayload(m.aId,m.aName),b:cardFighterPayload(m.bId,m.bName),
+    repOnLine:heat.repOnLine,smoke:!!heat.smoke,substitution:!!m.substitution,
+    result:m.result||null,winnerName:m.winnerName||null};});
+  const next=matches.find(m=>!m.result)||null;
+  return{ok:true,source:'christmas-bracket',status:br.status||'seeded',
+   event:{name:override.name||('🎄 Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms'),
+    startsAt:override.startsAt||new Date(CHRISTMAS_CARD_AT).toISOString(),
+    lockAt:override.lockAt||new Date(CHRISTMAS_CARD_AT-2*3600e3).toISOString(),
+    timezone:TZ,venue:override.venue||null,url,
+    details:override.details||('One and done, fight by fight. Every winner is gifted a gym — keys ready on Name, Logo, Color and Specialty. $10,000 show / $10,000 win. No belt, no champion crowned. '+jayCardText(sum)+'. Placement by total callout Rep on the line — higher Rep, higher placement, main event last.')},
+   matches,nextOrder:next?next.order:null,bye:br.bye?{name:br.bye.name}:null,
+   at:new Date().toISOString()};}
+ const card=db.card;
+ if(card&&(card.bouts||[]).length&&card.status!=='complete'){
+  const matches=card.bouts.map((bt,i)=>{
+   const heat=pairHeat(bt.aId,bt.bId);
+   return{order:i+1,slot:bt.slot||('MATCH '+(i+1)),label:bt.slot||null,
+    a:cardFighterPayload(bt.aId),b:cardFighterPayload(bt.bId),
+    repOnLine:heat.repOnLine,smoke:!!heat.smoke,substitution:false,
+    result:bt.result||null,winnerName:bt.winnerId?(db.fighters.find(f=>f.id===bt.winnerId)?.name||null):null};});
+  const next=matches.find(m=>!m.result)||null;
+  /* Next Saturday 8 PM CT unless settings.nextCard pins the event. */
+  const startsAt=override.startsAt||(()=>{const d=new Date();d.setUTCDate(d.getUTCDate()+((6-d.getUTCDay()+7)%7||7));d.setUTCHours(2,0,0,0);return d.toISOString();})();
+  return{ok:true,source:'weekly-card',status:card.status||'built',
+   event:{name:override.name||'🥊 UVC Fight Night',startsAt,
+    lockAt:override.lockAt||new Date(Date.parse(startsAt)-2*3600e3).toISOString(),
+    timezone:TZ,venue:override.venue||null,url,
+    details:override.details||'Fight by fight, Preliminaries to Main Event. Approach locks 6:00 PM CT, first bell 8:00 PM CT. Viewers earn fighters PPV FXP win or lose.'},
+   matches,nextOrder:next?next.order:null,bye:null,at:new Date().toISOString()};}
+ const preview=bracketPreview();
+ if((preview.matches||[]).length){
+  const matches=preview.matches.map((m,i)=>({order:i+1,slot:m.slot,label:m.cardLabel||null,
+   a:cardFighterPayload(m.aId,m.aName),b:cardFighterPayload(m.bId,m.bName),
+   repOnLine:m.repOnLine||0,smoke:!!m.smoke,substitution:!!m.substitution,result:null,winnerName:null}));
+  return{ok:true,source:'preview',status:'preview — not seeded yet',
+   event:{name:override.name||'🎄 Christmas Card',startsAt:override.startsAt||new Date(CHRISTMAS_CARD_AT).toISOString(),
+    lockAt:override.lockAt||new Date(CHRISTMAS_CARD_AT-2*3600e3).toISOString(),timezone:TZ,venue:override.venue||null,url,
+    details:override.details||'Preview from current signups — Admin/Founder seeds the final card before first bell.'},
+   matches,nextOrder:1,bye:preview.bye?{name:preview.bye.name}:null,at:new Date().toISOString()};}
+ return{ok:true,source:'forming',status:'forming',event:{name:override.name||'🥊 UVC Fight Night',
+  startsAt:override.startsAt||null,lockAt:override.lockAt||null,timezone:TZ,venue:override.venue||null,url,
+  details:override.details||'Card forming — Admin/Founder builds it from rankings and callouts.'},
+  matches:[],nextOrder:null,bye:null,at:new Date().toISOString()};}
+
 function bracketPreview(){
  const plan=bracketPlan();
  const mk=(slot,round,a,b,heat,cardLabel)=>({slot,round,cardLabel:cardLabel||null,
@@ -2119,6 +2184,8 @@ const server=http.createServer(async(req,res)=>{
    if(!botAuthed(req))return json(res,401,{error:'unauthorized'});
    if(p==='/api/bot/pool'&&req.method==='GET')
      return json(res,200,{poolMode:'active-fighters-only',fighters:db.fighters.filter(f=>!f.retired).map(poolEntry).filter(f=>f.status==='active'),at:new Date().toISOString()});
+   if(p==='/api/bot/card'&&req.method==='GET')
+     return json(res,200,upcomingCardPayload());
    if(p==='/api/bot/roles'&&req.method==='GET')
      return json(res,200,{roles:db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);
        return{discord:u?.discord||null,fighter:f.name,roles:rolesFor(f,u)};}).filter(r=>r.discord)});
