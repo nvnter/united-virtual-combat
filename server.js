@@ -238,7 +238,7 @@ async function initDB(){
   console.log('DB: JSON file at',DB_PATH);
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -401,29 +401,27 @@ function regionalWindow(now=new Date()){
 const regionalResetText=()=>regionalWindow().nextReset.toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT';
 const gymOf=f=>db.gyms.find(g=>g.id===f.gymId)||db.gyms[0];
 /* Energy: passive +5% every hour, capped at 100%, for every fighter.
-   The daily recovery block stays as an instant refill to 100% on top
-   of passive regen (once per day), so nobody is hard-blocked waiting. */
+   No recovery block, no instant refill — hourly regen only, faster
+   for gym owner/members with Recovery Suite upgrades (+2%/hr/level). */
+function energyRate(f){return 5+2*gymUpgradeLevel(db.gyms.find(g=>!g.local&&(g.ownerFighterId===f.id||g.id===f.gymId)),'recovery');}
 function refreshEnergy(f,now=Date.now()){
  if(!f||typeof f!=='object')return f;
  f.energy=Math.max(0,Math.min(100,Math.round(f.energy??100)));
  if(!f.energyUpdatedAt){f.energyUpdatedAt=now;return f;}
  const hours=Math.floor((now-f.energyUpdatedAt)/3600e3);
  if(hours>0){
-  const rate=5+2*gymUpgradeLevel(db.gyms.find(g=>!g.local&&(g.ownerFighterId===f.id||g.id===f.gymId)),'recovery');
+  const rate=energyRate(f);
   if(f.energy<100)f.energy=Math.min(100,f.energy+rate*hours);
   f.energyUpdatedAt=f.energy>=100?now:f.energyUpdatedAt+hours*3600e3;
  }
  return f;}
 function nextEnergyAt(f){refreshEnergy(f);return f.energy>=100?null:f.energyUpdatedAt+3600e3;}
-function energyText(f){refreshEnergy(f);
- if(f.energy>=100)return '⚡ Energy full (100%) · passive +5%/hr, cap 100%';
+function energyText(f){refreshEnergy(f);const rate=energyRate(f);
+ if(f.energy>=100)return `⚡ Energy full (100%) · passive +${rate}%/hr, cap 100%`;
  const at=new Date(nextEnergyAt(f)).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'});
- return `⚡ Next +5% energy at ${at} CT · passive 5%/hr, cap 100%`;}
+ return `⚡ Next +${rate}% energy at ${at} CT · passive ${rate}%/hr${rate>5?' (incl. gym Recovery Suite)':''}, cap 100%`;}
 function spendEnergy(f,amt){refreshEnergy(f);const wasFull=f.energy>=100;
  f.energy=Math.max(0,f.energy-amt);if(wasFull)f.energyUpdatedAt=Date.now();return f.energy;}
-function gainEnergy(f,amt){refreshEnergy(f);f.energy=Math.min(100,f.energy+amt);
- if(f.energy>=100)f.energyUpdatedAt=Date.now();return f.energy;}
-function refillEnergy(f){f.energy=100;f.energyUpdatedAt=Date.now();return f.energy;}
 const fighterOf=u=>{if(!u)return null;const f=db.fighters.find(x=>x.userId===u.id&&!x.retired);return f?refreshEnergy(f):null;};
 /* ---------- Pro transition, contracts, Regional journey ----------
    Christmas Card: every participant turns Pro when the card completes.
@@ -826,7 +824,7 @@ function pixelSVG(f,size=150){
 }
 
 function foundingSlotsLeft(){return Math.max(0,30-db.fighters.filter(f=>f.founding).length);}
-const CAMP_FOCI=['Striking','Grappling','Conditioning','Recovery','Media'];
+const CAMP_FOCI=['Striking','Grappling','Conditioning','Media'];
 const GAMEPLANS=['Target head','Target body','Target legs','Defend takedown','Clinch avoid','Counter'];
 const WALKOUT_SONGS=['Arena Rock Anthem','Heavy Bass Walkout','Old School Hip-Hop','Metal Entrance','Cinematic Orchestra','Reggaeton Energy','Country Grit','Silent Assassin (no music)'];
 function sponsorScore(g,sp){const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
@@ -926,7 +924,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-fxp-shop';
+const SITE_VERSION='2026-12-24-kill-recovery-block';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -2293,11 +2291,11 @@ const server=http.createServer(async(req,res)=>{
    ${user?'':onboardSteps()}
    <div class="section-head reveal"><div><p class="eyebrow">Your career</p><h2>From walk-on to gym owner</h2></div></div>
    <section class="steps reveal">
-    <div class="step"><i>🥋</i><div><h3>Grind the week</h3><p class="muted">Daily practice, training, recovery, Showdown FXP. Christmas Card Fri Dec 25, 8 PM CT, moved up from Saturday as our gift.</p></div></div>
+    <div class="step"><i>🥋</i><div><h3>Grind the week</h3><p class="muted">Daily practice, training, energy regen +5%/hr, Showdown FXP. Christmas Card Fri Dec 25, 8 PM CT, moved up from Saturday as our gift.</p></div></div>
     <div class="step"><i>🏟️</i><div><h3>Earn the gym</h3><p class="muted">Top 4 in the invitational — or $75k earned purse money — and the gym is yours to brand.</p></div></div>
    </section>
    <section class="grid reveal">
-    <div class="card feature"><h3>🥋 The Climb</h3><p>Daily practice resets 5 AM CST, 3 training sessions, recovery, approach gameplans. Grind, don't spam fights.</p></div>
+    <div class="card feature"><h3>🥋 The Climb</h3><p>Daily practice resets 5 AM CST, 3 training sessions, energy +5%/hr, approach gameplans. Grind, don't spam fights.</p></div>
     <div class="card feature"><h3>🏟️ Invitational → Gyms</h3><p>Open-weight men's &amp; women's brackets. <b>Top 4 each earn a pro gym.</b> $20k show / $20k win.</p><a href="/league">How gyms are earned →</a></div>
     <div class="card feature"><h3>🎲 Showdown</h3><p>Discord live draft, 3 one-vs-one fights, real 10-9 judging, bet points, earn <b>FXP</b>.</p><a href="/showdown">How Showdown works →</a></div>
     <div class="card feature"><h3>👑 Founding Class</h3>${DIVISIONS.map(d=>`<div class="slotrow"><span>${d}</span><b>${foundingCount(d)} of 5</b><div class="bar"><i data-w="${foundingCount(d)*20}"></i></div></div>`).join('')}</div>
@@ -2382,7 +2380,7 @@ const server=http.createServer(async(req,res)=>{
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    return send(res,200,layout('Christmas Card',user,`<div class="card hero-card"><p class="eyebrow">${db.fighters.some(f=>f.pro)?'Weekly official pro card':'Regional Showcase Card'} · ${esc(card.status)}</p><h1>🎄 ${db.fighters.some(f=>f.pro)?'Christmas Card':'Christmas Regional Showcase'}</h1><p><b>${christmasCountdown()}</b></p>
    <p class="lead">Moved up from Saturday as our Christmas gift. Approach locks <b>Fri Dec 25, 6:00 PM CT</b>. First bell <b>Fri Dec 25, 8:00 PM CT</b>. Best callouts from tonight fill this card.</p>
-   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card — <b>one fight at a time</b>, Preliminaries to Main Event. Announce, run one, replay, next bell. Christmas strategy: train to sharpen a skill but carry fatigue, or use recovery to enter at 100% energy.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
+   <p><b>👀 Live viewers: ${liveViewers}</b> · Total card views: ${card.totalViews} · PPV bonus FXP by views win or lose: 1 / 5 / 10</p><p class="muted">Only Admin/Founder + Commissioner build and run the card — <b>one fight at a time</b>, Preliminaries to Main Event. Announce, run one, replay, next bell. Christmas strategy: train to sharpen a skill but carry fatigue, or rest and let energy regen +5%/hr (faster with a gym Recovery Suite) to enter fresh.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
      const nm=bt=>bt?[db.fighters.find(f=>f.id===bt.aId)?.name||'TBA',db.fighters.find(f=>f.id===bt.bId)?.name||'TBA'].join(' vs '):'';
      return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
       nextAt:card.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/card-announce-next',
@@ -2532,7 +2530,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🔍 Who can see a fighter's weakness?</h3>
    <p><b>Only gyms.</b> Gym owners and signed gym members peek weakness on fighter profiles and the <a href="/gyms#scouting">Gym Scouting board</a>. Public profiles hide weakness, camp and gameplan tendency. Film Room upgrades deepen the peek: lowest attribute, then lowest three plus tendencies, then full group averages with a suggested gameplan.</p></div>
    <div class="card"><h3>⚡ How does energy work?</h3>
-   <p>Energy regenerates passively at <b>+5% every hour</b> (gym Recovery Suite adds +2%/hr per level for owner/members), capped at 100%. Your dashboard shows exactly when the next +5% lands. The daily <b>recovery block stays</b> as an instant refill to 100% once a day, on top of passive regen — train hard, and you are never hard-blocked waiting. No injuries, no suspensions: fatigue only.</p></div>
+   <p>Energy regenerates passively at <b>+5% every hour</b> (gym Recovery Suite adds +2%/hr per level for owner/members), capped at 100%. Your dashboard shows your rate and exactly when the next chunk lands. There is <b>no recovery block and no instant refill</b> — hourly regen is the only way back, so spend energy like it matters. No injuries, no suspensions: fatigue only.</p></div>
    </section>`));
   }
   if(p==='/gyms'){
@@ -2872,7 +2870,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    }catch(e){return errPage(res,user,'Drive token exchange failed: '+e.message,'/admin/drive-connect');}
   }
 
-  const protectedPaths=['/dashboard','/create-fighter','/practice','/train','/recover','/walkon','/approach','/apply-gym','/apply-pro','/retire','/admin','/admin/drive-connect'];
+  const protectedPaths=['/dashboard','/create-fighter','/practice','/train','/walkon','/approach','/apply-gym','/apply-pro','/retire','/admin','/admin/drive-connect'];
   if(!user&&protectedPaths.includes(p))return redirect(res,'/login');
 
   /* fighter creation wizard */
@@ -2930,7 +2928,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      look:{skin:LOOK.skin.includes(b.skin)?b.skin:LOOK.skin[0],hairStyle:LOOK.hairStyle.includes(b.hairStyle)?b.hairStyle:'short',
        hairColor:LOOK.hairColor.includes(b.hairColor)?b.hairColor:LOOK.hairColor[0],kit:LOOK.kit.includes(b.kit)?b.kit:LOOK.kit[0],
        gloves:LOOK.gloves.includes(b.gloves)?b.gloves:LOOK.gloves[0],tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'},
-     trainDay:null,trainCount:0,recoverDay:null,lastPracticeDay:null,createdAt:new Date().toISOString()};
+     trainDay:null,trainCount:0,lastPracticeDay:null,createdAt:new Date().toISOString()};
    db.fighters.push(f);wire(`🥊 ${f.name} signed ${founding?'as a Founding Class fighter':''} — ${division}, ${style}. Discord @${user.discord}.`);
    discordEvent('fighter_created',f,`🥊 REGIONAL MARKET SIGNING — ${f.name} (@${user.discord}) signed ${founding?'as a Founding Class fighter ':''}in ${division}, ${style}. Welcome to United Virtual Combat!`,[],{ovr:f.ovr,nickname:nicknameFor(f)});audit(user.email,'create fighter '+f.name);await saveCritical();return redirect(res,'/dashboard');
   }
@@ -2976,7 +2974,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="card"><h3>Today's camp</h3><div class="checklist">
    <div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>
    <div class="check ${trainLeft<=0?'done':''}"><span>🏋️ Training sessions</span><b>${3-trainLeft} / 3</b></div>
-   <div class="check ${f.recoverDay===today?'done':''}"><span>🧊 Recovery block (instant refill)</span><b>${f.recoverDay===today?'✓ Used today':'Available — refill to 100%'}</b></div>
    <div class="check ${f.energy>=100?'done':''}"><span>⚡ Energy ${f.energy??100}%</span><b>${energyText(f)}</b></div>
    <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${f.pro||regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${f.pro?'Pro — Regional is for newcomers':regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
    <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
@@ -2996,7 +2993,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${myGym?gymUpgradesHtml(myGym,f):(!gym.local?gymUpgradesHtml(gym,f):'')}</div>
    <div class="actions">
    <form method="post" action="/practice"><button class="btn" ${practiced?'disabled':''}>${practiced?'✓ Practice done — resets 5 AM CST':'🥋 Daily practice'}</button></form>
-   <form method="post" action="/recover"><button class="btn ghost" ${f.recoverDay===today?'disabled':''}>${f.recoverDay===today?'🧊 Recovery used — +5%/hr passive':'🧊 Recovery block — instant refill to 100%'}</button></form>
    <form method="post" action="/walkon"><button class="btn red" ${f.pro||regUsed?'disabled':''}>${f.pro?'⬆️ Pro — no Regional walk-ons':regUsed?'✓ Regional done — resets '+regionalResetText():'🥊 Regional walk-on bout (1/day)'}</button></form>
    </div>
    <form method="post" action="/train" class="card"><h3>🏋️ Training (${trainLeft} sessions left today)</h3>
@@ -3011,7 +3007,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <button class="btn small ghost">Save approach (locks Dec 25, 6 PM CT)</button></form>
    <form method="post" action="/camp" class="card"><h3>⛺ Camp focus (weekly)</h3>
    <label>Focus<select name="campFocus">${CAMP_FOCI.map(o=>`<option ${f.campFocus===o?'selected':''}>${o}</option>`).join('')}</select></label>
-   <p class="muted">Striking/Grappling/Conditioning boost that training group. Recovery restores energy. Media grows Fans/Rep.</p>
+   <p class="muted">Striking/Grappling/Conditioning boost that training group. Media grows Fans/Rep. Energy only regens hourly: +5%/hr, faster with a gym Recovery Suite.</p>
    <button class="btn small ghost">Save camp focus</button></form>
    <form method="post" action="/gameplan" class="card"><h3>🧠 Gameplan</h3>
    <label>Plan<select name="gameplan">${GAMEPLANS.map(o=>`<option ${f.gameplan===o?'selected':''}>${o}</option>`).join('')}</select></label>
@@ -3081,14 +3077,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    f.fxpLedger=[{item,label:it.name,cost:it.cost,detail,at:new Date().toISOString()},...(f.fxpLedger||[])].slice(0,20);
    audit(user.email,'fxp shop '+item+' -'+it.cost+' '+f.name);await saveCritical();return redirect(res,'/dashboard#fxp-shop');}
   if(p==='/practice'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
-   const today=chicagoDay();if(f.lastPracticeDay!==today){f.lastPracticeDay=today;f.streak=(f.streak||0)+1;f.fxp=(f.fxp||0)+2;gainEnergy(f,5);saveDB();}
+   const today=chicagoDay();if(f.lastPracticeDay!==today){f.lastPracticeDay=today;f.streak=(f.streak||0)+1;f.fxp=(f.fxp||0)+2;saveDB();}
    return redirect(res,'/dashboard');}
-  if(p==='/recover'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
-   const today=chicagoDay();if(f.recoverDay!==today){f.recoverDay=today;refillEnergy(f);saveDB();}return redirect(res,'/dashboard');}
   if(p==='/train'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const b=await body(req),today=chicagoDay();
    if(f.trainDay!==today){f.trainDay=today;f.trainCount=0;}
-   if(f.trainCount>=3)return errPage(res,user,'Training done for today: 3 sessions max. Recovery and practice still count.','/dashboard');
+   if(f.trainCount>=3)return errPage(res,user,'Training done for today: 3 sessions max. Practice and Showdown still count; energy regens +5%/hr.','/dashboard');
    const target=ALL_ATTRS.includes(b.attribute)?b.attribute:null;
    if(!target)return errPage(res,user,'Pick a specific attribute to train — all 25 are listed by group on your dashboard.','/dashboard');
    const group=attrGroupOf(target),cap=attrCapOf(f);
@@ -3111,7 +3105,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const b=await body(req);f.approach={pace:b.pace,range:b.range,grappling:b.grappling};saveDB();return redirect(res,'/dashboard');}
   if(p==='/camp'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    if(CAMP_FOCI.includes(b.campFocus)){f.campFocus=b.campFocus;f.campWeek=db.settings.week;
-     if(b.campFocus==='Recovery')refillEnergy(f);if(b.campFocus==='Media'){f.fans=(f.fans||0)+25;f.reputation=(f.reputation||0)+1;}}
+     if(b.campFocus==='Media'){f.fans=(f.fans||0)+25;f.reputation=(f.reputation||0)+1;}}
    await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/gameplan'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    if(GAMEPLANS.includes(b.gameplan))f.gameplan=b.gameplan;await saveCritical();return redirect(res,'/dashboard');}
@@ -3132,7 +3126,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const regWin=regionalWindow();
    if(f.lastRegionalDay===regWin.key&&process.env.UVC_TEST_BYPASS_REGIONAL!=='1')
      return errPage(res,user,`Regional fighters get ONE walk-on fight per day. You already fought this window — next reset ${regionalResetText()} (5:00 PM CT). Train, practice and Showdown still count.`,'/dashboard');
-   refreshEnergy(f);if((f.energy??100)<20)return errPage(res,user,'Energy too low ('+f.energy+'%). '+energyText(f)+'. Or use your daily recovery block for an instant refill.','/dashboard');
+   refreshEnergy(f);if((f.energy??100)<20)return errPage(res,user,'Energy too low ('+f.energy+'%). '+energyText(f)+'. Energy regens hourly only — no instant refill.','/dashboard');
    const opp=WALKONS[Math.floor(Math.random()*WALKONS.length)];
    const r=simBout(f,opp);spendEnergy(f,25);f.fxp=(f.fxp||0)+3;
    f.lastRegionalDay=regWin.key;const summary=recordBout(f,opp.name+' (walk-on)',r,'regional',0,{opponent:opp});await saveCritical();
