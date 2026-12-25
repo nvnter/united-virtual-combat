@@ -274,9 +274,12 @@ function syncPanel(user,f){
 }
 const dbKind=()=>pgPool?'postgres':driveConfigured()?'drive':'json';
 const nid=()=>db.seq++;
+/* Discord display name = fighter name + OVR, VGSL-style: "Jay Spacely 33".
+   Discord nicknames cap at 32 chars, so the name truncates, OVR never does. */
+function nicknameFor(f){const suffix=' '+(f.ovr??ovrOf(f.attrs||{}));return String(f.name||'Fighter').slice(0,32-suffix.length).trimEnd()+suffix;}
 function discordEvent(type,f,text,extraRoles=[],extra={}){
  const u=db.users.find(x=>x.id===f.userId);
- const roles=type==='fight_result'?[]:[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
+ const roles=(type==='fight_result'||type==='ovr_raise')?[]:[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
  db.discordEvents=db.discordEvents||[];
  db.discordEvents.push({id:nid(),type,discord:u?.discord||null,fighter:f.name,division:f.division,
   style:f.style,roles,text,at:new Date().toISOString(),delivered:false,...extra});
@@ -896,7 +899,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-uvc-card-command';
+const SITE_VERSION='2026-12-24-ovr-nickname-sync';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -2165,7 +2168,7 @@ function botAuthed(req){
 async function jsonBody(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>1e6)req.destroy();});req.on('end',()=>{try{r(JSON.parse(d||'{}'));}catch{r({});}});});}
 const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,name:f.name,discord:u?.discord||null,division:f.division,
  ovr:f.ovr,style:f.style,record:`${f.wins}-${f.losses}-${f.draws}`,wins:f.wins,losses:f.losses,draws:f.draws,fxp:f.fxp||0,
- founding:!!f.founding,gym:gymOf(f).name,phase:phaseOf(f),status:f.retired?'retired':'active',rating:f.ovr,attrs:f.attrs,height:f.height,reach:f.reach,weight:f.weight,build:f.build};};
+ founding:!!f.founding,gym:gymOf(f).name,phase:phaseOf(f),status:f.retired?'retired':'active',rating:f.ovr,nickname:nicknameFor(f),attrs:f.attrs,height:f.height,reach:f.reach,weight:f.weight,build:f.build};};
 
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
@@ -2188,7 +2191,7 @@ const server=http.createServer(async(req,res)=>{
      return json(res,200,upcomingCardPayload());
    if(p==='/api/bot/roles'&&req.method==='GET')
      return json(res,200,{roles:db.fighters.map(f=>{const u=db.users.find(x=>x.id===f.userId);
-       return{discord:u?.discord||null,fighter:f.name,roles:rolesFor(f,u)};}).filter(r=>r.discord)});
+       return{discord:u?.discord||null,fighter:f.name,ovr:f.ovr,nickname:nicknameFor(f),status:f.retired?'retired':'active',roles:rolesFor(f,u)};}).filter(r=>r.discord)});
    if(p==='/api/bot/fxp'&&req.method==='POST'){
      const b=await jsonBody(req),key=String(b.idempotencyKey||b.key||'');
      if(!key)return json(res,400,{error:'idempotencyKey required'});
@@ -2900,7 +2903,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        gloves:LOOK.gloves.includes(b.gloves)?b.gloves:LOOK.gloves[0],tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'},
      trainDay:null,trainCount:0,recoverDay:null,lastPracticeDay:null,createdAt:new Date().toISOString()};
    db.fighters.push(f);wire(`🥊 ${f.name} signed ${founding?'as a Founding Class fighter':''} — ${division}, ${style}. Discord @${user.discord}.`);
-   discordEvent('fighter_created',f,`🥊 REGIONAL MARKET SIGNING — ${f.name} (@${user.discord}) signed ${founding?'as a Founding Class fighter ':''}in ${division}, ${style}. Welcome to United Virtual Combat!`);audit(user.email,'create fighter '+f.name);await saveCritical();return redirect(res,'/dashboard');
+   discordEvent('fighter_created',f,`🥊 REGIONAL MARKET SIGNING — ${f.name} (@${user.discord}) signed ${founding?'as a Founding Class fighter ':''}in ${division}, ${style}. Welcome to United Virtual Combat!`,[],{ovr:f.ovr,nickname:nicknameFor(f)});audit(user.email,'create fighter '+f.name);await saveCritical();return redirect(res,'/dashboard');
   }
 
   if(p==='/dashboard'){
@@ -3040,7 +3043,11 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      f.attrs[target]=Math.min(cap,before+1+specialtyBonus);gain=f.attrs[target]-before;}
    else f.fxp=(f.fxp||0)+1;
    f.lastTraining={attribute:target,group,gain,value:f.attrs[target],cap,at:new Date().toISOString()};
-   f.ovr=ovrOf(f.attrs);saveDB();return redirect(res,'/dashboard');}
+   const oldOvr=f.ovr??ovrOf(f.attrs);f.ovr=ovrOf(f.attrs);
+   /* OVR raise -> Discord nickname sync only (Jay: names, not announcements).
+      Bot PATCHes nick to "Fighter Name OVR"; no League Wire post. */
+   if(f.ovr>oldOvr)discordEvent('ovr_raise',f,`${f.name} OVR ${oldOvr} -> ${f.ovr} (${target})`,[],{oldOvr,newOvr:f.ovr,attribute:target,nickname:nicknameFor(f)});
+   saveDB();return redirect(res,'/dashboard');}
   if(p==='/approach'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const b=await body(req);f.approach={pace:b.pace,range:b.range,grappling:b.grappling};saveDB();return redirect(res,'/dashboard');}
   if(p==='/camp'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
