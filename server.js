@@ -862,6 +862,14 @@ function maybeQueueCalloutResetAnnouncement(){
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='callout-reset-rule';}
  audit('system','callout reset on card end announcement queued @Fighter');saveDB();return true;}
+function maybeQueueGymWarsAnnouncement(){
+ db.settings=db.settings||{};
+ if(db.settings.gymWarsFinalFourAnnouncedAt)return false;
+ db.settings.gymWarsFinalFourAnnouncedAt=new Date().toISOString();
+ wire(`🏆 GYM WARS FINAL FOUR — regular season first, then the playoffs. Every Saturday card builds the gym regular-season table across all 4 seasons (win 3 · draw 1 · finish +1 · main-event win +1 · title win +2 · smoke win +1). When the regular season wraps, the TOP 4 GYMS enter Gym Wars Final Four: semifinals #1 vs #4 and #2 vs #3, bronze + final the next Saturday, owner + signed fighter both fight. 👑 $250,000 to the Championship Gym ($150,000 treasury · $50,000 owner · $50,000 signed), $100,000 runner-up, $50,000 third. Every Saturday point matters now: /standings`);
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='gym-wars-final-four';}
+ audit('system','Gym Wars Final Four announcement queued @Fighter');saveDB();return true;}
 function ensureRealCallouts(){
  db.callouts=db.callouts||[];db.settings=db.settings||{};
  let changed=false;
@@ -2516,8 +2524,8 @@ function leagueScheduleInfo(now=Date.now()){
  while(overall<25&&now>=saturdayBellAt(overall+1))overall++;
  while(overall>1&&now<saturdayBellAt(overall))overall--;
  if(overall>24)return{week0:false,season:4,week:6,overall:24,phase:SEASON_PHASES[3],
-  type:'Career Complete — Gym Tournament + Farewell',bellAt:saturdayBellAt(24),
-  lockAt:saturdayBellAt(24)-2*3600e3,complete:true,label:'Season 4 complete — careers close'};
+  type:'Regular Season Complete — Gym Wars Final Four + Farewell',bellAt:saturdayBellAt(24),
+  lockAt:saturdayBellAt(24)-2*3600e3,complete:true,label:'Season 4 regular season complete — Gym Wars Final Four, then careers close'};
  const season=Math.ceil(overall/6),week=((overall-1)%6)+1;
  return{week0:false,season,week,overall,phase:SEASON_PHASES[season-1],type:SEASON_WEEK_TYPES[week-1],
   bellAt:saturdayBellAt(overall),lockAt:saturdayBellAt(overall)-2*3600e3,complete:false,
@@ -3432,11 +3440,11 @@ function schedulePageHtml(user){
  <div class="card gold"><h2>${info.week0?'🎄 Week 0 done — Season 1 Week 1 next':'▶ '+esc(info.label)}</h2>
  <p>🔥 Next Saturday Beef bell: <b>${fmtCT(nextSaturdayBell())}</b> · ⚙️ next Wednesday Grind bell: <b>${fmtCT(nextWednesdayCardBell())}</b> · approaches lock 2 hours before each bell. Presser callouts target the next unbooked card (<b>${esc(target.label)}</b>) — book the card first, then talk.</p></div>
  <section class="grid">
- <div class="card"><h3>🔁 The season loop</h3><p>Every season is one career phase: <b>Season 1 The Climb, Season 2 The Peak, Season 3 The Craft, Season 4 The Farewell</b>. Each runs 6 fight weeks: <b>Weeks 1–4</b> regular, <b>Week 5</b> contender/callout, <b>Week 6</b> title week. Fight week runs <b>Saturday Beef → Wednesday Grind → next Saturday</b>. Gym standings points build across all 4 seasons; the Top-4 gym tournament closes Season 4 for the $150,000.</p></div>
+ <div class="card"><h3>🔁 The season loop</h3><p>Every season is one career phase: <b>Season 1 The Climb, Season 2 The Peak, Season 3 The Craft, Season 4 The Farewell</b>. Each runs 6 fight weeks: <b>Weeks 1–4</b> regular, <b>Week 5</b> contender/callout, <b>Week 6</b> title week. Fight week runs <b>Saturday Beef → Wednesday Grind → next Saturday</b>. The <b>gym regular season</b> builds points across all 4 seasons; then the <b>top 4 gyms</b> enter the playoffs — <b>Gym Wars Final Four</b> — and the Championship Gym takes <b>$250,000</b>.</p></div>
  <div class="card"><h3>🥊 Every card shape</h3><p><b>Regional undercard on every card</b> — newcomers open the show, Amateur record, no purse. <b>Pro fights are the meat</b> — Undercard, Co-Main, Main Event last. Approaches lock <b>6:00 PM CT</b>, first bell <b>8:00 PM CT</b> both nights. <b>One official card bout per fighter per week</b> — nobody fights Wednesday AND Saturday.</p></div>
  <div class="card"><h3>⚙️ Wednesday Grind</h3><p><b>Draftee vs Draftee focus.</b> Signed fighters grind: <b>$5,000 show / $5,000 win</b>, half-size bonuses, and it <b>burns one contract fight</b>. A 3-fight contract at one bout a week runs about half a season — then re-sign or hit the market. Owners rest and scout; the beef simmers.</p></div>
  <div class="card"><h3>🔥 Saturday Beef</h3><p><b>Owner vs Owner focus.</b> Keys vs keys pride for <b>$10,000 show / $10,000 win</b> and full bonuses. Owners have no contract to burn. Independent Pros fill the meat when a group is short; Draftees only fill Saturday if Owners cannot fill the card.</p></div>
- <div class="card"><h3>📝 Contracts, plain</h3><p><b>3 fights, 10% gym cut.</b> Only official Pro card bouts burn a fight — Wednesday or Saturday. Regional undercard, legacy callout smoke and the gym tournament never burn one. Presser callouts seeded onto a Wed/Sat card are official, so they burn like any card fight.</p></div>
+ <div class="card"><h3>📝 Contracts, plain</h3><p><b>3 fights, 10% gym cut.</b> Only official Pro card bouts burn a fight — Wednesday or Saturday. Regional undercard, legacy callout smoke and Gym Wars Final Four never burn one. Presser callouts seeded onto a Wed/Sat card are official, so they burn like any card fight.</p></div>
  <div class="card"><h3>🚫 No catchweight — the lonely Pro</h3><p><b>Catchweight bouts are gone.</b> Every fight is <b>same gender, same division</b> — divisions never cross, callouts included. When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes</b>: vs a <b>same-division Regional</b> fighter, paid the <b>stated purse awards</b> (Wed $5k/$5k, Sat $10k/$10k, bonuses included), and <b>Elo/rank build</b> like any Pro bout — Pro record for the Pro, Amateur record for the Regional, who stays Regional.</p><p>That Pro <b>cannot call out a Regional fighter at the presser</b> — nobody does. Their one privilege: presser smack about having <b>nobody in the division to compete with this card</b> is a <b>guaranteed Rep win with the Fans</b>. Heel or face, the statement stands steadfast.</p></div>
  <div class="card"><h3>💰 Protected money match</h3><p><b>Dylan Woods vs Tee Bonez does not fight before Season 1 Week 6.</b> Both won Christmas, both hold gym keys, and no belt is on the line yet — titles are not set until the course runs its path. They fight other Heavyweights Weeks 1–5 and the beef simmers; Week 5 presser can call it for the Week 6 title card. Season 1 Week 1 Saturday is hand-set around it: Regional undercard, Steve vs Donovan, Alex vs David, James vs Jay, Dylan vs Bobby, Tee vs Spider.</p></div>
  <div class="card"><h3>🏆 Title path — rankings protected</h3><p><b>Top 4 in each division</b> is the title path. Weeks 1–4 regular, <b>Week 5 contender/callout</b>, <b>Week 6 title card</b>: #1 vs the top contender for the vacant belt. Elo is protected slightly so the big fight stays major — beat up the ladder for a big jump (up to +34), farming down barely moves you (+10), losing up the ladder drops you small (−8). Live projected title matches: <a href="/titles">Titles</a>. Past cards and results: <a href="/archive">Archive</a>.</p></div>
@@ -3474,7 +3482,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-prize-money-mobile-fix';
+const SITE_VERSION='2026-12-25-gym-wars-final-four';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -5255,7 +5263,7 @@ function pastCards(){
   if(cards.some(c=>c.kind===b.kind&&b.overallWeek&&(c.overallWeek||'')===b.overallWeek))continue;
   if(!groups.has(gk))groups.set(gk,{key:'derived-'+gk,kind:b.kind,overallWeek:b.overallWeek||null,
    label:({saturday:'Saturday Beef',wednesday:'Wednesday Grind',callout:'Midweek Smoke',
-    invitational:'Invitational','gym-tournament':'Gym Tournament'}[b.kind]||'Card')
+    invitational:'Invitational','gym-tournament':'Gym Wars Final Four'}[b.kind]||'Card')
     +(b.overallWeek?' · Fight Week '+b.overallWeek:''),
    completedAt:b.at||null,bouts:[]});
   const g=groups.get(gk);
@@ -5807,26 +5815,30 @@ function recomputeGymRep(g){
 
 
 
-/* ---------- Gym season standings + Top-4 tournament ----------
-   Saturday stays the day. Every Saturday card bout feeds gym
-   standings across all 4 seasons of the 6-month career (points do
-   NOT reset between seasons; Top-4 tournament closes Season 4). Points are
+/* ---------- Gym regular season + Gym Wars Final Four playoffs ----------
+   Saturday stays the day. The gym regular season: every Saturday
+   card bout feeds gym standings across all 4 seasons of the 6-month
+   career (points do NOT reset between seasons). When the regular
+   season wraps (end of Season 4), the top 4 gyms enter the playoffs:
+   Gym Wars Final Four. Points are
    earned in the cage only: win 3, draw 1, finish +1, main-event
    win +1, title win +2, accepted-callout (smoke) win +1.
    Fighter Rep / Fans / Gym Rep never buy points or a tournament
    spot — they are tiebreakers only, after points, wins, finishes.
-   End of season: top 4 gyms, semifinals one Saturday (1v4, 2v3),
+   Playoffs: top 4 gyms, semifinals one Saturday (1v4, 2v3),
    bronze + final the next Saturday. Each gym fields TWO fighters:
    the owner and the signed fighter (early gyms are owner + 1).
    Owner fights owner, signed fights signed, fight by fight.
    Split ties (1-1) break on combined scorecards (decision margin,
    finish = +5), then star power (Rep + Fans/50), then higher seed.
-   Prize money: $150k / $75k / $25k, split 60% gym treasury /
-   20% owner / 20% signed fighter — no extra gym cut on top. */
+   Prize money: Championship Gym $250k / runner-up $100k / third
+   $50k, split 60% gym treasury / 20% owner / 20% signed fighter —
+   no extra gym cut on top. */
+const GYM_WARS_NAME='Gym Wars Final Four';
 const GYM_TOURNAMENT_PRIZES=[
- {place:1,label:'🏆 Champion',total:150000},
- {place:2,label:'🥈 Runner-up',total:75000},
- {place:3,label:'🥉 Third place',total:25000}];
+ {place:1,label:'👑 Championship Gym',total:250000},
+ {place:2,label:'🥈 Runner-up',total:100000},
+ {place:3,label:'🥉 Third place',total:50000}];
 const gymPrizeSplit=total=>({total,treasury:Math.round(total*0.6),fighterEach:Math.round(total*0.2)});
 function ensureGymSeason(g){if(!g)return g;
  g.season=g.season||{points:0,wins:0,losses:0,draws:0,finishes:0,mainWins:0,smokeWins:0,log:[]};
@@ -5876,7 +5888,7 @@ function awardGymSeasonPoints(A,B,r,bt,heat){
   e.gym.season.log=e.gym.season.log.slice(0,100);
   out.push({gymId:e.gym.id,gymName:e.gym.name,points:e.points,notes:e.notes});}
  bt.seasonPointsAwarded=out;
- if(out.length)wire(`🏟️ GYM STANDINGS — ${out.map(o=>`${o.gymName} +${o.points} pts (${o.notes.join(', ')})`).join(' · ')}. Top 4 at season's end fight for $150,000. Table: /standings`);
+ if(out.length)wire(`🏟️ GYM STANDINGS — ${out.map(o=>`${o.gymName} +${o.points} pts (${o.notes.join(', ')})`).join(' · ')}. Top 4 when the regular season wraps enter Gym Wars Final Four — $250,000 to the Championship Gym. Table: /standings`);
  return out;}
 function makeGymTie(label,seedA,rowA,seedB,rowB){
  const tA=gymTeam(rowA.g),tB=gymTeam(rowB.g);
@@ -5890,12 +5902,12 @@ function makeGymTie(label,seedA,rowA,seedB,rowB){
   winnerGymId:null,loserGymId:null,tiebreak:null};}
 function seedGymTournament(){
  if(db.gymTournament&&db.gymTournament.status!=='complete')
-  return{error:'A gym tournament is already seeded ('+db.gymTournament.status+'). Run it or reset it first.'};
+  return{error:'Gym Wars Final Four is already seeded ('+db.gymTournament.status+'). Run it or reset it first.'};
  const rows=gymStandings();
- if(rows.length<4)return{error:'Need 4 pro gyms to seed the Top-4 tournament — only '+rows.length+' live. Nothing seeded.'};
+ if(rows.length<4)return{error:'Need 4 pro gyms to seed Gym Wars Final Four — only '+rows.length+' live. Nothing seeded.'};
  const top=rows.slice(0,4);
  const incomplete=top.filter(r=>!r.team.complete);
- if(incomplete.length)return{error:'Top-4 gym(s) missing an owner + signed fighter team: '+incomplete.map(r=>r.g.name).join(', ')+'. Sign a fighter first. Nothing seeded.'};
+ if(incomplete.length)return{error:'Playoff gym(s) missing an owner + signed fighter team: '+incomplete.map(r=>r.g.name).join(', ')+'. Sign a fighter first. Nothing seeded.'};
  /* No catchweight: semifinal pairings must be same gender/division. */
  const crossSemi=[[top[0],top[3]],[top[1],top[2]]].flatMap(([x,y])=>[
   [x.team.signed,y.team.signed],[x.team.owner,y.team.owner]])
@@ -5907,7 +5919,7 @@ function seedGymTournament(){
          makeGymTie('Semifinal 2 · #2 vs #3',2,top[1],3,top[2])],
   bronze:null,final:null,prizesPaidAt:null,placements:null};
  db.gymTournament=t;
- wire(`🏆 GYM TOURNAMENT SEEDED — Season ${t.season} Top 4: ${top.map((r,i)=>'#'+(i+1)+' '+r.g.name+' ('+r.season.points+' pts)').join(' · ')}. Semifinals Saturday: #1 vs #4, #2 vs #3. Owner + signed fighter both fight. $150,000 / $75,000 / $25,000 on the line. Bracket: /standings`);
+ wire(`🏆 GYM WARS FINAL FOUR SET — the regular season is in the books. Top 4: ${top.map((r,i)=>'#'+(i+1)+' '+r.g.name+' ('+r.season.points+' pts)').join(' · ')}. Semifinals Saturday: #1 vs #4, #2 vs #3. Owner + signed fighter both fight. $250,000 to the Championship Gym, $100,000 runner-up, $50,000 third. Bracket: /standings`);
  return{tournament:t};}
 function gymTieById(id){const t=db.gymTournament;if(!t)return null;
  return[...(t.semis||[]),t.bronze,t.final].filter(Boolean).find(x=>x.id===id)||null;}
@@ -5947,10 +5959,10 @@ function advanceGymTournament(){
  if(t.status==='semifinals'&&t.semis.every(x=>x.winnerGymId)){
   const w=t.semis.map(x=>gymRowFor(x.winnerGymId)),l=t.semis.map(x=>gymRowFor(x.loserGymId));
   const seedOf=id=>t.seeds.indexOf(id)+1;
-  t.bronze=makeGymTie('Bronze · 3rd place $25,000',seedOf(l[0].g.id),l[0],seedOf(l[1].g.id),l[1]);
-  t.final=makeGymTie('🏆 FINAL · $150,000',seedOf(w[0].g.id),w[0],seedOf(w[1].g.id),w[1]);
+  t.bronze=makeGymTie('Bronze · 3rd place $50,000',seedOf(l[0].g.id),l[0],seedOf(l[1].g.id),l[1]);
+  t.final=makeGymTie('👑 GYM WARS FINAL · $250,000',seedOf(w[0].g.id),w[0],seedOf(w[1].g.id),w[1]);
   t.status='final';
-  wire(`🏆 GYM TOURNAMENT FINAL SET — ${w[0].g.name} vs ${w[1].g.name} for $150,000 next Saturday. Bronze: ${l[0].g.name} vs ${l[1].g.name} for $25,000. Runner-up takes $75,000.`);
+  wire(`👑 GYM WARS FINAL SET — ${w[0].g.name} vs ${w[1].g.name} for the $250,000 Championship Gym prize next Saturday. Bronze: ${l[0].g.name} vs ${l[1].g.name} for $50,000. Runner-up takes $100,000.`);
  }
  if(t.status==='final'&&t.final?.winnerGymId&&t.bronze?.winnerGymId)
   payGymTournamentPrizes();}
@@ -5972,9 +5984,9 @@ function payGymTournamentPrizes(){
    f.purse=(f.purse||0)+split.fighterEach;f.careerEarnings=(f.careerEarnings||0)+split.fighterEach;
    addRep(f,pl.rep);addFans(f,pl.fans);
    unlockLegacyAchievement(f,'gym-tournament-s'+t.season+'-p'+pl.prize.place,
-    'Gym Tournament '+pl.prize.label.replace(/^\S+\s/,''),'🏆',
-    `${g.name} finished #${pl.prize.place} in the Season ${t.season} Top-4 Gym Tournament.`,pl.legacy);
-   addMilestone(f,'gym-tournament',`🏆 Gym Tournament #${pl.prize.place} — ${g.name}`,
+    'Gym Wars Final Four '+pl.prize.label.replace(/^\S+\s/,''),'🏆',
+    `${g.name} finished #${pl.prize.place} in Gym Wars Final Four after the Season ${t.season} regular season.`,pl.legacy);
+   addMilestone(f,'gym-tournament',`🏆 Gym Wars Final Four #${pl.prize.place} — ${g.name}`,
     `${money(pl.prize.total)} team prize: ${money(split.treasury)} treasury, ${money(split.fighterEach)} to each fighter.`);
    paid.push(f.name);}
   recomputeGymRep(g);
@@ -5983,14 +5995,14 @@ function payGymTournamentPrizes(){
   wire(`💰 ${pl.prize.label.toUpperCase()} — ${g.logo||'🏟️'} ${g.name} takes ${money(pl.prize.total)}: ${money(split.treasury)} to gym treasury, ${money(split.fighterEach)} each to ${paid.join(' and ')}. +${pl.rep} Rep, +${pl.fans} Fans each. Legacy locked in.`);}
  t.prizesPaidAt=new Date().toISOString();t.status='complete';
  const champ=t.placements.find(x=>x.place===1);
- if(champ)wire(`👑 SEASON ${t.season} GYM CHAMPIONS — ${champ.gymName}. Standings, smoke, scorecards: earned in the cage, paid like it.`);
+ if(champ)wire(`👑 GYM WARS CHAMPIONSHIP GYM — ${champ.gymName} takes the $250,000. Regular season, playoffs, scorecards: earned in the cage, paid like it.`);
  return t.placements;}
 function runNextGymTournamentBout(){
  const nx=nextGymTournamentBout();
- if(!nx)return{error:'No tournament bout left to run — seed the Top 4 first, or the tournament is complete.'};
+ if(!nx)return{error:'No Gym Wars bout left to run — seed the Final Four first, or the playoffs are complete.'};
  const{tie,bout}=nx;
  const A=db.fighters.find(f=>f.id===bout.aId),B=db.fighters.find(f=>f.id===bout.bId);
- if(!A||!B)return{error:'Tournament fighter not found — check the rosters.'};
+ if(!A||!B)return{error:'Gym Wars fighter not found — check the rosters.'};
  if(!sameDivision(A,B))return{error:'No catchweight bouts — '+A.name+' ('+A.division+') vs '+B.name+' ('+B.division+') crosses divisions and cannot run. Reset and re-seed with in-division rosters.'};
  refreshEnergy(A);refreshEnergy(B);
  const r=simBout(A,B),fightKey='gymt-'+tie.id+'-'+bout.role+'-'+Date.now();
@@ -6029,22 +6041,22 @@ function standingsPageHtml(user){
   <b>${r.season.points} pts<br><span class="muted">${r.season.wins}W-${r.season.losses}L-${r.season.draws}D · ${r.season.finishes} fin</span></b></div>`).join('')
   :empty('🏟️','No pro gyms yet','Standings light up when the first gym keys hand over. Saturday wins build the table.');
  const admin=user?.isAdmin?`<div class="card gold"><h2>👑 Tournament control</h2>
-  <p class="muted">Seed at the end of Season 4, before careers close. Semis one Saturday, bronze + final the next. Fight by fight, never run-all.</p>
-  ${!t||t.status==='complete'?`<form method="post" action="/admin/gym-tournament-seed" onsubmit="return confirm('Seed Top-4 gym tournament from current standings?')"><button class="btn">🏆 Seed Top 4</button></form>`
-   :`<form method="post" action="/admin/gym-tournament-run-next"><button class="btn red">▶ Run ONE tournament bout</button></form>
-     <form method="post" action="/admin/gym-tournament-reset" onsubmit="return confirm('Reset tournament? Recorded bouts and paid prizes stay recorded.')" style="margin-top:.5rem"><button class="btn small ghost">Reset tournament</button></form>`}
+  <p class="muted">Seed when the regular season wraps (end of Season 4, before careers close). Semis one Saturday, bronze + final the next. Fight by fight, never run-all.</p>
+  ${!t||t.status==='complete'?`<form method="post" action="/admin/gym-tournament-seed" onsubmit="return confirm('Seed Gym Wars Final Four from the regular-season standings?')"><button class="btn">🏆 Seed Final Four</button></form>`
+   :`<form method="post" action="/admin/gym-tournament-run-next"><button class="btn red">▶ Run ONE Gym Wars bout</button></form>
+     <form method="post" action="/admin/gym-tournament-reset" onsubmit="return confirm('Reset Gym Wars Final Four? Recorded bouts and paid prizes stay recorded.')" style="margin-top:.5rem"><button class="btn small ghost">Reset playoffs</button></form>`}
   </div>`:'';
- const bracket=t?`<h2 class="page-title">🏆 Top-4 Gym Tournament — Season ${t.season}</h2>
+ const bracket=t?`<h2 class="page-title">🏆 Gym Wars Final Four — Season ${t.season} playoffs</h2>
   <p class="lead">Status: <b>${esc(t.status)}</b> · seeded ${new Date(t.seededAt).toLocaleDateString('en-US',{timeZone:TZ})}. Owner + signed fighter both fight. Semis Saturday, bronze + final next Saturday.</p>
   <section class="grid">${t.semis.map(gymTieHtml).join('')}${gymTieHtml(t.bronze)}${gymTieHtml(t.final)}</section>
   ${t.placements?`<div class="card gold"><h3>💰 Prizes paid</h3>${t.placements.map(pl=>`<div class="slotrow"><span>#${pl.place} ${esc(pl.gymName)} · ${esc(pl.fighters.join(' + '))}</span><b>${money(pl.total)}</b></div>`).join('')}</div>`:''}`
-  :`<div class="card"><h2>🏆 Top-4 Gym Tournament</h2><p>Not seeded yet. It seeds from this table at the end of Season 4: semifinals one Saturday (#1 vs #4, #2 vs #3), bronze + final the next Saturday.</p></div>`;
- return `<h1 class="page-title">🏟️ Gym Standings</h1>
- <p class="lead">Saturday is our day. Every Saturday card builds this table across all 4 seasons of the 6-month career — points do not reset between seasons. <b>Win 3 · draw 1 · finish +1 · main-event win +1 · title win +2 · smoke (accepted callout) win +1.</b> Rep, Fans and Gym Rep never buy points — tiebreakers only, after points, wins and finishes. Top 4 fight for the money.</p>
- <div class="card gold"><h2>💰 Prize money</h2>${prizeRows}
- <p class="muted">Split 60/20/20: 60% gym treasury (upgrades, upkeep, recruiting), 20% owner, 20% signed fighter. No extra gym cut on prize money. Tournament bouts also pay standard $10,000 show / $10,000 win.</p></div>
- <div class="card"><h2>📊 Season table</h2>${table}
- <p class="muted">Gold line = tournament cut. Early gyms are owner + 1 signed fighter — both fight in the tournament: owner vs owner, signed vs signed.</p></div>
+  :`<div class="card"><h2>🏆 Gym Wars Final Four</h2><p>The playoffs. Not seeded yet — when the regular season wraps at the end of Season 4, the <b>top 4 gyms</b> on this table enter: semifinals one Saturday (#1 vs #4, #2 vs #3), bronze + final the next Saturday. <b>$250,000 to the Championship Gym.</b></p></div>`;
+ return `<h1 class="page-title">🏟️ Gym Standings — Regular Season</h1>
+ <p class="lead">Saturday is our day. This is the <b>regular-season table</b>: every Saturday card builds it across all 4 seasons of the 6-month career — points do not reset between seasons. <b>Win 3 · draw 1 · finish +1 · main-event win +1 · title win +2 · smoke (accepted callout) win +1.</b> Rep, Fans and Gym Rep never buy points — tiebreakers only, after points, wins and finishes. When the regular season wraps, the <b>top 4 gyms</b> enter the playoffs: <b>🏆 Gym Wars Final Four</b>, <b>$250,000 to the Championship Gym</b>.</p>
+ <div class="card gold"><h2>💰 Gym Wars Final Four prize money</h2>${prizeRows}
+ <p class="muted">Split 60/20/20: 60% gym treasury (upgrades, upkeep, recruiting), 20% owner, 20% signed fighter. No extra gym cut on prize money. Playoff bouts also pay standard $10,000 show / $10,000 win.</p></div>
+ <div class="card"><h2>📊 Regular-season table</h2>${table}
+ <p class="muted">Gold line = playoff cut. Early gyms are owner + 1 signed fighter — both fight in Gym Wars: owner vs owner, signed vs signed.</p></div>
  ${bracket}${admin}`;}
 
 /* ---------- bot sync API + earned roles ---------- */
@@ -6477,7 +6489,7 @@ const server=http.createServer(async(req,res)=>{
      ['🗄️ Archive','/archive','Past cards + every result and replay — Christmas history lives here']])}
    ${group('🏟️ Gyms &amp; Market',[
      ['🏋️ Gyms &amp; Upgrades','/gyms','Max 2 per gym · treasury, facilities, upkeep, stars, sparring'],
-     ['🏟️ Gym Standings','/standings','Wed/Sat points, Top-4 tournament, $150k prize'],
+     ['🏟️ Gym Standings','/standings','Regular-season table · Gym Wars Final Four playoffs · $250k Championship Gym'],
      ['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms, 3-fight terms'],
      ['🤝 Free Agency','/free-agency','Unsigned Pros · 3-fight contracts, 10% gym cut'],
      ...(auctionLive?[['🔨 Silent Auction','/auction',auctionPaused()?'⏸️ PAUSED · winners claim gyms':'Official owners only · first $5,000 max claims']]:[]),
@@ -6591,10 +6603,10 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (paused Christmas morning while winners claimed gyms, then <b>reset and resumed 12:30 PM CT / 1:30 PM ET Fri Dec 25</b> — all previous bids wiped, sealed escrow refunded, fresh 12 hours to 12:30 AM CT Dec 26): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time:</b> each owner holds only one active bid, locked to that fighter until beaten, max-claimed, or the window closes. Lower bid amounts ($500 minimum, $500 steps, escrow from gym treasury) stay sealed, but <b>a beaten bid refunds its escrow to the gym treasury immediately</b> and that owner can bid again; only the current leader per fighter is held, and leaders settle at close. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Max 2 fighters per gym</b> — owner plus one signed fighter; a full gym cannot bid, offer, draft or sign. <b>No abolishing a gym, no walking out of a contract, no member transfers:</b> contracts run 3 fights, then re-sign or market; the only exception is a founder-approved admin trade. Retire and remake and your next-generation fighter starts <b>Regional</b> at The Local Gym, journey and all — retirement never shortcuts a contract. <b>Reset resume:</b> if bidding pauses while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty), resume wipes every previous bid, refunds all sealed escrow, and runs a fresh 12 hours from resume.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
    <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>🥊 Gym sparring:</b> signed Pros and Owners turn daily practice into sparring with their own members (3 sessions/day, 8 energy, small banked gains both sides, gym-only watchable replays, no record — see Daily Grind). Recent sessions live on your dashboard and the Gyms page; nobody outside the gym can open them. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
-   ${ch('standings','5.5 · Gym Season & Top-4 Tournament',`<p><b>Saturday is our day.</b> Every Saturday card builds <b>gym standings</b> for the full initial 6-month season — points build across all 4 seasons and do not reset between them. <b>Win 3 points, draw 1, finish +1, main-event win +1, title win +2, smoke win (accepted callout) +1.</b> Live table: <a href="/standings">/standings</a>.</p>
-   <p><b>Rep econ tie-in:</b> Fighter Rep and Fans get you card placement, main events and smoke — which is where the bonus points live — and Gym Rep stars recruit and pull sponsors. But Rep, Fans and stars <b>never buy points or a tournament spot</b>: they only break standings ties after points, wins and finishes. Wins build the table; star power breaks dead heats.</p>
-   <p><b>End of season, before the 6-month careers close:</b> the <b>top 4 gyms</b> enter the tournament. Semifinals one Saturday (#1 vs #4, #2 vs #3), bronze and final the next Saturday. Early gyms start with <b>owner + 1 signed fighter — both fight</b>: signed vs signed, then owner vs owner, fight by fight. Win both and you advance; split 1-1 and <b>combined scorecards</b> decide (a finish counts +5), then star power, then higher seed.</p>
-   <p><b>Prize money: $150,000 champion, $75,000 runner-up, $25,000 third place.</b> Split <b>60/20/20</b> — 60% to the gym treasury ($90,000 / $45,000 / $15,000 for upgrades, upkeep and recruiting), 20% to the owner and 20% to the signed fighter ($30,000 / $15,000 / $5,000 each). No extra gym cut on prize money, and tournament bouts also pay the standard $10,000 show / $10,000 win. Champions lock Legacy achievements and a permanent milestone.</p>`)}
+   ${ch('standings','5.5 · Gym Regular Season & Gym Wars Final Four',`<p><b>Saturday is our day.</b> The <b>gym regular season</b> runs the full 6-month career: every Saturday card builds the <b>regular-season standings</b> — points build across all 4 seasons and do not reset between them. <b>Win 3 points, draw 1, finish +1, main-event win +1, title win +2, smoke win (accepted callout) +1.</b> Live table: <a href="/standings">/standings</a>.</p>
+   <p><b>Rep econ tie-in:</b> Fighter Rep and Fans get you card placement, main events and smoke — which is where the bonus points live — and Gym Rep stars recruit and pull sponsors. But Rep, Fans and stars <b>never buy points or a playoff spot</b>: they only break standings ties after points, wins and finishes. Wins build the table; star power breaks dead heats.</p>
+   <p><b>Then the playoffs — 🏆 Gym Wars Final Four.</b> When the regular season wraps, before the 6-month careers close, the <b>top 4 gyms</b> on the table enter. Semifinals one Saturday (#1 vs #4, #2 vs #3), bronze and final the next Saturday. Early gyms start with <b>owner + 1 signed fighter — both fight</b>: signed vs signed, then owner vs owner, fight by fight. Win both and you advance; split 1-1 and <b>combined scorecards</b> decide (a finish counts +5), then star power, then higher seed.</p>
+   <p><b>Prize money: $250,000 to the Championship Gym, $100,000 runner-up, $50,000 third place.</b> Split <b>60/20/20</b> — 60% to the gym treasury ($150,000 / $60,000 / $30,000 for upgrades, upkeep and recruiting), 20% to the owner and 20% to the signed fighter ($50,000 / $20,000 / $10,000 each). No extra gym cut on prize money, and playoff bouts also pay the standard $10,000 show / $10,000 win. The Championship Gym locks Legacy achievements and a permanent milestone.</p>`)}
    ${ch('economy','6 · Economy',`<p>A moving economy inside a fighting world. Money in: purse, gate, sponsors, merch. Money out: facilities, upkeep, founding, branding. No printing.</p>
    <p><b>Purse:</b> standard Pro card $10,000 show / $10,000 win plus bonuses and your Rep tier bonus (up to +30%). Signed fighters keep 90%, gym treasury takes 10%. <b>Gate:</b> card views × $100 plus fan draw, split to Pro gyms by fans share. <b>Merch:</b> poster price $500–$1,800 by Rep tier, split 50% fighter / 25% gym / 25% league. <b>Sponsor Wars:</b> five founding sponsors battle for gyms — nobody picks by hand — 3-fight terms, $2,500 treasury per card, camp boost for signed fighters, then they battle again.</p>
    <p>The loop: <b>win → Elo + Rep heat + Fans → bigger card spot, purse, merch and sponsor value → gym treasury → upgrades → better training and scouting → win again.</b></p>`)}
@@ -7543,7 +7555,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${substitutionFormHtml()}
    ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next</button></form><form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(db.bracket).slot)}</button></form>`:''}
    ${db.bracket?.status==='complete'&&!db.bracket.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition</button></form>':''}</div>
-   <div class="card"><h3>🏆 Gym Season / Top-4 Tournament</h3><p class="muted">Wednesday + Saturday points build standings all 6 months. Seed Top 4 at season end; semis one Saturday, bronze + final next. Prizes $150k/$75k/$25k split 60% treasury / 20% owner / 20% signed.</p><p><a class="btn small" href="/standings">Open standings</a></p>${!db.gymTournament||db.gymTournament.status==='complete'?'<form method="post" action="/admin/gym-tournament-seed" class="inline"><button class="btn small">Seed Top 4</button></form>':'<form method="post" action="/admin/gym-tournament-run-next" class="inline"><button class="btn small red">▶ Run ONE tournament bout</button></form>'}</div>
+   <div class="card"><h3>🏆 Gym Regular Season / Gym Wars Final Four</h3><p class="muted">Wednesday + Saturday points build the regular-season table all 6 months. When it wraps, seed the top 4 into the Gym Wars Final Four playoffs; semis one Saturday, bronze + final next. Prizes $250k Championship Gym / $100k / $50k split 60% treasury / 20% owner / 20% signed.</p><p><a class="btn small" href="/standings">Open standings</a></p>${!db.gymTournament||db.gymTournament.status==='complete'?'<form method="post" action="/admin/gym-tournament-seed" class="inline"><button class="btn small">Seed Final Four</button></form>':'<form method="post" action="/admin/gym-tournament-run-next" class="inline"><button class="btn small red">▶ Run ONE Gym Wars bout</button></form>'}</div>
    ${betaTestCardHtml()}
    ${revise1010CardHtml()}
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
@@ -7582,15 +7594,15 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(p==='/admin/gym-tournament-seed'){
      const out=seedGymTournament();
      if(out.error)return errPage(res,user,out.error,'/standings');
-     audit(user.email,'seeded gym tournament top 4');
+     audit(user.email,'seeded Gym Wars Final Four top 4');
      await saveCritical();return redirect(res,'/standings');}
    if(p==='/admin/gym-tournament-run-next'){
      const out=runNextGymTournamentBout();
      if(out.error)return errPage(res,user,out.error,'/standings');
-     audit(user.email,'ran gym tournament bout '+out.tie.label+' '+out.bout.label);
+     audit(user.email,'ran Gym Wars bout '+out.tie.label+' '+out.bout.label);
      await saveCritical();return redirect(res,'/standings');}
    if(p==='/admin/gym-tournament-reset'){
-     db.gymTournament=null;audit(user.email,'reset gym tournament');
+     db.gymTournament=null;audit(user.email,'reset Gym Wars Final Four');
      await saveCritical();return redirect(res,'/standings');}
    if(p==='/admin/restore-james-devon-callout'){
      if(!isAdminUser(user))return send(res,403,layout('Admin',user,'<h1>Admin/Founder only</h1>'));
@@ -7999,4 +8011,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
