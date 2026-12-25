@@ -550,6 +550,33 @@ function gymUpgradesHtml(g,viewerFighter){
  ${isOwner&&g.arrearsAmount?`<form method="post" action="/gym-upkeep"><button class="btn small">Pay arrears ${money(Math.min(g.treasury||0,g.arrearsAmount))} from treasury</button></form>`:''}
  <p class="muted">Owner spends treasury; boosts apply to gym owner + signed members. Upkeep assessed on week rollover. Miss it and boosts suspend until arrears clear.</p></div>`;}
 
+
+/* ---------- FXP shop: Fighter Exposure is spendable ----------
+   Jay to Dyl (24 FXP, Dec 24): FXP rolls out with gym upgrades and
+   spends on training boosts, scouting, merch and sponsor attention.
+   Every item below is a real effect, charged server-side, ledgered on
+   the fighter. Scouting stays gym-only (weakness peek rule): an FXP
+   deep report only deepens your own gym's film peek by one level. */
+const FXP_SHOP={
+ 'dev-credit':{name:'Dev Credit',icon:'⚙️',cost:6,effect:'+1 development credit right now (training spends credits; free +1/6h otherwise).'},
+ 'training-boost':{name:'Training Boost',icon:'🏋️',cost:8,effect:'Banked boost: your next credited training session gains +1 extra on the chosen attribute.'},
+ 'scout-report':{name:'Deep Scout Report',icon:'🔍',cost:8,effect:'Gym feature: deepens your gym film peek on one target by +1 Film Room level (weakness stays gym-only).'},
+ 'merch-drop':{name:'Merch Drop',icon:'🖼️',cost:10,effect:'Exposure merch push: +1 merch sale, +25 Fans (plus Branding bonus).'},
+ 'gym-fund':{name:'Gym Upgrade Fund',icon:'🏗️',cost:10,effect:'Convert exposure to $1,000 gym treasury toward facility upgrades. Owner or signed member.'},
+ 'sponsor-spotlight':{name:'Sponsor Spotlight',icon:'💰',cost:12,effect:'+25 Sponsor Wars score banked for your gym (consumed when a sponsor claims it) and +15 Fans now.'}};
+function fxpShopHtml(f){
+ const bal=f.fxp||0,access=gymScoutAccess({id:f.userId});
+ const targets=db.fighters.filter(x=>!x.retired&&x.id!==f.id).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
+ return `<div class="card gold" id="fxp-shop"><h3>🎲 FXP Shop — Fighter Exposure, spendable</h3>
+ <p>Balance <b>${bal} FXP</b> · Dev credits ${f.credits||0} · Banked training boosts ${f.fxpTrainingBoosts||0} · Sponsor attention banked ${f.sponsorAttention||0} pts. Earn FXP in Showdown, fights, practice, PPV viewers and the wheel — spend it here. Rolls out with gym upgrades: fund facilities, boost training, scout deeper, push merch, get sponsor eyes on your gym.</p>
+ ${f.lastFxpPurchase?`<p>✅ Last purchase: <b>${esc(f.lastFxpPurchase.label)}</b> — ${esc(f.lastFxpPurchase.detail)} (${f.lastFxpPurchase.cost} FXP)</p>`:''}
+ ${Object.entries(FXP_SHOP).map(([key,it])=>`<div class="slotrow"><span>${it.icon} <b>${esc(it.name)}</b> — ${it.cost} FXP<br><span class="muted">${esc(it.effect)}${key==='scout-report'&&!access?' <b>Locked until you own/sign with a gym.</b>':''}${key==='gym-fund'&&!access?' <b>Locked until you own/sign with a gym.</b>':''}</span></span>
+ <form method="post" action="/fxp-shop"><input type="hidden" name="item" value="${key}">
+ ${key==='scout-report'?`<select name="targetId" required ${access?'':'disabled'}>${targets.map(t=>`<option value="${t.id}">${esc(t.name)} · ${esc(t.division)}</option>`).join('')}</select>`:''}
+ <button class="btn small" ${bal<it.cost||((key==='scout-report'||key==='gym-fund')&&!access)?'disabled':''}>Buy ${it.cost} FXP</button></form></div>`).join('')}
+ ${(f.fxpLedger||[]).length?`<p class="muted">Recent FXP spends: ${f.fxpLedger.slice(0,5).map(x=>esc(x.label)+' −'+x.cost).join(' · ')}</p>`:''}
+ </div>`;}
+
 /* ---------- Gym-only scouting peek ----------
    Fighter weakness is NOT public. Only a pro gym owner or signed gym
    member can peek (their gym's film work). Local Gym independents,
@@ -804,7 +831,7 @@ const GAMEPLANS=['Target head','Target body','Target legs','Defend takedown','Cl
 const WALKOUT_SONGS=['Arena Rock Anthem','Heavy Bass Walkout','Old School Hip-Hop','Metal Entrance','Cinematic Orchestra','Reggaeton Energy','Country Grit','Silent Assassin (no music)'];
 function sponsorScore(g,sp){const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
  const tendency=roster.filter(f=>f.campFocus===sp.tendency||(ATTRS[sp.tendency]&&attrAvg(f,sp.tendency)>=35)).length;
- return Math.round((g.specialty===sp.tendency||(g.specialty==='Counter Fighting'&&sp.tendency==='Defense & Movement')?25:0)+tendency*15+roster.reduce((a,f)=>a+(f.fans||0),0)/50+roster.reduce((a,f)=>a+(f.reputation||0),0)*2+roster.reduce((a,f)=>a+repTier(f).sponsorPts,0)+gymUpgradeLevel(g,'branding')*15+(g.reputation||0)*20+roster.reduce((a,f)=>a+f.wins,0)*3);}
+ return Math.round((g.specialty===sp.tendency||(g.specialty==='Counter Fighting'&&sp.tendency==='Defense & Movement')?25:0)+tendency*15+roster.reduce((a,f)=>a+(f.fans||0),0)/50+roster.reduce((a,f)=>a+(f.reputation||0),0)*2+roster.reduce((a,f)=>a+repTier(f).sponsorPts,0)+gymUpgradeLevel(g,'branding')*15+roster.reduce((a,f)=>a+(f.sponsorAttention||0),0)+(g.reputation||0)*20+roster.reduce((a,f)=>a+f.wins,0)*3);}
 function sponsorStandings(sp){return db.gyms.filter(g=>!g.local).map(g=>({g,score:sponsorScore(g,sp)})).sort((a,b)=>b.score-a.score);}
 function ensureGymTemplates(){
  db.gymTemplates=db.gymTemplates||[];
@@ -868,7 +895,7 @@ function runSponsorWars(){ /* automatic only: sponsors battle, nobody assigns.
  for(const sp of SPONSORS){
   if(db.gyms.some(g=>g.sponsor===sp.name))continue;
   const leader=sponsorStandings(sp).find(x=>!x.g.sponsor);
-  if(leader){leader.g.sponsor=sp.name;leader.g.sponsorFightsLeft=3;
+  if(leader){leader.g.sponsor=sp.name;leader.g.sponsorFightsLeft=3;for(const rf of db.fighters.filter(x=>x.gymId===leader.g.id&&!x.retired))rf.sponsorAttention=0;
    wire(`⚔️ SPONSOR WARS — ${sp.name} chose ${leader.g.name} (score ${leader.score}: ${sp.tendency} tendency, fans, Rep, star rating). 3-fight term, camp boost: ${sp.boost}.`);}}}
 
 function cycleWeek(){return ((db.settings.week-1)%12)+1;}
@@ -883,9 +910,9 @@ function scoutHtml(f,user){
  <p>Style <b>${esc(f.style)}</b> · Strongest group <b>${esc(strong)}</b> · Rep <b>${f.reputation||0} (${esc(repTier(f).name)})</b> · Fans ${f.fans||0}</p>
  <p class="muted">Last ${bouts.length} fights: ${bouts.map(b=>b.result).join(' ')||'none yet'} · Finishes involved ${finishes}</p>`;
  if(!access)return head+`<p>🔒 <b>Weakness hidden.</b> Only gym owners and signed gym members can peek a fighter's weakness through their gym's scouting. Public profiles do not show it. <a href="/gyms#scouting">Gym scouting →</a></p></section>`;
- const wg=weakGroup(f),film=access.filmLevel;
+ const wg=weakGroup(f),deep=(access.me.fxpScoutReports||{})[f.id]?1:0,film=Math.min(3,access.filmLevel+deep);
  const lowest=weakAttrs(f,film>=2?3:1);
- return head+`<p>👁️ <b>Gym peek</b> (${esc(access.gym.name)} ${access.role}${film?' · Film Room Lv'+film:''}): Weakest group <b>${esc(wg)} (${Math.round(attrAvg(f,wg))})</b>${film>=1?` · Lowest attribute${lowest.length>1?'s':''} <b>${lowest.map(x=>esc(x.a)+' '+x.v).join(' · ')}</b>`:''}</p>
+ return head+`<p>👁️ <b>Gym peek</b> (${esc(access.gym.name)} ${access.role}${film?' · Film Room Lv'+film+(deep?' incl. FXP deep report':''):''}): Weakest group <b>${esc(wg)} (${Math.round(attrAvg(f,wg))})</b>${film>=1?` · Lowest attribute${lowest.length>1?'s':''} <b>${lowest.map(x=>esc(x.a)+' '+x.v).join(' · ')}</b>`:''}</p>
  ${film>=2?`<p class="muted">Camp focus ${esc(f.campFocus||'none')} · Gameplan tendency ${esc(f.gameplan||'balanced')}</p>`:''}
  ${film>=3?`<p class="muted">Group averages: ${Object.keys(ATTRS).map(g=>esc(g)+' '+Math.round(attrAvg(f,g))).join(' · ')}</p><p>🧠 Suggested gameplan: <b>${esc(scoutSuggestion(f))}</b></p>`
   :`<p class="muted">Upgrade your gym Film Room for ${film===0?'lowest attribute':film===1?'lowest 3 + camp/gameplan tendency':'full group averages + suggested gameplan'}.</p>`}
@@ -899,7 +926,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-24-ovr-nickname-sync';
+const SITE_VERSION='2026-12-24-fxp-shop';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -2286,7 +2313,7 @@ const server=http.createServer(async(req,res)=>{
    <ul class="rules"><li>Community drafts 3 fighters (45s picks), CPU counters division-matched.</li>
    <li>Bet the card winner (win 2 of 3) for 2x. Fold between fights for half back.</li>
    <li>Eye poke: warning first, point deduction second.</li>
-   <li>Weekly FXP tiers paid Mondays 5:00 AM CST. FXP develops your fighter.</li></ul>
+   <li>Weekly FXP tiers paid Mondays 5:00 AM CST. FXP is spendable in the dashboard FXP Shop: dev credits, training boosts, gym deep scout reports, merch drops, sponsor spotlight and gym upgrade fund.</li></ul>
    <p><a class="btn big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord to play</a></p>
    <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> <code>!sd fold</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
 
@@ -2420,7 +2447,7 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and Callouts lives here.</p><section class="grid">
-  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · Dec 25 raised wheel unlocks at 10 fighters'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
+  ${[['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Champions and contenders'],['🔨 Silent Auction','/auction','Christmas losers: sealed bids, one fighter per gym'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','Spend FXP: training boosts, scouting, merch, sponsor attention, gym upgrade fund'],['📊 Rankings','/rankings','Divisions and contenders'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · Dec 25 raised wheel unlocks at 10 fighters'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
   <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown, callouts and community</p></a>
   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
   ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
@@ -2500,6 +2527,8 @@ const server=http.createServer(async(req,res)=>{
    <p>Rep tiers: Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible, stake cap 6) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Purse bonus applies to every paid bout, Fans gain scales too, and your tier adds Sponsor Wars score for your gym. Earn Rep from wins, callouts and press stakes; ducking and losing the room costs Rep. Full table on <a href="/callouts#rep-tiers">Callouts</a>.</p></div>
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–3: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])}. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
+   <div class="card"><h3>🎲 What is FXP and what does it buy?</h3>
+   <p>FXP is <b>Fighter Exposure</b>, earned in Showdown, fights, practice, PPV viewers and the wheel. Spend it in the <a href="/dashboard#fxp-shop">dashboard FXP Shop</a>: Dev Credit ${6} FXP, Training Boost ${8} FXP (+1 extra on your next credited session), Deep Scout Report ${8} FXP (gym members: +1 Film Room level on one target), Merch Drop ${10} FXP (+1 sale, +25 Fans), Gym Upgrade Fund ${10} FXP ($1,000 to your gym treasury for facility upgrades), Sponsor Spotlight ${12} FXP (+25 Sponsor Wars score banked for your gym, +15 Fans). It rolls out with gym upgrades — exposure funds the building.</p></div>
    <div class="card"><h3>🔍 Who can see a fighter's weakness?</h3>
    <p><b>Only gyms.</b> Gym owners and signed gym members peek weakness on fighter profiles and the <a href="/gyms#scouting">Gym Scouting board</a>. Public profiles hide weakness, camp and gameplan tendency. Film Room upgrades deepen the peek: lowest attribute, then lowest three plus tendencies, then full group averages with a suggested gameplan.</p></div>
    <div class="card"><h3>⚡ How does energy work?</h3>
@@ -2943,6 +2972,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     :journey.complete?'<form method="post" action="/apply-pro"><button class="btn">⬆️ Apply to Become Pro</button></form>'
     :'<p class="muted">One Regional bout per day (resets 5:00 PM CT). Finish the journey and the Pro application opens here.</p>'}`}</div>
    ${repTierHtml(f)}
+   ${fxpShopHtml(f)}
    <div class="card"><h3>Today's camp</h3><div class="checklist">
    <div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>
    <div class="check ${trainLeft<=0?'done':''}"><span>🏋️ Training sessions</span><b>${3-trainLeft} / 3</b></div>
@@ -2971,7 +3001,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    </div>
    <form method="post" action="/train" class="card"><h3>🏋️ Training (${trainLeft} sessions left today)</h3>
    <p class="muted">Pick the exact attribute to build — training goes where you put it, not auto-assigned. +1 to your chosen attribute, plus +1 each for matching gym specialty, camp focus and sponsor${gymUpgradeLevel(gym,'equipment')>=2?' and +1 Training Equipment Lv'+gymUpgradeLevel(gym,'equipment')+' specialty boost':''}. Costs ${gymUpgradeLevel(gym,'equipment')>=3?8:gymUpgradeLevel(gym,'equipment')>=1?10:12} energy and 1 dev credit (you have ${f.credits||0}); no credit = +1 FXP instead. Cap for ${esc(f.style)}: ${attrCapOf(f)}.</p>
-   ${f.lastTraining?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b> ${f.lastTraining.gain?'+'+f.lastTraining.gain+' → '+f.lastTraining.value+'/'+attrCapOf(f):'(no dev credit, +1 FXP)'}.</p>`:''}
+   ${f.lastTraining?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b> ${f.lastTraining.gain?'+'+f.lastTraining.gain+' → '+f.lastTraining.value+'/'+attrCapOf(f)+(f.lastTraining.fxpBoost?' (incl. FXP training boost)':''):'(no dev credit, +1 FXP)'}.</p>`:''}
    <label>Attribute to train<select name="attribute" required>${Object.entries(ATTRS).map(([g,list])=>`<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${f.attrs[a]>=attrCapOf(f)?'disabled':''}>${esc(a)} — ${f.attrs[a]}/${attrCapOf(f)}${f.attrs[a]>=attrCapOf(f)?' (at cap)':''}</option>`).join('')}</optgroup>`).join('')}</select></label>
    <button class="btn small" ${trainLeft<=0?'disabled':''}>Train chosen attribute</button></form>
    <form method="post" action="/approach" class="card"><h3>🎯 Fight approach</h3>
@@ -3023,6 +3053,33 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   if(p==='/edit-look'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    f.look={skin:LOOK.skin.includes(b.skin)?b.skin:f.look?.skin,hairStyle:LOOK.hairStyle.includes(b.hairStyle)?b.hairStyle:'short',hairColor:LOOK.hairColor.includes(b.hairColor)?b.hairColor:'#14141c',kit:LOOK.kit.includes(b.kit)?b.kit:'#c8102e',gloves:LOOK.gloves.includes(b.gloves)?b.gloves:'#111318',tattoo:LOOK.tattoo.includes(b.tattoo)?b.tattoo:'none'};
    if(['Lean','Athletic','Powerful'].includes(b.build))f.build=b.build;await saveCritical();return redirect(res,'/dashboard');}
+
+  if(p==='/fxp-shop'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   const b=await body(req),item=FXP_SHOP[b.item]?b.item:null;
+   if(!item)return errPage(res,user,'Pick an FXP shop item: dev credit, training boost, scout report, merch drop, gym fund or sponsor spotlight.','/dashboard#fxp-shop');
+   const it=FXP_SHOP[item];
+   if((f.fxp||0)<it.cost)return errPage(res,user,`Not enough FXP: ${it.name} costs ${it.cost}, you have ${f.fxp||0}. Earn more in Showdown (11:30 AM & 6 PM CST), fights and practice.`,'/dashboard#fxp-shop');
+   let detail='';
+   if(item==='dev-credit'){if((f.credits||0)>=10)return errPage(res,user,'Dev credits already full at 10 — train first, then buy. No FXP charged.','/dashboard#fxp-shop');
+     f.credits=(f.credits||0)+1;detail='Dev credits now '+f.credits+'. Train your chosen attribute.';}
+   else if(item==='training-boost'){f.fxpTrainingBoosts=(f.fxpTrainingBoosts||0)+1;detail='Banked boosts: '+f.fxpTrainingBoosts+'. Next credited training gains +1 extra.';}
+   else if(item==='scout-report'){const access=gymScoutAccess(user);
+     if(!access)return errPage(res,user,'Scouting weakness is a gym feature. Own or sign with a gym first — no FXP charged.','/gyms#scouting');
+     const target=db.fighters.find(x=>x.id===Number(b.targetId)&&!x.retired&&x.id!==f.id);
+     if(!target)return errPage(res,user,'Pick a scout target. No FXP charged.','/dashboard#fxp-shop');
+     f.fxpScoutReports=f.fxpScoutReports||{};f.fxpScoutReports[target.id]={at:new Date().toISOString(),gymId:access.gym.id};
+     detail='Deep report on '+target.name+': your gym peek is +1 Film Room level on their profile.';}
+   else if(item==='merch-drop'){const fans=25+gymUpgradeLevel(gymOf(f),'branding')*5;
+     f.merchSales=(f.merchSales||0)+1;f.fans=(f.fans||0)+fans;detail='Merch sale +1, +'+fans+' Fans (now '+f.fans+').';}
+   else if(item==='gym-fund'){const access=gymScoutAccess(user);
+     if(!access)return errPage(res,user,'Gym Upgrade Fund needs a gym: own one or sign with one first — no FXP charged. It rolls out with gym upgrades.','/gyms');
+     access.gym.treasury=(access.gym.treasury||0)+1000;detail=access.gym.name+' treasury +$1,000 (now '+money(access.gym.treasury)+') toward facility upgrades.';}
+   else if(item==='sponsor-spotlight'){f.sponsorAttention=(f.sponsorAttention||0)+25;f.fans=(f.fans||0)+15;
+     detail='+25 Sponsor Wars score banked for your gym (total '+f.sponsorAttention+'), +15 Fans now. Consumed when a sponsor claims your gym.';}
+   f.fxp-=it.cost;f.fxpSpent=(f.fxpSpent||0)+it.cost;
+   f.lastFxpPurchase={item,label:it.name,cost:it.cost,detail,at:new Date().toISOString()};
+   f.fxpLedger=[{item,label:it.name,cost:it.cost,detail,at:new Date().toISOString()},...(f.fxpLedger||[])].slice(0,20);
+   audit(user.email,'fxp shop '+item+' -'+it.cost+' '+f.name);await saveCritical();return redirect(res,'/dashboard#fxp-shop');}
   if(p==='/practice'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const today=chicagoDay();if(f.lastPracticeDay!==today){f.lastPracticeDay=today;f.streak=(f.streak||0)+1;f.fxp=(f.fxp||0)+2;gainEnergy(f,5);saveDB();}
    return redirect(res,'/dashboard');}
@@ -3039,10 +3096,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const gym=gymOf(f),sponsorBoost=SPONSORS.some(sp=>sp.name===gym.sponsor&&sp.tendency===group)?1:0,equipLvl=gymUpgradeLevel(gym,'equipment'),specialtyBonus=(gymSpecialtyMatches(gym,group,target)?1+(equipLvl>=2?1:0):0)+(f.campFocus===group?1:0)+sponsorBoost;
    f.trainCount++;spendEnergy(f,equipLvl>=3?8:equipLvl>=1?10:12);
    let gain=0;
+   let fxpBoost=0;
    if((f.credits||0)>0){f.credits--;const before=f.attrs[target]??30;
-     f.attrs[target]=Math.min(cap,before+1+specialtyBonus);gain=f.attrs[target]-before;}
+     if((f.fxpTrainingBoosts||0)>0){f.fxpTrainingBoosts--;fxpBoost=1;}
+     f.attrs[target]=Math.min(cap,before+1+specialtyBonus+fxpBoost);gain=f.attrs[target]-before;}
    else f.fxp=(f.fxp||0)+1;
-   f.lastTraining={attribute:target,group,gain,value:f.attrs[target],cap,at:new Date().toISOString()};
+   f.lastTraining={attribute:target,group,gain,value:f.attrs[target],cap,fxpBoost,at:new Date().toISOString()};
    const oldOvr=f.ovr??ovrOf(f.attrs);f.ovr=ovrOf(f.attrs);
    /* OVR raise -> Discord nickname sync only (Jay: names, not announcements).
       Bot PATCHes nick to "Fighter Name OVR"; no League Wire post. */
