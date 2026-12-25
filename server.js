@@ -75,7 +75,7 @@ gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull',
 
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
-bouts:[],betaTests:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
+bouts:[],betaTests:[],sparSessions:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
 audit:[],viewerFxpLedger:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false};
@@ -300,7 +300,7 @@ function migrateRecords(){
  }
 }
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});migrateRecords();ensureJayIndependentPro();db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
+ db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);recalcOvr(f);});migrateRecords();ensureJayIndependentPro();db.gyms.forEach(g=>{if(!g.local)recomputeGymRep(g);});db.schemaVersion=2;return db;}
 function saveDB(){
   dbVersion++;
   if(pgPool){clearTimeout(saveTimer);saveTimer=setTimeout(()=>pgPool.query('UPDATE uvc_state SET data=$1 WHERE id=1',[JSON.stringify(db)]).catch(e=>console.error('pg save',e.message)),150);return;}
@@ -2596,7 +2596,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-no-catchweight-lonely-pro';
+const SITE_VERSION='2026-12-25-gym-sparring-daily-practice';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -4339,6 +4339,8 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  const replayData=JSON.stringify(r.events||[]).replace(/</g,'\\u003c');
  return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(meName)} vs ${esc(oppName)}</h1>
  ${opts.beta?`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — never shared public · no record, purse, Rep, wire or Discord</b></p>`:''}
+ ${opts.spar?`<p style="text-align:center"><b style="background:#1450b4;color:#fff;padding:.35rem .8rem;border-radius:999px">🥊 GYM SPARRING — gym-only replay · controlled rounds · NO record, Elo, purse, Rep, Fans or contract burn</b></p>
+ <p style="text-align:center" class="muted">${esc(opts.sparNote||'Daily practice in the gym: small banked gains, energy spent, bragging rights only.')}</p>`:''}
  <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. Result, scorecards and stats stay hidden until you finish or open the spoiler. Three independent judges, 10-Point Must: only 10-9, 10-8 or 10-7 — no even rounds. Plan A effective striking/grappling first — active control (top damage, advancement, sub danger) scores inside Plan A, passive holding barely counts — then aggressiveness, then area control; a knockdown is damage only, never automatic 10-8.</p>
  ${walkoutHtml(meF,oppF)}${taleTapeHtml(meF,oppF)}
  ${r.events&&r.events.length?`<section class="replay" id="fightReplay">
@@ -4446,7 +4448,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  speedEl.addEventListener('change',function(){if(timer){clearTimeout(timer);timer=setTimeout(step,1400/parseFloat(speedEl.value));}});
  paintHud();
  })();</script>`:'<p class="muted" style="text-align:center">Replay was not recorded for this older bout — result summary and scorecards below.</p>'}
- ${opts.beta?'':(opts.replayViewers?`<p class="muted">👀 ${opts.replayViewers} unique replay viewer${opts.replayViewers===1?'':'s'} — replay views count toward both fighters' viewer FXP, win or lose.</p>`:'')+reactHtml('replay:'+(r.boutId||'live'),user,r.boutId?'/replay/'+r.boutId:'/card')+nextFightHtml()}
+ ${(opts.beta||opts.spar)?'':(opts.replayViewers?`<p class="muted">👀 ${opts.replayViewers} unique replay viewer${opts.replayViewers===1?'':'s'} — replay views count toward both fighters' viewer FXP, win or lose.</p>`:'')+reactHtml('replay:'+(r.boutId||'live'),user,r.boutId?'/replay/'+r.boutId:'/card')+nextFightHtml()}
  <details id="rpSpoiler"><summary><b>🏁 Result, scorecards &amp; stats (spoiler — opens when replay finishes)</b></summary>
  <p><b>${esc(summary)}</b></p>
  ${Array.isArray(r.scorecards)&&r.scorecards.length===3?`<h2>🧑‍⚖️ Official scorecards</h2>
@@ -4463,7 +4465,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
- </details>${opts.beta?`<p><a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/bracket">Bracket</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
+ </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p><a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/bracket">Bracket</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
 }
 
 /* ---------- Private beta fight tests (Control Room only) ----------
@@ -4530,6 +4532,168 @@ function betaTestCardHtml(){
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
+
+
+/* ---------- Gym sparring: daily practice, signed Pro / Owner ----------
+   Jay Dec 25: once you are a signed Pro or a gym Owner, daily
+   practice turns into gym sparring with the other members of YOUR
+   gym. Up to 3 sessions a day (the first one IS your daily
+   practice — streak + 2 FXP — plus 2 extra), 8 energy a session,
+   small banked attribute progress for both fighters, and every
+   session is a watchable exchange-by-exchange replay that ONLY
+   that gym (and the two participants) can open. Controlled gym
+   rounds: divisions can mix in the room — this is not a card
+   bout, so no catchweight question, and NOTHING official moves:
+   no record (Pro or Amateur), no Elo, no purse, no Rep, no Fans,
+   no contract fight burned, no League Wire, no Discord post.
+   The sim runs on clones at current energy; only the initiator
+   spends energy and a daily session. The partner banks a smaller
+   gain toward their lowest core skill, capped at 3 partner
+   sessions a day so nobody farms a teammate. A signed/owner
+   fighter whose gym has no other member yet keeps solo daily
+   practice until a partner signs — nobody loses their streak
+   for an empty room. Sessions are stored ONLY in db.sparSessions
+   (never db.bouts), capped at the last 120. */
+const SPAR_SESSIONS_PER_DAY=3,SPAR_ENERGY_COST=8,SPAR_GAIN=0.30,SPAR_PARTNER_GAIN=0.15;
+function gymMembersOf(gym){
+ if(!gym||gym.local)return[];
+ return db.fighters.filter(f=>!f.retired&&
+  (gym.ownerFighterId===f.id||(f.gymId===gym.id&&hasActiveContract(f))));}
+function gymSparAccess(f){
+ if(!f||f.retired)return null;
+ const gym=db.gyms.find(g=>!g.local&&(g.ownerFighterId===f.id||
+  (f.gymId===g.id&&hasActiveContract(f))));
+ if(!gym)return null;
+ const partners=gymMembersOf(gym).filter(x=>x.id!==f.id);
+ return{gym,role:gym.ownerFighterId===f.id?'owner':'member',partners};}
+const sparUsedToday=f=>f.sparDay===chicagoDay()?(f.sparCount||0):0;
+const sparPartnerUsedToday=f=>f.sparPartnerDay===chicagoDay()?(f.sparPartnerCount||0):0;
+function sparGainText(g){
+ if(!g||!g.attribute)return'no gain (at cap)';
+ return esc(g.attribute)+' '+(g.gain?'+'+g.gain+' → '+g.value:'progress banked '+Math.round((g.progress||0)*100)+'% toward +1')+'/'+g.cap;}
+function bankSparGain(f,attribute,raw){
+ const cap=attrCapOf(f),before=f.attrs[attribute]??30,oldOvr=ovrOf(f.attrs,f.style);
+ if(before>=cap)return{attribute,gain:0,progress:0,value:before,cap,atCap:true};
+ const rate=phaseGainRate(f,attrGroupOf(attribute));
+ f.attrProgress=f.attrProgress||{};
+ const banked=(f.attrProgress[attribute]||0)+raw*rate;
+ const whole=Math.floor(banked+1e-9);
+ f.attrs[attribute]=Math.min(cap,before+whole);
+ const gain=f.attrs[attribute]-before;
+ const progress=f.attrs[attribute]>=cap?0:Math.round((banked-whole)*100)/100;
+ f.attrProgress[attribute]=progress;
+ recalcOvr(f);
+ if(f.ovr>oldOvr)discordEvent('ovr_raise',f,`${f.name} OVR ${oldOvr} -> ${f.ovr} (gym sparring ${attribute})`,[],{oldOvr,newOvr:f.ovr,attribute:'gym sparring '+attribute,nickname:nicknameFor(f)});
+ return{attribute,gain,progress,value:f.attrs[attribute],cap,rate};}
+function sparPartnerAttribute(f){
+ const cap=attrCapOf(f);
+ const core=ovrCoreAttrs(f.style).filter(a=>(f.attrs[a]??30)<cap)
+  .sort((a,b)=>(f.attrs[a]??30)-(f.attrs[b]??30));
+ if(core.length)return core[0];
+ const any=ALL_ATTRS.filter(a=>(f.attrs[a]??30)<cap)
+  .sort((a,b)=>(f.attrs[a]??30)-(f.attrs[b]??30));
+ return any[0]||null;}
+function sparSnapshot(f,gym){
+ return{name:f.name,division:f.division,style:f.style,build:f.build,
+  height:f.height,reach:f.reach,weight:f.weight,look:f.look,gymId:gym.id,
+  ovr:f.ovr,elo:f.elo,wins:f.wins||0,losses:f.losses||0,draws:f.draws||0,
+  proWins:f.proWins||0,proLosses:f.proLosses||0,proDraws:f.proDraws||0,
+  amateurWins:f.amateurWins||0,amateurLosses:f.amateurLosses||0,amateurDraws:f.amateurDraws||0,
+  reputation:f.reputation||0,fans:f.fans||0,walkoutSong:f.walkoutSong};}
+function sparClone(f){
+ const c=JSON.parse(JSON.stringify(f));delete c.userId;
+ refreshEnergy(f);c.energy=f.energy??100;return c;}
+function runGymSpar(me,partner,attribute){
+ const access=gymSparAccess(me);
+ if(!access)return{error:'Gym sparring is for signed Pros and gym Owners. Sign with a gym or own one first — daily practice stays solo until then.'};
+ if(!access.partners.some(x=>x.id===partner?.id))
+  return{error:'Pick a sparring partner from your own gym ('+access.gym.name+'). Sparring is gym members only.'};
+ if(!ALL_ATTRS.includes(attribute))
+  return{error:'Pick the attribute you are working in sparring today.'};
+ const cap=attrCapOf(me);
+ if((me.attrs[attribute]??30)>=cap)
+  return{error:attribute+' is at your '+phaseInfoOf(me).name+' phase cap of '+cap+'. Work something else in the room — session not used.'};
+ const today=chicagoDay(),used=sparUsedToday(me);
+ if(used>=SPAR_SESSIONS_PER_DAY)
+  return{error:'Sparring done for today: '+SPAR_SESSIONS_PER_DAY+' sessions max (daily practice + 2 extra). Resets 5:00 AM CT. Training and Showdown still count.'};
+ refreshEnergy(me);
+ if((me.energy??100)<SPAR_ENERGY_COST)
+  return{error:'Not enough energy to spar: a session costs '+SPAR_ENERGY_COST+' energy, you have '+(me.energy??100)+'%. '+energyText(me)+'. Session not used.'};
+ const r=simBout(sparClone(me),sparClone(partner));
+ spendEnergy(me,SPAR_ENERGY_COST);
+ me.sparDay=today;me.sparCount=used+1;
+ let practiceCredit=false;
+ if(me.lastPracticeDay!==today){
+  me.lastPracticeDay=today;me.streak=(me.streak||0)+1;me.fxp=(me.fxp||0)+2;
+  practiceCredit=true;}
+ const myGain=bankSparGain(me,attribute,SPAR_GAIN);
+ let partnerGain=null;
+ if(sparPartnerUsedToday(partner)<SPAR_SESSIONS_PER_DAY){
+  partner.sparPartnerDay=today;
+  partner.sparPartnerCount=sparPartnerUsedToday(partner)+1;
+  const pAttr=sparPartnerAttribute(partner);
+  if(pAttr)partnerGain=bankSparGain(partner,pAttr,SPAR_PARTNER_GAIN);}
+ touchActivity(me);
+ const finishTxt=r.finish?` · ${r.finish.method} R${r.finish.round} ${clockFmt(r.finish.clock)}`
+  :` · ${decisionText(r)}`;
+ const winner=r.winner==='me'?me:r.winner==='opp'?partner:null;
+ const summary=winner
+  ?`${winner.name} got the better of the controlled rounds vs ${winner===me?partner.name:me.name}${finishTxt} — scorecards ${scorecardsText(r)}. Gym sparring only: no record, Elo, purse or contract moved.`
+  :`Even controlled rounds — ${me.name} vs ${partner.name}${finishTxt} — scorecards ${scorecardsText(r)}. Gym sparring only: no record, Elo, purse or contract moved.`;
+ const session={id:nid(),spar:true,gymOnly:true,gymId:access.gym.id,gymName:access.gym.name,
+  aId:me.id,bId:partner.id,aName:me.name,bName:partner.name,attribute,
+  gains:{a:myGain,b:partnerGain},energyCost:SPAR_ENERGY_COST,practiceCredit,
+  sessionNumber:used+1,day:today,summary,winner:r.winner,method:r.method,
+  finish:r.finish||null,rounds:r.rounds,total:r.total,
+  scorecards:r.scorecards||null,decision:r.decision||null,
+  deductions:r.deductions||[],stats:r.stats||null,events:r.events||[],
+  aSnapshot:sparSnapshot(me,access.gym),bSnapshot:sparSnapshot(partner,access.gym),
+  at:new Date().toISOString()};
+ db.sparSessions=db.sparSessions||[];
+ db.sparSessions.unshift(session);
+ db.sparSessions=db.sparSessions.slice(0,120);
+ me.lastSpar={sessionId:session.id,partner:partner.name,attribute,
+  gain:myGain,energyCost:SPAR_ENERGY_COST,practiceCredit,
+  sessionNumber:used+1,at:session.at};
+ partner.lastSparPartner={sessionId:session.id,partner:me.name,
+  gain:partnerGain,at:session.at};
+ audit(me.name,'gym sparring '+me.name+' vs '+partner.name+' at '+access.gym.name+' ('+attribute+', session '+(used+1)+'/'+SPAR_SESSIONS_PER_DAY+', no record)');
+ return{session};}
+function sparRecentHtml(gym,limit=5){
+ const list=(db.sparSessions||[]).filter(x=>x.gymId===gym.id).slice(0,limit);
+ if(!list.length)return'<p class="muted">No sparring sessions yet — first one in the room sets the tone.</p>';
+ return list.map(x=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(x.aName)} vs ${esc(x.bName)}</b> <span class="muted">${esc(String(x.at||'').slice(0,16).replace('T',' '))} · worked ${esc(x.attribute||'')}</span><br><span class="muted">Gains: ${esc(x.aName)} ${sparGainText(x.gains?.a)}${x.gains?.b?' · '+esc(x.bName)+' '+sparGainText(x.gains.b):''} · no record</span></span><a class="btn small red" href="/spar/${x.id}">▶ Watch gym replay</a></div>`).join('');}
+function sparringHtml(f){
+ const access=gymSparAccess(f);
+ if(!access)return `<div class="card" id="gym-sparring"><h3>🥊 Gym sparring — 🔒 Own/Signed</h3>
+  <p class="muted">Once you are a <b>signed Pro or a gym Owner</b>, daily practice turns into <b>gym sparring</b> with your own gym members: up to ${SPAR_SESSIONS_PER_DAY} sessions a day (daily practice + 2 extra), watchable gym-only replays, small banked gains, no record on the line. Until then, solo daily practice it is.</p></div>`;
+ const used=sparUsedToday(f),left=SPAR_SESSIONS_PER_DAY-used;
+ const practiced=f.lastPracticeDay===chicagoDay();
+ const head=`<div class="card gold" id="gym-sparring"><h3>🥊 Gym sparring — daily practice at ${esc(access.gym.name)}</h3>
+  <p>Your daily practice is sparring now, ${access.role==='owner'?'Owner':'signed Pro'}. <b>${used} / ${SPAR_SESSIONS_PER_DAY} sessions today</b> (resets 5:00 AM CT) — the first session counts as daily practice (streak + 2 FXP${practiced?', already banked today':''}), then 2 extra sessions. Each costs <b>${SPAR_ENERGY_COST} energy</b> and banks small progress: <b>${SPAR_GAIN} × your phase gain rate</b> toward the attribute you pick, partner banks <b>${SPAR_PARTNER_GAIN} × rate</b> toward their lowest core skill. Every session is a <b>watchable replay for your gym only</b>. Controlled rounds — divisions can mix in the room, and <b>nothing official moves</b>: no record, Elo, purse, Rep, Fans or contract burn.</p>
+  ${f.lastSpar?`<p>✅ Last session: vs <b>${esc(f.lastSpar.partner)}</b> — ${sparGainText(f.lastSpar.gain)}${f.lastSpar.practiceCredit?' · daily practice banked (streak + 2 FXP)':''}. <a href="/spar/${f.lastSpar.sessionId}">▶ Watch it</a></p>`:''}
+  ${f.lastSparPartner?`<p class="muted">🤝 Teammate session: <b>${esc(f.lastSparPartner.partner)}</b> sparred with you${f.lastSparPartner.gain?' — you banked '+sparGainText(f.lastSparPartner.gain):''}. <a href="/spar/${f.lastSparPartner.sessionId}">▶ Watch it</a></p>`:''}`;
+ if(!access.partners.length)return head+`<p><b>No sparring partner in the room yet.</b> You are the only member of ${esc(access.gym.name)} right now — solo daily practice still counts (button below) until a signed fighter joins your gym. Then practice becomes sparring automatically.</p>
+  <h4>Recent gym sessions</h4>${sparRecentHtml(access.gym)}</div>`;
+ return head+`<form method="post" action="/spar" class="form">
+  <label>Sparring partner (your gym only)<select name="partnerId" required>${access.partners.map(x=>`<option value="${x.id}">${esc(x.name)} · ${esc(x.division)} · ${esc(x.style)} · OVR ${x.ovr} · ${esc(proStatusLabel(x))}</option>`).join('')}</select></label>
+  <label>Attribute you are working<select name="attribute" required>${Object.entries(ATTRS).map(([g,list])=>`<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${f.attrs[a]>=attrCapOf(f)?'disabled':''}>${ovrWeightOf(a,f.style)===3?'⭐ ':''}${esc(a)} — ${f.attrs[a]}/${attrCapOf(f)}${f.attrs[a]>=attrCapOf(f)?' (at '+phaseInfoOf(f).name+' cap)':''}</option>`).join('')}</optgroup>`).join('')}</select></label>
+  <button class="btn red" ${left<=0||(f.energy??100)<SPAR_ENERGY_COST?'disabled':''}>${left<=0?'✓ Sparring done today — resets 5 AM CT':(f.energy??100)<SPAR_ENERGY_COST?'⚡ Need '+SPAR_ENERGY_COST+' energy to spar (you have '+(f.energy??100)+'%)':'🥊 Spar — session '+(used+1)+' of '+SPAR_SESSIONS_PER_DAY+' ('+SPAR_ENERGY_COST+' energy)'}</button></form>
+  <h4>Recent gym sessions — gym eyes only</h4>${sparRecentHtml(access.gym)}</div>`;}
+function sparringGymCardHtml(user){
+ const me=fighterOf(user),access=me?gymSparAccess(me):null;
+ if(!access)return `<div class="card" id="sparring"><h2>🥊 Gym sparring</h2>
+  <p class="muted">🔒 <b>Signed Pros and gym Owners spar.</b> Their daily practice becomes gym sparring with their own members — up to ${SPAR_SESSIONS_PER_DAY} sessions a day, watchable replays for that gym only, small banked gains, no record. Sign with a gym or own one to get in the room.</p></div>`;
+ return `<div class="card gold" id="sparring"><h2>🥊 Gym sparring — ${esc(access.gym.name)}</h2>
+  <p>Daily practice is sparring for signed Pros and Owners: <b>${sparUsedToday(me)} / ${SPAR_SESSIONS_PER_DAY} sessions today</b>, ${SPAR_ENERGY_COST} energy each, first one banks your practice streak + 2 FXP. Start a session and pick your attribute on your <a href="/dashboard#gym-sparring">dashboard</a>. Replays below are <b>gym-only</b> — nobody outside ${esc(access.gym.name)} can open them, and no record ever moves.</p>
+  ${sparRecentHtml(access.gym,8)}</div>`;}
+function maybeQueueGymSparringAnnouncement(){
+ if(db.settings.gymSparringAnnouncedAt)return false;
+ db.settings.gymSparringAnnouncedAt=new Date().toISOString();
+ wire(`🥊 @Fighter GYM SPARRING IS LIVE — signed Pros and gym Owners, your daily practice just became sparring with your own gym members! Up to ${SPAR_SESSIONS_PER_DAY} sessions a day (first one banks your practice streak + 2 FXP, then 2 extra), ${SPAR_ENERGY_COST} energy a session, small banked gains for both fighters, and every session is a watchable replay for YOUR GYM ONLY. Controlled rounds, divisions can mix in the room — no record, Elo, purse or contract burn. Dashboard -> Gym sparring. Get in the room!`);
+ const ev=db.discordEvents[db.discordEvents.length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='gym-sparring-daily-practice';}
+ saveDB();return true;}
 
 /* Gym Rep = brand trust (0.5-5 stars, half-star steps). Earned from
    roster wins, star power (Rep), audience (Fans), facilities and
@@ -5195,7 +5359,7 @@ const server=http.createServer(async(req,res)=>{
      wire(`🎤 PRESS CONFERENCE — ${me.name} talked at ${target.name}: "${line}" Room turned. -${stake} Rep.`);}
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/hub'){const me=fighterOf(user);return send(res,200,layout('UVC Hub',user,`<h1 class="page-title">🏟️ UVC Hub</h1><p class="lead">A moving economy inside a fighting world. Everything beyond Home, Fighter, Card and ${auctionOpen()?'Auction (Callouts lives here while the auction is open)':'Callouts'} lives here.</p><section class="grid">
-  ${[['🗓️ Schedule','/schedule','4 seasons x 6 weeks · Wed Grind + Sat Beef · Season 1 Week 1 Sat Dec 26'],['📣 Callouts','/callouts','Presser: stake Rep for the next card — winner takes both stakes'],['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Belts vacant · contenders only, no champion off a ranking'],['🔨 Silent Auction','/auction',auctionPaused()?'⏸️ PAUSED · reset + resume 12:30 PM CT / 1:30 PM ET · winners claim gyms':'Official owners only · first $5,000 max claims · one fighter at a time, beaten escrow back'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏟️ Gym Standings','/standings','Wed/Sat points, Top-4 tournament, $150k prize'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Pro / Amateur / All — separate filtered rankings'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
+  ${[['🗓️ Schedule','/schedule','4 seasons x 6 weeks · Wed Grind + Sat Beef · Season 1 Week 1 Sat Dec 26'],['📣 Callouts','/callouts','Presser: stake Rep for the next card — winner takes both stakes'],['🥊 Fight Week','/fight-week','Faceoff, weigh-in, walkouts'],['🏆 Titles','/titles','Belts vacant · contenders only, no champion off a ranking'],['🔨 Silent Auction','/auction',auctionPaused()?'⏸️ PAUSED · reset + resume 12:30 PM CT / 1:30 PM ET · winners claim gyms':'Official owners only · first $5,000 max claims · one fighter at a time, beaten escrow back'],['🤝 Free Agency','/free-agency','Unsigned Pros outside the auction'],['🏅 Awards','/awards','Fight/KO/Sub voting'],['💰 Sponsor Wars','/sponsors','Sponsors battle for gyms'],['🏟️ Gym Standings','/standings','Wed/Sat points, Top-4 tournament, $150k prize'],['🏋️ Gyms &amp; Upgrades','/gyms','Treasury, facility levels, upkeep, stars, gym sparring replays'],['🔍 Gym Scouting','/gyms#scouting','Gym owners/members peek weakness — hidden from public'],['⭐ Rep Tiers','/callouts#rep-tiers','Rep economics, purse bonus and unlocks'],['🎲 FXP Shop','/dashboard#fxp-shop','🔒 Lock until Own/Signed — spend FXP once you own/sign with a gym'],['📊 Rankings','/rankings','Pro / Amateur / All — separate filtered rankings'],['🏆 League','/league','Invitational and draft'],['🎲 Showdown','/showdown','Discord live draft'],['🎡 Christmas Wheel','/wheel','Dec 24 spin free · raised wheel unlocks 11:59 PM EST tonight'],['📺 Card','/card','Fight-by-fight card and replays'],['🎄 Christmas Bracket','/bracket',christmasCardSummary().winnerCount+' winners, '+christmasCardSummary().gymCount+' gyms · '+(christmasCardSummary().substitution?'David Pearcy in for Jay':christmasCardSummary().jayIn?'Jay in':'Jay out')+', accepted callouts first, then ranking + weight class'],['📖 Game Manual','/manual','One living manual — every system, plain numbers'],['❓ FAQ','/faq','Regional journey, Pro purse, Rep, gyms, contracts']].map(x=>`<a class="card" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`).join('')}
   <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown, callouts and community</p></a>
   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
   ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
@@ -5273,7 +5437,7 @@ const server=http.createServer(async(req,res)=>{
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
    <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
    <p>You start independent at <b>The Local Gym</b> (2.5 stars, no cut taken). Founding Class is <b>30 fighters, 5 per division</b> — after that you join as a regular fighter with the same shot at everything except the badge. One free style reset per career.</p>`)}
-   ${ch('daily','2 · Daily Grind',`<p><b>Daily practice</b> resets 5:00 AM CT: streak + 2 FXP. <b>Training:</b> up to 3 sessions a day, you pick the exact attribute (⭐ core skills are marked — they count triple toward OVR), +1 plus any camp/gym/sponsor/FXP bonuses stacked on top. The result line shows your OVR before → after and progress to the next OVR, so no session ever feels wasted. At-cap attributes reject free — no session, credit or energy burned. Development credits: free players 1 every 6 hours.</p>
+   ${ch('daily','2 · Daily Grind',`<p><b>Daily practice</b> resets 5:00 AM CT: streak + 2 FXP. <b>Signed Pros and gym Owners spar instead:</b> daily practice becomes <b>gym sparring</b> with your own gym members — up to <b>3 sessions a day</b> (first session banks the practice streak + 2 FXP, then 2 extra), <b>8 energy</b> a session, you pick the attribute you are working and bank small progress (<b>0.30 × your phase gain rate</b>; your partner banks <b>0.15 × rate</b> toward their lowest core skill, max 3 partner sessions a day). Every session is a <b>watchable exchange-by-exchange replay for your gym only</b> — controlled rounds, divisions can mix in the room, and <b>nothing official moves</b>: no record, Elo, purse, Rep, Fans or contract burn. No partner in your gym yet? Solo practice still counts until somebody signs. <b>Training:</b> up to 3 sessions a day, you pick the exact attribute (⭐ core skills are marked — they count triple toward OVR), +1 plus any camp/gym/sponsor/FXP bonuses stacked on top. The result line shows your OVR before → after and progress to the next OVR, so no session ever feels wasted. At-cap attributes reject free — no session, credit or energy burned. Development credits: free players 1 every 6 hours.</p>
    <p><b>Phase caps pace the 4 seasons — nobody maxes early.</b> Attribute cap = your style max minus the phase offset: <b>The Climb (Season 1) −24, The Peak (Season 2) −12, The Craft (Season 3) −5, The Farewell (Season 4) full cap</b> (a 94-cap style trains to 70, then 82, then 89, then 94). <b>Gain rates bend with age:</b> Climb 75%, Peak 100% (prime — best gains), Craft 80% technique / 45% Conditioning, Farewell 55% / 30%. Fractional gains bank as progress toward the next point, so a slow phase still moves every session. Attributes already above a phase cap are grandfathered, never rolled back — they just wait for the next season's cap. Founding careers clock from Season 1 Week 1 (Sat Dec 26, 2026); later signings start their own Climb.</p>
    <p><b>Energy</b> is the only limiter: training costs energy, it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level). No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
@@ -5288,7 +5452,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (paused Christmas morning while winners claimed gyms, then <b>reset and resumed 12:30 PM CT / 1:30 PM ET Fri Dec 25</b> — all previous bids wiped, sealed escrow refunded, fresh 12 hours to 12:30 AM CT Dec 26): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time:</b> each owner holds only one active bid, locked to that fighter until beaten, max-claimed, or the window closes. Lower bid amounts ($500 minimum, $500 steps, escrow from gym treasury) stay sealed, but <b>a beaten bid refunds its escrow to the gym treasury immediately</b> and that owner can bid again; only the current leader per fighter is held, and leaders settle at close. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Reset resume:</b> if bidding pauses while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty), resume wipes every previous bid, refunds all sealed escrow, and runs a fresh 12 hours from resume.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
-   <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
+   <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>🥊 Gym sparring:</b> signed Pros and Owners turn daily practice into sparring with their own members (3 sessions/day, 8 energy, small banked gains both sides, gym-only watchable replays, no record — see Daily Grind). Recent sessions live on your dashboard and the Gyms page; nobody outside the gym can open them. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
    ${ch('standings','5.5 · Gym Season & Top-4 Tournament',`<p><b>Saturday is our day.</b> Every Saturday card builds <b>gym standings</b> for the full initial 6-month season — points build across all 4 seasons and do not reset between them. <b>Win 3 points, draw 1, finish +1, main-event win +1, title win +2, smoke win (accepted callout) +1.</b> Live table: <a href="/standings">/standings</a>.</p>
    <p><b>Rep econ tie-in:</b> Fighter Rep and Fans get you card placement, main events and smoke — which is where the bonus points live — and Gym Rep stars recruit and pull sponsors. But Rep, Fans and stars <b>never buy points or a tournament spot</b>: they only break standings ties after points, wins and finishes. Wins build the table; star power breaks dead heats.</p>
    <p><b>End of season, before the 6-month careers close:</b> the <b>top 4 gyms</b> enter the tournament. Semifinals one Saturday (#1 vs #4, #2 vs #3), bronze and final the next Saturday. Early gyms start with <b>owner + 1 signed fighter — both fight</b>: signed vs signed, then owner vs owner, fight by fight. Win both and you advance; split 1-1 and <b>combined scorecards</b> decide (a finish counts +5), then star power, then higher seed.</p>
@@ -5359,6 +5523,7 @@ const server=http.createServer(async(req,res)=>{
    <p>Christmas Card losers are <b>not free agents</b> — they go through the <a href="/auction">12-hour silent auction</a>: sealed treasury bids ${money(AUCTION_MIN)}–${money(AUCTION_MAX)}, one fighter per gym. Unsigned Pros outside the auction live here. After ${PRO_CONTRACT_FIGHTS} fights a signed fighter can re-sign or head back to the independent market.</p>
    ${freeAgents.length?freeAgents.map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> · ${esc(f.division)}</span><b>Pro ${proRecordOf(f)} · OVR ${f.ovr}</b></div>`).join(''):'<p class="muted">No unsigned Pros outside the auction right now.</p>'}</div>
    ${scoutAccess?gymUpgradesHtml(scoutAccess.gym,viewerFighter):''}
+   ${sparringGymCardHtml(user)}
    <div class="card gold" id="scouting"><h2>🔍 Gym Scouting — weakness peek</h2>
    ${scoutAccess?`<p>👁️ ${esc(scoutAccess.gym.name)} ${scoutAccess.role} access${scoutAccess.filmLevel?' · Film Room Lv'+scoutAccess.filmLevel:''}. Weakness is gym-only intel, hidden from public profiles.</p>
    ${db.fighters.filter(f=>!f.retired&&f.gymId!==scoutAccess.gym.id).sort((a,b)=>(b.elo||1000)-(a.elo||1000)).map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> <span class="muted">${esc(f.division)} · ${esc(f.style)}</span><br><span class="muted">Weakest <b>${esc(weakGroup(f))} (${Math.round(attrAvg(f,weakGroup(f)))})</b>${scoutAccess.filmLevel>=1?' · Lowest '+weakAttrs(f,scoutAccess.filmLevel>=2?3:1).map(x=>esc(x.a)+' '+x.v).join(' · '):''}${scoutAccess.filmLevel>=3?' · '+esc(scoutSuggestion(f)):''}</span></span><b>OVR ${f.ovr}</b></div>`).join('')||'<p class="muted">No outside fighters to scout yet.</p>'}`
@@ -5761,7 +5926,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    }catch(e){return errPage(res,user,'Drive token exchange failed: '+e.message,'/admin/drive-connect');}
   }
 
-  const protectedPaths=['/dashboard','/create-fighter','/practice','/train','/walkon','/approach','/apply-gym','/apply-pro','/retire','/admin','/admin/drive-connect'];
+  const protectedPaths=['/dashboard','/create-fighter','/practice','/spar','/train','/walkon','/approach','/apply-gym','/apply-pro','/retire','/admin','/admin/drive-connect'];
   if(!user&&protectedPaths.includes(p))return redirect(res,'/login');
 
   /* fighter creation wizard */
@@ -5866,10 +6031,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${careerTimelineHtml(f)}
    ${fxpShopHtml(f)}
    <div class="card"><h3>Today's camp</h3><div class="checklist">
-   <div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>
+   ${gymSparAccess(f)?`<div class="check ${sparUsedToday(f)>=SPAR_SESSIONS_PER_DAY?'done':''}"><span>🥊 Gym sparring (daily practice)</span><b>${sparUsedToday(f)} / ${SPAR_SESSIONS_PER_DAY} sessions${practiced?' · practice banked ✓':' · first session banks practice'}</b></div>`
+   :`<div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>`}
    <div class="check ${trainLeft<=0?'done':''}"><span>🏋️ Training sessions</span><b>${3-trainLeft} / 3</b></div>
    <div class="check ${f.energy>=100?'done':''}"><span>⚡ Energy ${f.energy??100}%</span><b>${energyText(f)}</b></div>
    <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${f.pro||regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${f.pro?'Pro — Regional is for newcomers':regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
+   ${sparringHtml(f)}
    <div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
    ${f.giftedGym&&!f.giftedGymClaimed?'<p><b>🔑 You won on the Christmas Card — a template gym is on standby with your keys ready.</b> Pick a shell, submit your Name, Logo and Color below and elect your specialty yourself — template is only a shell, the keys are yours — and the keys hand over instantly: no $75,000 purse gate, nothing reserved from your purse, $50,000 founding treasury inside.</p>':''}
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)${f.giftedGym?' · gate waived for your gifted gym':''}</p>
@@ -5888,7 +6055,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      <button class="btn small">Change my gym specialty</button></form>`:''}
    ${myGym?gymUpgradesHtml(myGym,f):(!gym.local?gymUpgradesHtml(gym,f):'')}</div>
    <div class="actions">
-   <form method="post" action="/practice"><button class="btn" ${practiced?'disabled':''}>${practiced?'✓ Practice done — resets 5 AM CST':'🥋 Daily practice'}</button></form>
+   ${gymSparAccess(f)?.partners.length?`<a class="btn" href="#gym-sparring">🥊 Gym sparring — daily practice (${sparUsedToday(f)}/${SPAR_SESSIONS_PER_DAY} today)</a>`
+   :`<form method="post" action="/practice"><button class="btn" ${practiced?'disabled':''}>${practiced?'✓ Practice done — resets 5 AM CST':gymSparAccess(f)?'🥋 Solo practice (no gym partner yet)':'🥋 Daily practice'}</button></form>`}
    <form method="post" action="/walkon"><button class="btn red" ${f.pro||regUsed?'disabled':''}>${f.pro?'⬆️ Pro — no Regional walk-ons':regUsed?'✓ Regional done — resets '+regionalResetText():'🥊 Regional walk-on bout (1/day)'}</button></form>
    </div>
    <form method="post" action="/train" class="card"><h3>🏋️ Training (${trainLeft} sessions left today)</h3>
@@ -5979,8 +6147,29 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    f.fxpLedger=[{item,label:it.name,cost:it.cost,detail,at:new Date().toISOString()},...(f.fxpLedger||[])].slice(0,20);
    audit(user.email,'fxp shop '+item+' -'+it.cost+' '+f.name);await saveCritical();return redirect(res,'/dashboard#fxp-shop');}
   if(p==='/practice'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   /* Signed Pro / Owner with a gym partner: daily practice IS gym
+      sparring now — solo practice only fills in for an empty room. */
+   if(gymSparAccess(f)?.partners.length)return redirect(res,'/dashboard#gym-sparring');
    const today=chicagoDay();if(f.lastPracticeDay!==today){f.lastPracticeDay=today;f.streak=(f.streak||0)+1;f.fxp=(f.fxp||0)+2;touchActivity(f);saveDB();}
    return redirect(res,'/dashboard');}
+  if(p==='/spar'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   const b=await body(req);
+   const partner=db.fighters.find(x=>x.id===Number(b.partnerId)&&!x.retired);
+   const out=runGymSpar(f,partner,b.attribute);
+   if(out.error)return errPage(res,user,out.error,'/dashboard#gym-sparring');
+   await saveCritical();return redirect(res,'/spar/'+out.session.id);}
+  if(p.startsWith('/spar/')&&req.method==='GET'){
+   if(!user)return redirect(res,'/login');
+   const t=(db.sparSessions||[]).find(x=>x.id===+p.split('/')[2]);
+   if(!t)return errPage(res,user,'That sparring session was not found. Sessions keep the last 120 — it may have rolled off.','/dashboard#gym-sparring');
+   const me=fighterOf(user),access=me?gymSparAccess(me):null;
+   const allowed=me&&(me.id===t.aId||me.id===t.bId||access?.gym.id===t.gymId);
+   if(!allowed)return send(res,403,layout('Gym sparring',user,'<div class="card narrow"><h1>🥊 Gym-only replay</h1><p class="muted">Sparring replays stay inside the gym. Only members of '+esc(t.gymName||'that gym')+' (and the two fighters who sparred) can watch this session.</p><p><a class="btn" href="/gyms">🏟️ Gyms</a> <a class="btn ghost" href="/dashboard">My fighter</a></p></div>'));
+   const r={rounds:t.rounds||[],total:t.total||[0,0],scorecards:t.scorecards||null,decision:t.decision||null,deductions:t.deductions||[],finish:t.finish||null,stats:t.stats||null,events:t.events||[],winner:t.winner,method:t.method,boutId:null};
+   return send(res,200,boutPage(user,'🥊 Gym sparring · '+esc(t.gymName||'')+(t.at?' · '+new Date(t.at).toLocaleDateString():''),
+    t.summary||'Gym sparring session',r,t.aSnapshot||{name:t.aName},t.bSnapshot||{name:t.bName},
+    {spar:true,sparNote:'Worked '+(t.attribute||'')+': '+t.aName+' '+sparGainText(t.gains?.a)+(t.gains?.b?' · '+t.bName+' '+sparGainText(t.gains.b):'')+' · '+t.energyCost+' energy · session '+(t.sessionNumber||1)+' of '+SPAR_SESSIONS_PER_DAY+(t.practiceCredit?' · daily practice banked (streak + 2 FXP)':'')+'. Gym eyes only.'}));
+  }
   if(p==='/train'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const b=await body(req),today=chicagoDay();
    if(f.trainDay!==today){f.trainDay=today;f.trainCount=0;}
@@ -6594,4 +6783,4 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
