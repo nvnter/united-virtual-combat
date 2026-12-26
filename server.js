@@ -5103,7 +5103,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-owner-purse-deposit';
+const SITE_VERSION='2026-12-26-v8-quality-beta';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9861,6 +9861,13 @@ function actionLookOf(f){const L=(f&&f.look)||{};
   name:(f&&f.name)||'Fighter'};}
 function actionReplayBetaPage(user,t,opts={}){
  const official=!!opts.official;
+ /* Jay Dec 26: V8 quality pass previews in the Control Room beta
+    FIRST. Public official replay (incl. Watch Live) keeps the old
+    V8 exactly — fixed 1920x1200 pixelated stage, no LED ribbon /
+    chain-link / sheen / vignette — until Jay approves promotion.
+    qualityBeta is true only on /admin/beta-test/:id/action, which
+    is Admin/Founder-gated at the route. */
+ const qualityBeta=!official;
  const events=JSON.stringify(t.events||[]).replace(/</g,'\\u003c');
  const looks=JSON.stringify([actionLookOf(t.aSnapshot),actionLookOf(t.bSnapshot)]).replace(/</g,'\\u003c');
  const loadouts=JSON.stringify([loadoutPayload((t.aSnapshot||{}).style),loadoutPayload((t.bSnapshot||{}).style)]).replace(/</g,'\\u003c');
@@ -9910,7 +9917,7 @@ function actionReplayBetaPage(user,t,opts={}){
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🎬 OFFICIAL UVC REPLAY — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord</b></p>`}
  ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a></p>`
- :`<p style="text-align:center" class="muted">Control Room preview build — future visuals live here until Jay approves them for the official replay. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
+ :`<p style="text-align:center" class="muted">Control Room preview build — V8 quality beta (native-resolution stage, LED ribbon, chain-link fence, broadcast finish) lives here only; the public replay stays on the old V8 until Jay approves promotion. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
   <div class="hud-side"><b>${aName}<br><small style="color:#f5c542">${esc(A.style||'')}</small></b> <span class="kd-lights" id="akd0">○○○</span>
@@ -9928,7 +9935,7 @@ function actionReplayBetaPage(user,t,opts={}){
   <div style="height:14px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.35rem 0"><i id="aCrowdBar" style="display:block;height:100%;width:22%;border-radius:99px;background:linear-gradient(90deg,#2ea6ff,#37e08b,#f5c542,#ff5a2a,#e33);transition:width .5s ease"></i></div>
   <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><span id="aChant" style="font-weight:800;color:#f5c542">the arena is filling in…</span><span class="muted" id="aCrowdLean"></span></div>
  </div>
- <canvas id="actionStage" width="1920" height="1200" style="image-rendering:pixelated;width:100%;height:auto;display:block;border-radius:14px;background:#0b0e1a;box-shadow:0 18px 50px rgba(0,0,0,.55)" role="img" aria-label="Animated premium pixel fight replay with crowd"></canvas>
+ <canvas id="actionStage" width="1920" height="1200" style="image-rendering:${official?'pixelated':'auto'};width:100%;height:auto;display:block;border-radius:14px;background:#0b0e1a;box-shadow:0 18px 50px rgba(0,0,0,.55)" role="img" aria-label="Animated premium pixel fight replay with crowd"></canvas>
  <p id="aCaption" style="min-height:5.2em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🎵 Walkouts first.</b> Press ▶ Play — entrances, tale of the tape, faceoff, then the bell.</p>
  <div id="aCeremony" hidden style="background:linear-gradient(180deg,rgba(245,197,66,.16),rgba(245,197,66,.05));border:1px solid rgba(245,197,66,.55);border-radius:14px;padding:.8rem 1rem;margin:.4rem 0 .7rem"></div>
  <p id="aCrowdLine" style="min-height:1.5em;margin:.2rem 0 .7rem;color:#f5c542;font-weight:700"></p>
@@ -9951,8 +9958,35 @@ function actionReplayBetaPage(user,t,opts={}){
  </div>
  <script>(function(){
  var events=${events},looks=${looks},meta=${meta},loadouts=${loadouts};
- var cv=document.getElementById('actionStage'),ctx=cv.getContext('2d');ctx.scale(2,2);ctx.imageSmoothingEnabled=false;
+ var cv=document.getElementById('actionStage'),ctx=cv.getContext('2d');
  var W=960,H=600,FLOOR=500;
+ var V8Q=${qualityBeta?'true':'false'}; /* quality beta: Control Room only */
+ if(!V8Q){ctx.scale(2,2);ctx.imageSmoothingEnabled=false;} /* public: old V8, untouched */
+ /* V8 quality pass — BETA ONLY (V8Q, Control Room preview; Jay
+    Dec 26: improve quality, do not break V8, beta first):
+    render at the screen's native resolution instead of a fixed
+    1920x1200 buffer stretched/pixelated to fit. Logical stage is
+    still exactly 960x600 and every pose/timing/engine number is
+    untouched — only the backing-store scale changes. Scale is
+    clamped 1.5x-3x so phones stay smooth and big screens get a
+    genuinely sharper picture. Re-fits on resize/rotation. */
+ var stageScale=2,lastFitCheck=0;
+ function fitStage(){
+  if(!V8Q)return;
+  var cssW=cv.clientWidth||960;
+  var dpr=window.devicePixelRatio||1;
+  var want=Math.max(1.5,Math.min(3,(cssW*dpr)/W));
+  var nw=Math.round(W*want/2)*2,nh=Math.round(H*want/2)*2;
+  if(Math.abs(cv.width-nw)>2||Math.abs(cv.height-nh)>2){
+   cv.width=nw;cv.height=nh;}
+  stageScale=cv.width/W;
+  ctx.setTransform(stageScale,0,0,stageScale,0,0);
+  ctx.imageSmoothingEnabled=false;
+  try{ctx.textRendering='optimizeLegibility';}catch(e){}}
+ if(V8Q){fitStage();
+  if(window.ResizeObserver){try{new ResizeObserver(function(){fitStage();}).observe(cv);}catch(e){}}
+  window.addEventListener('resize',fitStage);
+  window.addEventListener('orientationchange',function(){setTimeout(fitStage,120);});}
  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  var idx=0,phase=1,playing=false,lastTs=0,holdUntil=0,hitstopUntil=0;
  var playBtn=document.getElementById('aPlay'),speedEl=document.getElementById('aSpeed');
@@ -10573,10 +10607,12 @@ function actionReplayBetaPage(user,t,opts={}){
      ctx.lineTo(f.x+Math.cos(ang)*13,f.y+Math.sin(ang)*13);ctx.stroke();}
     ctx.restore();});}
  }
+ var arenaGrad=null,matGrad=null,coneGrads=null,vignetteGrad=null;
  function drawArena(now){
-  var g=ctx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,'#070a18');g.addColorStop(0.5,'#101736');g.addColorStop(1,'#05060d');
-  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  if(!arenaGrad){arenaGrad=ctx.createLinearGradient(0,0,0,H);
+   arenaGrad.addColorStop(0,'#070a18');arenaGrad.addColorStop(0.5,'#101736');
+   arenaGrad.addColorStop(1,'#05060d');}
+  ctx.fillStyle=arenaGrad;ctx.fillRect(0,0,W,H);
   ctx.save();
   ctx.translate(480,300);ctx.scale(1+(cam.z-1)*0.32,1+(cam.z-1)*0.32);
   ctx.translate(-480+(480-cam.x)*0.25,-300+(340-cam.y)*0.2);
@@ -10586,16 +10622,32 @@ function actionReplayBetaPage(user,t,opts={}){
   var shx=reduced?0:(Math.random()-0.5)*2*shake,
       shy=reduced?0:(Math.random()-0.5)*2*shake*0.7;
   ctx.translate(480+shx,340+shy);ctx.scale(cam.z,cam.z);ctx.translate(-cam.x,-cam.y);
-  [180,480,780].forEach(function(lx){
+  if(!coneGrads)coneGrads=[180,480,780].map(function(lx){
    var lg=ctx.createRadialGradient(lx,120,8,lx,380,380);
    lg.addColorStop(0,'rgba(255,240,200,0.26)');lg.addColorStop(1,'rgba(255,240,200,0)');
-   ctx.fillStyle=lg;ctx.beginPath();
+   return lg;});
+  [180,480,780].forEach(function(lx,li){
+   ctx.fillStyle=coneGrads[li];ctx.beginPath();
    ctx.moveTo(lx-16,108);ctx.lineTo(lx+16,108);ctx.lineTo(lx+205,FLOOR);ctx.lineTo(lx-205,FLOOR);
    ctx.closePath();ctx.fill();
    ctx.fillStyle='#ffe9b0';ctx.beginPath();ctx.arc(lx,112,9,0,7);ctx.fill();
    ctx.fillStyle='rgba(255,233,176,0.25)';
    ctx.beginPath();ctx.arc(lx,112,20,0,7);ctx.fill();});
-  /* cage fence */
+  if(V8Q){ /* LED ribbon board behind the cage (quality beta) */
+  ctx.fillStyle='rgba(8,10,24,0.92)';ctx.fillRect(60,174,840,16);
+  var ledCols=['#c8102e','#f5c542','#2456c8','#f5c542'];
+  for(var ls=0;ls<14;ls++){ctx.fillStyle=ledCols[ls%4];
+   ctx.globalAlpha=0.85;ctx.fillRect(60+ls*60,174,60,3);}
+  ctx.globalAlpha=1;ctx.fillStyle='rgba(255,255,255,0.88)';
+  ctx.font='900 11px system-ui,sans-serif';ctx.textAlign='center';
+  ctx.fillText('UNITED VIRTUAL COMBAT  ·  WEEK 1  ·  SATURDAY BEEF  ·  WEDNESDAY GRIND  ·  UNITED VIRTUAL COMBAT',480,186);
+  /* cage fence: grid + faint chain-link diagonals */
+  ctx.save();ctx.beginPath();ctx.rect(60,194,840,FLOOR-194);ctx.clip();
+  ctx.strokeStyle='rgba(150,170,220,0.10)';ctx.lineWidth=1;
+  for(var dx=-FLOOR;dx<900;dx+=24){
+   ctx.beginPath();ctx.moveTo(dx,194);ctx.lineTo(dx+(FLOOR-194),FLOOR);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(dx,FLOOR);ctx.lineTo(dx+(FLOOR-194),194);ctx.stroke();}
+  ctx.restore();}
   ctx.strokeStyle='rgba(150,170,220,0.17)';ctx.lineWidth=1;
   for(var fx=60;fx<=900;fx+=24){ctx.beginPath();ctx.moveTo(fx,196);ctx.lineTo(fx,FLOOR);ctx.stroke();}
   for(var fy=216;fy<FLOOR;fy+=24){ctx.beginPath();ctx.moveTo(60,fy);ctx.lineTo(900,fy);ctx.stroke();}
@@ -10604,16 +10656,28 @@ function actionReplayBetaPage(user,t,opts={}){
   ctx.fillStyle='rgba(245,197,66,0.75)';
   [60,900].forEach(function(px){ctx.fillRect(px-5,186,10,FLOOR-186);});
   /* mat */
-  var mg=ctx.createRadialGradient(480,FLOOR+10,60,480,FLOOR+10,480);
-  mg.addColorStop(0,'#2e3862');mg.addColorStop(1,'#11162c');
-  ctx.fillStyle=mg;ctx.beginPath();ctx.ellipse(480,FLOOR+18,452,62,0,0,7);ctx.fill();
+  if(!matGrad){matGrad=ctx.createRadialGradient(480,FLOOR+10,60,480,FLOOR+10,480);
+   matGrad.addColorStop(0,'#2e3862');matGrad.addColorStop(1,'#11162c');}
+  ctx.fillStyle=matGrad;ctx.beginPath();ctx.ellipse(480,FLOOR+18,452,62,0,0,7);ctx.fill();
   ctx.strokeStyle='rgba(245,197,66,0.35)';ctx.lineWidth=3;
   ctx.beginPath();ctx.ellipse(480,FLOOR+18,338,43,0,0,7);ctx.stroke();
   ctx.strokeStyle='rgba(255,255,255,0.10)';
   ctx.beginPath();ctx.ellipse(480,FLOOR+18,190,26,0,0,7);ctx.stroke();
   ctx.fillStyle='rgba(255,255,255,0.15)';
   ctx.font='900 46px system-ui,sans-serif';ctx.textAlign='center';
-  ctx.fillText('UVC',480,FLOOR+34);}
+  ctx.fillText('UVC',480,FLOOR+34);
+  /* mat sheen (quality beta): soft broadcast highlight */
+  if(V8Q){ctx.fillStyle='rgba(255,244,200,0.05)';
+   ctx.beginPath();ctx.ellipse(480,FLOOR+8,360,34,0,0,7);ctx.fill();}}
+ function drawBroadcastFinish(){
+  if(!V8Q)return; /* vignette + gold frame: quality beta only */
+  if(!vignetteGrad){vignetteGrad=ctx.createRadialGradient(480,300,300,480,300,640);
+   vignetteGrad.addColorStop(0,'rgba(0,0,0,0)');
+   vignetteGrad.addColorStop(0.78,'rgba(0,0,0,0.10)');
+   vignetteGrad.addColorStop(1,'rgba(0,0,0,0.34)');}
+  ctx.fillStyle=vignetteGrad;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(245,197,66,0.28)';ctx.lineWidth=2;
+  ctx.strokeRect(1,1,W-2,H-2);}
  function drawHair(L,hx,hy,dir,s){
   ctx.fillStyle=L.hairColor;var st=L.hairStyle;
   if(st==='bald'){ctx.fillStyle='rgba(255,255,255,0.28)';
@@ -11723,6 +11787,7 @@ function actionReplayBetaPage(user,t,opts={}){
     0.012+heatF*0.17+crowdSwell*0.07,at,0.45);
    if(audio.pan)audio.pan.pan.setTargetAtTime(
     clamp(leanAt[idx]/110,-0.45,0.45),at,0.6);}
+  if(V8Q&&now-lastFitCheck>600){lastFitCheck=now;fitStage();}
   camT=cameraTarget();
   cam.x=lerp(cam.x,camT.x,0.055);cam.y=lerp(cam.y,camT.y,0.055);
   cam.z=lerp(cam.z,camT.z,reduced?0.2:0.05);
@@ -11747,6 +11812,7 @@ function actionReplayBetaPage(user,t,opts={}){
   if(posTxt)banner(posTxt,FLOOR+64,18,'#9fd8ff');
   }
   ctx.restore();
+  drawBroadcastFinish();
   drawCornerBanners(now);
   /* broadcast overlay: name plates + chant banner */
   ctx.font='800 21px system-ui,sans-serif';
