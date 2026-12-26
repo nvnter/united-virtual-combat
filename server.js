@@ -3901,7 +3901,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-action-replay-beta-v2-stall-fix';
+const SITE_VERSION='2026-12-26-action-replay-beta-v3';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -5934,7 +5934,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
- </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V2 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
+ </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V3 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
 }
 
 /* ---------- Private beta fight tests (Control Room only) ----------
@@ -5969,7 +5969,7 @@ function betaSummary(a,b,r){
  const winner=r.winner==='me'?a:r.winner==='opp'?b:null;
  return winner?`${winner.name} def. ${winner===a?b.name:a.name}${finishTxt} — scorecards ${scorecardsText(r)}`
   :`Draw — ${a.name} vs ${b.name}${finishTxt} — scorecards ${scorecardsText(r)}`;}
-function runBetaTest(aToken,bToken,actor){
+function runBetaTest(aToken,bToken,actor,opts={}){
  const A=betaResolvePick(aToken),B=betaResolvePick(bToken);
  if(!A||!B)return{error:'Pick two fighters (or walk-ons) for the beta test.'};
  if(A.fighterId&&A.fighterId===B.fighterId)
@@ -5984,6 +5984,10 @@ function runBetaTest(aToken,bToken,actor){
   rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,
   decision:r.decision||null,deductions:r.deductions||[],
   stats:r.stats||null,events:r.events||[],
+  promoStake:[Math.max(0,Math.min(5,parseInt(opts.stakeA,10)||0)),
+   Math.max(0,Math.min(5,parseInt(opts.stakeB,10)||0))],
+  promoCallout:[String(opts.calloutA||'').trim().slice(0,60),
+   String(opts.calloutB||'').trim().slice(0,60)],
   createdBy:actor||'Admin/Founder',at:new Date().toISOString()};
  db.betaTests=db.betaTests||[];db.betaTests.unshift(test);
  db.betaTests=db.betaTests.slice(0,25);
@@ -5996,8 +6000,13 @@ function betaTestCardHtml(){
  <form method="post" action="/admin/beta-test" class="form">
  <label>Fighter A<select name="a">${betaPickOptions()}</select></label>
  <label>Fighter B<select name="b">${betaPickOptions()}</select></label>
+ <label>🎤 Fighter A promo stake (Rep, set BEFORE the match)<select name="stakeA">${[0,1,2,3,5].map(v=>`<option value="${v}"${v===2?' selected':''}>${v} Rep</option>`).join('')}</select></label>
+ <label>🎤 Fighter B promo stake (Rep, set BEFORE the match)<select name="stakeB">${[0,1,2,3,5].map(v=>`<option value="${v}"${v===2?' selected':''}>${v} Rep</option>`).join('')}</select></label>
+ <label>Fighter A post-fight callout if they win (optional)<input name="calloutA" maxlength="60" placeholder="e.g. Dylan Woods — you're next"></label>
+ <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
+ <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — no official Rep moves until Jay rolls it to real cards.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V2</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V3</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
@@ -6034,11 +6043,35 @@ function actionReplayBetaPage(user,t){
  const events=JSON.stringify(t.events||[]).replace(/</g,'\\u003c');
  const looks=JSON.stringify([actionLookOf(t.aSnapshot),actionLookOf(t.bSnapshot)]).replace(/</g,'\\u003c');
  const aName=esc(t.aName),bName=esc(t.bName);
- return layout('Action replay beta V2',user,`<div class="card hero-card">
- <p class="eyebrow">🎬 ACTION REPLAY — BETA V2</p>
+ const A=t.aSnapshot||{name:t.aName},B=t.bSnapshot||{name:t.bName};
+ const tapeRow=(label,fn)=>[label,String(fn(A)??'—'),String(fn(B)??'—')];
+ const meta=JSON.stringify({
+  winner:t.winner==='me'?0:t.winner==='opp'?1:null,
+  summary:t.summary||'',
+  methodLine:t.finish?`${t.finish.method} · Round ${t.finish.round} · ${clockFmt(t.finish.clock)}`:'Goes to the judges — three cards, no even rounds',
+  scorecards:(t.scorecards||[]).map(c=>[c.judge,c.total[0]+'-'+c.total[1]]),
+  stake:Array.isArray(t.promoStake)?t.promoStake:[2,2],
+  callout:Array.isArray(t.promoCallout)?t.promoCallout:['',''],
+  song:[A.walkoutSong||'House walkout — no song picked yet',B.walkoutSong||'House walkout — no song picked yet'],
+  walkoutTier:[repTier(A).walkout,repTier(B).walkout],
+  division:[A.division||'Open weight',B.division||'Open weight'],
+  tape:[tapeRow('Pro record',f=>typeof f.wins==='number'?proRecordOf(f):'walk-on'),
+   tapeRow('Regional record',f=>typeof f.wins==='number'?amateurRecordOf(f):'walk-on'),
+   tapeRow('Division',f=>f.division||'Open weight'),
+   tapeRow('Style',f=>f.style||'—'),
+   tapeRow('OVR',f=>f.ovr??'—'),tapeRow('Elo',f=>f.elo??'—'),
+   tapeRow('Rep',f=>f.reputation!=null?f.reputation+' · '+repTier(f).name:'—'),
+   tapeRow('Fans',f=>f.fans??'—'),
+   tapeRow('Height / reach',f=>f.height?Math.floor(f.height/12)+"'"+(f.height%12)+'" / '+(f.reach||'—')+'" reach':'—'),
+   tapeRow('Weight',f=>f.weight?f.weight+' lb':'—'),
+   tapeRow('Gym',f=>f.gymId?gymOf(f).name:'Independent')]
+ }).replace(/</g,'\\u003c');
+ return layout('Action replay beta V3',user,`<div class="card hero-card">
+ <p class="eyebrow">🎬 ACTION REPLAY — BETA V3</p>
  <h1>${aName} vs ${bName}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — visual fight preview · never shared public · no record, purse, Rep, wire or Discord</b></p>
- <p style="text-align:center" class="muted">Premium pixel fighters, broadcast camera that pushes in on the action, impact shake — and the crowd is a factor now: heat, chants, phone flashes. Press play or step it. Result stays hidden until the end or the spoiler.</p>
+ <p style="text-align:center" class="muted">V3: walkouts, tale of the tape, faceoff, strike variety (jab / cross / hook / uppercut / overhand / elbow / knee / leg-body-head kicks), clinch + ground position clarity, crowd factor — then the result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
+ ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
   <div class="hud-side"><b>${aName}</b> <span class="kd-lights" id="akd0">○○○</span>
    <label>Health <span id="ahp0Txt">100</span></label><div class="hudbar hp"><i id="ahp0" style="width:100%"></i></div>
@@ -6056,13 +6089,15 @@ function actionReplayBetaPage(user,t){
   <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><span id="aChant" style="font-weight:800;color:#f5c542">the arena is filling in…</span><span class="muted" id="aCrowdLean"></span></div>
  </div>
  <canvas id="actionStage" width="960" height="600" style="width:100%;height:auto;display:block;border-radius:14px;background:#0b0e1a;box-shadow:0 18px 50px rgba(0,0,0,.55)" role="img" aria-label="Animated premium pixel fight replay with crowd"></canvas>
- <p id="aCaption" style="min-height:3.2em;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>Walkouts done.</b> Press ▶ Play — bell next.</p>
+ <p id="aCaption" style="min-height:3.2em;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🎵 Walkouts first.</b> Press ▶ Play — entrances, tale of the tape, faceoff, then the bell.</p>
+ <div id="aCeremony" hidden style="background:linear-gradient(180deg,rgba(245,197,66,.16),rgba(245,197,66,.05));border:1px solid rgba(245,197,66,.55);border-radius:14px;padding:.8rem 1rem;margin:.4rem 0 .7rem"></div>
  <p id="aCrowdLine" style="min-height:1.5em;margin:.2rem 0 .7rem;color:#f5c542;font-weight:700"></p>
  <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
   <button class="btn small ghost" id="aPrev" type="button">⏮ Prev</button>
   <button class="btn small red" id="aPlay" type="button">▶ Play</button>
   <button class="btn small ghost" id="aNext" type="button">Next ⏭</button>
   <button class="btn small ghost" id="aRestart" type="button">↻ Restart</button>
+  <button class="btn small ghost" id="aSkipIntro" type="button">⏩ Skip walkouts</button>
   <button class="btn small ghost" id="aSound" type="button" aria-pressed="false">🔇 Crowd sound</button>
   <button class="btn small ghost" id="aFlashes" type="button" aria-pressed="true">📸 Flashes on</button>
   <label>Speed <select id="aSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
@@ -6073,7 +6108,7 @@ function actionReplayBetaPage(user,t){
  <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>
  </div>
  <script>(function(){
- var events=${events},looks=${looks};
+ var events=${events},looks=${looks},meta=${meta};
  var cv=document.getElementById('actionStage'),ctx=cv.getContext('2d');
  var W=960,H=600,FLOOR=500;
  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -6083,6 +6118,11 @@ function actionReplayBetaPage(user,t){
  var flashesOn=!reduced,shake=0,spawnedFor=-1,particles=[],flashes=[];
  var cam={x:480,y:340,z:1},camT={x:480,y:340,z:1};
  var heatShown=22;
+ /* V3 show flow: walkouts -> tale of the tape -> faceoff -> fight
+    exchanges (SAME pacing as V2) -> result ceremony -> octagon
+    interview promo -> promo-stake settlement. */
+ var introStep=0,introT=0,cerStep=-1,cerT=0,cerSpawned=false;
+ var INTRO_MS=1750,CER_MS=2600;
  function speed(){return parseFloat(speedEl.value)||1;}
  function cur(){return idx>0?events[idx-1]:null;}
  function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
@@ -6125,6 +6165,55 @@ function actionReplayBetaPage(user,t){
    foul:'📣 Boos rain down on the foul.',
    control:'📣 Restless murmurs — they want action.',
    round:'📣 Round over, crowd buzzing.'}[e.kind]||'';}
+ /* ---- V3 strike variety: deterministic per exchange so a replay
+    always shows the same shot. Text wins first (leg/body kicks,
+    combinations, counter over the top, ground strikes); otherwise
+    the exchange number picks from the full arsenal. ---- */
+ var STRIKE_LABEL={jab:'JAB',cross:'CROSS',hook:'HOOK',uppercut:'UPPERCUT',
+  overhand:'OVERHAND',elbow:'ELBOW',knee:'KNEE',legkick:'LEG KICK',
+  bodykick:'BODY KICK',headkick:'HEAD KICK',teep:'TEEP',combo:'COMBINATION',
+  powercombo:'POWER COMBO',hammer:'GROUND & POUND',gnpelbow:'GROUND ELBOW'};
+ function strikeTypeFor(e,i){
+  if(!e||e.side==null)return null;
+  var txt=(e.text||'').toLowerCase(),ground=e.state==='top'||e.state==='guard'||
+   e.state==='mount'||e.state==='back',clinch=e.state==='clinch'||e.state==='cage';
+  if(ground&&(e.kind==='strike'||e.kind==='power'||e.kind==='counter'))
+   return i%3===2?'gnpelbow':'hammer';
+  if(e.kind==='knockdown')return i%2?'overhand':'hook';
+  if(e.kind==='wobble')return i%2?'uppercut':'cross';
+  if(e.kind!=='strike'&&e.kind!=='power'&&e.kind!=='counter')return null;
+  if(/leg kick|chopping/.test(txt))return 'legkick';
+  if(/body kick/.test(txt))return 'bodykick';
+  if(/power combination/.test(txt))return 'powercombo';
+  if(/combination/.test(txt))return 'combo';
+  if(/counters over the top/.test(txt))return 'overhand';
+  if(clinch)return i%2?'knee':'elbow';
+  var pool=e.kind==='power'?['cross','hook','uppercut','overhand','headkick','bodykick']
+   :e.kind==='counter'?['cross','hook','uppercut','overhand']
+   :['jab','cross','hook','jab','legkick','teep','bodykick','uppercut','headkick','elbow'];
+  return pool[(i*7+e.side*3)%pool.length];}
+ function comboSeq(i){
+  return [['jab','cross','hook'],['cross','hook','uppercut'],
+   ['jab','uppercut','hook'],['hook','cross','hook']][Math.abs(i)%4];}
+ function strikeTargetY(e){
+  var st=strikeTypeFor(e,idx);
+  if(e&&(e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back'))
+   return FLOOR-84;
+  if(st==='legkick')return FLOOR-96;
+  if(st==='bodykick'||st==='teep'||st==='knee')return FLOOR-188;
+  return FLOOR-252;}
+ function positionText(e){
+  if(!e)return '';
+  var a=looks[0].name,b=looks[1].name,top=e.side===1?b:a,bot=e.side===1?a:b;
+  if(e.state==='clinch')return '🤼 CLINCH — collar tie, head position matters';
+  if(e.state==='cage')return '🧱 CAGE PIN — back on the fence, grinding';
+  if(e.state==='mount')return '⬆️ MOUNT — '+top+' on top, raining down';
+  if(e.state==='back')return '🐍 BACK CONTROL — '+top+' has the hooks in';
+  if(e.state==='guard')return '🛡️ GUARD — '+bot+' guard, '+top+' working inside';
+  if(e.state==='top')return '⬆️ TOP CONTROL — '+top+' heavy on top';
+  if(e.state==='scramble')return '🌀 SCRAMBLE — nobody owns the position';
+  if(e.state==='pocket')return '🥊 IN THE POCKET — phone-booth range';
+  return '';}
  function paintCrowd(){
   var h=heatAt[idx],lean=leanAt[idx];
   document.getElementById('aCrowdBar').style.width=h+'%';
@@ -6171,10 +6260,22 @@ function actionReplayBetaPage(user,t){
  /* segmented limb: two tapered bones + joint, pixel-shaded */
  function bone(x1,y1,x2,y2,w,color){
   var dx=x2-x1,dy=y2-y1,len=Math.max(1,Math.hypot(dx,dy)),nx=-dy/len,ny=dx/len;
+  /* V3 pixel pass: dark outline underlay + stepped shade bands +
+     rim light, so limbs read as sprites, not sticks. */
+  var ow=w+5;
+  poly([[x1+nx*ow/2,y1+ny*ow/2],[x2+nx*ow*0.38,y2+ny*ow*0.38],
+        [x2-nx*ow*0.38,y2-ny*ow*0.38],[x1-nx*ow/2,y1-ny*ow/2]],
+   'rgba(8,8,16,0.85)');
   poly([[x1+nx*w/2,y1+ny*w/2],[x2+nx*w*0.36,y2+ny*w*0.36],
         [x2-nx*w*0.36,y2-ny*w*0.36],[x1-nx*w/2,y1-ny*w/2]],color);
   poly([[x1+nx*w/2,y1+ny*w/2],[x2+nx*w*0.36,y2+ny*w*0.36],
-        [x2,y2],[x1,y1]],'rgba(255,255,255,0.13)');}
+        [x2,y2],[x1,y1]],'rgba(255,255,255,0.16)');
+  poly([[x1-nx*w*0.5,y1-ny*w*0.5],[x2-nx*w*0.36,y2-ny*w*0.36],
+        [x2-nx*w*0.12,y2-ny*w*0.12],[x1-nx*w*0.18,y1-ny*w*0.18]],
+   'rgba(0,0,0,0.20)');
+  ctx.strokeStyle='rgba(255,240,200,0.35)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(x1+nx*w*0.42,y1+ny*w*0.42);
+  ctx.lineTo(x2+nx*w*0.3,y2+ny*w*0.3);ctx.stroke();}
  function joint(x,y,r,color){ctx.fillStyle=color;
   ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
  function glove(x,y,r,L,dir){
@@ -6182,17 +6283,27 @@ function actionReplayBetaPage(user,t){
   ctx.fillStyle=L.gloves;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
   ctx.fillStyle='rgba(255,255,255,0.4)';
   ctx.beginPath();ctx.ellipse(x-dir*r*0.3,y-r*0.42,r*0.42,r*0.24,-0.5,0,7);ctx.fill();
-  ctx.fillStyle='rgba(0,0,0,0.25)';ctx.fillRect(x-r*0.7,y+r*0.55,r*1.4,3);}
+  ctx.fillStyle='rgba(0,0,0,0.25)';ctx.fillRect(x-r*0.7,y+r*0.55,r*1.4,3);
+  ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=1.8;
+  [-0.35,0,0.35].forEach(function(o){ctx.beginPath();
+   ctx.moveTo(x+o*r,y-r*0.72);ctx.lineTo(x+o*r,y-r*0.1);ctx.stroke();});
+  ctx.strokeStyle='rgba(255,255,255,0.55)';ctx.lineWidth=1.6;
+  ctx.beginPath();ctx.moveTo(x-r*0.4,y+r*0.62);ctx.lineTo(x+r*0.4,y+r*0.62);
+  ctx.stroke();}
  /* Pose per fighter for an exchange. side 0 faces right, side 1 left. */
+ function mineStrike(e,side){
+  return e&&e.side===side?strikeTypeFor(e,events.indexOf(e)+1):null;}
  function pose(e,side){
   var dir=side===0?1:-1;
   var p={x:side===0?310:650,y:FLOOR,dir:dir,lean:0,punch:0,kick:0,
    guard:1,down:0,ground:0,top:0,clinch:0,level:0,celebrate:0,hurt:0,
-   headSnap:0,groundStyle:0};
+   headSnap:0,groundStyle:0,strikeType:null};
   if(!e)return p;
-  var st=e.state||'distance',gap={distance:168,pocket:104,clinch:62,cage:72,
+  var st=e.state||'distance',gap={distance:168,pocket:104,clinch:62,cage:64,
    scramble:86,corner:215}[st];
   if(gap!=null)p.x=480-dir*gap;
+  if(st==='cage'){var cageC=e.side===0?738:222;p.x=cageC-dir*gap;}
+  p.strikeType=mineStrike(e,side);
   if(st==='clinch'||st==='cage')p.clinch=1;
   if(st==='top'||st==='guard'||st==='mount'||st==='back'){
    p.ground=1;p.groundStyle=st==='mount'?2:st==='back'?3:st==='guard'?1:0;
@@ -6206,8 +6317,10 @@ function actionReplayBetaPage(user,t){
   var txt=(e.text||'').toLowerCase();
   if(mine){
    if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
-    if(/kick|leg|shin|calf|thigh|knee/.test(txt))p.kick=1;else p.punch=1;
-    p.lean=0.24;}
+    var stp=p.strikeType;
+    if(stp==='legkick'||stp==='bodykick'||stp==='headkick'||stp==='teep'||stp==='knee')
+     p.kick=1;else p.punch=1;
+    p.lean=stp==='uppercut'?0.16:stp==='overhand'?0.34:0.24;}
    if(e.kind==='takedown'){p.level=1;p.lean=0.55;p.x+=dir*30;}
    if(e.kind==='sub'){p.ground=1;p.top=1;p.clinch=1;}
    if(e.kind==='knockdown'){p.punch=1;p.lean=0.32;}
@@ -6234,7 +6347,7 @@ function actionReplayBetaPage(user,t){
   ['x','y','lean','punch','kick','guard','down','ground','top','clinch',
    'level','celebrate','hurt','headSnap'].forEach(function(k){
    p[k]=lerp(a[k]||0,b[k]||0,t);});
-  p.groundStyle=b.groundStyle;return p;}
+  p.groundStyle=b.groundStyle;p.strikeType=b.strikeType;return p;}
  function strikeExt(){
   /* windup -> snap out -> retract */
   if(phase<0.22)return -0.14*Math.sin(phase/0.22*Math.PI/2);
@@ -6403,6 +6516,10 @@ function actionReplayBetaPage(user,t){
    ctx.beginPath();ctx.moveTo(hx+dir*15*s,hy-1*s);ctx.lineTo(hx+dir*9*s,hy+5*s);ctx.stroke();}
   else{ctx.fillStyle='#101016';
    ctx.beginPath();ctx.arc(hx+dir*12*s,hy+1*s,2.9*s,0,7);ctx.fill();}
+  ctx.fillStyle='rgba(0,0,0,0.10)';
+  ctx.beginPath();ctx.ellipse(hx+dir*10*s,hy+9*s,7*s,5*s,0.4,0,7);ctx.fill();
+  ctx.fillStyle='rgba(20,16,12,0.28)';
+  ctx.beginPath();ctx.ellipse(hx+dir*9*s,hy+17*s,10*s,5*s,0.2,0,7);ctx.fill();
   ctx.fillStyle='#f2f2f8';rr(hx+dir*6*s,hy+12*s,14*s,6*s,2*s);ctx.fill();
   if(hurt>0.4){ctx.fillStyle='rgba(200,16,46,0.75)';
    ctx.fillRect(hx+dir*15*s,hy+6*s,3.4*s,10*s);} /* cut */
@@ -6445,6 +6562,11 @@ function actionReplayBetaPage(user,t){
     bone(x-dir*30,ly-16,x-dir*66,ly-88-struggle,25*s*0.72,L.skin);
     bone(x-dir*66,ly-88-struggle,x-dir*112,ly-52,18*s*0.72,shade(L.skin,0.94));
    }
+   if(!flat&&p.groundStyle===3){ /* back control: hooks in */
+    bone(x-dir*30,ly-30,x-dir*86,ly-64,20*s*0.72,shade(L.skin,0.86));
+    bone(x-dir*24,ly-14,x-dir*78,ly-34,20*s*0.72,shade(L.skin,0.8));}
+   if(!flat&&p.groundStyle===2){ /* mount: knees pinning, arms covering */
+    bone(x-dir*44,ly-16,x-dir*92,ly-44,22*s*0.72,shade(L.skin,0.86));}
    shorts(L,x-dir*38,ly-8,dir,s*0.8,bw,16);
    bone(x-dir*16,ly-12,x+dir*52,ly-20,38*s*0.72,L.skin);
    drawTattoo(L,x+dir*16,ly-22,dir,s*0.72);
@@ -6486,8 +6608,16 @@ function actionReplayBetaPage(user,t){
    }else{
     bone(shX,shY+10,shX+dir*64,shY+58,17*s*0.72,L.skin);
     glove(shX+dir*70,shY+64,16,L,dir);
-    bone(shX,shY,shX+dir*(38+pExt),shY+34-pExt*0.35,17*s*0.72,shade(L.skin,0.92));
-    glove(shX+dir*(44+pExt),shY+36-pExt*0.35,16,L,dir);
+    if(p.strikeType==='gnpelbow'&&p.punch>0.4){
+     bone(shX,shY,shX+dir*(30+pExt*0.8),shY+6-pExt*0.5,17*s*0.72,shade(L.skin,0.92));
+     joint(shX+dir*(36+pExt*0.85),shY+4-pExt*0.45,12,L.skin);
+     glove(shX+dir*(20+pExt*0.4),shY-16-pExt*0.4,15,L,dir);
+    }else{
+     /* hammerfist: arm chops down from high */
+     var hExt=p.strikeType==='hammer'&&p.punch>0.4?ext:0;
+     bone(shX,shY,shX+dir*(30+26*hExt),shY-34+62*hExt,17*s*0.72,shade(L.skin,0.92));
+     glove(shX+dir*(38+30*hExt),shY-44+74*hExt,16,L,dir);
+    }
    }
    drawHead(L,shX+dir*12,shY-30,dir,s*0.8,0,now);
    return;
@@ -6506,9 +6636,14 @@ function actionReplayBetaPage(user,t){
   /* lead leg / kick */
   var kExt=p.kick>0.4?ext:0;
   if(kExt>0.04){
-   var kneeX=hipX+dir*(52+58*kExt),kneeY=hipY-26-58*kExt;
+   var kType=p.strikeType||'bodykick';
+   var kLift=kType==='legkick'?6:kType==='headkick'?128:kType==='knee'?52:64;
+   var kReach=kType==='knee'?34:kType==='teep'?92:74;
+   var kneeX=hipX+dir*(52+58*kExt),kneeY=hipY-26-(kLift-26)*kExt;
    bone(hipX+dir*12,hipY,kneeX,kneeY,27*s*0.72,L.skin);
-   bone(kneeX,kneeY,kneeX+dir*(26+74*kExt),kneeY-8-30*kExt,19*s*0.72,shade(L.skin,0.94));
+   bone(kneeX,kneeY,kneeX+dir*(26+kReach*kExt),kneeY-8-(kType==='headkick'?34:10)*kExt,19*s*0.72,shade(L.skin,0.94));
+   if(kType==='knee'){ctx.fillStyle=shade(L.skin,0.9);
+    ctx.beginPath();ctx.arc(kneeX+dir*30*kExt,kneeY,13,0,7);ctx.fill();}
    joint(kneeX,kneeY,11,L.skin);
    if(kExt>0.5){ctx.strokeStyle='rgba(255,255,255,0.3)';ctx.lineWidth=3;
     for(var ml=0;ml<3;ml++){ctx.beginPath();
@@ -6547,26 +6682,64 @@ function actionReplayBetaPage(user,t){
    glove(shX+dir*58,shY-82-pump,18,L,dir);
   }else if(p.clinch>0.5){
    var grip=reduced?0:Math.sin(now/150+side)*4;
-   bone(shX,shY+12,shX+dir*78,shY-12+grip,19*s*0.72,L.skin);
-   bone(shX,shY+26,shX+dir*72,shY+32-grip,19*s*0.72,shade(L.skin,0.9));
-   glove(shX+dir*84,shY-14+grip,17,L,dir);
-   glove(shX+dir*78,shY+34-grip,17,L,dir);
+   if(p.strikeType==='elbow'&&p.punch>0.4){
+    /* horizontal elbow over the top of the tie */
+    var eExt=ext;
+    bone(shX,shY+12,shX+dir*(44+40*eExt),shY-16-14*eExt,19*s*0.72,L.skin);
+    joint(shX+dir*(50+44*eExt),shY-18-14*eExt,12,L.skin);
+    glove(shX+dir*(30+18*eExt),shY-30-10*eExt,16,L,dir);
+    bone(shX,shY+26,shX+dir*72,shY+32-grip,19*s*0.72,shade(L.skin,0.9));
+    glove(shX+dir*78,shY+34-grip,17,L,dir);
+   }else{
+    /* collar tie high, underhook low — clinch reads clearly */
+    bone(shX,shY+10,shX+dir*70,shY-34+grip,19*s*0.72,L.skin);
+    bone(shX+dir*70,shY-34+grip,shX+dir*92,shY-18+grip,15*s*0.72,shade(L.skin,0.95));
+    glove(shX+dir*96,shY-14+grip,16,L,dir);
+    bone(shX,shY+28,shX+dir*58,shY+40-grip,19*s*0.72,shade(L.skin,0.9));
+    bone(shX+dir*58,shY+40-grip,shX+dir*80,shY+14-grip,15*s*0.72,shade(L.skin,0.86));
+    glove(shX+dir*84,shY+10-grip,16,L,dir);
+   }
   }else if(p.level>0.5){
    bone(shX,shY+12,shX+dir*74,shY+44,19*s*0.72,L.skin);
    bone(shX,shY+24,shX+dir*62,shY+66,19*s*0.72,shade(L.skin,0.9));
    glove(shX+dir*80,shY+48,17,L,dir);
    glove(shX+dir*68,shY+70,17,L,dir);
   }else{
-   var drop=p.hurt*26;
+   var drop=p.hurt*26,sType=p.strikeType;
+   /* combo = jab-cross-hook in thirds of the exchange */
+   var cExt=pExt2,cArm=0;
+   if((sType==='combo'||sType==='powercombo')&&p.punch>0.4){
+    var third=Math.min(2,Math.floor(phase*3)),lp=phase*3-third;
+    cExt=lp<0.55?Math.sin(lp/0.55*Math.PI/2):Math.max(0,1-(lp-0.55)/0.45);
+    cArm=third;sType=comboSeq(idx)[third];}
+   var rear=sType==='cross'||sType==='overhand'||sType==='uppercut';
+   /* guard hand stays home (the non-striking arm) */
    bone(shX,shY+16,shX-dir*18,shY-8+drop,19*s*0.72,shade(L.skin,0.9));
    glove(shX-dir*12,shY-24+drop,18,L,dir);
-   var hx=shX+dir*(44+pExt2*104),hy=shY-12-pExt2*10+drop*0.6;
-   var ex=shX+dir*(30+pExt2*52),ey=shY+22-pExt2*26+drop*0.6;
-   bone(shX,shY+12,ex,ey,19*s*0.72,L.skin);
+   var hx,hy,ex,ey;
+   if(sType==='hook'&&p.punch>0.4){
+    var hA=cExt*Math.PI*0.85;
+    ex=shX+dir*(6+52*Math.sin(hA));ey=shY+30-26*cExt;
+    hx=shX+dir*(16+96*Math.sin(hA));hy=shY-16-6*cExt+drop*0.6;
+   }else if(sType==='uppercut'&&p.punch>0.4){
+    ex=shX+dir*(20+30*cExt);ey=shY+44-58*cExt;
+    hx=shX+dir*(40+58*cExt);hy=shY+26-64*cExt+drop*0.6;
+   }else if(sType==='overhand'&&p.punch>0.4){
+    ex=shX+dir*(8+44*cExt);ey=shY-30-30*Math.sin(cExt*Math.PI*0.6);
+    hx=shX+dir*(30+92*cExt);hy=shY-52+40*cExt+drop*0.6;
+   }else if(sType==='elbow'&&p.punch>0.4){
+    ex=shX+dir*(30+52*cExt);ey=shY-14-10*cExt;
+    hx=shX+dir*(18+30*cExt);hy=shY-34-8*cExt+drop*0.6;
+   }else{
+    var reach=sType==='jab'?88:104;
+    hx=shX+dir*(44+cExt*reach);hy=shY-12-cExt*10+drop*0.6;
+    ex=shX+dir*(30+cExt*52);ey=shY+22-cExt*26+drop*0.6;
+   }
+   bone(shX,shY+12,ex,ey,19*s*0.72,rear?shade(L.skin,0.92):L.skin);
    bone(ex,ey,hx,hy,16*s*0.72,shade(L.skin,0.95));
    joint(ex,ey,10,L.skin);
    glove(hx+dir*10,hy,18,L,dir);
-   if(pExt2>0.45){ctx.strokeStyle='rgba(255,255,255,0.38)';ctx.lineWidth=3.4;
+   if(cExt>0.45&&p.punch>0.4){ctx.strokeStyle='rgba(255,255,255,0.38)';ctx.lineWidth=3.4;
     for(var ml2=0;ml2<3;ml2++){ctx.beginPath();
      ctx.moveTo(hx-dir*56,hy-15+ml2*15);ctx.lineTo(hx-dir*14,hy-15+ml2*15);
      ctx.stroke();}}
@@ -6593,8 +6766,7 @@ function actionReplayBetaPage(user,t){
   var big=e.kind==='knockdown'||e.kind==='finish';
   var dir=e.side===0?1:-1;
   var ix=480+dir*(e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back'?44:52);
-  var iy=(e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back')
-   ?FLOOR-84:FLOOR-252;
+  var iy=strikeTargetY(e);
   var n=reduced?6:(big?42:e.kind==='power'||e.kind==='wobble'?26:15);
   for(var i=0;i<n;i++){
    var a=Math.random()*Math.PI*2,sp=1.2+Math.random()*(big?6.4:4.2);
@@ -6626,7 +6798,7 @@ function actionReplayBetaPage(user,t){
   if(!e||e.side==null||phase<0.4||phase>0.85)return;
   if(['strike','power','counter','knockdown','finish','wobble','takedown'].indexOf(e.kind)<0)return;
   var dir=e.side===0?1:-1,ground=e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back';
-  var ix=480+dir*(ground?44:52),iy=ground?FLOOR-84:FLOOR-252;
+  var ix=480+dir*(ground?44:52),iy=strikeTargetY(e);
   var t=(phase-0.4)/0.45,a=1-t;if(a<=0)return;
   ctx.save();ctx.globalAlpha=a*0.95;
   ctx.strokeStyle=e.kind==='knockdown'||e.kind==='finish'?'#ffd23f':'#fff3c4';
@@ -6665,30 +6837,201 @@ function actionReplayBetaPage(user,t){
   paintCrowd();}
  function showCaption(){
   var e=cur();
-  if(!e){caption.innerHTML='<b>Walkouts done.</b> Press ▶ Play — bell next.';return;}
+  if(introStep<4){introCaption();return;}
+  if(cerStep>=0){ceremonyCaption();return;}
+  if(!e){caption.innerHTML='<b>🔔 BELL!</b> Press ▶ Play — exchange by exchange.';return;}
   var label={knockdown:'💥 KNOCKDOWN',finish:'🏁 FINISH',wobble:'😱 WOBBLED',
    sub:'🐍 SUB THREAT',takedown:'🤼 TAKEDOWN',power:'💥 POWER',
    counter:'⚡ COUNTER',corner:'🪑 CORNER',foul:'⚠️ FOUL',round:'🔔 BELL',
    escape:'🌀 SCRAMBLE',advance:'⬆️ ADVANCE'}[e.kind];
-  caption.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> '+(label?'<b>'+label+'</b> ':'');
+  var stp=strikeTypeFor(e,idx);
+  var pos=positionText(e);
+  caption.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> '+(label?'<b>'+label+'</b> ':'')+
+   (stp?'<b style="color:#ffd23f">'+STRIKE_LABEL[stp]+
+    ((stp==='combo'||stp==='powercombo')?' ('+comboSeq(idx).join('-')+')':'')+
+    '</b> ':'')+
+   (pos?'<span style="color:#9fd8ff">'+pos+'</span> — ':'');
   caption.appendChild(document.createTextNode(e.text));
  }
+ function banner(txt,y,size,color){
+  ctx.font='900 '+size+'px system-ui,sans-serif';
+  var tw=ctx.measureText(txt).width;
+  ctx.fillStyle='rgba(5,6,13,0.68)';rr(480-tw/2-20,y-size,tw+40,size+24,12);ctx.fill();
+  ctx.fillStyle=color||'#ffd23f';ctx.textAlign='center';ctx.fillText(txt,480,y);}
+ function standingPose(side,x,opts){
+  var p={x:x,y:FLOOR,dir:side===0?1:-1,lean:0,punch:0,kick:0,guard:1,down:0,
+   ground:0,top:0,clinch:0,level:0,celebrate:0,hurt:0,headSnap:0,
+   groundStyle:0,strikeType:null};
+  if(opts)for(var k in opts)p[k]=opts[k];
+  return p;}
+ function introCaption(){
+  if(introStep===0)caption.innerHTML='<b>🎵 WALKOUT — '+looks[0].name+'</b> '+
+   meta.walkoutTier[0]+' · '+meta.song[0]+' · 🎤 promo stake '+meta.stake[0]+' Rep set before the match.';
+  else if(introStep===1)caption.innerHTML='<b>🎵 WALKOUT — '+looks[1].name+'</b> '+
+   meta.walkoutTier[1]+' · '+meta.song[1]+' · 🎤 promo stake '+meta.stake[1]+' Rep set before the match.';
+  else if(introStep===2)caption.innerHTML='<b>📏 TALE OF THE TAPE</b> — records split Pro / Regional, style, OVR, Rep, frame. Then final instructions.';
+  else if(introStep===3)caption.innerHTML='<b>👀 FACEOFF</b> — 🎤 winner gets the octagon interview promo and gains their stake; loser gets no promo and loses theirs. Touch gloves… bell next.';
+  else caption.innerHTML='<b>🔔 BELL!</b> Press ▶ Play — exchange by exchange, same pacing.';}
+ function drawIntro(now){
+  var t=clamp(introT/INTRO_MS,0,1),et=ease(t);
+  if(introStep===0||introStep===1){
+   var side=introStep,dir=side===0?1:-1;
+   var fromX=side===0?-90:1050,toX=side===0?330:630;
+   var x=lerp(fromX,toX,et);
+   /* tunnel light + pyro sparks */
+   var lg=ctx.createRadialGradient(side===0?70:890,300,10,side===0?70:890,300,330);
+   lg.addColorStop(0,'rgba(255,210,63,0.35)');lg.addColorStop(1,'rgba(255,210,63,0)');
+   ctx.fillStyle=lg;ctx.fillRect(0,120,960,420);
+   if(!reduced&&Math.random()<0.5)particles.push({x:x+(Math.random()-0.5)*90,
+    y:FLOOR-240+Math.random()*120,vx:(Math.random()-0.5)*1.4,vy:-1-Math.random()*2,
+    life:1,decay:0.03,color:'#ffd23f',size:2.6});
+   drawFighter(looks[side],standingPose(side,x,
+    {celebrate:t>0.82?1:0,guard:t>0.82?0:1}),now,side);
+   banner('🎵 '+looks[side].name.toUpperCase(),168,34);
+   banner(meta.song[side].slice(0,44),214,19,'#ffffff');
+   banner('🎤 PROMO STAKE: '+meta.stake[side]+' REP',FLOOR+52,20,'#9fd8ff');
+  }else if(introStep===2){
+   drawFighter(looks[0],standingPose(0,238),now,0);
+   drawFighter(looks[1],standingPose(1,722),now,1);
+   ctx.fillStyle='rgba(5,6,13,0.82)';rr(300,150,360,330,16);ctx.fill();
+   ctx.strokeStyle='rgba(245,197,66,0.6)';ctx.lineWidth=2;rr(300,150,360,330,16);ctx.stroke();
+   ctx.fillStyle='#ffd23f';ctx.font='900 24px system-ui,sans-serif';ctx.textAlign='center';
+   ctx.fillText('📏 TALE OF THE TAPE',480,186);
+   meta.tape.forEach(function(r,i){
+    var y=218+i*24;
+    ctx.font='800 16px system-ui,sans-serif';ctx.fillStyle='#ffffff';
+    ctx.textAlign='right';ctx.fillText(String(r[1]).slice(0,18),452,y);
+    ctx.textAlign='left';ctx.fillText(String(r[2]).slice(0,18),508,y);
+    ctx.font='700 13px system-ui,sans-serif';ctx.fillStyle='#9fd8ff';
+    ctx.textAlign='center';ctx.fillText(r[0].toUpperCase(),480,y-13);});
+  }else{
+   drawFighter(looks[0],standingPose(0,398,{lean:0.1}),now,0);
+   drawFighter(looks[1],standingPose(1,562,{lean:0.1}),now,1);
+   /* referee between them, final instructions */
+   ctx.fillStyle='rgba(0,0,0,0.45)';
+   ctx.beginPath();ctx.ellipse(480,FLOOR+14,44,10,0,0,7);ctx.fill();
+   bone(472,FLOOR-92,454,FLOOR-4,20,'#1c1c26');
+   bone(488,FLOOR-92,506,FLOOR-4,20,'#23232f');
+   rr(453,FLOOR-168,54,82,10);ctx.fillStyle='#2b2b38';ctx.fill();
+   ctx.fillStyle='#f5c542';ctx.fillRect(453,FLOOR-140,54,7);
+   bone(460,FLOOR-152,402,FLOOR-176,15,'#c98d64');
+   bone(500,FLOOR-152,558,FLOOR-176,15,'#c98d64');
+   ctx.fillStyle='#c98d64';ctx.beginPath();ctx.arc(480,FLOOR-188,19,0,7);ctx.fill();
+   ctx.fillStyle='#14141c';ctx.beginPath();ctx.arc(480,FLOOR-194,19,Math.PI,0);ctx.fill();
+   banner('👀 FACEOFF — FINAL INSTRUCTIONS',168,28);
+   banner('🎤 '+meta.stake[0]+' REP vs '+meta.stake[1]+' REP ON THE PROMO',FLOOR+52,20,'#9fd8ff');
+  }
+  drawParticles();}
+ function promoLine(side){
+  var c=(meta.callout[side]||'').trim();
+  if(c)return '“'+c+'”';
+  return '“Anybody in '+meta.division[side]+' — I am next in line. Run it.”';}
+ function ceremonyCaption(){
+  var w=meta.winner;
+  if(cerStep===0)caption.innerHTML='<b>🏁 RESULT CEREMONY</b> — '+meta.summary;
+  else if(cerStep===1)caption.innerHTML=w==null
+   ?'<b>🎤 OCTAGON INTERVIEW</b> — a draw, both get a word, promo stakes refunded.'
+   :'<b>🎤 OCTAGON INTERVIEW — '+looks[w].name+'</b> '+promoLine(w);
+  else if(cerStep>=2)caption.innerHTML=w==null
+   ?'<b>🎤 PROMO STAKES REFUNDED</b> — draw, nobody loses Rep.'
+   :'<b>🎤 PROMO STAKE SETTLED</b> — '+looks[w].name+' +'+meta.stake[w]+
+    ' Rep for the promo moment · '+looks[1-w].name+' -'+meta.stake[1-w]+
+    ' Rep, no promo. (Beta preview — official Rep moves when Jay rolls it live.)';}
+ function paintCeremonyPanel(){
+  var el=document.getElementById('aCeremony');if(!el)return;
+  if(cerStep<0){el.hidden=true;el.innerHTML='';return;}
+  var w=meta.winner;
+  var cards=meta.scorecards.length?'<p class="muted">🧑‍⚖️ '+meta.scorecards.map(
+   function(c){return c[0]+' '+c[1];}).join(' · ')+'</p>':'';
+  el.hidden=false;
+  el.innerHTML='<h3 style="margin:.1rem 0">🏆 Result ceremony</h3><p><b>'+
+   meta.summary+'</b><br><span class="muted">'+meta.methodLine+'</span></p>'+cards+
+   (cerStep>=1?(w==null?'<p>🎤 <b>Octagon interview:</b> draw — both speak, stakes refunded.</p>'
+    :'<p>🎤 <b>Octagon interview — '+looks[w].name+':</b> '+promoLine(w)+'</p>'):'')+
+   (cerStep>=2?(w==null?'<p>🎤 <b>Promo stakes:</b> refunded, no Rep lost.</p>'
+    :'<p>🎤 <b>Promo stake settled:</b> '+looks[w].name+' <b>+'+meta.stake[w]+
+     ' Rep</b> (promo moment) · '+looks[1-w].name+' <b>-'+meta.stake[1-w]+
+     ' Rep</b> (no promo). Beta preview — official Rep moves when Jay rolls it to real cards.</p>'):'');}
+ function drawCeremony(now){
+  var w=meta.winner;
+  if(!cerSpawned){cerSpawned=true;
+   if(!reduced)for(var c=0;c<70;c++)particles.push({
+    x:480+(Math.random()-0.5)*620,y:180+Math.random()*80,
+    vx:(Math.random()-0.5)*1.8,vy:1+Math.random()*2.4,life:1,decay:0.006,
+    color:['#f5c542','#c8102e','#2ea6ff','#37e08b','#e8e8f0'][c%5],
+    size:3+Math.random()*3.6,confetti:true});}
+  if(w==null){
+   drawFighter(looks[0],standingPose(0,368,{celebrate:cerStep>=1?1:0}),now,0);
+   drawFighter(looks[1],standingPose(1,592,{celebrate:cerStep>=1?1:0}),now,1);
+   banner('🤝 DRAW',176,36);
+  }else{
+   var wx=w===0?408:552,lx=w===0?668:292;
+   drawFighter(looks[1-w],standingPose(1-w,lx,{hurt:0.7,guard:0,lean:-0.12}),now,1-w);
+   drawFighter(looks[w],standingPose(w,wx,{celebrate:1,guard:0}),now,w);
+   /* referee raises the winner hand */
+   var rx=wx+(w===0?-86:86);
+   ctx.fillStyle='rgba(0,0,0,0.45)';
+   ctx.beginPath();ctx.ellipse(rx,FLOOR+14,42,10,0,0,7);ctx.fill();
+   bone(rx-8,FLOOR-92,rx-26,FLOOR-4,20,'#1c1c26');
+   bone(rx+8,FLOOR-92,rx+26,FLOOR-4,20,'#23232f');
+   rr(rx-27,FLOOR-168,54,82,10);ctx.fillStyle='#2b2b38';ctx.fill();
+   ctx.fillStyle='#f5c542';ctx.fillRect(rx-27,FLOOR-140,54,7);
+   bone(rx+(w===0?20:-20),FLOOR-152,wx+(w===0?-52:52),FLOOR-330,15,'#c98d64');
+   bone(rx+(w===0?-20:20),FLOOR-152,rx+(w===0?-48:48),FLOOR-104,15,'#c98d64');
+   ctx.fillStyle='#c98d64';ctx.beginPath();ctx.arc(rx,FLOOR-188,19,0,7);ctx.fill();
+   ctx.fillStyle='#14141c';ctx.beginPath();ctx.arc(rx,FLOOR-194,19,Math.PI,0);ctx.fill();
+   banner('🏆 '+looks[w].name.toUpperCase()+' WINS',164,34);
+   banner(meta.methodLine.slice(0,52),208,19,'#ffffff');
+  }
+  if(cerStep===1&&w!=null){
+   /* mic + speech bubble */
+   var mx=(w===0?408:552)+(w===0?118:-118);
+   ctx.strokeStyle='#22222e';ctx.lineWidth=7;ctx.lineCap='round';
+   ctx.beginPath();ctx.moveTo(mx,FLOOR-120);ctx.lineTo(mx+(w===0?-34:34),FLOOR-196);ctx.stroke();
+   ctx.fillStyle='#14141c';ctx.beginPath();
+   ctx.arc(mx+(w===0?-40:40),FLOOR-208,17,0,7);ctx.fill();
+   ctx.fillStyle='#f5c542';ctx.font='900 15px system-ui,sans-serif';ctx.textAlign='center';
+   ctx.fillText('UVC',mx+(w===0?-40:40),FLOOR-203);
+   var line=promoLine(w);
+   ctx.font='800 21px system-ui,sans-serif';
+   var tw=Math.min(760,ctx.measureText(line).width+44);
+   ctx.fillStyle='rgba(255,255,255,0.94)';rr(480-tw/2,236,tw,52,16);ctx.fill();
+   ctx.fillStyle='#14141c';ctx.fillText(line.slice(0,64),480,270);
+  }
+  if(cerStep>=2){
+   if(w==null)banner('🎤 PROMO STAKES REFUNDED — DRAW',FLOOR+52,22,'#9fd8ff');
+   else banner('🎤 '+looks[w].name.split(' ')[0].toUpperCase()+' +'+meta.stake[w]+
+    ' REP · '+looks[1-w].name.split(' ')[0].toUpperCase()+' -'+meta.stake[1-w]+' REP',
+    FLOOR+52,22,'#9fd8ff');
+  }
+  drawParticles();}
  function enterExchange(now){
   paintHud();showCaption();spawnedFor=-1;}
  function frame(now){
   requestAnimationFrame(frame); /* queue next frame FIRST: a draw
    error must never kill playback (that was the mobile stall) */
-  if(playing&&now>=hitstopUntil&&phase<1){
+  var dtMs=Math.max(0,now-lastTs);
+  if(playing&&introStep<4){
+   introT+=dtMs*speed();
+   if(introT>=INTRO_MS){introStep++;introT=0;introCaption();paintHud();}
+  }else if(playing&&cerStep>=0&&cerStep<3){
+   cerT+=dtMs*speed();
+   if(cerT>=CER_MS){cerStep++;cerT=0;ceremonyCaption();paintCeremonyPanel();
+    if(cerStep>=3){playing=false;playBtn.textContent='↻ Replay again';}}
+  }else if(playing&&now>=hitstopUntil&&phase<1){
    phase=Math.min(1,phase+((now-lastTs)/1050)*speed());
    if(phase>=1)holdUntil=now+560/speed();
   }else if(playing&&phase>=1&&now>=holdUntil){
-   if(idx<events.length){idx++;phase=0;enterExchange(now);}
-   else{playing=false;playBtn.textContent='↻ Replay again';
-    var d=document.getElementById('aSpoiler');if(d)d.open=true;}
+   if(idx<events.length){idx++;phase=0;enterExchange(now);
+    if(idx>=events.length){cerStep=0;cerT=0;ceremonyCaption();
+     paintCeremonyPanel();
+     var d=document.getElementById('aSpoiler');if(d)d.open=true;}}
+   else if(cerStep<0){cerStep=0;cerT=0;ceremonyCaption();paintCeremonyPanel();
+    var d2=document.getElementById('aSpoiler');if(d2)d2.open=true;}
   }
   lastTs=now;
   var e=cur();
-  if(e&&phase>=0.46&&spawnedFor!==idx){
+  if(introStep>=4&&cerStep<0&&e&&phase>=0.46&&spawnedFor!==idx){
    spawnedFor=idx;
    if(['strike','power','counter','knockdown','finish','wobble','takedown'].indexOf(e.kind)>=0){
     spawnImpact(e);
@@ -6702,6 +7045,9 @@ function actionReplayBetaPage(user,t){
   cam.x=lerp(cam.x,camT.x,0.055);cam.y=lerp(cam.y,camT.y,0.055);
   cam.z=lerp(cam.z,camT.z,reduced?0.2:0.05);
   drawArena(now);
+  if(introStep<4){drawIntro(now);}
+  else if(cerStep>=0){drawCeremony(now);}
+  else{
   var prev=idx>1?events[idx-2]:null;
   var blend=ease(clamp(phase/0.62,0,1));
   var order=[0,1];
@@ -6712,6 +7058,10 @@ function actionReplayBetaPage(user,t){
   drawReferee(now);
   impactRing(e);
   drawParticles();
+  /* position clarity chip */
+  var posTxt=positionText(e);
+  if(posTxt)banner(posTxt,152,19,'#9fd8ff');
+  }
   ctx.restore();
   /* broadcast overlay: name plates + chant banner */
   ctx.font='800 21px system-ui,sans-serif';
@@ -6721,7 +7071,7 @@ function actionReplayBetaPage(user,t){
   ctx.textAlign='right';ctx.fillText(looks[1].name,876,110);
   ctx.fillStyle='#f5c542';ctx.textAlign='center';
   ctx.font='900 24px system-ui,sans-serif';ctx.fillText('VS',480,110);
-  if(heatShown>=62){
+  if(introStep>=4&&cerStep<0&&heatShown>=62){
    var pulse=reduced?1:1+Math.sin(now/180)*0.035;
    ctx.save();ctx.translate(480,158);ctx.scale(pulse,pulse);
    ctx.font='900 30px system-ui,sans-serif';
@@ -6734,30 +7084,49 @@ function actionReplayBetaPage(user,t){
  }
  /* Watchdog: if mobile Chrome throttles/pauses rAF (canvas scrolled,
   battery saver), playback still advances on wall-clock time. */
- var wdIdx=-1,wdSince=Date.now();
+ var wdKey='',wdSince=Date.now();
  setInterval(function(){
-  if(idx!==wdIdx){wdIdx=idx;wdSince=Date.now();return;}
+  var key=introStep+'/'+idx+'/'+cerStep;
+  if(key!==wdKey){wdKey=key;wdSince=Date.now();return;}
   if(!playing)return;
-  if(Date.now()-wdSince<1610/speed()+1800)return;
+  if(Date.now()-wdSince<3410/speed()+1800)return;
   wdSince=Date.now();
-  if(idx<events.length){idx++;phase=0;enterExchange(0);wdIdx=idx;}
+  if(introStep<4){introStep++;introT=0;introCaption();}
+  else if(cerStep>=0&&cerStep<3){cerStep++;cerT=0;ceremonyCaption();
+   paintCeremonyPanel();
+   if(cerStep>=3){playing=false;playBtn.textContent='↻ Replay again';}}
+  else if(idx<events.length){idx++;phase=0;enterExchange(0);
+   if(idx>=events.length){cerStep=0;ceremonyCaption();paintCeremonyPanel();
+    var d=document.getElementById('aSpoiler');if(d)d.open=true;}}
   else{playing=false;playBtn.textContent='↻ Replay again';
-   var d=document.getElementById('aSpoiler');if(d)d.open=true;}
+   var d2=document.getElementById('aSpoiler');if(d2)d2.open=true;}
+  wdKey=introStep+'/'+idx+'/'+cerStep;
  },300);
+ function resetShow(){
+  idx=0;phase=1;particles=[];introStep=0;introT=0;cerStep=-1;cerT=0;
+  cerSpawned=false;paintCeremonyPanel();enterExchange(0);}
  playBtn.addEventListener('click',function(){
   if(playing){playing=false;playBtn.textContent='▶ Play';return;}
-  if(idx>=events.length){idx=0;phase=1;particles=[];enterExchange(0);}
+  if(cerStep>=3)resetShow();
   playing=true;holdUntil=0;playBtn.textContent='⏸ Pause';});
  document.getElementById('aNext').addEventListener('click',function(){
   playing=false;playBtn.textContent='▶ Play';
+  if(introStep<4){introStep++;introT=0;introCaption();paintHud();return;}
+  if(cerStep>=0){if(cerStep<3){cerStep++;ceremonyCaption();
+   paintCeremonyPanel();}return;}
   if(idx<events.length){idx++;phase=1;enterExchange(0);
-   if(idx>=events.length){var d=document.getElementById('aSpoiler');if(d)d.open=true;}}});
+   if(idx>=events.length){cerStep=0;ceremonyCaption();paintCeremonyPanel();
+    var d=document.getElementById('aSpoiler');if(d)d.open=true;}}});
  document.getElementById('aPrev').addEventListener('click',function(){
   playing=false;playBtn.textContent='▶ Play';
-  if(idx>0){idx--;phase=1;enterExchange(0);}});
+  if(cerStep>0){cerStep--;ceremonyCaption();paintCeremonyPanel();return;}
+  if(cerStep===0){cerStep=-1;paintCeremonyPanel();enterExchange(0);return;}
+  if(idx>0){idx--;phase=1;enterExchange(0);return;}
+  if(introStep>0){introStep--;introT=0;introCaption();}});
  document.getElementById('aRestart').addEventListener('click',function(){
-  playing=false;playBtn.textContent='▶ Play';idx=0;phase=1;particles=[];
-  enterExchange(0);});
+  playing=false;playBtn.textContent='▶ Play';resetShow();});
+ document.getElementById('aSkipIntro').addEventListener('click',function(){
+  if(introStep<4){introStep=4;introT=0;introCaption();paintHud();}});
  paintHud();showCaption();requestAnimationFrame(frame);
  })();</script>`);
 }
@@ -8968,7 +9337,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(!user?.isAdmin)return send(res,403,layout('Admin',user,'<h1>Admin only</h1>'));
    const b=await body(req);
    if(p==='/admin/beta-test'){
-     const out=runBetaTest(b.a,b.b,user.email);
+     const out=runBetaTest(b.a,b.b,user.email,{stakeA:b.stakeA,stakeB:b.stakeB,calloutA:b.calloutA,calloutB:b.calloutB});
      if(out.error)return errPage(res,user,out.error,'/admin');
      await saveCritical();return redirect(res,'/admin/beta-test/'+out.test.id);}
    if(p==='/admin/beta-test-delete'){
