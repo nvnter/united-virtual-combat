@@ -4374,7 +4374,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-watch-live-spoiler-safe';
+const SITE_VERSION='2026-12-26-3d-octagon-beta';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -6929,7 +6929,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
- </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V8 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
+ </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/3d">🧊 Watch 3D beta (Jay only)</a> <a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V8 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
 }
 
 /* ---------- Private beta fight tests (Control Room only) ----------
@@ -7001,10 +7001,691 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ <p><a class="btn gold" href="/admin/3d">🧊 Open 3D octagon beta (Jay only)</a> <span class="muted">Genuine 3D cage + fighters. Private preview — V8 stays official.</span></p>
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
+
+/* ---------- PROJECT UVC 3D EVOLUTION — Control Room beta ONLY ----------
+   Jay Dec 26: "Control room beta only!!!!!" Genuine WebGL 3D (zero
+   dependencies, ships inside server.js): eight-sided cage with
+   chain-link panels, posts, corner pads and door, branded mat,
+   arena tiers + crowd, light truss, jumbotron, referee, and two
+   articulated 3D fighters built from each snapshot's saved look
+   (skin/hair/kit/gloves/build/height). Playback maps the EXISTING
+   sim events exchange by exchange — jab/cross/kick/knee/elbow from
+   the called move text, takedown, clinch/cage, top/mount/guard,
+   submission, escape, knockdown, finish. The sim stays authority;
+   3D only shows it. PRIVATE: Admin/Founder route only, no public
+   link, no League Wire, no Discord. V8 stays official everywhere. */
+function threeDLookOf(f){const L=(f&&f.look)||{};
+ return{skin:L.skin||'#c98d64',hairStyle:L.hairStyle||'short',
+  hairColor:L.hairColor||'#14141c',kit:L.kit||'#c8102e',
+  gloves:L.gloves||'#111318',tattoo:L.tattoo||'none',
+  build:normalizeBuild(f&&f.build),name:(f&&f.name)||'Fighter',
+  division:(f&&f.division)||'',style:(f&&f.style)||'',
+  height:(f&&f.height)||70,reach:(f&&f.reach)||70};}
+function threeDBetaPage(user,t){
+ const standalone=!t;
+ const active=db.fighters.filter(f=>!f.retired);
+ const jay=active.find(f=>/jay spacely/i.test(f.name||''))||active[0]||{name:'Fighter A'};
+ const other=active.find(f=>f!==jay)||{name:'Fighter B'};
+ const A=t?t.aSnapshot||{name:t.aName}:jay;
+ const B=t?t.bSnapshot||{name:t.bName}:other;
+ const aName=esc(t?t.aName:A.name),bName=esc(t?t.bName:B.name);
+ const payload=JSON.stringify({looks:[threeDLookOf(A),threeDLookOf(B)],
+  names:[t?t.aName:A.name,t?t.bName:B.name],
+  events:t?(t.events||[]):[],
+  summary:t?(t.summary||''):'',
+  standalone}).replace(/</g,'\\u003c');
+ return layout('UVC 3D beta — Control Room only',user,`<div class="card hero-card">
+ <p class="eyebrow">🧊 PROJECT UVC 3D EVOLUTION · MILESTONE 1–5 PROTOTYPE</p>
+ <h1>${aName} vs ${bName}</h1>
+ <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — 3D preview · Jay only · never shared public until Jay approves · V8 stays official</b></p>
+ <p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: two fighters in stance inside the cage. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in 3D.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom.</p>
+ <div style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
+  <canvas id="uvc3d" style="width:100%;aspect-ratio:16/10;display:block;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters"></canvas>
+  <div style="position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:.5rem;padding:.55rem .7rem;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent)">
+   <b style="color:#fff;text-shadow:0 1px 4px #000">${aName}</b>
+   <b id="d3Clock" style="color:#f5c542;text-shadow:0 1px 4px #000">FACEOFF</b>
+   <b style="color:#fff;text-shadow:0 1px 4px #000">${bName}</b>
+  </div>
+  <div id="d3Fallback" hidden style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
+   <p><b>3D needs WebGL.</b><br>This device/browser could not start it. The official V8 replay still works everywhere.</p>
+  </div>
+ </div>
+ <p id="d3Caption" style="min-height:3.4em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${standalone?'Idle stances, guard up, footwork live. Pick a camera or drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
+ <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
+  <button class="btn small ghost" id="d3Prev" type="button">⏮ Prev</button>
+  <button class="btn small red" id="d3Play" type="button">▶ Play</button>
+  <button class="btn small ghost" id="d3Next" type="button">Next ⏭</button>
+  <button class="btn small ghost" id="d3Restart" type="button">↻ Restart</button>
+  <label>Speed <select id="d3Speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+  <label>Quality <select id="d3Quality"><option value="auto" selected>Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
+ </div>
+ <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem" role="group" aria-label="Camera">
+  <button class="btn small gold" type="button" data-cam="broadcast">🎥 Broadcast</button>
+  <button class="btn small ghost" type="button" data-cam="wide">🏟️ Wide arena</button>
+  <button class="btn small ghost" type="button" data-cam="close">🔍 Close-up</button>
+  <button class="btn small ghost" type="button" data-cam="top">🦅 Top</button>
+  <button class="btn small ghost" type="button" data-cam="orbit">🌀 Auto-orbit</button>
+ </div>
+ ${t?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
+ <p style="margin-top:1rem"><a class="btn gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`
+ :`<p style="margin-top:1rem"><a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
+ </div>
+ <script>(function(){
+ var DATA=${payload};
+ var cv=document.getElementById('uvc3d');
+ var gl=cv.getContext('webgl',{antialias:true,alpha:false})||cv.getContext('experimental-webgl');
+ if(!gl){document.getElementById('d3Fallback').hidden=false;return;}
+ var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ /* ---------- shaders ---------- */
+ var VS='attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;'+
+ 'uniform mat4 mvp;uniform mat4 model;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;'+
+ 'void main(){vec4 wp=model*vec4(p,1.0);gl_Position=mvp*vec4(p,1.0);vn=normalize(mat3(model)*n);vc=c;vuv=uv;vz=gl_Position.w;}';
+ var FS='precision mediump float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;'+
+ 'uniform sampler2D tex;uniform float useTex;uniform vec3 camPos;'+
+ 'void main(){vec4 base=vc;if(useTex>0.5){vec4 tx=texture2D(tex,vuv);base=vec4(tx.rgb,tx.a*vc.a);}'+
+ 'vec3 N=normalize(vn);vec3 L=normalize(vec3(0.35,0.9,0.45));vec3 L2=normalize(vec3(-0.6,0.5,-0.4));'+
+ 'float dif=max(dot(N,L),0.0)*0.85+max(dot(N,L2),0.0)*0.3;'+
+ 'vec3 V=normalize(camPos);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),28.0)*0.18;'+
+ 'vec3 col=base.rgb*(0.34+dif)+spec;'+
+ 'float fog=smoothstep(16.0,42.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.75);'+
+ 'gl_FragColor=vec4(col,base.a);}';
+ function shader(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
+ var prog=gl.createProgram();
+ gl.attachShader(prog,shader(gl.VERTEX_SHADER,VS));
+ gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,FS));
+ gl.linkProgram(prog);gl.useProgram(prog);
+ var A={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),
+  c:gl.getAttribLocation(prog,'c'),uv:gl.getAttribLocation(prog,'uv')};
+ var U={mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),
+  tex:gl.getUniformLocation(prog,'tex'),useTex:gl.getUniformLocation(prog,'useTex'),
+  camPos:gl.getUniformLocation(prog,'camPos')};
+ var buf=gl.createBuffer();
+ /* ---------- math ---------- */
+ function ident(){return[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];}
+ function mul(a,b){var o=new Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++){
+  o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];}return o;}
+ function persp(fov,asp,n,f){var t=1/Math.tan(fov/2);return[t/asp,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0];}
+ function lookAt(e,c,up){var z=norm(sub(e,c)),x=norm(cross(up,z)),y=cross(z,x);
+  return[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,
+   -dot(x,e),-dot(y,e),-dot(z,e),1];}
+ function sub(a,b){return[a[0]-b[0],a[1]-b[1],a[2]-b[2]];}
+ function add(a,b){return[a[0]+b[0],a[1]+b[1],a[2]+b[2]];}
+ function scl(a,s){return[a[0]*s,a[1]*s,a[2]*s];}
+ function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+ function cross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+ function len(a){return Math.sqrt(dot(a,a))||1;}
+ function norm(a){var l=len(a);return[a[0]/l,a[1]/l,a[2]/l];}
+ function lerp(a,b,t){return a+(b-a)*t;}
+ function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+ function ease(t){return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;}
+ function hex(h){h=String(h||'#888888').replace('#','');
+  if(h.length===3)h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  var n=parseInt(h,16);if(isNaN(n))n=0x888888;
+  return[((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255];}
+ function shade(c,f){return[clamp(c[0]*f,0,1),clamp(c[1]*f,0,1),clamp(c[2]*f,0,1)];}
+ /* ---------- geometry batch ---------- */
+ var verts=[],lines=[];
+ function vtx(arr,p,n,c,a,uv){arr.push(p[0],p[1],p[2],n[0],n[1],n[2],c[0],c[1],c[2],a==null?1:a,uv?uv[0]:0,uv?uv[1]:0);}
+ function tri(a,b,c,n,col,alpha,uvs){vtx(verts,a,n,col,alpha,uvs&&uvs[0]);vtx(verts,b,n,col,alpha,uvs&&uvs[1]);vtx(verts,c,n,col,alpha,uvs&&uvs[2]);}
+ function quad(a,b,c,d,col,alpha,uvs){var n=norm(cross(sub(b,a),sub(c,a)));
+  tri(a,b,c,n,col,alpha,uvs&&[uvs[0],uvs[1],uvs[2]]);
+  tri(a,c,d,n,col,alpha,uvs&&[uvs[0],uvs[2],uvs[3]]);}
+ function line(a,b,col,alpha){var n=[0,1,0];vtx(lines,a,n,col,alpha);vtx(lines,b,n,col,alpha);}
+ function rotY(p,yaw){var c=Math.cos(yaw),s=Math.sin(yaw);return[p[0]*c+p[2]*s,p[1],-p[0]*s+p[2]*c];}
+ function box(cx,cy,cz,sx,sy,sz,col,yaw,alpha){
+  yaw=yaw||0;var hx=sx/2,hy=sy/2,hz=sz/2;
+  var P=[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],
+         [-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]].map(function(p){
+          var q=rotY(p,yaw);return[cx+q[0],cy+q[1],cz+q[2]];});
+  var F=[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]];
+  for(var i=0;i<6;i++){var f=F[i];quad(P[f[0]],P[f[1]],P[f[2]],P[f[3]],shade(col,i===4?1.12:i===5?0.55:0.92),alpha);}}
+ function cylBetween(a,b,r1,r2,col,seg,alpha){
+  seg=seg||10;var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
+  var x=norm(cross(up,axis)),z=norm(cross(axis,x));
+  for(var i=0;i<seg;i++){var t0=i/seg*Math.PI*2,t1=(i+1)/seg*Math.PI*2;
+   var d0=add(scl(x,Math.cos(t0)),scl(z,Math.sin(t0)));
+   var d1=add(scl(x,Math.cos(t1)),scl(z,Math.sin(t1)));
+   var n=norm(add(d0,d1));
+   tri(add(a,scl(d0,r1)),add(b,scl(d0,r2)),add(b,scl(d1,r2)),n,col,alpha);
+   tri(add(a,scl(d0,r1)),add(b,scl(d1,r2)),add(a,scl(d1,r1)),n,col,alpha);}
+  /* caps */
+  var na=norm(scl(axis,-1)),nb=norm(axis);
+  for(var j=0;j<seg;j++){var u0=j/seg*Math.PI*2,u1=(j+1)/seg*Math.PI*2;
+   var e0=add(scl(x,Math.cos(u0)),scl(z,Math.sin(u0)));
+   var e1=add(scl(x,Math.cos(u1)),scl(z,Math.sin(u1)));
+   tri(a,add(a,scl(e1,r1)),add(a,scl(e0,r1)),na,col,alpha);
+   tri(b,add(b,scl(e0,r2)),add(b,scl(e1,r2)),nb,col,alpha);}}
+ function sphere(c,r,col,sy,alpha){
+  var seg=10,rings=7;sy=sy||1;
+  for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
+   for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
+    function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
+     return{pos:[c[0]+d[0]*r,c[1]+d[1]*r*sy,c[2]+d[2]*r],n:norm([d[0],d[1]/sy,d[2]])};}
+    var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
+    tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
+ /* ---------- textures (mat + banners, drawn live) ---------- */
+ function makeTex(w,h,draw){var c=document.createElement('canvas');c.width=w;c.height=h;
+  draw(c.getContext('2d'),w,h);var t=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;}
+ var matTex=makeTex(1024,1024,function(g,w,h){
+  g.fillStyle='#232733';g.fillRect(0,0,w,h);
+  g.strokeStyle='rgba(255,255,255,.10)';g.lineWidth=3;
+  for(var i=0;i<=8;i++){g.beginPath();g.moveTo(i*w/8,0);g.lineTo(i*w/8,h);g.stroke();
+   g.beginPath();g.moveTo(0,i*h/8);g.lineTo(w,i*h/8);g.stroke();}
+  g.strokeStyle='#f5c542';g.lineWidth=14;
+  g.beginPath();g.arc(w/2,h/2,300,0,Math.PI*2);g.stroke();
+  g.strokeStyle='rgba(200,16,46,.85)';g.lineWidth=6;
+  g.beginPath();g.arc(w/2,h/2,262,0,Math.PI*2);g.stroke();
+  g.fillStyle='#f5c542';g.textAlign='center';
+  g.font='900 210px Arial,sans-serif';g.fillText('UVC',w/2,h/2+30);
+  g.font='700 44px Arial,sans-serif';g.fillStyle='#ffffff';
+  g.fillText('UNITED VIRTUAL COMBAT',w/2,h/2+110);
+  g.font='800 40px Arial,sans-serif';g.fillStyle='rgba(255,255,255,.75)';
+  g.fillText('ONE FIGHTER · ONE CAREER · ONE LEGACY',w/2,86);
+  g.fillText('SATURDAY BEEF · WEDNESDAY GRIND',w/2,h-56);});
+ var bannerTex=makeTex(1024,192,function(g,w,h){
+  g.fillStyle='#0b0e1a';g.fillRect(0,0,w,h);
+  g.fillStyle='#c8102e';g.fillRect(0,h-18,w,18);
+  g.fillStyle='#f5c542';g.textAlign='center';g.font='900 104px Arial,sans-serif';
+  g.fillText('UNITED VIRTUAL COMBAT',w/2,h/2+38);});
+ var screenTex=makeTex(512,512,function(g,w,h){
+  g.fillStyle='#07070c';g.fillRect(0,0,w,h);
+  g.strokeStyle='#f5c542';g.lineWidth=10;g.strokeRect(14,14,w-28,h-28);
+  g.fillStyle='#f5c542';g.textAlign='center';g.font='900 190px Arial,sans-serif';
+  g.fillText('UVC',w/2,h/2+10);
+  g.fillStyle='#fff';g.font='800 44px Arial,sans-serif';
+  g.fillText('FIGHT NIGHT',w/2,h/2+96);});
+ /* ---------- scene pieces ---------- */
+ var R=4.6; /* octagon radius (center to vertex) */
+ function octPoint(i,r,y){var a=Math.PI/8+i*Math.PI/4;
+  return[Math.cos(a)*r,y,Math.sin(a)*r];}
+ function buildArena(time,quality){
+  /* arena floor + tiers */
+  var seg=40;
+  for(var i=0;i<seg;i++){var a0=i/seg*Math.PI*2,a1=(i+1)/seg*Math.PI*2;
+   tri([0,-0.55,0],[Math.cos(a0)*26,-0.55,Math.sin(a0)*26],
+       [Math.cos(a1)*26,-0.55,Math.sin(a1)*26],[0,1,0],[0.05,0.055,0.09]);}
+  var tiers=quality==='low'?3:5;
+  for(var t=0;t<tiers;t++){
+   var r0=10.5+t*2.6,y0=0.4+t*1.35;
+   for(var s=0;s<seg;s++){var b0=s/seg*Math.PI*2,b1=(s+1)/seg*Math.PI*2;
+    quad([Math.cos(b0)*r0,y0,Math.sin(b0)*r0],[Math.cos(b1)*r0,y0,Math.sin(b1)*r0],
+         [Math.cos(b1)*(r0+2.6),y0+1.35,Math.sin(b1)*(r0+2.6)],
+         [Math.cos(b0)*(r0+2.6),y0+1.35,Math.sin(b0)*(r0+2.6)],
+         shade([0.10,0.11,0.17],1-t*0.08));}}
+  /* crowd: seated figures (body+head) with a live bounce */
+  var crowdN=quality==='low'?220:quality==='high'?700:460;
+  var seed=7;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+  var palette=[[0.75,0.25,0.25],[0.25,0.4,0.8],[0.9,0.75,0.3],[0.3,0.7,0.45],
+   [0.85,0.85,0.9],[0.55,0.35,0.75],[0.9,0.5,0.2],[0.35,0.35,0.4]];
+  var skins=[[0.95,0.76,0.60],[0.79,0.55,0.39],[0.55,0.36,0.24],[0.36,0.23,0.15]];
+  for(var ci=0;ci<crowdN;ci++){
+   var tier=Math.floor(rnd()*tiers),ang=rnd()*Math.PI*2;
+   if(Math.abs(Math.sin(ang))<0.16&&Math.cos(ang)>0)continue; /* camera lane */
+   var rr=11.1+tier*2.6+rnd()*1.9,yy=0.75+tier*1.35+(rr-(11.1+tier*2.6))*0.52;
+   var bounce=reduced?0:Math.max(0,Math.sin(time*2.6+ci*1.7))*0.05;
+   var px=Math.cos(ang)*rr,pz=Math.sin(ang)*rr;
+   var col=palette[Math.floor(rnd()*palette.length)];
+   box(px,yy+0.28+bounce,pz,0.34,0.55,0.24,col,-ang);
+   box(px,yy+0.72+bounce,pz,0.24,0.28,0.24,skins[Math.floor(rnd()*skins.length)],-ang);}
+  /* light truss ring + spot cones */
+  var trussY=7.4,trussR=5.6;
+  for(var li=0;li<24;li++){var la0=li/24*Math.PI*2,la1=(li+1)/24*Math.PI*2;
+   cylBetween([Math.cos(la0)*trussR,trussY,Math.sin(la0)*trussR],
+              [Math.cos(la1)*trussR,trussY,Math.sin(la1)*trussR],0.07,0.07,[0.16,0.17,0.22],6);
+   cylBetween([Math.cos(la0)*trussR,trussY-0.45,Math.sin(la0)*trussR],
+              [Math.cos(la1)*trussR,trussY-0.45,Math.sin(la1)*trussR],0.05,0.05,[0.13,0.14,0.19],6);}
+  for(var sp=0;sp<8;sp++){var sa=sp/8*Math.PI*2+Math.PI/8;
+   var sx=Math.cos(sa)*trussR,sz=Math.sin(sa)*trussR;
+   box(sx,trussY-0.25,sz,0.34,0.3,0.34,[0.08,0.08,0.11],-sa);
+   sphere([sx*0.96,trussY-0.42,sz*0.96],0.11,[1,0.95,0.8],0.7);
+   cylBetween([sx*0.96,trussY-0.45,sz*0.96],[sx*0.35,0,sz*0.35],0.16,1.5,[1,0.93,0.7],10,0.05);}
+  /* jumbotron */
+  box(0,6.1,0,2.5,1.7,2.5,[0.05,0.05,0.09],0);
+  cylBetween([0,6.95,0],[0,trussY,0],0.05,0.05,[0.2,0.2,0.26],6);}
+ function buildOctagon(){
+  /* apron + branded mat (textured fan) */
+  for(var i=0;i<8;i++){var a=octPoint(i,R+0.85,-0.5),b=octPoint(i+1,R+0.85,-0.5),
+    c=octPoint(i+1,R+0.85,0),d=octPoint(i,R+0.85,0);
+   quad(a,b,c,d,[0.07,0.07,0.12]);
+   var a2=octPoint(i,R+0.85,0),b2=octPoint(i+1,R+0.85,0),
+       c2=octPoint(i+1,R,0.02),d2=octPoint(i,R,0.02);
+   quad(a2,b2,c2,d2,[0.13,0.13,0.2]);}
+  /* mat fan gets drawn in the textured pass via marker list */
+  matFan.length=0;
+  for(var m=0;m<8;m++){var p0=octPoint(m,R,0.02),p1=octPoint(m+1,R,0.02);
+   matFan.push([[0,0.02,0],p0,p1]);}
+  /* cage: posts, rails, chain-link, corner pads, door */
+  var postCol=[0.10,0.10,0.14],railCol=[0.16,0.16,0.22];
+  for(var k=0;k<8;k++){
+   var v0=octPoint(k,R,0),v1=octPoint(k+1,R,0);
+   cylBetween([v0[0],0,v0[2]],[v0[0],1.85,v0[2]],0.07,0.07,postCol,8);
+   cylBetween([v0[0],1.82,v0[2]],[v1[0],1.82,v1[2]],0.045,0.045,railCol,6);
+   cylBetween([v0[0],0.06,v0[2]],[v1[0],0.06,v1[2]],0.04,0.04,railCol,6);
+   /* transparent panel */
+   quad([v0[0],0.05,v0[2]],[v1[0],0.05,v1[2]],[v1[0],1.8,v1[2]],[v0[0],1.8,v0[2]],
+        [0.65,0.75,0.9],0.07);
+   /* chain-link diamonds */
+   var steps=14;
+   for(var s2=0;s2<steps;s2++){
+    var t0=s2/steps,t1=(s2+1)/steps;
+    var x0=lerp(v0[0],v1[0],t0),z0=lerp(v0[2],v1[2],t0);
+    var x1=lerp(v0[0],v1[0],t1),z1=lerp(v0[2],v1[2],t1);
+    for(var row=0;row<4;row++){var y0=0.08+row*0.43,y1=y0+0.43;
+     line([x0,y0,z0],[x1,y1,z1],[0.55,0.6,0.7],0.5);
+     line([x0,y1,z0],[x1,y0,z1],[0.55,0.6,0.7],0.5);}}
+   /* corner pads: red/blue corners + neutral */
+   var padCol=k===1?[0.78,0.06,0.18]:k===5?[0.08,0.28,0.78]:[0.09,0.09,0.13];
+   var inward=norm([-v0[0],0,-v0[2]]);
+   var pc=add([v0[0],0.95,v0[2]],scl(inward,0.09));
+   box(pc[0],pc[1],pc[2],0.34,1.7,0.16,padCol,Math.atan2(v0[0],v0[2]));}
+  /* cage door on the near panel */
+  var d0=octPoint(0,R,0),d1=octPoint(1,R,0);
+  var dm=[lerp(d0[0],d1[0],0.32),0,lerp(d0[2],d1[2],0.32)];
+  var dn=[lerp(d0[0],d1[0],0.68),0,lerp(d0[2],d1[2],0.68)];
+  cylBetween([dm[0],0.05,dm[2]],[dm[0],1.8,dm[2]],0.035,0.035,[0.3,0.3,0.38],6);
+  cylBetween([dn[0],0.05,dn[2]],[dn[0],1.8,dn[2]],0.035,0.035,[0.3,0.3,0.38],6);
+  cylBetween([dm[0],1.8,dm[2]],[dn[0],1.8,dn[2]],0.035,0.035,[0.3,0.3,0.38],6);
+  /* apron sponsor banners (textured pass) */
+  bannerQuads.length=0;
+  for(var bn=0;bn<8;bn++){var q0=octPoint(bn,R+0.86,-0.48),q1=octPoint(bn+1,R+0.86,-0.48),
+    q2=octPoint(bn+1,R+0.86,-0.02),q3=octPoint(bn,R+0.86,-0.02);
+   bannerQuads.push([q0,q1,q2,q3]);}
+  /* jumbotron faces */
+  screenQuads.length=0;
+  for(var sc=0;sc<4;sc++){var sa2=sc*Math.PI/2;
+   var fx=Math.sin(sa2),fz=Math.cos(sa2),rx=Math.cos(sa2),rz=-Math.sin(sa2);
+   var ctr=[fx*1.26,6.1,fz*1.26];
+   screenQuads.push([
+    [ctr[0]-rx*1.1,5.35,ctr[2]-rz*1.1],[ctr[0]+rx*1.1,5.35,ctr[2]+rz*1.1],
+    [ctr[0]+rx*1.1,6.85,ctr[2]+rz*1.1],[ctr[0]-rx*1.1,6.85,ctr[2]-rz*1.1]]);}}
+ var matFan=[],bannerQuads=[],screenQuads=[];
+ /* ---------- fighters ---------- */
+ function buildFighter(look,pose){
+  /* pose: computed joint set in local space, facing +X */
+  var skin=hex(look.skin),hair=hex(look.hairColor),kit=hex(look.kit),
+      gloves=hex(look.gloves);
+  var bulk=look.build==='Chunky'?1.28:look.build==='Slim'?0.82:1;
+  var H=clamp((look.height||70)/70,0.86,1.14);
+  var P=pose;
+  function T(p){ /* local -> world */
+   var c=Math.cos(P.yaw),s=Math.sin(P.yaw);
+   return[P.x+p[0]*c+p[2]*s,p[1],P.z-p[0]*s+p[2]*c];}
+  function limb(a,b,r1,r2,col){cylBetween(T(a),T(b),r1*bulk,r2*bulk,col,10);}
+  function ball(p,r,col,sy){sphere(T(p),r,col,sy);}
+  var hip=P.hip,sho=P.sho,head=P.head;
+  /* legs: thigh + shin + foot, shorts over thigh top */
+  for(var side=0;side<2;side++){
+   var knee=P.knee[side],ankle=P.ankle[side];
+   limb(hip[side],knee,0.105,0.075,skin);
+   limb(knee,ankle,0.07,0.045,skin);
+   ball(knee,0.075*bulk,skin,1);
+   /* foot */
+   var fdir=P.footDir[side];
+   limb(ankle,add(ankle,[fdir[0]*0.16,-0.03,fdir[2]*0.16]),0.045,0.035,skin);
+   /* ankle wrap in kit color */
+   limb(add(ankle,[0,0.05,0]),add(ankle,[0,0.12,0]),0.055,0.055,kit);}
+  /* shorts: pelvis block + leg sleeves */
+  var pelvisC=scl(add(hip[0],hip[1]),0.5);
+  var shortsC=T(add(pelvisC,[0,0.02,0]));
+  box(shortsC[0],shortsC[1],shortsC[2],0.34*bulk,0.34,0.46*bulk,kit,-P.yaw);
+  for(side=0;side<2;side++){
+   var mid=add(hip[side],scl(sub(P.knee[side],hip[side]),0.45));
+   limb(add(hip[side],[0,0.06,0]),mid,0.135,0.115,kit);}
+  /* torso: tapered, leaning with pose; chest + abs shading */
+  var waist=add(pelvisC,[P.lean,0.16*H,0]);
+  var chest=scl(add(sho[0],sho[1]),0.5);
+  limb(waist,chest,0.19,0.215,skin);
+  ball(chest,0.21*bulk,skin,1.15);
+  ball(waist,0.165*bulk,skin,1);
+  /* tattoo mark on chest when the fighter has one */
+  if(look.tattoo&&look.tattoo!=='none'){
+   var tp=T(add(chest,[0.17*bulk,0.05,0]));
+   box(tp[0],tp[1],tp[2],0.05,0.2,0.24,[0.08,0.08,0.12],-P.yaw);}
+  /* arms: upper + forearm + glove */
+  for(side=0;side<2;side++){
+   var el=P.elbow[side],wr=P.wrist[side];
+   limb(sho[side],el,0.082,0.062,skin);
+   limb(el,wr,0.058,0.045,skin);
+   ball(sho[side],0.095*bulk,skin,1);
+   ball(el,0.06*bulk,skin,1);
+   /* MMA glove: padded ball + wrist strap */
+   ball(add(wr,[0.03,0.01,0]),0.095,gloves,1.15);
+   limb(add(wr,[-0.07,0,0]),wr,0.052,0.052,shade(gloves,0.55));}
+  /* neck + head + face shading + hair */
+  limb(chest,head,0.07,0.06,skin);
+  ball(head,0.145,skin,1.18);
+  var jaw=add(head,[0.05,-0.09,0]);ball(jaw,0.095,shade(skin,0.94),0.9);
+  var hs=String(look.hairStyle||'short').toLowerCase();
+  if(hs.indexOf('mohawk')>=0){
+   var mc=T(add(head,[-0.01,0.17,0]));
+   box(mc[0],mc[1],mc[2],0.3,0.22,0.07,hair,-P.yaw);}
+  else if(hs.indexOf('bald')<0&&hs.indexOf('buzz')<0){
+   var long=hs.indexOf('long')>=0||hs.indexOf('dread')>=0||hs.indexOf('braid')>=0||hs.indexOf('ponytail')>=0;
+   ball(add(head,[-0.035,0.055,0]),0.152,hair,long?1.35:1.12);
+   if(long)limb(add(head,[-0.13,0.02,0]),add(head,[-0.17,-0.42,0]),0.07,0.05,hair);
+   if(hs.indexOf('afro')>=0||hs.indexOf('curly')>=0)
+    ball(add(head,[-0.01,0.12,0]),0.19,hair,1.05);}
+  else if(hs.indexOf('buzz')>=0){
+   ball(add(head,[-0.02,0.045,0]),0.148,hair,1.14);}}
+ function basePose(side,time,dist,opts){
+  opts=opts||{};
+  var dir=side===0?1:-1;
+  var yaw=side===0?0:Math.PI;
+  var bounce=reduced?0:Math.abs(Math.sin(time*3.1+side*1.4))*0.035;
+  var sway=reduced?0:Math.sin(time*1.7+side*2.2)*0.05;
+  var crouch=opts.crouch||0;
+  var hipY=0.92-crouch+bounce;
+  var x=dir*-dist/2+(opts.advance||0)*dir;
+  var z=sway+(opts.lateral||0);
+  var lead=opts.southpaw?1:0,rear=1-lead;
+  var hip=[[0,hipY,0.13],[0,hipY,-0.13]];
+  var knee=[[0.24,0.52-crouch*0.5,0.17],[-0.2,0.5-crouch*0.5,-0.2]];
+  var ankle=[[0.34,0.07,0.2],[-0.38,0.07,-0.24]];
+  if(lead===1){knee=[knee[1],knee[0]];ankle=[ankle[1],ankle[0]];
+   knee[0][2]=-knee[0][2];knee[1][2]=-knee[1][2];
+   ankle[0][2]=-ankle[0][2];ankle[1][2]=-ankle[1][2];}
+  var lean=0.10+(opts.lean||0);
+  var shoY=hipY+0.52;
+  var sho=[[lean,shoY,0.24],[lean-0.06,shoY,-0.24]];
+  var head=[lean+0.08,shoY+0.27,0];
+  var elbow=[[lean+0.16,shoY-0.34,0.3],[lean+0.1,shoY-0.34,-0.3]];
+  var wrist=[[lean+0.34,shoY+0.02,0.14],[lean+0.3,shoY+0.06,-0.13]];
+  return{x:x,z:z,yaw:yaw,hip:hip,knee:knee,ankle:ankle,sho:sho,head:head,
+   elbow:elbow,wrist:wrist,lean:lean,
+   footDir:[[1,0,0.25],[0.4,0,-0.6]],lead:lead,rear:rear,hipY:hipY,shoY:shoY};}
+ function applyAction(pose,action,prog,side){
+  /* prog 0..1 through the exchange; strike curve peaks mid-way */
+  var s=Math.sin(clamp(prog,0,1)*Math.PI);
+  var lead=pose.lead,rear=pose.rear;
+  if(action==='jab'){var w=pose.wrist[lead];
+   pose.wrist[lead]=[w[0]+0.62*s,w[1]+0.05*s,w[2]*0.4];
+   pose.elbow[lead]=[pose.elbow[lead][0]+0.3*s,pose.elbow[lead][1]+0.12*s,pose.elbow[lead][2]*0.7];
+   pose.lean+=0.05*s;}
+  else if(action==='cross'){var w2=pose.wrist[rear];
+   pose.wrist[rear]=[w2[0]+0.68*s,w2[1]+0.04*s,w2[2]*0.3];
+   pose.elbow[rear]=[pose.elbow[rear][0]+0.34*s,pose.elbow[rear][1]+0.14*s,pose.elbow[rear][2]*0.6];
+   pose.lean+=0.09*s;pose.head[0]+=0.05*s;}
+  else if(action==='hook'){var w3=pose.wrist[lead];
+   pose.wrist[lead]=[w3[0]+0.45*s,w3[1]+0.08*s,w3[2]*(1-1.6*s)];
+   pose.elbow[lead]=[pose.elbow[lead][0]+0.28*s,pose.elbow[lead][1]+0.22*s,pose.elbow[lead][2]];
+   pose.lean+=0.07*s;}
+  else if(action==='uppercut'){var w4=pose.wrist[rear];
+   pose.wrist[rear]=[w4[0]+0.4*s,w4[1]-0.25*s+0.55*s*s,w4[2]*0.4];
+   pose.lean+=0.06*s;}
+  else if(action==='elbow'){var w5=pose.wrist[lead];
+   pose.wrist[lead]=[w5[0]+0.3*s,w5[1]+0.12*s,w5[2]*0.2];
+   pose.elbow[lead]=[pose.elbow[lead][0]+0.55*s,pose.elbow[lead][1]+0.3*s,pose.elbow[lead][2]*0.5];
+   pose.lean+=0.1*s;}
+  else if(action==='kick'||action==='legkick'){
+   var leg=action==='kick'?rear:lead;
+   var h=action==='kick'?0.95:0.42;
+   pose.knee[leg]=[pose.knee[leg][0]+0.55*s,lerp(pose.knee[leg][1],h,s),pose.knee[leg][2]*0.6];
+   pose.ankle[leg]=[pose.ankle[leg][0]+0.95*s,lerp(pose.ankle[leg][1],h+0.08,s),pose.ankle[leg][2]*0.4];
+   pose.lean-=0.08*s;pose.wrist[rear][1]-=0.15*s;}
+  else if(action==='teep'){var leg2=lead;
+   pose.knee[leg2]=[pose.knee[leg2][0]+0.4*s,lerp(pose.knee[leg2][1],0.8,s),pose.knee[leg2][2]];
+   pose.ankle[leg2]=[pose.ankle[leg2][0]+0.85*s,lerp(pose.ankle[leg2][1],0.95,s),pose.ankle[leg2][2]*0.5];
+   pose.lean-=0.05*s;}
+  else if(action==='knee'){var leg3=rear;
+   pose.knee[leg3]=[pose.knee[leg3][0]+0.5*s,lerp(pose.knee[leg3][1],1.05,s),pose.knee[leg3][2]*0.5];
+   pose.ankle[leg3]=[pose.ankle[leg3][0]+0.25*s,lerp(pose.ankle[leg3][1],0.55,s),pose.ankle[leg3][2]*0.5];
+   pose.wrist[0][0]+=0.25*s;pose.wrist[1][0]+=0.25*s;pose.lean+=0.08*s;}
+  else if(action==='takedown'){
+   pose.hip[0][1]-=0.34*s;pose.hip[1][1]-=0.34*s;
+   pose.sho[0][1]-=0.4*s;pose.sho[1][1]-=0.4*s;
+   pose.head[1]-=0.42*s;pose.head[0]+=0.35*s;
+   pose.wrist[0]=[pose.wrist[0][0]+0.55*s,0.55,0.28];
+   pose.wrist[1]=[pose.wrist[1][0]+0.55*s,0.55,-0.28];
+   pose.knee[lead][0]+=0.3*s;pose.ankle[rear][0]-=0.25*s;pose.lean+=0.22*s;}
+  else if(action==='sprawl'){
+   pose.hip[0][1]-=0.2*s;pose.hip[1][1]-=0.2*s;
+   pose.ankle[0][0]-=0.45*s;pose.ankle[1][0]-=0.45*s;
+   pose.wrist[0]=[pose.wrist[0][0]+0.3*s,0.7,0.2];
+   pose.wrist[1]=[pose.wrist[1][0]+0.3*s,0.7,-0.2];pose.lean+=0.15*s;}
+  else if(action==='clinch'){
+   pose.wrist[0]=[0.62,pose.shoY+0.12,0.12];
+   pose.wrist[1]=[0.62,pose.shoY+0.12,-0.12];
+   pose.elbow[0]=[0.4,pose.shoY-0.25,0.3];
+   pose.elbow[1]=[0.4,pose.shoY-0.25,-0.3];pose.lean+=0.06;}
+  else if(action==='block'){
+   pose.wrist[0]=[pose.head[0]+0.18,pose.head[1]+0.05,0.1];
+   pose.wrist[1]=[pose.head[0]+0.18,pose.head[1]+0.05,-0.1];
+   pose.head[0]-=0.07*s;}
+  else if(action==='hurt'){pose.head[0]-=0.16*s;pose.head[1]-=0.06*s;
+   pose.wrist[0][1]-=0.18*s;pose.wrist[1][1]-=0.18*s;pose.lean-=0.08*s;}
+  else if(action==='celebrate'){
+   pose.wrist[0]=[0.15,pose.shoY+0.85,0.3];
+   pose.wrist[1]=[0.15,pose.shoY+0.85,-0.3];
+   pose.elbow[0]=[0.1,pose.shoY+0.45,0.34];
+   pose.elbow[1]=[0.1,pose.shoY+0.45,-0.34];}
+  return pose;}
+ function groundPose(side,top,action,prog,time){
+  var dir=side===0?1:-1,yaw=side===0?0:Math.PI;
+  var s=Math.sin(clamp(prog,0,1)*Math.PI);
+  if(top){
+   /* kneeling over opponent, posture up, ground strikes / sub grip */
+   var strike=action==='groundstrike'?s:0;
+   return{x:-dir*0.15,z:0,yaw:yaw,
+    hip:[[0.05,0.62,0.16],[0.05,0.62,-0.16]],
+    knee:[[0.35,0.1,0.3],[-0.25,0.12,-0.3]],
+    ankle:[[0.05,0.06,0.42],[-0.6,0.06,-0.35]],
+    sho:[[0.28,1.12,0.24],[0.22,1.12,-0.24]],
+    head:[0.38,1.38,0],
+    elbow:[[0.45,0.85,0.32],[0.4,0.85,-0.32]],
+    wrist:[[0.62+0.25*strike,0.55-0.2*strike,0.14],[0.58,0.5,-0.14]],
+    lean:0.28,footDir:[[0,0,1],[-1,0,0]],lead:0,rear:1,hipY:0.62,shoY:1.12};}
+  /* bottom: on back, guard legs up, frames with arms */
+  return{x:dir*0.35,z:0,yaw:yaw,
+   hip:[[-0.35,0.22,0.15],[-0.35,0.22,-0.15]],
+   knee:[[0.25,0.75,0.34],[0.25,0.75,-0.34]],
+   ankle:[[0.55,0.95,0.2],[0.55,0.95,-0.2]],
+   sho:[[-0.75,0.3,0.24],[-0.75,0.3,-0.24]],
+   head:[-0.95,0.32,0],
+   elbow:[[-0.45,0.45,0.34],[-0.45,0.45,-0.34]],
+   wrist:[[-0.15,0.72,0.16],[-0.15,0.72,-0.16]],
+   lean:-0.4,footDir:[[1,0,0],[1,0,0]],lead:0,rear:1,hipY:0.22,shoY:0.3};}
+ function downPose(side){
+  var dir=side===0?1:-1,yaw=side===0?0:Math.PI;
+  return{x:dir*0.5,z:0.2,yaw:yaw,
+   hip:[[-0.3,0.18,0.14],[-0.3,0.18,-0.14]],
+   knee:[[0.25,0.14,0.3],[0.3,0.12,-0.28]],
+   ankle:[[0.75,0.08,0.36],[0.8,0.08,-0.3]],
+   sho:[[-0.72,0.24,0.24],[-0.72,0.24,-0.24]],
+   head:[-0.92,0.26,0],
+   elbow:[[-0.5,0.3,0.4],[-0.5,0.3,-0.4]],
+   wrist:[[-0.2,0.18,0.5],[-0.2,0.18,-0.5]],
+   lean:-0.4,footDir:[[1,0,0],[1,0,0]],lead:0,rear:1,hipY:0.18,shoY:0.24};}
+ function buildReferee(time,close){
+  var look={skin:'#d9a37e',hairStyle:'buzz',hairColor:'#22222c',
+   kit:'#15151f',gloves:'#15151f',tattoo:'none',build:'Athletic',height:70};
+  var pose=basePose(0,time,0,{});
+  pose.x=close?0.9:2.6;pose.z=close?1.1:2.4;pose.yaw=Math.PI*0.78;
+  pose.wrist=[[0.3,1.25,0.16],[0.3,1.25,-0.16]];
+  buildFighter(look,pose);}
+ /* ---------- event -> action mapping (sim is authority) ---------- */
+ var events=DATA.events||[];
+ function actionFor(ev,idx){
+  var text=String(ev.text||'').toLowerCase(),kind=ev.kind||'action';
+  var side=(ev.side===0||ev.side===1)?ev.side:null;
+  var act='idle',react='idle';
+  if(kind==='round'||kind==='reset'){act='idle';}
+  else if(kind==='finish'){act='celebrate';react='down';}
+  else if(kind==='knockdown'){act='cross';react='hurt';}
+  else if(kind==='wobble'){act='hook';react='hurt';}
+  else if(kind==='takedown'){act='takedown';react='sprawl';}
+  else if(kind==='sub'){act='sub';react='block';}
+  else if(kind==='escape'){act='idle';react='idle';}
+  else if(kind==='defense'){act='jab';react='block';}
+  else if(kind==='control'){act='clinch';react='clinch';}
+  else if(/kick|teep|calf|question-mark/.test(text))act=/teep/.test(text)?'teep':(/calf|leg kick/.test(text)?'legkick':'kick');
+  else if(/knee/.test(text))act='knee';
+  else if(/elbow/.test(text))act='elbow';
+  else if(/uppercut/.test(text))act='uppercut';
+  else if(/hook/.test(text))act='hook';
+  else if(/overhand|cross|superman/.test(text))act='cross';
+  else if(/jab/.test(text))act=idx%2?'cross':'jab';
+  else if(kind==='strike'||kind==='power'||kind==='counter'||kind==='action')
+   act=['jab','cross','hook','kick'][idx%4];
+  if((kind==='power'||kind==='counter')&&react==='idle')react='hurt';
+  if(kind==='strike'&&react==='idle')react='block';
+  return{side:side,act:act,react:react,state:ev.state||'distance'};}
+ /* ---------- playback + camera ---------- */
+ var idx=-1,playing=false,prog=0,lastTs=0;
+ var caption=document.getElementById('d3Caption');
+ var clockEl=document.getElementById('d3Clock');
+ var playBtn=document.getElementById('d3Play');
+ function showEvent(i){
+  idx=clamp(i,-1,events.length-1);prog=0;
+  if(idx<0){caption.innerHTML='<b>🥊 Faceoff.</b> '+(events.length?'Press ▶ Play — every exchange animates as the sim called it.':'Idle stances inside the cage. Drag to orbit.');
+   clockEl.textContent='FACEOFF';return;}
+  var ev=events[idx];
+  caption.textContent=ev.text||'';
+  clockEl.textContent='R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase()+
+   ' · '+(idx+1)+'/'+events.length;}
+ function setPlaying(p){playing=p&&events.length>0;
+  playBtn.textContent=playing?'⏸ Pause':'▶ Play';}
+ playBtn.onclick=function(){
+  if(idx>=events.length-1&&!playing){showEvent(-1);}
+  setPlaying(!playing);};
+ document.getElementById('d3Next').onclick=function(){setPlaying(false);showEvent(idx+1);};
+ document.getElementById('d3Prev').onclick=function(){setPlaying(false);showEvent(idx-1);};
+ document.getElementById('d3Restart').onclick=function(){showEvent(-1);setPlaying(true);};
+ var camMode='broadcast',yaw=0.5,pitch=0.42,dist=10.5;
+ var camPresets={broadcast:{yaw:0.5,pitch:0.34,dist:9.5},
+  wide:{yaw:0.9,pitch:0.55,dist:17},close:{yaw:0.25,pitch:0.22,dist:6.2},
+  top:{yaw:0.5,pitch:1.25,dist:12},orbit:{yaw:0.5,pitch:0.4,dist:11}};
+ Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'),function(b){
+  b.onclick=function(){camMode=b.getAttribute('data-cam');
+   var p=camPresets[camMode];yaw=p.yaw;pitch=p.pitch;dist=p.dist;
+   Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'),function(x){
+    x.className='btn small '+(x===b?'gold':'ghost');});};});
+ var dragging=false,lastX=0,lastY=0,pinchD=0;
+ cv.addEventListener('pointerdown',function(e){dragging=true;lastX=e.clientX;lastY=e.clientY;
+  cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);});
+ cv.addEventListener('pointermove',function(e){if(!dragging)return;
+  yaw-=(e.clientX-lastX)*0.008;pitch=clamp(pitch+(e.clientY-lastY)*0.006,0.08,1.35);
+  lastX=e.clientX;lastY=e.clientY;if(camMode==='orbit')camMode='broadcast';});
+ cv.addEventListener('pointerup',function(){dragging=false;});
+ cv.addEventListener('pointercancel',function(){dragging=false;});
+ cv.addEventListener('wheel',function(e){e.preventDefault();
+  dist=clamp(dist*(e.deltaY>0?1.09:0.92),5,22);},{passive:false});
+ cv.addEventListener('touchmove',function(e){
+  if(e.touches.length===2){e.preventDefault();
+   var d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,
+                    e.touches[0].clientY-e.touches[1].clientY);
+   if(pinchD)dist=clamp(dist*pinchD/d,5,22);pinchD=d;}},{passive:false});
+ cv.addEventListener('touchend',function(){pinchD=0;});
+ function resize(){
+  var q=document.getElementById('d3Quality').value;
+  var dpr=q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,2):
+   Math.min(window.devicePixelRatio||1,window.innerWidth<700?1.5:2);
+  var w=cv.clientWidth||960,h=cv.clientHeight||600;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+  gl.viewport(0,0,cv.width,cv.height);return q;}
+ /* ---------- render ---------- */
+ function drawBatch(arr,mode,useTex,tex,mvp,eye){
+  if(!arr.length)return;
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.DYNAMIC_DRAW);
+  var stride=12*4;
+  gl.enableVertexAttribArray(A.p);gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,stride,0);
+  gl.enableVertexAttribArray(A.n);gl.vertexAttribPointer(A.n,3,gl.FLOAT,false,stride,12);
+  gl.enableVertexAttribArray(A.c);gl.vertexAttribPointer(A.c,4,gl.FLOAT,false,stride,24);
+  gl.enableVertexAttribArray(A.uv);gl.vertexAttribPointer(A.uv,2,gl.FLOAT,false,stride,40);
+  gl.uniformMatrix4fv(U.mvp,false,mvp);
+  gl.uniformMatrix4fv(U.model,false,ident());
+  gl.uniform1f(U.useTex,useTex?1:0);
+  gl.uniform3f(U.camPos,eye[0],eye[1],eye[2]);
+  if(useTex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.uniform1i(U.tex,0);}
+  gl.drawArrays(mode,0,arr.length/12);}
+ function frame(ts){
+  requestAnimationFrame(frame);
+  var dt=Math.min(0.05,(ts-lastTs)/1000||0.016);lastTs=ts;
+  var time=ts/1000;
+  var quality=resize();
+  if(playing){var speed=parseFloat(document.getElementById('d3Speed').value)||1;
+   prog+=dt*speed/2.3;
+   if(prog>=1){if(idx<events.length-1)showEvent(idx+1);
+    else{prog=1;setPlaying(false);}}}
+  if(camMode==='orbit'&&!reduced)yaw+=dt*0.25;
+  /* current exchange */
+  var ev=idx>=0?events[idx]:null;
+  var map=ev?actionFor(ev,idx):{side:null,act:'idle',react:'idle',state:'distance'};
+  var state=map.state;
+  var gap=state==='clinch'||state==='cage'?1.05:
+          state==='pocket'?1.7:2.5;
+  var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+  var poses=[];
+  for(var side=0;side<2;side++){
+   var isActor=map.side===side,isReact=map.side!==null&&map.side!==side;
+   var action=isActor?map.act:isReact?map.react:'idle';
+   var p;
+   if(action==='down'||(ev&&ev.kind==='finish'&&isReact))p=downPose(side);
+   else if(ground){
+    var topSide=map.side!==null?map.side:0;
+    p=groundPose(side,side===topSide,action==='sub'?'sub':'groundstrike',prog,time);}
+   else{
+    p=basePose(side,time,gap,{crouch:action==='takedown'?0.12:0,
+     southpaw:/counter|southpaw/i.test(DATA.looks[side].style||'')});
+    if(state==='clinch'||state==='cage')p=applyAction(p,'clinch',1,side);
+    if(action!=='idle'&&action!=='sub')p=applyAction(p,action,ease(clamp(prog,0,1)),side);
+    if(action==='celebrate')p=applyAction(p,'celebrate',1,side);}
+   poses.push(p);}
+  verts=[];lines=[];
+  buildArena(time,quality==='auto'?(window.innerWidth<700?'low':'high'):quality);
+  buildOctagon();
+  buildFighter(DATA.looks[0],poses[0]);
+  buildFighter(DATA.looks[1],poses[1]);
+  buildReferee(time,ev&&ev.kind==='finish');
+  /* textured geometry */
+  var matVerts=[],bannerVerts=[],screenVerts=[];
+  var keep=verts;
+  verts=matVerts;
+  matFan.forEach(function(f){
+   function uvOf(p){return[p[0]/(R*2)+0.5,p[2]/(R*2)+0.5];}
+   tri(f[0],f[1],f[2],[0,1,0],[1,1,1],1,[uvOf(f[0]),uvOf(f[1]),uvOf(f[2])]);});
+  verts=bannerVerts;
+  bannerQuads.forEach(function(q){
+   quad(q[0],q[1],q[2],q[3],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);});
+  verts=screenVerts;
+  screenQuads.forEach(function(q){
+   quad(q[0],q[1],q[2],q[3],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);});
+  verts=keep;
+  /* camera */
+  var target=[0,1.0,0];
+  var eye=[Math.sin(yaw)*Math.cos(pitch)*dist,
+           Math.sin(pitch)*dist+0.6,
+           Math.cos(yaw)*Math.cos(pitch)*dist];
+  var asp=cv.width/Math.max(1,cv.height);
+  var mvp=mul(persp(0.82,asp,0.1,80),lookAt(eye,target,[0,1,0]));
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0.02,0.025,0.05,1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  drawBatch(matVerts,gl.TRIANGLES,true,matTex,mvp,eye);
+  drawBatch(bannerVerts,gl.TRIANGLES,true,bannerTex,mvp,eye);
+  drawBatch(screenVerts,gl.TRIANGLES,true,screenTex,mvp,eye);
+  drawBatch(verts,gl.TRIANGLES,false,null,mvp,eye);
+  drawBatch(lines,gl.LINES,false,null,mvp,eye);}
+ showEvent(-1);
+ requestAnimationFrame(frame);
+ })();</script>`);
+}
+
 
 /* ---------- Premium 2D ACTION replay V2 — Control Room beta ----------
    Jay Dec 26 (PDogg79 feedback: people are visual, want actual
@@ -10263,10 +10944,14 @@ const server=http.createServer(async(req,res)=>{
   }
 
 
+  if(p==='/admin/3d'&&req.method==='GET'){
+   if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3D beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The 3D build previews privately in the Control Room until Jay approves it.</p></div>'));
+   return send(res,200,threeDBetaPage(user,null));}
   if(p.startsWith('/admin/beta-test/')&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Beta test',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">Beta fight tests are private to the Control Room and are never shared public.</p></div>'));
    const t=(db.betaTests||[]).find(x=>x.id===+p.split('/')[3]);
    if(!t)return errPage(res,user,'That beta test was not found. It may have been deleted.','/admin');
+   if(p.split('/')[4]==='3d')return send(res,200,threeDBetaPage(user,t));
    if(p.split('/')[4]==='action')return send(res,200,actionReplayBetaPage(user,t));
    const r={rounds:t.rounds||[],total:t.total||[0,0],scorecards:t.scorecards||null,decision:t.decision||null,deductions:t.deductions||[],finish:t.finish||null,stats:t.stats||null,events:t.events||[],winner:t.winner,method:t.method,boutId:null};
    return send(res,200,boutPage(user,BETA_TEST_LABEL+' · '+(t.at?new Date(t.at).toLocaleString():''),
