@@ -3901,7 +3901,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-action-replay-beta-v2';
+const SITE_VERSION='2026-12-26-action-replay-beta-v2-stall-fix';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6016,7 +6016,15 @@ function betaTestCardHtml(){
    phone flashes, chant banner, optional generated crowd noise
    (off until tapped). Reduced-motion honored. PRIVATE:
    Admin/Founder route only, same quarantine as beta tests —
-   nothing official moves, no wire, no Discord. */
+   nothing official moves, no wire, no Discord.
+   Stall fix Dec 26: Jay reported it froze after the first
+   exchange on mobile. Root cause: impact particles decayed
+   past life 0 and drew ctx.arc with a negative radius, which
+   throws in Chrome; rAF was queued at the END of frame(), so
+   one throw killed playback for good. Radius clamped, next
+   frame queued first, draw wrapped in try/catch, wall-clock
+   watchdog advances exchanges if rAF is throttled, and the
+   controls no longer stick over the caption on mobile. */
 function actionLookOf(f){const L=(f&&f.look)||{};
  return{skin:L.skin||'#c98d64',hairStyle:L.hairStyle||'short',
   hairColor:L.hairColor||'#14141c',kit:L.kit||'#c8102e',
@@ -6048,9 +6056,9 @@ function actionReplayBetaPage(user,t){
   <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><span id="aChant" style="font-weight:800;color:#f5c542">the arena is filling in…</span><span class="muted" id="aCrowdLean"></span></div>
  </div>
  <canvas id="actionStage" width="960" height="600" style="width:100%;height:auto;display:block;border-radius:14px;background:#0b0e1a;box-shadow:0 18px 50px rgba(0,0,0,.55)" role="img" aria-label="Animated premium pixel fight replay with crowd"></canvas>
- <p id="aCaption" style="min-height:3.2em;font-size:1.05rem;margin:.7rem 0"><b>Walkouts done.</b> Press ▶ Play — bell next.</p>
+ <p id="aCaption" style="min-height:3.2em;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>Walkouts done.</b> Press ▶ Play — bell next.</p>
  <p id="aCrowdLine" style="min-height:1.5em;margin:.2rem 0 .7rem;color:#f5c542;font-weight:700"></p>
- <div class="replay-controls" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
+ <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
   <button class="btn small ghost" id="aPrev" type="button">⏮ Prev</button>
   <button class="btn small red" id="aPlay" type="button">▶ Play</button>
   <button class="btn small ghost" id="aNext" type="button">Next ⏭</button>
@@ -6606,10 +6614,12 @@ function actionReplayBetaPage(user,t){
   particles=particles.filter(function(p){return p.life>0;});
   particles.forEach(function(p){
    p.x+=p.vx;p.y+=p.vy;p.vy+=p.confetti?0.045:0.16;p.life-=p.decay;
-   ctx.save();ctx.globalAlpha=Math.max(0,p.life);
+   if(p.life<=0)return; /* negative arc radius throws in Chrome and
+    killed the whole rAF loop after the first strike exchange */
+   ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,p.life));
    ctx.fillStyle=p.color;
    if(p.confetti)ctx.fillRect(p.x,p.y,p.size,p.size*0.55);
-   else{ctx.beginPath();ctx.arc(p.x,p.y,p.size*p.life,0,7);ctx.fill();}
+   else{ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0.1,p.size*p.life),0,7);ctx.fill();}
    ctx.restore();});
   shake*=0.86;if(shake<0.15)shake=0;}
  function impactRing(e){
@@ -6666,6 +6676,8 @@ function actionReplayBetaPage(user,t){
  function enterExchange(now){
   paintHud();showCaption();spawnedFor=-1;}
  function frame(now){
+  requestAnimationFrame(frame); /* queue next frame FIRST: a draw
+   error must never kill playback (that was the mobile stall) */
   if(playing&&now>=hitstopUntil&&phase<1){
    phase=Math.min(1,phase+((now-lastTs)/1050)*speed());
    if(phase>=1)holdUntil=now+560/speed();
@@ -6682,6 +6694,7 @@ function actionReplayBetaPage(user,t){
     spawnImpact(e);
     if(playing&&!reduced&&(e.kind==='knockdown'||e.kind==='finish'||e.kind==='power'))
      hitstopUntil=now+(e.kind==='power'?70:130)/speed();}}
+  try{
   heatShown=lerp(heatShown,heatAt[idx],0.06);
   if(audio)audio.gain.gain.setTargetAtTime(
    0.008+heatShown/100*0.075,audio.ctx.currentTime,0.25);
@@ -6717,8 +6730,20 @@ function actionReplayBetaPage(user,t){
    rr(-tw/2-18,-34,tw+36,46,12);ctx.fill();
    ctx.fillStyle='#ffd23f';ctx.textAlign='center';
    ctx.fillText(chantFor(),0,0);ctx.restore();}
-  requestAnimationFrame(frame);
+  }catch(err){for(var rs=0;rs<4;rs++){try{ctx.restore();}catch(e2){}}}
  }
+ /* Watchdog: if mobile Chrome throttles/pauses rAF (canvas scrolled,
+  battery saver), playback still advances on wall-clock time. */
+ var wdIdx=-1,wdSince=Date.now();
+ setInterval(function(){
+  if(idx!==wdIdx){wdIdx=idx;wdSince=Date.now();return;}
+  if(!playing)return;
+  if(Date.now()-wdSince<1610/speed()+1800)return;
+  wdSince=Date.now();
+  if(idx<events.length){idx++;phase=0;enterExchange(0);wdIdx=idx;}
+  else{playing=false;playBtn.textContent='↻ Replay again';
+   var d=document.getElementById('aSpoiler');if(d)d.open=true;}
+ },300);
  playBtn.addEventListener('click',function(){
   if(playing){playing=false;playBtn.textContent='▶ Play';return;}
   if(idx>=events.length){idx=0;phase=1;particles=[];enterExchange(0);}
