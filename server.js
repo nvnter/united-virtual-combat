@@ -3905,7 +3905,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-archetype-move-dictionary';
+const SITE_VERSION='2026-12-26-action-v7-ground-untangled';
 const MANUAL_UPDATED='December 26, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6113,7 +6113,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
- </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V6 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
+ </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V7 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
 }
 
 /* ---------- Private beta fight tests (Control Room only) ----------
@@ -6185,7 +6185,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — no official Rep moves until Jay rolls it to real cards.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V6</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V7</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
@@ -6260,11 +6260,11 @@ function actionReplayBetaPage(user,t){
    tapeRow('Weight',f=>f.weight?f.weight+' lb':'—'),
    tapeRow('Gym',f=>f.gymId?gymOf(f).name:'Independent')]
  }).replace(/</g,'\\u003c');
- return layout('Action replay beta V6 — archetype move dictionary',user,`<div class="card hero-card">
- <p class="eyebrow">🎬 ACTION REPLAY — BETA V6 · ARCHETYPE MOVE DICTIONARY</p>
+ return layout('Action replay beta V7 — ground untangled',user,`<div class="card hero-card">
+ <p class="eyebrow">🎬 ACTION REPLAY — BETA V7 · GROUND UNTANGLED</p>
  <h1>${aName} vs ${bName}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — visual fight preview · never shared public · no record, purse, Rep, wire or Discord</b></p>
- <p style="text-align:center" class="muted">V6: bodies tucked into the shorts at the waist, smaller fingerless UVC-branded MMA gloves (not boxing gloves), thicker legs and bigger heads, and an archetype move dictionary called exchange by exchange — every style throws its own sequences: Muay Thai plum-clinch knees, Kickboxing switch/head kicks, Wrestling blast doubles and mat returns, BJJ triangles/omoplatas/D’Arce chokes, Sambo heel hooks and kneebars, Counter Fighting check hooks, plus feints, cage cutting, ground and pound and named submissions everywhere. Slim / Athletic / Chunky builds in every weight class and gender, equal walkouts under gym + sponsor banners, tale of the tape, faceoff, crowd factor, result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
+ <p style="text-align:center" class="muted">V7: ground positions rebuilt as readable side-profile scenes — guard with feet framing the top fighter, side control cross-side, mount astride the waist, back control with hooks — captions stacked in their own rows with no overlap, plus V6: bodies tucked into the shorts at the waist, smaller fingerless UVC-branded MMA gloves (not boxing gloves), thicker legs and bigger heads, and an archetype move dictionary called exchange by exchange — every style throws its own sequences: Muay Thai plum-clinch knees, Kickboxing switch/head kicks, Wrestling blast doubles and mat returns, BJJ triangles/omoplatas/D’Arce chokes, Sambo heel hooks and kneebars, Counter Fighting check hooks, plus feints, cage cutting, ground and pound and named submissions everywhere. Slim / Athletic / Chunky builds in every weight class and gender, equal walkouts under gym + sponsor banners, tale of the tape, faceoff, crowd factor, result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
   <div class="hud-side"><b>${aName}</b> <span class="kd-lights" id="akd0">○○○</span>
@@ -6283,7 +6283,7 @@ function actionReplayBetaPage(user,t){
   <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><span id="aChant" style="font-weight:800;color:#f5c542">the arena is filling in…</span><span class="muted" id="aCrowdLean"></span></div>
  </div>
  <canvas id="actionStage" width="960" height="600" style="width:100%;height:auto;display:block;border-radius:14px;background:#0b0e1a;box-shadow:0 18px 50px rgba(0,0,0,.55)" role="img" aria-label="Animated premium pixel fight replay with crowd"></canvas>
- <p id="aCaption" style="min-height:3.2em;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🎵 Walkouts first.</b> Press ▶ Play — entrances, tale of the tape, faceoff, then the bell.</p>
+ <p id="aCaption" style="min-height:5.2em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🎵 Walkouts first.</b> Press ▶ Play — entrances, tale of the tape, faceoff, then the bell.</p>
  <div id="aCeremony" hidden style="background:linear-gradient(180deg,rgba(245,197,66,.16),rgba(245,197,66,.05));border:1px solid rgba(245,197,66,.55);border-radius:14px;padding:.8rem 1rem;margin:.4rem 0 .7rem"></div>
  <p id="aCrowdLine" style="min-height:1.5em;margin:.2rem 0 .7rem;color:#f5c542;font-weight:700"></p>
  <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
@@ -7076,6 +7076,13 @@ function actionReplayBetaPage(user,t){
   poly([[mx-nx*wm/2,my-ny*wm/2],[x2-nx*w2/2,y2-ny*w2/2],
         [x2-nx*w2*0.1,y2-ny*w2*0.1],[mx-nx*wm*0.14,my-ny*wm*0.14]],
    'rgba(0,0,0,0.18)');
+  /* V7 pixel steps: hard-edged shade bands across the limb so it
+     reads as a sprite at phone size, not a smooth tube */
+  for(var ps=1;ps<=3;ps++){var pt=ps/4,
+   px=x1+dx*pt,py=y1+dy*pt,pw=(w1+(w2-w1)*pt)*0.46;
+   ctx.strokeStyle=ps%2?'rgba(0,0,0,0.13)':'rgba(255,255,255,0.10)';
+   ctx.lineWidth=3;ctx.beginPath();
+   ctx.moveTo(px+nx*pw,py+ny*pw);ctx.lineTo(px-nx*pw,py-ny*pw);ctx.stroke();}
   joint(x1,y1,w1*0.46,color);joint(x2,y2,w2*0.46,shade(color,0.96));}
  function armTo(sh,el,hand,P,color){
   limb(sh.x,sh.y,el.x,el.y,P.arm,P.arm*0.74,color);
@@ -7091,83 +7098,214 @@ function actionReplayBetaPage(user,t){
   ctx.fillStyle='rgba(0,0,0,0.48)';
   ctx.beginPath();ctx.ellipse(x,FLOOR+16,(p.down>0.4||p.ground>0.4)?118:64,12,0,0,7);ctx.fill();
   var ext=strikeExt();
-  if(p.down>=0.55||(p.ground>0.55&&p.top<0.5)){
-   /* on the mat: guard legs up, or flat when dropped */
-   var ly=FLOOR-20,flat=p.down>=0.55&&p.ground<0.55;
-   var struggle=reduced?0:Math.sin(now/180+side)*4;
-   if(flat){
-    bone(x-dir*44,ly,x-dir*118,ly+12,P.thigh,shade(L.skin,0.88));
-    bone(x-dir*118,ly+12,x-dir*168,ly+8,P.calf+2,shade(L.skin,0.82));
-    bone(x-dir*36,ly-12,x-dir*104,ly-20,P.thigh,L.skin);
-    bone(x-dir*104,ly-20,x-dir*152,ly-30,P.calf+2,shade(L.skin,0.92));
-   }else{
-    bone(x-dir*40,ly-6,x-dir*88,ly-72+struggle,P.thigh+1,shade(L.skin,0.88));
-    bone(x-dir*88,ly-72+struggle,x-dir*128,ly-30,P.calf+2,shade(L.skin,0.82));
-    bone(x-dir*30,ly-16,x-dir*66,ly-88-struggle,P.thigh+1,L.skin);
-    bone(x-dir*66,ly-88-struggle,x-dir*112,ly-52,P.calf+2,shade(L.skin,0.94));
-   }
-   if(!flat&&p.groundStyle===3){ /* back control: hooks in */
-    bone(x-dir*30,ly-30,x-dir*86,ly-64,P.thigh-4,shade(L.skin,0.86));
-    bone(x-dir*24,ly-14,x-dir*78,ly-34,P.thigh-4,shade(L.skin,0.8));}
-   if(!flat&&p.groundStyle===2){ /* mount: knees pinning, arms covering */
-    bone(x-dir*44,ly-16,x-dir*92,ly-44,P.thigh-2,shade(L.skin,0.86));}
-   footAt(x-dir*(flat?168:128),ly+(flat?12:-26),-dir,L,true);
-   footAt(x-dir*(flat?152:112),ly+(flat?-26:-48),-dir,L,true);
-   bone(x-dir*16,ly-12,x+dir*52,ly-20,P.chest+10,L.skin);
-   drawTattoo(L,x+dir*30,ly-24,dir,s*0.62); /* chest, front */
-   shorts(L,x-dir*38,ly-8,dir,s*0.8,bw,16); /* waistband over torso: tucked in */
-   bone(x+dir*42,ly-24,x+dir*82,ly-58+struggle,P.arm+1,L.skin);
-   glove(x+dir*88,ly-64+struggle,16,L,dir);
-   bone(x+dir*38,ly-8,x+dir*74,ly+8,P.arm+1,shade(L.skin,0.88));
-   glove(x+dir*80,ly+10,15,L,dir);
-   drawHead(L,x+dir*76,ly-26,dir,s*0.94,p.down,now);
-   if(flat&&!reduced)for(var st2=0;st2<3;st2++){
-    var sa=now/420+st2*2.1;
-    ctx.fillStyle='#ffd23f';ctx.font='900 17px system-ui,sans-serif';
-    ctx.textAlign='center';
-    ctx.fillText('★',x+dir*76+Math.cos(sa)*34,ly-58+Math.sin(sa)*9);}
-   return;
-  }
-  if(p.ground>0.55&&p.top>=0.5){
-   /* top control: kneel / mount / back */
-   var ky=FLOOR-10,mount=p.groundStyle===2,back=p.groundStyle===3;
-   var press=reduced?0:Math.sin(now/260+side)*3;
-   if(mount||back){
-    bone(x-dir*4,ky-58,x-dir*52,ky-14,P.thigh,shade(L.skin,0.88));
-    bone(x+dir*16,ky-58,x+dir*58,ky-16,P.thigh,L.skin);
-   }else{
-    bone(x-dir*8,ky-64,x-dir*54,ky-8,P.thigh+1,shade(L.skin,0.88));
-    bone(x-dir*54,ky-8,x-dir*96,ky-4,P.calf+2,shade(L.skin,0.8));
-    bone(x+dir*12,ky-64,x+dir*52,ky-10,P.thigh+1,L.skin);
-    bone(x+dir*52,ky-10,x+dir*88,ky-6,P.calf+2,shade(L.skin,0.92));
-   }
-   if(!(mount||back)){footAt(x-dir*96,ky, -dir,L,true);
-    footAt(x+dir*88,ky-2,dir,L,true);}
-   var shX=x+dir*(back?16:42),shY=ky-(back?150:158)+press;
-   bone(x,ky-72,shX,shY,P.chest+12,L.skin);
-   drawTattoo(L,(x+shX)/2+dir*17,(ky-72+shY)/2-8,dir,s*0.62); /* chest, front */
-   shorts(L,x,ky-58,dir,s*0.8,bw,10); /* waistband over torso: tucked in */
-   var pExt=p.punch>0.4?ext*56:0;
-   if(back){
-    bone(shX,shY+8,shX+dir*58,shY+30,P.arm+1,L.skin);
-    glove(shX+dir*64,shY+34,15,L,dir);
-    bone(shX,shY+20,shX+dir*46,shY+52,P.arm+1,shade(L.skin,0.9));
-    glove(shX+dir*52,shY+56,15,L,dir);
-   }else{
-    bone(shX,shY+10,shX+dir*64,shY+58,P.arm+1,L.skin);
-    glove(shX+dir*70,shY+64,16,L,dir);
-    if(p.strikeType==='gnpelbow'&&p.punch>0.4){
-     bone(shX,shY,shX+dir*(30+pExt*0.8),shY+6-pExt*0.5,P.arm+1,shade(L.skin,0.92));
-     joint(shX+dir*(36+pExt*0.85),shY+4-pExt*0.45,12,L.skin);
-     glove(shX+dir*(20+pExt*0.4),shY-16-pExt*0.4,15,L,dir);
-    }else{
-     /* hammerfist: arm chops down from high */
-     var hExt=p.strikeType==='hammer'&&p.punch>0.4?ext:0;
-     bone(shX,shY,shX+dir*(30+26*hExt),shY-34+62*hExt,P.arm+1,shade(L.skin,0.92));
-     glove(shX+dir*(38+30*hExt),shY-44+74*hExt,16,L,dir);
+  if(p.down>=0.55||(p.ground>0.55&&p.top<0.5)||(p.ground>0.55&&p.top>=0.5)){
+   /* V7 GROUND UNTANGLED (Jay Dec 26: "ground still tangled").
+      One canonical side-profile scene both fighters compute from
+      the TOP fighter's facing direction A, so the two bodies can
+      never drift into each other: bottom fighter's head is always
+      at the far end, hips mid-mat, and each position reads at a
+      glance — GUARD: bottom knees up, feet framing the kneeling
+      top fighter. SIDE CONTROL: top cross-side, chest over the
+      bottom chest, knees posted either side. MOUNT: top astride
+      the waist, knees pinning, sitting tall to strike. BACK:
+      bottom prone, top chest-to-back with hooks in, arm hunting
+      the choke. Far-side limbs draw darker + thinner (depth),
+      near-side limbs full mass — pixel depth, not a tangle. */
+   var flat=p.down>=0.55&&p.ground<0.55;
+   var A=p.top>=0.5?dir:-dir; /* top fighter faces A */
+   var cx=function(off){return 480+A*off;};
+   var struggle=reduced?0:Math.sin(now/180+side)*3;
+   var press=reduced?0:Math.sin(now/260+side)*2.4;
+   var style=flat?-1:p.groundStyle; /* 0 side/top 1 guard 2 mount 3 back */
+   var far=shade(L.skin,0.72),near=L.skin;
+   function gLeg(hip,knee,ankle,isFar){
+    limb(hip.x,hip.y,knee.x,knee.y,isFar?P.thigh*0.82:P.thigh,
+     P.thigh*0.58,isFar?far:near);
+    limb(knee.x,knee.y,ankle.x,ankle.y,isFar?P.calf*1.05:P.calf*1.3,
+     P.calf*0.64,isFar?shade(L.skin,0.66):shade(L.skin,0.95));
+    joint(knee.x,knee.y,isFar?10:12,isFar?far:near);}
+   function gArm(sh,el,hand,isFar){
+    limb(sh.x,sh.y,el.x,el.y,isFar?P.arm*0.85:P.arm,P.arm*0.72,
+     isFar?far:near);
+    limb(el.x,el.y,hand.x,hand.y,P.fore*1.2,P.fore*0.8,
+     isFar?shade(L.skin,0.68):shade(L.skin,0.96));}
+   if(p.top<0.5||flat){
+    /* ---- BOTTOM fighter: head far end (+A), hips mid-mat ---- */
+    var head={x:cx(168),y:FLOOR-30};
+    var sh={x:cx(122),y:FLOOR-34};
+    var hip={x:cx(28),y:FLOOR-30};
+    if(style===3){head.y=FLOOR-24;sh.y=FLOOR-40;hip.y=FLOOR-38;} /* prone */
+    /* far leg first (depth), then torso, then near leg */
+    if(style===1){ /* guard: knees up, feet frame the top man */
+     gLeg({x:hip.x-A*6,y:hip.y-8},{x:cx(-52),y:FLOOR-118+struggle},
+      {x:cx(-118),y:FLOOR-72},true);
+    }else if(style===2){ /* mount: legs flat, feet planted */
+     gLeg({x:hip.x-A*4,y:hip.y-4},{x:cx(-72),y:FLOOR-34},
+      {x:cx(-150),y:FLOOR-16},true);
+    }else if(style===3){ /* back: prone, legs trailing */
+     gLeg({x:hip.x-A*4,y:hip.y-2},{x:cx(-78),y:FLOOR-26},
+      {x:cx(-158),y:FLOOR-14},true);
+    }else{ /* side control / flat: legs extended, slight bend */
+     gLeg({x:hip.x-A*4,y:hip.y-4},{x:cx(-84),y:FLOOR-30+struggle*0.4},
+      {x:cx(-166),y:FLOOR-18},true);
     }
+    /* torso: chest up (guard/side/mount) or prone (back) */
+    limb(hip.x,hip.y,sh.x,sh.y,P.chest+16,P.chest+6,near);
+    if(style!==3)drawTattoo(L,cx(92),FLOOR-52,-A,s*0.6);
+    shorts(L,hip.x,hip.y+2,-A,s*0.82,bw,14);
+    if(style===1){
+     gLeg({x:hip.x+A*4,y:hip.y-14},{x:cx(-34),y:FLOOR-136-struggle},
+      {x:cx(-104),y:FLOOR-96},false);
+     footAt(cx(-118),FLOOR-66,A,L,true);
+     footAt(cx(-104),FLOOR-90,A,L,true);
+     /* arms: grips on the top fighter's wrists/collar */
+     gArm(sh,{x:cx(70),y:FLOOR-88},{x:cx(-6),y:FLOOR-104+struggle},true);
+     glove(cx(-12),FLOOR-106+struggle,14,L,-A);
+     gArm({x:sh.x+A*8,y:sh.y-10},{x:cx(84),y:FLOOR-104},
+      {x:cx(16),y:FLOOR-128-struggle},false);
+     glove(cx(10),FLOOR-130-struggle,14,L,-A);
+    }else if(style===2){
+     gLeg({x:hip.x+A*6,y:hip.y-10},{x:cx(-58),y:FLOOR-52},
+      {x:cx(-132),y:FLOOR-30},false);
+     footAt(cx(-150),FLOOR-10,-A,L,true);
+     footAt(cx(-132),FLOOR-24,-A,L,true);
+     /* arms covering up against ground and pound */
+     gArm(sh,{x:cx(96),y:FLOOR-84},{x:cx(150),y:FLOOR-78},true);
+     glove(cx(154),FLOOR-80,14,L,-A);
+     gArm({x:sh.x+A*8,y:sh.y-10},{x:cx(104),y:FLOOR-102},
+      {x:cx(158),y:FLOOR-96+struggle},false);
+     glove(cx(162),FLOOR-98+struggle,14,L,-A);
+    }else if(style===3){
+     gLeg({x:hip.x+A*6,y:hip.y-8},{x:cx(-62),y:FLOOR-40},
+      {x:cx(-140),y:FLOOR-26},false);
+     footAt(cx(-158),FLOOR-8,-A,L,true);
+     footAt(cx(-140),FLOOR-20,-A,L,true);
+     /* hands fighting the choking arm at the neck */
+     gArm(sh,{x:cx(92),y:FLOOR-76},{x:cx(146),y:FLOOR-58},true);
+     glove(cx(150),FLOOR-56,14,L,-A);
+     gArm({x:sh.x+A*8,y:sh.y-8},{x:cx(100),y:FLOOR-92},
+      {x:cx(152),y:FLOOR-72+struggle},false);
+     glove(cx(156),FLOOR-74+struggle,14,L,-A);
+    }else{
+     gLeg({x:hip.x+A*6,y:hip.y-10},{x:cx(-66),y:FLOOR-48-struggle*0.4},
+      {x:cx(-146),y:FLOOR-34},false);
+     footAt(cx(-166),FLOOR-12,-A,L,true);
+     footAt(cx(-146),FLOOR-28,-A,L,true);
+     if(flat){ /* dropped: arms sprawled */
+      gArm(sh,{x:cx(84),y:FLOOR-70},{x:cx(52),y:FLOOR-108},true);
+      glove(cx(48),FLOOR-112,14,L,-A);
+      gArm({x:sh.x+A*8,y:sh.y-8},{x:cx(160),y:FLOOR-66},
+       {x:cx(196),y:FLOOR-40},false);
+      glove(cx(200),FLOOR-38,14,L,-A);
+     }else{ /* framing against the crossface */
+      gArm(sh,{x:cx(82),y:FLOOR-84},{x:cx(38),y:FLOOR-108+struggle},true);
+      glove(cx(32),FLOOR-110+struggle,14,L,-A);
+      gArm({x:sh.x+A*8,y:sh.y-10},{x:cx(98),y:FLOOR-100},
+       {x:cx(142),y:FLOOR-92-struggle},false);
+      glove(cx(146),FLOOR-94-struggle,14,L,-A);
+     }
+    }
+    drawHead(L,head.x,head.y,-A,s*0.94,p.down,now);
+    if(flat&&!reduced)for(var st2=0;st2<3;st2++){
+     var sa=now/420+st2*2.1;
+     ctx.fillStyle='#ffd23f';ctx.font='900 17px system-ui,sans-serif';
+     ctx.textAlign='center';
+     ctx.fillText('★',head.x+Math.cos(sa)*34,head.y-30+Math.sin(sa)*9);}
+    return;
    }
-   drawHead(L,shX+dir*12,shY-30,dir,s*0.94,0,now);
+   /* ---- TOP fighter ---- */
+   var pExt=p.punch>0.4?ext:0;
+   if(style===1){ /* inside guard: kneeling, posture tall */
+    var hipT={x:cx(-128),y:FLOOR-92+press};
+    var shT={x:cx(-104),y:FLOOR-186+press};
+    gLeg(hipT,{x:cx(-176),y:FLOOR-14},{x:cx(-224),y:FLOOR-10},true);
+    footAt(cx(-224),FLOOR-4,-A,L,true);
+    limb(hipT.x,hipT.y,shT.x,shT.y,P.chest+14,P.chest+4,near);
+    drawTattoo(L,cx(-96),FLOOR-150,A,s*0.6);
+    shorts(L,hipT.x,hipT.y+4,A,s*0.82,bw,12);
+    gLeg({x:hipT.x+A*10,y:hipT.y-6},{x:cx(-72),y:FLOOR-16},
+     {x:cx(-28),y:FLOOR-12},false);
+    footAt(cx(-28),FLOOR-6,A,L,true);
+    /* one hand posts on the bottom knee, other strikes/grips */
+    gArm(shT,{x:cx(-64),y:FLOOR-140},{x:cx(-38),y:FLOOR-122},true);
+    glove(cx(-34),FLOOR-120,14,L,A);
+    var gh={x:cx(-52+44*pExt),y:FLOOR-168+34*pExt};
+    gArm({x:shT.x+A*10,y:shT.y+6},{x:cx(-58),y:FLOOR-132},gh,false);
+    glove(gh.x+A*6,gh.y,15,L,A);
+    drawHead(L,cx(-88),FLOOR-216+press,A,s*0.94,0,now);
+    return;
+   }
+   if(style===2){ /* mount: astride the waist, sitting tall */
+    var hipM={x:cx(30),y:FLOOR-86+press};
+    var shM={x:cx(42),y:FLOOR-188+press};
+    gLeg(hipM,{x:cx(-34),y:FLOOR-18},{x:cx(-84),y:FLOOR-12},true);
+    footAt(cx(-84),FLOOR-6,-A,L,true);
+    limb(hipM.x,hipM.y,shM.x,shM.y,P.chest+14,P.chest+4,near);
+    drawTattoo(L,cx(52),FLOOR-152,A,s*0.6);
+    shorts(L,hipM.x,hipM.y+4,A,s*0.82,bw,16);
+    gLeg({x:hipM.x+A*12,y:hipM.y-4},{x:cx(104),y:FLOOR-20},
+     {x:cx(148),y:FLOOR-14},false);
+    footAt(cx(148),FLOOR-8,A,L,true);
+    /* post hand + hammerfist/elbow from height */
+    gArm(shM,{x:cx(86),y:FLOOR-140},{x:cx(118),y:FLOOR-104},true);
+    glove(cx(122),FLOOR-102,14,L,A);
+    if(p.strikeType==='gnpelbow'&&p.punch>0.4){
+     var eh={x:cx(66+52*pExt),y:FLOOR-196+64*pExt};
+     gArm({x:shM.x+A*10,y:shM.y+4},{x:cx(96),y:FLOOR-168+40*pExt},eh,false);
+     joint(eh.x,eh.y,11,near);glove(eh.x-A*20,eh.y-16,14,L,A);
+    }else{
+     var hh={x:cx(58+56*pExt),y:FLOOR-224+96*pExt};
+     gArm({x:shM.x+A*10,y:shM.y+4},{x:cx(88),y:FLOOR-186+44*pExt},hh,false);
+     glove(hh.x+A*6,hh.y,15,L,A);
+    }
+    drawHead(L,cx(58),FLOOR-218+press,A,s*0.94,0,now);
+    return;
+   }
+   if(style===3){ /* back control: chest to back, hooks in */
+    var hipB={x:cx(-6),y:FLOOR-72+press};
+    var shB={x:cx(74),y:FLOOR-104+press};
+    /* far hook around the waist */
+    gLeg(hipB,{x:cx(44),y:FLOOR-34},{x:cx(96),y:FLOOR-52},true);
+    footAt(cx(96),FLOOR-46,A,L,true);
+    limb(hipB.x,hipB.y,shB.x,shB.y,P.chest+14,P.chest+4,near);
+    shorts(L,hipB.x,hipB.y+4,A,s*0.82,bw,12);
+    /* near hook */
+    gLeg({x:hipB.x+A*10,y:hipB.y-8},{x:cx(62),y:FLOOR-24},
+     {x:cx(112),y:FLOOR-38},false);
+    footAt(cx(112),FLOOR-32,A,L,true);
+    /* seatbelt grip: one arm over the shoulder to the neck */
+    gArm(shB,{x:cx(118),y:FLOOR-84},{x:cx(152),y:FLOOR-52},true);
+    glove(cx(156),FLOOR-50,14,L,A);
+    gArm({x:shB.x+A*8,y:shB.y+8},{x:cx(104),y:FLOOR-66},
+     {x:cx(140),y:FLOOR-78+press},false);
+    glove(cx(144),FLOOR-80+press,14,L,A);
+    drawHead(L,cx(104),FLOOR-128+press,A,s*0.94,0,now);
+    return;
+   }
+   /* side control (style 0): cross-side, chest heavy */
+   var hipS={x:cx(-44),y:FLOOR-78+press};
+   var shS={x:cx(58),y:FLOOR-112+press};
+   gLeg(hipS,{x:cx(-108),y:FLOOR-16},{x:cx(-158),y:FLOOR-12},true);
+   footAt(cx(-158),FLOOR-6,-A,L,true);
+   limb(hipS.x,hipS.y,shS.x,shS.y,P.chest+16,P.chest+6,near);
+   drawTattoo(L,cx(30),FLOOR-118,A,s*0.58);
+   shorts(L,hipS.x,hipS.y+4,A,s*0.82,bw,12);
+   gLeg({x:hipS.x+A*12,y:hipS.y-4},{x:cx(28),y:FLOOR-18},
+    {x:cx(74),y:FLOOR-14},false);
+   footAt(cx(74),FLOOR-8,A,L,true);
+   /* crossface arm to the far side of the head, underhook arm */
+   gArm(shS,{x:cx(104),y:FLOOR-88},{x:cx(158),y:FLOOR-62},true);
+   glove(cx(162),FLOOR-60,14,L,A);
+   if(p.punch>0.4){
+    var kh={x:cx(84+34*pExt),y:FLOOR-150+52*pExt};
+    gArm({x:shS.x+A*8,y:shS.y+10},{x:cx(78),y:FLOOR-104},kh,false);
+    glove(kh.x+A*6,kh.y,15,L,A);
+   }else{
+    gArm({x:shS.x+A*8,y:shS.y+10},{x:cx(66),y:FLOOR-66},
+     {x:cx(104),y:FLOOR-48},false);
+    glove(cx(108),FLOOR-46,14,L,A);
+   }
+   drawHead(L,cx(90),FLOOR-140+press,A,s*0.94,0,now);
    return;
   }
   /* standing — V5 human skeleton. Bladed MMA stance: feet under
@@ -7525,13 +7663,19 @@ function actionReplayBetaPage(user,t){
    var tdTxt=e.kind==='takedown'
     ?({double:'DOUBLE LEG',single:'SINGLE LEG',trip:'CLINCH TRIP'}[takedownTypeFor(e,idx)]||'TAKEDOWN'):null;
   var pos=positionText(e);
-  caption.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> '+(label?'<b>'+label+'</b> ':'')+
-   (tdTxt?'<b style="color:#ffd23f">'+tdTxt+'</b> ':'')+
-   (stp?'<b style="color:#ffd23f">'+STRIKE_LABEL[stp]+
-    ((stp==='combo'||stp==='powercombo')?' ('+comboSeqFor(e,idx).map(function(m){return STRIKE_LABEL[m]||m;}).join(' → ')+')':'')+
-    '</b> ':'')+
-   (pos?'<span style="color:#9fd8ff">'+pos+'</span> — ':'');
-  caption.appendChild(document.createTextNode(e.text));
+  /* V7 captions stacked: meta row / position row / call text /
+     play-by-play — each owns its line, nothing overlaps or
+     collides on a phone screen */
+  var metaBits=['<b>R'+e.round+' '+e.clockFmt+'</b>'];
+  if(label)metaBits.push('<b>'+label+'</b>');
+  if(tdTxt)metaBits.push('<b style="color:#ffd23f">'+tdTxt+'</b>');
+  if(stp)metaBits.push('<b style="color:#ffd23f">'+STRIKE_LABEL[stp]+
+   ((stp==='combo'||stp==='powercombo')?' ('+comboSeqFor(e,idx).map(function(m){return STRIKE_LABEL[m]||m;}).join(' → ')+')':'')+'</b>');
+  caption.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:.35rem .7rem;align-items:baseline">'+
+   metaBits.join('')+'</div>'+
+   (pos?'<div style="color:#9fd8ff;font-weight:700;margin-top:.15rem">'+pos+'</div>':'')+
+   '<div style="margin-top:.15rem"></div>';
+  caption.lastChild.appendChild(document.createTextNode(e.text));
   var call=callFor(e,stp);
   if(call){var cd=document.createElement('div');
    cd.style.cssText='color:#ffd23f;font-weight:800;margin-top:.25rem';
@@ -7818,16 +7962,18 @@ function actionReplayBetaPage(user,t){
   drawParticles();
   /* position clarity chip */
   var posTxt=positionText(e);
-  if(posTxt)banner(posTxt,152,19,'#9fd8ff');
+  /* V7: chip lives at the bottom of the stage — it used to sit at
+     y152 directly under the chant banner and the two collided */
+  if(posTxt)banner(posTxt,FLOOR+64,18,'#9fd8ff');
   }
   ctx.restore();
   drawCornerBanners(now);
   /* broadcast overlay: name plates + chant banner */
   ctx.font='800 21px system-ui,sans-serif';
-  ctx.fillStyle='rgba(5,6,13,0.55)';rr(66,84,828,38,10);ctx.fill();
+  ctx.fillStyle='rgba(5,6,13,0.55)';rr(146,84,668,38,10);ctx.fill();
   ctx.fillStyle='rgba(255,255,255,0.94)';ctx.textAlign='left';
-  ctx.fillText(looks[0].name,84,110);
-  ctx.textAlign='right';ctx.fillText(looks[1].name,876,110);
+  ctx.fillText(looks[0].name,164,110);
+  ctx.textAlign='right';ctx.fillText(looks[1].name,796,110);
   ctx.fillStyle='#f5c542';ctx.textAlign='center';
   ctx.font='900 24px system-ui,sans-serif';ctx.fillText('VS',480,110);
   if(introStep>=4&&cerStep<0&&heatShown>=62){
