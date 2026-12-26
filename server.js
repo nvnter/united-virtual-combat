@@ -209,6 +209,12 @@ const GYM_LOGOS=['🥊','🤼','🧱','👻','⚙️','🔥','🐺','🦁','🐉
 const LOOK={skin:['#f2c79b','#e0aa72','#c07f4a','#8a5527','#5d3a1e'],hairStyle:['short','slick','afro','dreads','ponytail','mohawk','braid','bald'],
 hairColor:['#14141c','#3a2415','#7a4a21','#c9a227','#b03a2e','#2e5fb0','#e8e8e8'],kit:['#c8102e','#f5c542','#1450b4','#0a7a42','#6a1bb0','#111318','#e8e8e8','#ff6a00'],
 gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull','koi','tribal','barbed']};
+/* Player-facing color names — hex values stay in storage, players see words + swatches. */
+const LOOK_NAMES={skin:{'#f2c79b':'Light','#e0aa72':'Golden tan','#c07f4a':'Bronze','#8a5527':'Brown','#5d3a1e':'Deep brown'},
+hairColor:{'#14141c':'Jet black','#3a2415':'Dark brown','#7a4a21':'Chestnut','#c9a227':'Blonde','#b03a2e':'Red','#2e5fb0':'Blue','#e8e8e8':'Silver'},
+kit:{'#c8102e':'Red','#f5c542':'Gold','#1450b4':'Blue','#0a7a42':'Green','#6a1bb0':'Purple','#111318':'Black','#e8e8e8':'White','#ff6a00':'Orange'},
+gloves:{'#c8102e':'Red','#111318':'Black','#1450b4':'Blue','#f5c542':'Gold'}};
+function lookSwatches(name,current){const vals=LOOK[name];return `<div class="swatches" role="radiogroup" aria-label="${name}">${vals.map(v=>`<label class="swatch" title="${LOOK_NAMES[name][v]||v}"><input type="radio" name="${name}" value="${v}" ${v===current?'checked':''}><i style="background:${v}"></i><span>${LOOK_NAMES[name][v]||v}</span></label>`).join('')}</div>`;}
 
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
@@ -4263,7 +4269,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-swipe-card-fxp-bets';
+const SITE_VERSION='2026-12-26-color-names-swatches';
 const MANUAL_UPDATED='December 26, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -4273,6 +4279,15 @@ const MANUAL_UPDATED='December 26, 2026';
    main stretched wider, name/division ran together inline, and the fixed
    bottom nav sat over content. */
 const MOBILE_CSS=`<style>
+.swatches{display:flex;flex-wrap:wrap;gap:.6rem;margin:.35rem 0 1rem}
+.swatch{position:relative;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:.3rem;width:4.2rem;text-align:center}
+.swatch input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0}
+.swatch i{display:block;width:2.75rem;height:2.75rem;border-radius:50%;border:2px solid rgba(255,255,255,.35);box-shadow:inset 0 -8px 13px rgba(0,0,0,.35),0 6px 14px rgba(0,0,0,.45);transition:.15s}
+.swatch span{font-size:.78rem;line-height:1.15;opacity:.85}
+.swatch:hover i{transform:scale(1.08)}
+.swatch input:checked+i{border-color:#f5c542;transform:scale(1.1);box-shadow:0 0 0 4px rgba(245,197,66,.35)}
+.swatch input:checked~span{color:#f5c542;font-weight:800;opacity:1}
+.swatch input:focus-visible+i{outline:3px solid #f5c542;outline-offset:2px}
 html,body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 body{width:100%}
 *,*:before,*:after{box-sizing:border-box}
@@ -10230,7 +10245,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const attrInputs=Object.entries(ATTRS).map(([g,list])=>`<fieldset><legend>${g}</legend>${list.map(a=>`
      <div class="stepper-row"><span>${a}</span><div class="stepper"><button type="button" data-step="-1">−</button>
      <input name="attr_${a}" value="30" min="10" max="60" readonly><button type="button" data-step="1">+</button></div></div>`).join('')}</fieldset>`).join('');
-   const swatches=(name,vals)=>vals.map(v=>`<label class="swatch"><input type="radio" name="${name}" value="${v}" ${v===vals[0]?'checked':''}><i style="background:${v}"></i></label>`).join('');
    return send(res,200,layout('Create Fighter',user,`<div class="card hero-card"><p class="eyebrow">Fighter creation · Discord @${esc(user.discord)} synced</p>
    <h1>Create your fighter</h1><div class="wizard-steps"><span class="on">1 Identity</span><span class="on">2 Frame</span><span class="on">3 Fighter Studio</span><span class="on">4 Attributes</span><span>5 Sign</span></div><p class="lead">One account, one active fighter. You start at The Local Gym, Regional circuit.</p>
    <form method="post" id="wizard" class="form">
@@ -10244,12 +10258,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="stepper-row"><span>Fight weight (lb)</span><div class="stepper"><button type="button" data-step="-1">−</button><input name="weight" id="weight" value="155" readonly><button type="button" data-step="1">+</button></div></div>
    <p class="muted" id="frame-note">Realistic class limits enforced. Taller/longer helps range, costs footwork and gas. Heavier helps power, costs speed.</p>
    <h3>🎨 Fighter Studio</h3>
-   <label>Skin tone</label><div class="swatches">${swatches('skin',LOOK.skin)}</div>
-   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(h=>`<option>${h}</option>`).join('')}</select></label>
-   <label>Hair color</label><div class="swatches">${swatches('hairColor',LOOK.hairColor)}</div>
-   <label>Kit color</label><div class="swatches">${swatches('kit',LOOK.kit)}</div>
-   <label>Gloves</label><div class="swatches">${swatches('gloves',LOOK.gloves)}</div>
-   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(t=>`<option>${t}</option>`).join('')}</select></label>
+   <label>Skin tone</label>${lookSwatches('skin',LOOK.skin[0])}
+   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(h=>`<option value="${h}">${h[0].toUpperCase()+h.slice(1)}</option>`).join('')}</select></label>
+   <label>Hair color</label>${lookSwatches('hairColor',LOOK.hairColor[0])}
+   <label>Kit color</label>${lookSwatches('kit',LOOK.kit[0])}
+   <label>Gloves</label>${lookSwatches('gloves',LOOK.gloves[0])}
+   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(t=>`<option value="${t}">${t==='none'?'None':t[0].toUpperCase()+t.slice(1)}</option>`).join('')}</select></label>
    </div><div class="studio"><canvas id="pixelCanvas" width="224" height="304"></canvas><p class="muted">Premium 2D pixel fighter · live preview</p>
    <h3>Attributes <span class="muted">(25 · <span id="points-left">60</span> points to allocate)</span></h3>
    <p class="muted">Base 30 everywhere. Spend 60 points, max 60 per attribute at creation. Archetype boosts apply on top. Cap 99 career.</p>
@@ -10395,12 +10409,12 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <p>Invites credited: <b>${user.invites||f.invites||0}</b>${user.referredBy?' · You were invited by @'+esc(user.referredBy):''}</p>
    </div></details>
    <details class="dash-fold"><summary>🎨 Studio + style</summary><form method="post" action="/style-reset" class="card"><h3>🔄 Free Style Reset (1 per career)</h3><p class="muted">${f.styleResetUsed?'Already used this career.':'Change archetype once free. Attributes rebalanced to new style, record/purse/Fans kept.'}</p><label>New style<select name="style">${Object.keys(ARCH).map(a=>`<option ${a===f.style?'selected':''}>${a}</option>`).join('')}</select></label><button class="btn" ${f.styleResetUsed?'disabled':''}>Use free reset</button></form><form method="post" action="/edit-look" class="card" id="studio"><h3>🎨 Fighter Studio — edit look</h3><p class="muted">Current: ${esc(f.look?.tattoo||'none')} tattoo, ${esc(f.look?.hairStyle||'short')} hair. Changes save to your fighter everywhere.</p>
-   <label>Skin tone<select name="skin">${LOOK.skin.map(v=>`<option ${f.look?.skin===v?'selected':''}>${v}</option>`).join('')}</select></label>
-   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(v=>`<option ${f.look?.hairStyle===v?'selected':''}>${v}</option>`).join('')}</select></label>
-   <label>Hair color<select name="hairColor">${LOOK.hairColor.map(v=>`<option ${f.look?.hairColor===v?'selected':''}>${v}</option>`).join('')}</select></label>
-   <label>Kit<select name="kit">${LOOK.kit.map(v=>`<option ${f.look?.kit===v?'selected':''}>${v}</option>`).join('')}</select></label>
-   <label>Gloves<select name="gloves">${LOOK.gloves.map(v=>`<option ${f.look?.gloves===v?'selected':''}>${v}</option>`).join('')}</select></label>
-   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(v=>`<option ${f.look?.tattoo===v?'selected':''}>${v}</option>`).join('')}</select></label>
+   <label>Skin tone</label>${lookSwatches('skin',f.look?.skin||LOOK.skin[0])}
+   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(v=>`<option value="${v}" ${f.look?.hairStyle===v?'selected':''}>${v[0].toUpperCase()+v.slice(1)}</option>`).join('')}</select></label>
+   <label>Hair color</label>${lookSwatches('hairColor',f.look?.hairColor||LOOK.hairColor[0])}
+   <label>Kit color</label>${lookSwatches('kit',f.look?.kit||LOOK.kit[0])}
+   <label>Gloves</label>${lookSwatches('gloves',f.look?.gloves||LOOK.gloves[0])}
+   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(v=>`<option value="${v}" ${f.look?.tattoo===v?'selected':''}>${v==='none'?'None':v[0].toUpperCase()+v.slice(1)}</option>`).join('')}</select></label>
    <label>Build<select name="build">${BUILDS.map(v=>`<option ${normalizeBuild(f.build)===v?'selected':''}>${v}</option>`).join('')}</select></label>
    <button class="btn small">Save look</button></form></details>
    <details class="dash-fold"><summary>⚠️ Retirement</summary><div class="card danger"><h3>Retirement</h3><p class="muted">Retire this fighter, preserve legacy, remake next-gen on same Discord. Gym ownership protected unless delegated.</p>
