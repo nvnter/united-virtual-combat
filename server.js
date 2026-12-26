@@ -372,24 +372,40 @@ function studioPreviewHtml(division){
  function cyl(a,b,r1,r2,col,alpha){var seg=10,axis=sub(b,a),up=Math.abs(norm(axis)[1])>.92?[1,0,0]:[0,1,0],x=norm(cross(up,axis)),z=norm(cross(axis,x));for(var i=0;i<seg;i++){var t0=i/seg*6.283,t1=(i+1)/seg*6.283,d0=add(scl(x,Math.cos(t0)),scl(z,Math.sin(t0))),d1=add(scl(x,Math.cos(t1)),scl(z,Math.sin(t1))),n=norm(add(d0,d1));tri(add(a,scl(d0,r1)),add(b,scl(d0,r2)),add(b,scl(d1,r2)),n,col,alpha);tri(add(a,scl(d0,r1)),add(b,scl(d1,r2)),add(a,scl(d1,r1)),n,col,alpha);}}
  function ell(c,rx,ry,rz,col,alpha){var seg=14,rings=9;for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;for(var j=0;j<seg;j++){var t0=j/seg*6.283,t1=(j+1)/seg*6.283;function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];return{pos:[c[0]+d[0]*rx,c[1]+d[1]*ry,c[2]+d[2]*rz],n:norm([d[0]/rx,d[1]/ry,d[2]/rz])};}var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
  function buildAttachments(L){
-  attVerts=[];var hair=hex(L.hairColor),hairL=shade(hair,1.3),accent=hex((ACCENTS[L.kit]||{}).accent||'#f5c542'),head=[0,1.76,0],hs=L.hairStyle;
+  attVerts=[];var hair=hex(L.hairColor),hairL=shade(hair,1.25),accent=hex((ACCENTS[L.kit]||{}).accent||'#f5c542'),hs=L.hairStyle;
   cyl([0,-0.035,0],[0,0.005,0],1.02,1.02,[0.08,0.09,0.14],1);cyl([0,0.006,0],[0,0.014,0],0.72,0.72,[0.13,0.14,0.2],1);
-  if(hs==='mohawk'){for(var mk=0;mk<5;mk++)box(0.08-mk*0.045,1.98+Math.sin(mk/4*Math.PI)*0.045,0,0.055,0.19,0.04,mk%2?hair:hairL);}
-  else if(hs==='afro'||hs==='curly'){var cr=hs==='afro'?0.09:0.062,nb=hs==='afro'?15:12;for(var ci=0;ci<nb;ci++){var ca=ci/nb*6.283;ell(add(head,[Math.cos(ca)*0.085-0.02,0.1+Math.sin(ci*2.3)*0.045,Math.sin(ca)*0.09]),cr,cr,cr,ci%3?hair:hairL);}ell(add(head,[-0.02,0.17,0]),cr*1.15,cr*1.15,cr*1.15,hair);}
-  else if(hs==='spiky'){for(var sk=0;sk<7;sk++){var sx=-0.09+sk*0.03;cyl(add(head,[sx,0.13,(sk%3-1)*0.05]),add(head,[sx*1.3,0.29,(sk%3-1)*0.07]),0.034,0.006,hair);}}
-  else if(hs==='topknot'){ell(add(head,[-0.02,0.23,0]),0.07,0.07,0.07,hair);cyl(add(head,[-0.02,0.15,0]),add(head,[-0.02,0.19,0]),0.048,0.048,accent);}
-  else if(hs==='ponytail'||hs==='braid'){ell(add(head,[-0.12,0.1,0]),0.042,0.042,0.042,accent);if(hs==='ponytail')cyl(add(head,[-0.13,0.09,0]),add(head,[-0.21,-0.4,0]),0.056,0.028,hair);else for(var br=0;br<6;br++)ell(add(head,[-0.14-(br%2)*0.025,0.05-br*0.078,(br%2?0.025:-0.025)]),0.046,0.046,0.046,hair);}
-  else if(hs==='dreads'){for(var dr=0;dr<9;dr++){var da=dr/9*6.283,dx=Math.cos(da)*0.1-0.03,dz=Math.sin(da)*0.1;if(dx>0.07)continue;cyl(add(head,[dx,0.08,dz]),add(head,[dx*1.15,-0.32-(dr%3)*0.05,dz*1.15]),0.027,0.018,hair);ell(add(head,[dx*1.15,-0.32-(dr%3)*0.05,dz*1.15]),0.025,0.025,0.025,accent);}}
-  else if(hs==='long'||hs==='mullet'){ell(add(head,[-0.13,-0.13,0]),0.075,0.32,0.12,hair);ell(add(head,[-0.04,-0.15,0.12]),0.085,0.28,0.048,hair);ell(add(head,[-0.04,-0.15,-0.12]),0.085,0.28,0.048,hair);}
-  else if(hs==='cornrows'){for(var co=-2;co<=2;co++)box(-0.01,1.9,co*0.045,0.2,0.035,0.022,co%2?hair:hairL);}
-  else if(hs==='waves'){for(var wv=-1;wv<=1;wv++)box(0.02,1.9,wv*0.055,0.18,0.03,0.035,wv?hair:hairL);}
-  else if(hs==='slick'||hs==='undercut'||hs==='fade'){ell([-0.015,1.865,0],0.125,0.075,0.115,hair);}
+  /* Fitted to the measured GLB head: centre x -0.02, face front
+     x 0.08-0.11, back x -0.14, half-width z 0.10, crown y 1.90.
+     Hair is a close cap shell intersecting the scalp, never blobs
+     floating off it. */
+  function cap(rx,ry,rz,cy){ell([-0.025,cy||1.825,0],rx||0.115,ry||0.085,rz||0.105,hair);}
+  if(hs==='mohawk'){cap(0.11,0.07,0.1,1.815);for(var mk=0;mk<6;mk++){var mx=0.055-mk*0.032;box(mx,1.93+Math.sin(mk/5*Math.PI)*0.02,0,0.036,0.13,0.026,mk%2?hair:hairL);}}
+  else if(hs==='afro'||hs==='curly'){var big=hs==='afro';cap(big?0.125:0.118,big?0.1:0.09,big?0.118:0.11,big?1.835:1.83);
+   var cr=big?0.037:0.028,nb=big?22:18;
+   for(var ci=0;ci<nb;ci++){var ca=ci/nb*6.283,rr=0.62+0.38*Math.sin(ci*2.7)*Math.sin(ci*2.7);
+    ell([-0.025+Math.cos(ca)*0.1*rr,1.845+Math.abs(Math.sin(ci*1.9))*0.055,Math.sin(ca)*0.098*rr],cr,cr*0.9,cr,ci%3?hair:hairL);}}
+  else if(hs==='spiky'){cap();for(var sk=0;sk<7;sk++){var sx=0.05-sk*0.028;cyl([sx,1.875,(sk%3-1)*0.042],[sx-0.015,1.985,(sk%3-1)*0.055],0.023,0.005,sk%2?hair:hairL);}}
+  else if(hs==='topknot'){cap(0.112,0.075,0.102,1.82);ell([-0.045,1.935,0],0.046,0.046,0.046,hair);cyl([-0.045,1.885,0],[-0.045,1.91,0],0.034,0.034,accent);}
+  else if(hs==='ponytail'||hs==='braid'){cap();ell([-0.125,1.855,0],0.032,0.032,0.032,accent);
+   if(hs==='ponytail')cyl([-0.13,1.85,0],[-0.165,1.47,0],0.037,0.02,hair);
+   else for(var br=0;br<6;br++)ell([-0.135-(br%2)*0.012,1.82-br*0.062,(br%2?0.016:-0.016)],0.032,0.036,0.032,br%2?hair:hairL);}
+  else if(hs==='dreads'){cap(0.118,0.088,0.108,1.83);
+   for(var dr=0;dr<11;dr++){var da=dr/11*6.283,dx=-0.025+Math.cos(da)*0.1,dz=Math.sin(da)*0.1;if(dx>0.055)continue;
+    cyl([dx,1.84,dz],[dx*1.08,1.5-(dr%3)*0.035,dz*1.08],0.017,0.013,hair);ell([dx*1.08,1.5-(dr%3)*0.035,dz*1.08],0.016,0.016,0.016,accent);}}
+  else if(hs==='long'||hs==='mullet'){cap();ell([-0.115,1.62,0],0.042,0.27,0.098,hair);
+   if(hs==='long'){ell([-0.03,1.63,0.098],0.075,0.24,0.03,hair);ell([-0.03,1.63,-0.098],0.075,0.24,0.03,hair);}}
+  else if(hs==='cornrows'){cap(0.112,0.078,0.103,1.82);for(var co=-2;co<=2;co++)box(-0.025,1.9-Math.abs(co)*0.012,co*0.04,0.19,0.024,0.02,co%2?hair:hairL);}
+  else if(hs==='waves'){cap(0.113,0.072,0.104,1.818);for(var wv=-1;wv<=1;wv++)box(-0.01,1.888-Math.abs(wv)*0.01,wv*0.05,0.16,0.02,0.032,wv?hair:hairL);}
+  else if(hs==='slick'||hs==='undercut'||hs==='fade'){cap(0.112,0.076,0.102,1.82);}
+  /* Beard hugs the jaw: centre sits inside the head so lips/nose
+     (front x 0.082 / 0.11) poke through, only a shell shows. */
   var fh=L.facialHair;
-  if(fh==='stubble')ell([0.055,1.645,0],0.085,0.095,0.1,hair,0.42);
-  else if(fh==='goatee'){ell([0.105,1.625,0],0.055,0.085,0.055,hair);box(0.135,1.69,0,0.035,0.028,0.1,hair);}
-  else if(fh==='mustache')box(0.14,1.69,0,0.04,0.032,0.13,hair);
-  else if(fh==='short'){ell([0.045,1.64,0],0.095,0.105,0.11,hair,0.92);box(0.135,1.69,0,0.035,0.028,0.11,hair);}
-  else if(fh==='full'){ell([0.04,1.61,0],0.105,0.15,0.12,hair);box(0.135,1.69,0,0.04,0.032,0.12,hair);ell([-0.01,1.66,0.105],0.075,0.12,0.045,hair);ell([-0.01,1.66,-0.105],0.075,0.12,0.045,hair);}
+  if(fh==='stubble')ell([0,1.645,0],0.08,0.055,0.082,hair,0.38);
+  else if(fh==='goatee'){ell([0.03,1.615,0],0.05,0.052,0.04,hair);box(0.075,1.678,0,0.03,0.02,0.075,hair);}
+  else if(fh==='mustache')box(0.075,1.678,0,0.03,0.022,0.085,hair);
+  else if(fh==='short'){ell([-0.005,1.635,0],0.088,0.07,0.092,hair,0.95);box(0.075,1.678,0,0.03,0.02,0.08,hair);}
+  else if(fh==='full'){ell([-0.01,1.605,0],0.092,0.105,0.098,hair);box(0.075,1.678,0,0.03,0.022,0.082,hair);
+   ell([-0.02,1.66,0.088],0.06,0.09,0.032,hair);ell([-0.02,1.66,-0.088],0.06,0.09,0.032,hair);}
  }
  function tattooTexture(t){
   var key=t.design+'|'+t.color+'|'+(t.mirror?1:0);if(texCache[key])return texCache[key];
@@ -421,25 +437,48 @@ function studioPreviewHtml(division){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   texCache[key]=tex;return tex;}
  function placementFrame(name){
-  var F={chest:{c:[0.255,1.39,0],n:[1,0,0],up:[0,1,0],w:0.37,h:0.37},
-   back:{c:[-0.255,1.39,0],n:[-1,0,0],up:[0,1,0],w:0.37,h:0.37},
-   neck:{c:[0.145,1.64,0],n:[1,0,0],up:[0,1,0],w:0.17,h:0.17},
-   leftShoulder:{c:[0.08,1.53,0.28],n:[0.35,0.18,0.92],up:[-0.1,1,-0.2],w:0.22,h:0.24},
-   rightShoulder:{c:[0.08,1.53,-0.28],n:[0.35,0.18,-0.92],up:[-0.1,1,0.2],w:0.22,h:0.24},
-   leftArm:{c:[0.1,1.38,0.32],n:[0.3,0,0.95],up:[-0.15,1,-0.25],w:0.2,h:0.31},
-   rightArm:{c:[0.1,1.38,-0.32],n:[0.3,0,-0.95],up:[-0.15,1,0.25],w:0.2,h:0.31},
-   leftForearm:{c:[0.16,1.38,0.28],n:[0.45,0,0.89],up:[-0.5,1,-0.2],w:0.17,h:0.27},
-   rightForearm:{c:[0.16,1.38,-0.28],n:[0.45,0,-0.89],up:[-0.5,1,0.2],w:0.17,h:0.27}};
+  /* Centres sit just inside the measured GLB surface (chest front
+     x 0.09, back x -0.21, arms z 0.28-0.38); buildTattoos snaps
+     every grid vertex onto the mesh so nothing floats. */
+  var F={chest:{c:[0.05,1.34,0],n:[1,0,0],up:[0,1,0],w:0.24,h:0.26},
+   back:{c:[-0.17,1.36,0],n:[-1,0,0],up:[0,1,0],w:0.28,h:0.28},
+   neck:{c:[0.02,1.615,0],n:[1,0,0],up:[0,1,0],w:0.13,h:0.13},
+   leftShoulder:{c:[-0.01,1.48,0.2],n:[0.25,0.35,0.9],up:[-0.1,1,-0.2],w:0.13,h:0.13},
+   rightShoulder:{c:[-0.01,1.48,-0.2],n:[0.25,0.35,-0.9],up:[-0.1,1,0.2],w:0.13,h:0.13},
+   leftArm:{c:[-0.01,1.35,0.27],n:[0.2,0,0.98],up:[-0.15,1,-0.25],w:0.13,h:0.18},
+   rightArm:{c:[-0.01,1.35,-0.27],n:[0.2,0,-0.98],up:[-0.15,1,0.25],w:0.13,h:0.18},
+   leftForearm:{c:[0.07,1.36,0.26],n:[0.45,0,0.89],up:[0.7,0.6,-0.45],w:0.11,h:0.18},
+   rightForearm:{c:[0.07,1.36,-0.26],n:[0.45,0,-0.89],up:[0.7,0.6,0.45],w:0.11,h:0.18}};
   return F[name]||F.chest;}
  function buildTattoos(L){
   tatSlots=L.tattoos.map(function(t){
    var f=placementFrame(t.placement),n=norm(f.n),tan=norm(cross(f.up,n)),up=norm(cross(n,tan));
    var rot=(t.rotation||0)*Math.PI/180,cr=Math.cos(rot),sr=Math.sin(rot);
    var tan2=add(scl(tan,cr),scl(up,sr)),up2=add(scl(up,cr),scl(tan,-sr));
-   var w=f.w*t.scale*(t.design==='sleeve'?1.25:1),h=f.h*t.scale*(t.design==='sleeve'?1.45:1);
-   var c=add(f.c,scl(n,0.016)),verts=[];
-   var corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(function(q){return add(add(c,scl(tan2,q[0]*w/2)),scl(up2,q[1]*h/2));});
-   var uvs=[[0,0],[1,0],[1,1],[0,1]];[0,1,2,0,2,3].forEach(function(idx){var p=corners[idx];verts.push(p[0],p[1],p[2],n[0],n[1],n[2],1,1,1,0.94,uvs[idx][0],uvs[idx][1]);});
+   var w=f.w*t.scale*(t.design==='sleeve'?1.2:1),h=f.h*t.scale*(t.design==='sleeve'?1.4:1);
+   /* Curved decal: 8x8 grid, each vertex snapped along the normal
+      onto the nearest GLB surface point, lifted 6mm off the skin. */
+   var seg=8,cell=Math.max(w,h)/seg*0.95,grid=[];
+   for(var gy=0;gy<=seg;gy++){grid.push([]);
+    for(var gx=0;gx<=seg;gx++){
+     var p=add(add(f.c,scl(tan2,(gx/seg-0.5)*w)),scl(up2,(gy/seg-0.5)*h));
+     var best=null,bestScore=-9;
+     if(model){var pos=model.pos;
+      for(var i=0;i<model.nv;i++){
+       var vx=pos[i*3]-p[0],vy=pos[i*3+1]-p[1],vz=pos[i*3+2]-p[2];
+       if(Math.hypot(pos[i*3]-0.22,pos[i*3+1]-1.47,Math.abs(pos[i*3+2])-0.18)<0.17)continue;
+       var dn=vx*n[0]+vy*n[1]+vz*n[2];
+       if(dn<-0.06||dn>0.13)continue;
+       var dt=vx*tan2[0]+vy*tan2[1]+vz*tan2[2];
+       if(dt>cell||dt<-cell)continue;
+       var du=vx*up2[0]+vy*up2[1]+vz*up2[2];
+       if(du>cell||du<-cell)continue;
+       var score=dn-0.6*Math.sqrt(dt*dt+du*du);if(best===null||score>bestScore){best=dn;bestScore=score;}}}
+     grid[gy].push(add(p,scl(n,(best===null?0.045:best)+0.006)));}}
+   var verts=[];
+   function gv(gx,gy){var p=grid[gy][gx];verts.push(p[0],p[1],p[2],n[0],n[1],n[2],1,1,1,0.94,gx/seg,gy/seg);}
+   for(var qy=0;qy<seg;qy++)for(var qx=0;qx<seg;qx++){
+    gv(qx,qy);gv(qx+1,qy);gv(qx+1,qy+1);gv(qx,qy);gv(qx+1,qy+1);gv(qx,qy+1);}
    return{tex:tattooTexture(t),verts:verts};});}
  function updateColors(L){
   if(!model)return;var skin=hex(L.skin),kit=hex(L.kit),accent=hex((ACCENTS[L.kit]||{}).accent||'#f5c542'),gloves=hex(L.gloves);
@@ -487,7 +526,7 @@ function studioPreviewHtml(division){
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idxBuf);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,diffuse);gl.uniform1i(U.tex,0);gl.uniform1f(U.useTex,2);
   gl.drawElements(gl.TRIANGLES,model.idx.length,gl.UNSIGNED_SHORT,0);
   gl.depthMask(false);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-2);
-  tatSlots.forEach(function(slot){gl.bindBuffer(gl.ARRAY_BUFFER,tatBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(slot.verts),gl.DYNAMIC_DRAW);bindAttribs();gl.bindTexture(gl.TEXTURE_2D,slot.tex);gl.uniform1f(U.useTex,1);gl.drawArrays(gl.TRIANGLES,0,6);});
+  tatSlots.forEach(function(slot){gl.bindBuffer(gl.ARRAY_BUFFER,tatBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(slot.verts),gl.DYNAMIC_DRAW);bindAttribs();gl.bindTexture(gl.TEXTURE_2D,slot.tex);gl.uniform1f(U.useTex,1);gl.drawArrays(gl.TRIANGLES,0,slot.verts.length/12);});
   gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthMask(true);}
  syncOutputs();loadModel();requestAnimationFrame(frame);
  })();</script></div>`;}
@@ -4641,7 +4680,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-3d-play-fix';
+const SITE_VERSION='2026-12-26-studio-fit-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8043,7 +8082,7 @@ function threeDBetaPage(user,t){
     bx(add(head,[0.09-mk*0.05,0.19+Math.sin(mk/4*Math.PI)*0.05,0]),
        0.055,0.17,0.035,mk%2?hair:hairL);}
   else if(hs==='afro'||hs==='curly'){
-   var cr=hs==='afro'?0.085:0.058,nb=hs==='afro'?14:11;
+   var cr=hs==='afro'?0.04:0.03,nb=hs==='afro'?20:16;
    for(var ci2=0;ci2<nb;ci2++){var ca=ci2/nb*Math.PI*2;
     ball(add(head,[Math.cos(ca)*0.085-0.02,0.1+Math.sin(ci2*2.3)*0.045,
                    Math.sin(ca)*0.09]),cr,ci2%3?hair:hairL,1);}
@@ -8632,16 +8671,16 @@ function threeDBetaPage(user,t){
    return[P.x+(p[0]*c+p[2]*s)*FS,p[1]*FS,P.z+(-p[0]*s+p[2]*c)*FS];}
   function ell(p,rx,ry,rz,col,alpha){ellipsoid(T(p),rx*FS,ry*FS,rz*FS,col,-P.yaw,alpha);}
   function bx(p,sx,sy,sz,col){var q=T(p);box(q[0],q[1],q[2],sx*FS,sy*FS,sz*FS,col,-P.yaw);}
-  if(fh==='stubble')ell(add(head,[0.045,-0.115,0]),0.08,0.09,0.095,hair,0.42);
-  else if(fh==='goatee'){ell(add(head,[0.095,-0.135,0]),0.052,0.08,0.052,hair);
-   bx(add(head,[0.125,-0.07,0]),0.035,0.028,0.1,hair);}
-  else if(fh==='mustache')bx(add(head,[0.13,-0.07,0]),0.04,0.032,0.13,hair);
-  else if(fh==='short'){ell(add(head,[0.035,-0.12,0]),0.09,0.1,0.105,hair,0.92);
-   bx(add(head,[0.125,-0.07,0]),0.035,0.028,0.11,hair);}
-  else if(fh==='full'){ell(add(head,[0.03,-0.15,0]),0.1,0.145,0.115,hair);
-   bx(add(head,[0.125,-0.07,0]),0.04,0.032,0.12,hair);
-   ell(add(head,[-0.02,-0.1,0.1]),0.07,0.115,0.045,hair);
-   ell(add(head,[-0.02,-0.1,-0.1]),0.07,0.115,0.045,hair);}}
+  if(fh==='stubble')ell(add(head,[0.01,-0.12,0]),0.07,0.055,0.075,hair,0.38);
+  else if(fh==='goatee'){ell(add(head,[0.04,-0.145,0]),0.045,0.052,0.04,hair);
+   bx(add(head,[0.085,-0.085,0]),0.03,0.02,0.075,hair);}
+  else if(fh==='mustache')bx(add(head,[0.085,-0.085,0]),0.03,0.022,0.085,hair);
+  else if(fh==='short'){ell(add(head,[0.005,-0.13,0]),0.08,0.07,0.085,hair,0.95);
+   bx(add(head,[0.085,-0.085,0]),0.03,0.02,0.08,hair);}
+  else if(fh==='full'){ell(add(head,[0,-0.16,0]),0.085,0.105,0.09,hair);
+   bx(add(head,[0.085,-0.085,0]),0.03,0.022,0.082,hair);
+   ell(add(head,[-0.02,-0.1,0.082]),0.055,0.09,0.03,hair);
+   ell(add(head,[-0.02,-0.1,-0.082]),0.055,0.09,0.03,hair);}}
  function buildHairAttach(look,pose){
   /* distinctive Studio hair on the GLB head; short/buzz/bald
      use the baked hair tinted to the Studio color */
@@ -8661,18 +8700,18 @@ function threeDBetaPage(user,t){
    box(q[0],q[1],q[2],sx*FS,sy*FS,sz*FS,col,-P.yaw);}
   function limb(a,b,r1,r2,col){cylBetween(T(a),T(b),r1*FS,r2*FS,col,10);}
   if(hs==='mohawk'){for(var mk=0;mk<5;mk++)
-    bx(add(head,[0.09-mk*0.05,0.20+Math.sin(mk/4*Math.PI)*0.05,0]),
-       0.055,0.18,0.035,mk%2?hair:hairL);}
+    bx(add(head,[0.07-mk*0.04,0.17+Math.sin(mk/4*Math.PI)*0.03,0]),
+       0.04,0.13,0.026,mk%2?hair:hairL);}
   else if(hs==='afro'||hs==='curly'){
    var cr=hs==='afro'?0.085:0.058,nb=hs==='afro'?14:11;
    for(var ci=0;ci<nb;ci++){var ca=ci/nb*Math.PI*2;
-    ball(add(head,[Math.cos(ca)*0.085-0.02,0.10+Math.sin(ci*2.3)*0.045,
-                   Math.sin(ca)*0.09]),cr,ci%3?hair:hairL);}
-   ball(add(head,[-0.02,0.16,0]),cr*1.15,hair);}
+    ball(add(head,[Math.cos(ca)*0.075-0.02,0.085+Math.abs(Math.sin(ci*1.9))*0.05,
+                   Math.sin(ca)*0.078]),cr,ci%3?hair:hairL);}
+   ball(add(head,[-0.02,0.14,0]),cr*1.1,hair);}
   else if(hs==='spiky'){for(var sk=0;sk<7;sk++){var sx=-0.09+sk*0.03;
     limb(add(head,[sx,0.13,(sk%3-1)*0.05]),
          add(head,[sx*1.3,0.28,(sk%3-1)*0.07]),0.032,0.006,hair);}}
-  else if(hs==='topknot'){ball(add(head,[-0.02,0.22,0]),0.065,hair);
+  else if(hs==='topknot'){ball(add(head,[-0.04,0.19,0]),0.046,hair);
    limb(add(head,[-0.02,0.15,0]),add(head,[-0.02,0.18,0]),
         0.045,0.045,accent);}
   else if(hs==='ponytail'||hs==='braid'){
@@ -8750,13 +8789,13 @@ function threeDBetaPage(user,t){
            pose.z+(-p[0]*s+p[2]*c)*1.16];}
    tatSlots.forEach(function(t,ti){
     if(t.design==='sleeve')return;
-    var ctr,hw=0.17,hh=0.19,side=/right/.test(t.placement)?1:0,sgn=side?-1:1;
-    if(t.placement==='back')ctr=add(shoC,[-0.2,-0.04,0]);
-    else if(t.placement==='neck'){ctr=add(pose.head,[0.1,-0.13,0]);hw=0.08;hh=0.08;}
+    var ctr,hw=0.14,hh=0.15,side=/right/.test(t.placement)?1:0,sgn=side?-1:1;
+    if(t.placement==='back')ctr=add(shoC,[-0.155,-0.04,0]);
+    else if(t.placement==='neck'){ctr=add(pose.head,[0.07,-0.14,0]);hw=0.065;hh=0.065;}
     else if(/Shoulder/.test(t.placement)){ctr=add(pose.sho[side],[0,0,sgn*0.09]);hw=0.1;hh=0.11;}
     else if(/Forearm/.test(t.placement)){ctr=scl(add(pose.elbow[side],pose.wrist[side]),0.5);ctr=add(ctr,[0,0,sgn*0.08]);hw=0.075;hh=0.13;}
     else if(/Arm/.test(t.placement)){ctr=scl(add(pose.sho[side],pose.elbow[side]),0.5);ctr=add(ctr,[0,0,sgn*0.1]);hw=0.09;hh=0.15;}
-    else ctr=add(shoC,[0.2,-0.04,0]);
+    else ctr=add(shoC,[0.125,-0.04,0]);
     hw*=(t.scale||1);hh*=(t.scale||1);
     var rot=(t.rotation||0)*Math.PI/180,cr=Math.cos(rot),sr=Math.sin(rot);
     var tan=[0,0,1],tan2=add(scl(tan,cr),scl(up,sr)),up2=add(scl(up,cr),scl(tan,-sr));
