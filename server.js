@@ -4268,7 +4268,8 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-countdown-hms';
+const SITE_VERSION='2026-12-26-awards-cancelled';
+/* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
 const fmtCountdownSec=s=>fmtCountdownMs(Math.max(0,s)*1000);
@@ -4589,7 +4590,7 @@ function layout(title,user,body){
     bars) and Callouts stays reachable from UVC Hub; the moment the
     auction closes (status closed or close time reached) the fifth tab
     reverts to Callouts. All extra tabs — Gyms, Rankings, Bracket,
-    Showdown, League, Titles, Awards, Fight Week, Sponsors, FAQ,
+    Showdown, League, Titles, Fight Week, Sponsors, FAQ,
     Discord, account, Control Room, Archive — live inside UVC Hub,
     grouped so phone and desktop stay clean. Past cards/results
     are /archive only; the Card tab is the next card. */
@@ -9700,8 +9701,7 @@ const server=http.createServer(async(req,res)=>{
      ['🏋️ Training','/dashboard#training','3 sessions a day · core skills x3 OVR'],
      ['🎲 Showdown','/showdown','Draft. Bet. Earn FXP.'],
      ['🎲 FXP Shop','/dashboard#fxp-shop','Own/sign to spend FXP'],
-     ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, purse bonus, title edge'],
-     ['🏅 Awards','/awards','Fight / KO / Sub of the Night']])}
+     ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, purse bonus, title edge']])}
    ${group('📖 Learn',[
      ['📖 Game Manual','/manual','Every system, plain numbers'],
      ['❓ FAQ','/faq','Quick answers'],
@@ -10081,21 +10081,6 @@ const server=http.createServer(async(req,res)=>{
      await saveCritical();return redirect(res,'/celebration/'+me.contract.celebrationId);}
    else o.status='declined';
    await saveCritical();return redirect(res,'/free-agency');}
-  if(p==='/awards'){
-   db.awardVotes=db.awardVotes||[];const cats=['Fight of the Night','KO of the Night','Sub of the Night'];
-   const tally={};for(const v of db.awardVotes)tally[v.category+'|'+v.fighterId]=(tally[v.category+'|'+v.fighterId]||0)+1;
-   const secs=cats.map(c=>`<div class="card"><h3>🏆 ${c}</h3>
-    ${db.fighters.filter(f=>!f.retired).map(f=>`<div class="slotrow"><span>${esc(f.name)}</span><b>${tally[c+'|'+f.id]||0} votes</b></div>`).join('')}
-    <form method="post" action="/awards/vote" class="form"><input type="hidden" name="category" value="${c}">
-    <label>Vote<select name="fighterId">${db.fighters.filter(f=>!f.retired).map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></label>
-    <button class="btn small">Vote</button></form></div>`).join('');
-   return send(res,200,layout('Awards',user,`<h1 class="page-title">🏆 Awards</h1><p class="lead">Vote Fight, KO and Sub of the Night. Hall of Fame ballot at retirement.</p><section class="grid">${secs}</section>`));
-  }
-  if(p==='/awards/vote'&&req.method==='POST'){if(!user)return redirect(res,'/login');const b=await body(req);
-   db.awardVotes=db.awardVotes||[];const week=db.settings.week;
-   if(db.awardVotes.some(v=>v.userId===user.id&&v.category===b.category&&v.week===week))return errPage(res,user,'Already voted this category this week.','/awards');
-   db.awardVotes.push({id:nid(),userId:user.id,category:String(b.category),fighterId:+b.fighterId,week,at:new Date().toISOString()});
-   await saveCritical();return redirect(res,'/awards');}
   if(p==='/schedule'){return send(res,200,layout('League Schedule',user,schedulePageHtml(user)));}
   if(p==='/league'){
    return send(res,200,layout('League',user,`<h1 class="page-title">👑 The League</h1>
