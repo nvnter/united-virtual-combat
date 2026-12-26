@@ -206,14 +206,23 @@ const GYM_TEMPLATES=[1,2,3,4,5,6].map(n=>({key:'template-'+n,
  facilities:['Open mat','Cage','Film room'],
  tagline:'Open shell, keys ready. Owner elects the specialty — the direction is yours.'}));
 const GYM_LOGOS=['🥊','🤼','🧱','👻','⚙️','🔥','🐺','🦁','🐉','⚡','👑','🏴‍☠️','🦅','🐂','💀'];
-const LOOK={skin:['#f2c79b','#e0aa72','#c07f4a','#8a5527','#5d3a1e'],hairStyle:['short','slick','afro','dreads','ponytail','mohawk','braid','bald'],
-hairColor:['#14141c','#3a2415','#7a4a21','#c9a227','#b03a2e','#2e5fb0','#e8e8e8'],kit:['#c8102e','#f5c542','#1450b4','#0a7a42','#6a1bb0','#111318','#e8e8e8','#ff6a00'],
-gloves:['#c8102e','#111318','#1450b4','#f5c542'],tattoo:['none','wings','skull','koi','tribal','barbed']};
+const LOOK={skin:['#f2c79b','#e0aa72','#c07f4a','#8a5527','#5d3a1e','#f7d7b5','#3d2415'],hairStyle:['short','fade','buzz','spiky','slick','afro','dreads','cornrows','ponytail','mohawk','braid','bald','curly','mullet','topknot','long','undercut','waves'],
+hairColor:['#14141c','#3a2415','#7a4a21','#c9a227','#b03a2e','#2e5fb0','#e8e8e8','#6a1bb0','#0a7a7a','#e85d9e','#ff7a1a','#37d67a','#7dd3fc','#f4f1e6'],kit:['#c8102e','#f5c542','#1450b4','#0a7a42','#6a1bb0','#111318','#e8e8e8','#ff6a00','#0a7a7a','#e85d9e','#0b3d91','#3f6212','#7f1d1d','#164e63','#a21caf','#334155'],
+gloves:['#c8102e','#111318','#1450b4','#f5c542','#e8e8e8','#0a7a42','#6a1bb0','#ff6a00','#0a7a7a','#e85d9e','#0b3d91','#3f6212','#7f1d1d','#a21caf','#334155'],tattoo:['none','wings','skull','koi','dragon','tribal','barbed','crown','lightning','octagon','sleeve','wolf','snake','rose','flames','tiger','anchor']};
+/* Kit schemes: every kit color is a scheme — base + accent trim,
+   side panel and slash drawn in both renderers (card + V8). */
+const KIT_SCHEMES={'#c8102e':{name:'Crimson / Gold',accent:'#f5c542'},'#f5c542':{name:'Gold / Black',accent:'#14141c'},
+'#1450b4':{name:'Royal / White',accent:'#e8e8f0'},'#0a7a42':{name:'Emerald / Gold',accent:'#f5c542'},
+'#6a1bb0':{name:'Violet / Silver',accent:'#cfd2e0'},'#111318':{name:'Blackout / Gold',accent:'#f5c542'},
+'#e8e8e8':{name:'White / Crimson',accent:'#c8102e'},'#ff6a00':{name:'Blaze / Black',accent:'#14141c'},
+'#0a7a7a':{name:'Teal / Gold',accent:'#f5c542'},'#e85d9e':{name:'Pink / Black',accent:'#14141c'},'#0b3d91':{name:'Navy / Silver',accent:'#cfd2e0'},'#3f6212':{name:'Olive / Gold',accent:'#f5c542'},'#7f1d1d':{name:'Burgundy / Cream',accent:'#f2ead8'},'#164e63':{name:'Petrol / Blaze',accent:'#ff6a00'},'#a21caf':{name:'Magenta / Black',accent:'#14141c'},'#334155':{name:'Slate / Gold',accent:'#f5c542'}};
+const LOOK_LABELS={hairStyle:{short:'Textured crop',fade:'Fade',buzz:'Buzz cut',spiky:'Spiky',slick:'Slick back',afro:'Afro',dreads:'Dreads',cornrows:'Cornrows',ponytail:'Ponytail',mohawk:'Mohawk',braid:'Braid',bald:'Bald',curly:'Curly top',mullet:'Mullet',topknot:'Topknot',long:'Long flow',undercut:'Undercut',waves:'Waves'},
+tattoo:{none:'None',wings:'Chest wings',skull:'Skull',koi:'Koi',dragon:'Dragon',tribal:'Tribal',barbed:'Barbed wire',crown:'Crown',lightning:'Lightning',octagon:'Octagon crest',sleeve:'Arm sleeve',wolf:'Wolf',snake:'Snake',rose:'Rose',flames:'Flames',tiger:'Tiger',anchor:'Anchor'}};
 /* Player-facing color names — hex values stay in storage, players see words + swatches. */
-const LOOK_NAMES={skin:{'#f2c79b':'Light','#e0aa72':'Golden tan','#c07f4a':'Bronze','#8a5527':'Brown','#5d3a1e':'Deep brown'},
-hairColor:{'#14141c':'Jet black','#3a2415':'Dark brown','#7a4a21':'Chestnut','#c9a227':'Blonde','#b03a2e':'Red','#2e5fb0':'Blue','#e8e8e8':'Silver'},
-kit:{'#c8102e':'Red','#f5c542':'Gold','#1450b4':'Blue','#0a7a42':'Green','#6a1bb0':'Purple','#111318':'Black','#e8e8e8':'White','#ff6a00':'Orange'},
-gloves:{'#c8102e':'Red','#111318':'Black','#1450b4':'Blue','#f5c542':'Gold'}};
+const LOOK_NAMES={skin:{'#f2c79b':'Light','#e0aa72':'Golden tan','#c07f4a':'Bronze','#8a5527':'Brown','#5d3a1e':'Deep brown','#f7d7b5':'Porcelain','#3d2415':'Espresso'},
+hairColor:{'#14141c':'Jet black','#3a2415':'Dark brown','#7a4a21':'Chestnut','#c9a227':'Blonde','#b03a2e':'Red','#2e5fb0':'Blue','#e8e8e8':'Silver','#6a1bb0':'Purple','#0a7a7a':'Teal','#e85d9e':'Pink','#ff7a1a':'Orange','#37d67a':'Green','#7dd3fc':'Ice blue','#f4f1e6':'Platinum'},
+kit:Object.fromEntries(Object.entries(KIT_SCHEMES).map(([k,v])=>[k,v.name])),
+gloves:{'#c8102e':'Red','#111318':'Black','#1450b4':'Blue','#f5c542':'Gold','#e8e8e8':'White','#0a7a42':'Green','#6a1bb0':'Purple','#ff6a00':'Orange','#0a7a7a':'Teal','#e85d9e':'Pink','#0b3d91':'Navy','#3f6212':'Olive','#7f1d1d':'Burgundy','#a21caf':'Magenta','#334155':'Slate'}};
 function lookSwatches(name,current){const vals=LOOK[name];return `<div class="swatches" role="radiogroup" aria-label="${name}">${vals.map(v=>`<label class="swatch" title="${LOOK_NAMES[name][v]||v}"><input type="radio" name="${name}" value="${v}" ${v===current?'checked':''}><i style="background:${v}"></i><span>${LOOK_NAMES[name][v]||v}</span></label>`).join('')}</div>`;}
 
 /* ---------- DB abstraction ---------- */
@@ -2596,11 +2605,11 @@ function pixelSVG(f,size=150){
  if(women){P.sh-=2;P.hip+=2;P.waist-=1;}
  const divScale=/Heavyweight/.test(f.division||'')?1.05:/Flyweight/.test(f.division||'')?0.93:1;
  const cx=40,skin=L.skin,hc=L.hairColor,ink='#22242e',out='#101016';
- const r=n=>Math.round(n*10)/10;
- const poly=(pts,c,extra='')=>`<polygon points="${pts.map(q=>r(q[0])+','+r(q[1])).join(' ')}" fill="${c}" stroke="${out}" stroke-width="1.1" stroke-linejoin="round" ${extra}/>`;
+ const r=n=>Math.round(n); /* integer pixel grid: no soft half-pixel edges */
+ const poly=(pts,c,extra='')=>`<polygon points="${pts.map(q=>r(q[0])+','+r(q[1])).join(' ')}" fill="${c}" stroke="${out}" stroke-width="0.7" stroke-linejoin="miter" ${extra}/>`;
  const limb=(x1,y1,x2,y2,w,c)=>{const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy)||1,px=-dy/len*w/2,py=dx/len*w/2;
   return poly([[x1+px,y1+py],[x2+px*0.78,y2+py*0.78],[x2-px*0.78,y2-py*0.78],[x1-px,y1-py]],c);};
- const rect=(x,y,w,h,c)=>`<rect x="${r(x)}" y="${r(y)}" width="${r(w)}" height="${r(h)}" fill="${c}"/>`;
+ const rect=(x,y,w,h,c)=>`<rect x="${r(x)}" y="${r(y)}" width="${Math.max(1,r(w))}" height="${Math.max(1,r(h))}" fill="${c}"/>`;
  /* legs first (behind shorts): bladed stance, knees bent */
  const leadHip=[cx-P.hip*0.55,63],leadKnee=[cx-12,78],leadAnk=[cx-14,93];
  const rearHip=[cx+P.hip*0.55,63],rearKnee=[cx+12,77],rearAnk=[cx+16,91];
@@ -2611,39 +2620,83 @@ function pixelSVG(f,size=150){
   /* bare feet, toes pointing out of the stance */
   +poly([[leadAnk[0]-3,92],[leadAnk[0]+3,92],[leadAnk[0]+2,96],[leadAnk[0]-7,96],[leadAnk[0]-8,94]],skin)
   +poly([[rearAnk[0]-3,90],[rearAnk[0]+3,90],[rearAnk[0]+8,94],[rearAnk[0]+7,96],[rearAnk[0]-2,96]],skin)
-  +rect(leadAnk[0]-3,89,6,3,L.kit)+rect(rearAnk[0]-3,87,6,3,L.kit);
+  +rect(leadAnk[0]-3,89,6,3,L.kit)+rect(rearAnk[0]-3,87,6,3,L.kit)+rect(leadAnk[0]-3,89,6,1,(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542')+rect(rearAnk[0]-3,87,6,1,(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542');
  /* torso: shoulders -> chest -> waist, tucked under waistband */
  const torso=poly([[cx-P.sh,27],[cx+P.sh,27],[cx+P.chest,37],[cx+P.waist+P.belly*0.5,47],[cx+P.waist,54],[cx-P.waist,54],[cx-P.waist-P.belly*0.5,47],[cx-P.chest,37]],skin)
   +poly([[cx+2,28],[cx+P.sh,27],[cx+P.chest,37],[cx+P.waist,54],[cx+2,54]],'rgba(0,0,0,.16)','stroke="none"')
-  +(women?poly([[cx-P.chest+1,31],[cx+P.chest-1,31],[cx+P.waist+2,43],[cx-P.waist-2,43]],L.kit)
+  +(women?poly([[cx-P.chest+1,31],[cx+P.chest-1,31],[cx+P.waist+2,43],[cx-P.waist-2,43]],L.kit)+rect(cx-P.waist-2,41.4,(P.waist+2)*2,1.7,(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542')+rect(cx-0.7,31,1.4,10.4,'rgba(0,0,0,.3)')
     :`<path d="M${cx-P.chest+3} 36 Q${cx} 40 ${cx+P.chest-3} 36" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>`
      +rect(cx-0.6,36,1.2,14,'rgba(0,0,0,.28)')
      +(P.belly?`<ellipse cx="${cx}" cy="47" rx="${P.waist-1}" ry="5" fill="rgba(0,0,0,.10)"/>`
        :rect(cx-P.waist+3,43,(P.waist-3)*2,1.1,'rgba(0,0,0,.25)')+rect(cx-P.waist+3,47,(P.waist-3)*2,1.1,'rgba(0,0,0,.25)')));
- /* chest tattoo, FRONT and center */
- let tat='';const ty=women?27.5:31;
- if(L.tattoo==='wings')tat=poly([[cx-1,ty+2],[cx-11,ty],[cx-9,ty+4],[cx-12,ty+5],[cx-3,ty+6]],ink)+poly([[cx+1,ty+2],[cx+11,ty],[cx+9,ty+4],[cx+12,ty+5],[cx+3,ty+6]],ink)+rect(cx-1.5,ty+1,3,8,ink);
- else if(L.tattoo==='skull')tat=poly([[cx-4,ty],[cx+4,ty],[cx+4,ty+6],[cx+2,ty+9],[cx-2,ty+9],[cx-4,ty+6]],ink)+rect(cx-3,ty+3,2.2,2.2,'#fff')+rect(cx+0.8,ty+3,2.2,2.2,'#fff');
- else if(L.tattoo==='koi')tat=poly([[cx,ty],[cx+4,ty+4],[cx+2,ty+10],[cx-2,ty+8],[cx-4,ty+3]],'#b03a2e')+rect(cx-1,ty+3,2,2,ink);
- else if(L.tattoo==='tribal')tat=poly([[cx-10,ty+2],[cx+10,ty+2],[cx+6,ty+5],[cx-6,ty+5]],ink)+poly([[cx-7,ty+6],[cx+7,ty+6],[cx,ty+10]],ink);
- else if(L.tattoo==='barbed')tat=rect(cx-10,ty+4,20,1.2,ink)+[-8,-3,2,7].map(x=>rect(cx+x,ty+1,1.4,7,ink)).join('');
- /* shorts OVER the lower torso — body tucked in, gold UVC waistband */
+ /* chest tattoo, FRONT and center — V8 detail pass: layered
+    feathers, real skull (cranium/jaw/teeth), koi + waves, dragon,
+    crown, lightning, octagon crest; sleeve inks the lead arm. */
+ let tat='';const ty=women?27.5:30.5,acc=(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542';
+ const feather=(x,y,dx,dy,w)=>poly([[x,y],[x+dx,y+dy],[x+dx*0.82,y+dy+w],[x+dx*0.25,y+w*0.7]],ink);
+ if(L.tattoo==='wings'){for(let i=0;i<3;i++){tat+=feather(cx-2,ty+1+i*2.4,-10+i*1.6,-1.5+i*2.6,2.2)+feather(cx+2,ty+1+i*2.4,10-i*1.6,-1.5+i*2.6,2.2);}
+  tat+=poly([[cx-1.6,ty],[cx+1.6,ty],[cx+1,ty+9],[cx,ty+11],[cx-1,ty+9]],ink)+rect(cx-0.5,ty+2,1,6,acc);}
+ else if(L.tattoo==='skull')tat=poly([[cx-4.6,ty+1],[cx-3,ty-1.4],[cx+3,ty-1.4],[cx+4.6,ty+1],[cx+4.6,ty+5.4],[cx+2.6,ty+7],[cx+2.6,ty+10],[cx-2.6,ty+10],[cx-2.6,ty+7],[cx-4.6,ty+5.4]],ink)
+  +`<circle cx="${cx-2}" cy="${ty+3.6}" r="1.5" fill="#f2ead8"/><circle cx="${cx+2}" cy="${ty+3.6}" r="1.5" fill="#f2ead8"/>`
+  +poly([[cx,ty+4.6],[cx+0.9,ty+6.6],[cx-0.9,ty+6.6]],'#f2ead8')
+  +[-1.8,-0.6,0.6,1.8].map(o=>rect(cx+o-0.28,ty+7.6,0.56,2.2,'#f2ead8')).join('')
+  +poly([[cx-6.4,ty+9.6],[cx-3.4,ty+7.4],[cx-4.4,ty+11]],ink)+poly([[cx+6.4,ty+9.6],[cx+3.4,ty+7.4],[cx+4.4,ty+11]],ink);
+ else if(L.tattoo==='koi')tat=poly([[cx+1,ty-1],[cx+5,ty+2],[cx+4,ty+7],[cx,ty+11],[cx-3.4,ty+8],[cx-2,ty+3]],'#c93a22')
+  +poly([[cx+1,ty-1],[cx+6.4,ty-3.4],[cx+5.4,ty+1.4]],'#1e7a8a')+poly([[cx-2,ty+3],[cx-6,ty+1],[cx-4.6,ty+6]],'#1e7a8a')
+  +`<circle cx="${cx+2.6}" cy="${ty+1.6}" r="0.9" fill="#fff"/>`
+  +[0,1,2].map(i=>rect(cx-6+i*1.2,ty+9.4+i*1.3,4.6,0.9,'#1e7a8a')).join('');
+ else if(L.tattoo==='dragon')tat=poly([[cx-5,ty+9],[cx-6,ty+3],[cx-2,ty],[cx+2,ty+2],[cx+6,ty-1],[cx+7,ty+3],[cx+3,ty+5],[cx+4,ty+9],[cx,ty+11],[cx-3,ty+10]],'#1e7a4a')
+  +poly([[cx+2,ty+2],[cx+8,ty-3],[cx+7,ty+3]],'#c93a22')+poly([[cx-2,ty],[cx-7,ty-3],[cx-6,ty+3]],'#c93a22')
+  +`<circle cx="${cx+4.6}" cy="${ty+2.4}" r="0.9" fill="#f5c542"/>`+rect(cx-4,ty+6,7,1.1,'#f5c542');
+ else if(L.tattoo==='tribal'){for(const m of[-1,1])tat+=poly([[cx+m*1.4,ty+1],[cx+m*11,ty-0.6],[cx+m*8,ty+4.4],[cx+m*11.4,ty+6],[cx+m*3,ty+7.4],[cx+m*6,ty+10.4],[cx+m*1.4,ty+8.6]],ink);
+  tat+=poly([[cx-1.4,ty+2],[cx+1.4,ty+2],[cx,ty+10]],ink);}
+ else if(L.tattoo==='barbed'){tat+=`<path d="M${cx-11} ${ty+6} Q${cx} ${ty-1} ${cx+11} ${ty+6}" fill="none" stroke="${ink}" stroke-width="1.5"/>`;
+  tat+=[-9,-5.4,-1.8,1.8,5.4,9].map(o=>{const yy=ty+6-Math.abs(o)*0.42;return rect(cx+o-0.4,yy-2.6,0.9,5.4,ink)+rect(cx+o-2.2,yy-0.4,4.6,0.9,ink);}).join('');}
+ else if(L.tattoo==='crown')tat=poly([[cx-7,ty+8],[cx-7.6,ty+1],[cx-3.6,ty+4.6],[cx,ty-1.6],[cx+3.6,ty+4.6],[cx+7.6,ty+1],[cx+7,ty+8]],'#c9a227')
+  +rect(cx-7,ty+8,14,2.2,'#c9a227')+[-4.4,0,4.4].map(o=>`<circle cx="${cx+o}" cy="${ty+6}" r="1.2" fill="#c8102e"/>`).join('')
+  +`<circle cx="${cx}" cy="${ty-2.6}" r="1.3" fill="#c9a227"/>`;
+ else if(L.tattoo==='lightning')tat=poly([[cx+2.6,ty-2],[cx-3.6,ty+5.4],[cx-0.4,ty+5.4],[cx-2.8,ty+11.4],[cx+4.4,ty+3.4],[cx+1,ty+3.4]],'#f5c542')
+  +poly([[cx-8,ty+2],[cx-11,ty+6.4],[cx-8.6,ty+6.4],[cx-9.6,ty+10],[cx-5.6,ty+5],[cx-8,ty+5]],ink)
+  +poly([[cx+8,ty+2],[cx+11,ty+6.4],[cx+8.6,ty+6.4],[cx+9.6,ty+10],[cx+5.6,ty+5],[cx+8,ty+5]],ink);
+ else if(L.tattoo==='octagon'){const oct=[];for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;oct.push([cx+Math.cos(a)*7.4,ty+4.6+Math.sin(a)*6.4]);}
+  tat=poly(oct,ink)+`<text x="${cx}" y="${ty+6.4}" font-size="4.4" font-weight="900" text-anchor="middle" fill="#f5c542">UVC</text>`;}
+ else if(L.tattoo==='wolf')tat=poly([[cx-6,ty+8],[cx-7,ty],[cx-3,ty+2],[cx,ty-2],[cx+3,ty+2],[cx+7,ty],[cx+6,ty+8],[cx+2,ty+11],[cx,ty+9],[cx-2,ty+11]],ink)
+  +rect(cx-4,ty+4,2,2,acc)+rect(cx+2,ty+4,2,2,acc)+poly([[cx-2,ty+8],[cx+2,ty+8],[cx,ty+11]],'#f2ead8');
+ else if(L.tattoo==='snake')tat=`<path d="M${cx-7} ${ty+10} Q${cx+8} ${ty+8} ${cx-5} ${ty+3} Q${cx+3} ${ty-1} ${cx+6} ${ty-3}" fill="none" stroke="#1e7a4a" stroke-width="3"/>`
+  +poly([[cx+4,ty-5],[cx+9,ty-3],[cx+5,ty]],'#1e7a4a')+rect(cx+6,ty-4,1,1,'#f5c542')+rect(cx+8,ty-3,3,1,'#c8102e');
+ else if(L.tattoo==='rose')tat=`<circle cx="${cx}" cy="${ty+4}" r="5" fill="#c8102e"/><circle cx="${cx}" cy="${ty+4}" r="3" fill="#7f1d1d"/><circle cx="${cx}" cy="${ty+4}" r="1" fill="#f5c542"/>`
+  +poly([[cx-2,ty+8],[cx-9,ty+11],[cx-3,ty+12]],'#1e7a4a')+poly([[cx+2,ty+8],[cx+9,ty+11],[cx+3,ty+12]],'#1e7a4a');
+ else if(L.tattoo==='flames'){for(const o of[-8,-4,0,4,8])tat+=poly([[cx+o-2,ty+11],[cx+o,ty+2-Math.abs(o)*0.3],[cx+o+2,ty+11]],o%8?'#ff6a00':'#c8102e');tat+=rect(cx-9,ty+10,18,2,'#f5c542');}
+ else if(L.tattoo==='tiger')tat=poly([[cx-7,ty],[cx-3,ty-2],[cx+3,ty-2],[cx+7,ty],[cx+6,ty+8],[cx,ty+11],[cx-6,ty+8]],'#ff7a1a')
+  +[-5,-2,2,5].map(o=>rect(cx+o,ty,1,5,ink)).join('')+rect(cx-4,ty+5,2,2,ink)+rect(cx+2,ty+5,2,2,ink)+poly([[cx-2,ty+9],[cx+2,ty+9],[cx,ty+11]],'#f2ead8');
+ else if(L.tattoo==='anchor')tat=rect(cx-1,ty-2,2,13,ink)+rect(cx-6,ty+1,12,2,ink)+`<circle cx="${cx}" cy="${ty-3}" r="2" fill="none" stroke="${ink}" stroke-width="2"/>`
+  +poly([[cx-8,ty+7],[cx-3,ty+11],[cx-8,ty+12]],ink)+poly([[cx+8,ty+7],[cx+3,ty+11],[cx+8,ty+12]],ink);
+ /* shorts OVER the lower torso — kit SCHEME: base + accent side
+    panels, diagonal slash, hem trim, dark waistband, gold UVC */
  const shorts=poly([[cx-P.hip,50],[cx+P.hip,50],[cx+P.hip+1,66],[cx+3,66],[cx,60],[cx-3,66],[cx-P.hip-1,66]],L.kit)
-  +rect(cx-P.hip,50,P.hip*2,4.5,'#f5c542')
-  +`<text x="${cx}" y="53.6" font-size="3.6" font-weight="900" text-anchor="middle" fill="#111">UVC</text>`
-  +rect(cx-P.hip-0.5,63.5,4,2.5,'rgba(255,255,255,.85)')+rect(cx+P.hip-3.5,63.5,4,2.5,'rgba(255,255,255,.85)')
-  +poly([[cx+2,55],[cx+P.hip,55],[cx+P.hip+1,66],[cx+3,66],[cx,60]],'rgba(0,0,0,.22)','stroke="none"');
+  +poly([[cx-P.hip,50],[cx-P.hip+4.6,50],[cx-P.hip+3.6,66],[cx-P.hip-1,66]],acc)
+  +poly([[cx+P.hip,50],[cx+P.hip-4.6,50],[cx+P.hip-3.6,66],[cx+P.hip+1,66]],acc)
+  +poly([[cx-2,54.6],[cx+P.hip-4,54.6],[cx+3,66],[cx-1,66]],'rgba(0,0,0,.28)','stroke="none"')
+  +poly([[cx-P.hip+4.6,57],[cx-2,54.6],[cx-1,66],[cx-P.hip+3.6,66]],'rgba(255,255,255,.14)','stroke="none"')
+  +rect(cx-P.hip-0.6,64.6,P.hip-2.4,1.7,acc)+rect(cx+3,64.6,P.hip-2.4,1.7,acc)
+  +rect(cx-P.hip,50,P.hip*2,4.6,'#14141c')+rect(cx-P.hip,50,P.hip*2,1.1,acc)
+  +`<text x="${cx}" y="54.1" font-size="3.6" font-weight="900" text-anchor="middle" fill="#f5c542">UVC</text>`
+  +rect(cx-2.6,54.6,1,3,'#e8e8f0')+rect(cx+1.6,54.6,1,3,'#e8e8f0');
  /* arms in guard: elbows tucked to ribs, gloves at cheek/chin */
- const glove=(gx,gy,flip)=>poly([[gx-5,gy-4],[gx+5,gy-4],[gx+6,gy+2],[gx+3,gy+5],[gx-3,gy+5],[gx-6,gy+2]],L.gloves)
-  +[-3.4,-1.2,1.2,3.4].map(o=>rect(gx+o-0.9,gy-6.4,1.8,3,skin)).join('')
-  +rect(gx-5,gy+3.4,10,2.6,'#f5c542')
-  +`<text x="${gx}" y="${gy+1.6}" font-size="3.4" font-weight="900" text-anchor="middle" fill="#fff">UVC</text>`;
+ const glove=(gx,gy,flip)=>poly([[gx-4.6,gy-3.6],[gx+4.6,gy-3.6],[gx+5.4,gy+1.6],[gx+2.8,gy+4.6],[gx-2.8,gy+4.6],[gx-5.4,gy+1.6]],L.gloves)
+  +poly([[gx-4.6,gy-3.6],[gx+4.6,gy-3.6],[gx+5,gy-0.6],[gx-5,gy-0.6]],'rgba(255,255,255,.30)','stroke="none"')
+  +[-2.6,0,2.6].map(o=>rect(gx+o-0.4,gy-3.4,0.8,4.6,'rgba(0,0,0,.4)')).join('')
+  +[-3.2,-1.1,1.1,3.2].map(o=>rect(gx+o-0.85,gy-5.8,1.7,2.6,skin)).join('')
+  +rect(gx-4.8,gy+2.8,9.6,2.8,'#14141c')+rect(gx-4.8,gy+2.8,9.6,0.8,acc)
+  +`<text x="${gx}" y="${gy+5}" font-size="2.9" font-weight="900" text-anchor="middle" fill="#f5c542">UVC</text>`;
  const leadSh=[cx-P.sh+2,29],leadEl=[cx-P.sh-2,45],leadGl=[cx-13,25];
  const rearSh=[cx+P.sh-2,29],rearEl=[cx+P.sh+2,45],rearGl=[cx+13,27];
  const arms=limb(...rearSh,...rearEl,P.arm,skin)+limb(...rearEl,rearGl[0],rearGl[1]+4,P.arm*0.85,skin)
   +limb(...leadSh,...leadEl,P.arm,skin)+limb(...leadEl,leadGl[0],leadGl[1]+4,P.arm*0.85,skin)
   +`<circle cx="${leadSh[0]}" cy="${leadSh[1]}" r="${r(P.arm*0.72)}" fill="${skin}" stroke="${out}"/>`
-  +`<circle cx="${rearSh[0]}" cy="${rearSh[1]}" r="${r(P.arm*0.72)}" fill="${skin}" stroke="${out}"/>`;
+  +`<circle cx="${rearSh[0]}" cy="${rearSh[1]}" r="${r(P.arm*0.72)}" fill="${skin}" stroke="${out}"/>`
+  +(L.tattoo==='sleeve'?limb(...leadSh,...leadEl,P.arm+0.6,ink)+limb(...leadEl,leadGl[0],leadGl[1]+4,P.arm*0.85+0.4,ink)
+    +[0.25,0.55,0.85].map(t=>rect(leadSh[0]+(leadEl[0]-leadSh[0])*t-P.arm*0.55,leadSh[1]+(leadEl[1]-leadSh[1])*t-0.7,P.arm*1.1,1.4,'#c93a22')).join(''):'');
  /* head: jaw, ears, brow, nose, mouthguard — not a square */
  const head=rect(cx-P.neck,20,P.neck*2,7,skin)
   +poly([[cx-P.sh+3,28],[cx-P.neck,21],[cx+P.neck,21],[cx+P.sh-3,28]],skin)
@@ -2654,17 +2707,36 @@ function pixelSVG(f,size=150){
   +rect(cx-5,14.4,2.6,2.2,out)+rect(cx+2.4,14.4,2.6,2.2,out)
   +poly([[cx,14.8],[cx+1.6,17.6],[cx-1.2,17.6]],'rgba(0,0,0,.30)','stroke="none"')
   +rect(cx-2.8,19,5.6,2,'#fff')+rect(cx-2.8,19,5.6,0.8,'#c8102e');
- let hair='';
- if(L.hairStyle==='afro')hair=poly([[cx-9,10],[cx-8,2],[cx,0],[cx+8,2],[cx+9,10],[cx+6,7],[cx-6,7]],hc);
- else if(L.hairStyle==='mohawk')hair=poly([[cx-2.5,8],[cx-1.5,0],[cx+2,0],[cx+2.5,8]],hc);
- else if(L.hairStyle==='ponytail')hair=poly([[cx-7,9],[cx-6,4],[cx+6,4],[cx+7,9],[cx+4,6.5],[cx-4,6.5]],hc)+poly([[cx+6,5],[cx+10,7],[cx+9,24],[cx+6,20]],hc);
- else if(L.hairStyle==='dreads')hair=poly([[cx-8,9],[cx-7,3],[cx+7,3],[cx+8,9],[cx+5,6],[cx-5,6]],hc)+[-8.5,-5.5,4.5,7.5].map(x=>rect(cx+x,7,2.6,15,hc)).join('');
- else if(L.hairStyle==='braid')hair=poly([[cx-7,9],[cx-6,4],[cx+6,4],[cx+7,9],[cx+4,6.5],[cx-4,6.5]],hc)+poly([[cx+6,6],[cx+9.5,8],[cx+8,28],[cx+5.5,24]],hc);
- else if(L.hairStyle==='slick')hair=poly([[cx-7,9],[cx-6,4.5],[cx+7,4.5],[cx+7,8],[cx-4,6.5]],hc);
- else if(L.hairStyle!=='bald')hair=poly([[cx-7,9.5],[cx-6.5,4],[cx+6.5,4],[cx+7,9.5],[cx+4,6.8],[cx-4,6.8]],hc);
- return `<svg viewBox="0 0 80 104" width="${size}" class="pixel" shape-rendering="crispEdges" role="img" aria-label="${esc(f.name||'fighter')} ${build} pixel fighter in fighting stance">
- <ellipse cx="40" cy="99" rx="24" ry="3.4" fill="rgba(0,0,0,.45)"/>
- <g transform="translate(40 52) scale(${divScale} 1) translate(-40 -52)">${legs}${torso}${tat}${shorts}${arms}${head}${hair}${glove(...leadGl,-1)}${glove(...rearGl,1)}</g></svg>`;
+ let hair='';const hcD='rgba(0,0,0,.35)',hcL='rgba(255,255,255,.28)';
+ const cap=poly([[cx-7.2,9.6],[cx-6.8,4.2],[cx+6.8,4.2],[cx+7.2,9.6],[cx+4,7],[cx-4,7]],hc);
+ if(L.hairStyle==='afro'){hair=[[-7,6],[-5,2.6],[0,1.2],[5,2.6],[7,6],[-8.4,8.6],[8.4,8.6]].map(q=>`<circle cx="${cx+q[0]}" cy="${q[1]+2}" r="4.4" fill="${hc}" stroke="${out}"/>`).join('')
+  +[[-4,3.4],[1,2.2],[5.4,4.6]].map(q=>`<circle cx="${cx+q[0]}" cy="${q[1]+1}" r="1.7" fill="${hcL}"/>`).join('');}
+ else if(L.hairStyle==='mohawk'){hair=poly([[cx-6.8,9],[cx-6.4,5.4],[cx+6.4,5.4],[cx+6.8,9],[cx+4,7.4],[cx-4,7.4]],hcD)
+  +[[-2.2,7.6,-3.4,-2.4],[-0.8,7.4,-1.2,-4.4],[0.8,7.4,1.2,-4.4],[2.2,7.6,3.4,-2.4]].map(q=>poly([[cx+q[0]-1.1,q[1]],[cx+q[2],q[3]],[cx+q[0]+1.1,q[1]]],hc)).join('')
+  +poly([[cx-1,7.2],[cx, -4.8],[cx+1,7.2]],hcL,'stroke="none"');}
+ else if(L.hairStyle==='ponytail')hair=cap+poly([[cx+5.6,4.6],[cx+10.4,7],[cx+9.2,25],[cx+5.8,20]],hc)+rect(cx+5.2,4.2,4.4,2.2,acc)+rect(cx-6.8,6.4,13.6,1.4,hcL);
+ else if(L.hairStyle==='dreads'){hair=cap+[-8.6,-5.6,4.6,7.6].map((x,i)=>rect(cx+x,7,2.7,15+(i%2)*3,hc)+rect(cx+x,10+(i%2)*3,2.7,1.1,hcL)+`<circle cx="${cx+x+1.35}" cy="${23+(i%2)*3}" r="1.15" fill="${acc}"/>`).join('');}
+ else if(L.hairStyle==='cornrows'){hair=cap+[-4.8,-2.4,0,2.4,4.8].map(o=>`<path d="M${cx+o} 4.4 Q${cx+o*1.25} 7 ${cx+o*1.35} 9.8" fill="none" stroke="${hcD}" stroke-width="1.3"/>`).join('')
+  +[-8,6.2].map(x=>rect(cx+x,7,2.2,11,hc)).join('');}
+ else if(L.hairStyle==='braid'){hair=cap;for(let i=0;i<6;i++)hair+=poly([[cx+5.6-(i%2)*1.2,6+i*3.4],[cx+9.6-(i%2)*1.2,7.4+i*3.4],[cx+8.4-(i%2)*1.2,10.4+i*3.4],[cx+5-(i%2)*1.2,9+i*3.4]],i%2?hc:hcD);
+  hair+=rect(cx+5.4,26.4,4,2,acc);}
+ else if(L.hairStyle==='slick')hair=poly([[cx-7.2,9.4],[cx-6.6,4.4],[cx+7.4,4.4],[cx+7.2,8.4],[cx-3.6,6.6]],hc)
+  +[-3.6,-0.6,2.4].map(o=>`<path d="M${cx+o-2.6} 6.8 Q${cx+o+1} 4.8 ${cx+o+3.6} 5.6" fill="none" stroke="${hcL}" stroke-width="1.1"/>`).join('');
+ else if(L.hairStyle==='fade')hair=poly([[cx-7,9.8],[cx-6.6,4.4],[cx+6.6,4.4],[cx+7,9.8],[cx+4,7.2],[cx-4,7.2]],hc)
+  +rect(cx-7,8.2,2.6,3.4,hcD)+rect(cx+4.4,8.2,2.6,3.4,hcD)+rect(cx-6.6,4.4,13.2,1.3,hcL);
+ else if(L.hairStyle==='buzz')hair=poly([[cx-6.8,9.2],[cx-6.2,5],[cx+6.2,5],[cx+6.8,9.2],[cx+4,7.4],[cx-4,7.4]],hcD)+rect(cx-6.2,5,12.4,1,hc);
+ else if(L.hairStyle==='spiky'){hair=cap+[-5.4,-3.2,-1,1.2,3.4,5.4].map((o,i)=>poly([[cx+o-1.5,6],[cx+o+(i%2?1:-0.6),0.6-(i%3)],[cx+o+1.5,6]],hc)).join('');}
+ else if(L.hairStyle==='curly'){hair=cap+[[-6,5],[-3,2],[0,1],[3,2],[6,5],[-7,8],[7,8]].map(q=>`<circle cx="${cx+q[0]}" cy="${q[1]+2}" r="3" fill="${hc}" stroke="${out}"/>`).join('');}
+ else if(L.hairStyle==='mullet')hair=cap+rect(cx-8,6,3,15,hc)+rect(cx+5,6,3,15,hc)+rect(cx-8,19,16,3,hcD);
+ else if(L.hairStyle==='topknot')hair=poly([[cx-7,9],[cx-6,5],[cx+6,5],[cx+7,9],[cx+4,7],[cx-4,7]],hcD)+`<circle cx="${cx}" cy="1" r="4" fill="${hc}" stroke="${out}"/>`+rect(cx-3,4,6,2,acc);
+ else if(L.hairStyle==='long')hair=cap+rect(cx-9,6,4,24,hc)+rect(cx+5,6,4,24,hc)+rect(cx-9,27,4,3,hcD)+rect(cx+5,27,4,3,hcD);
+ else if(L.hairStyle==='undercut')hair=poly([[cx-6,8],[cx-5,1],[cx+7,2],[cx+7,8],[cx-2,6]],hc)+rect(cx-7,8,3,4,hcD)+rect(cx+4,8,3,4,hcD);
+ else if(L.hairStyle==='waves'){hair=cap+[-4,0,4].map(o=>`<path d="M${cx+o-3} 7 Q${cx+o} 4 ${cx+o+3} 7" fill="none" stroke="${hcL}" stroke-width="1.4"/>`).join('');}
+ else if(L.hairStyle!=='bald')hair=cap+[-4.6,-1.6,1.6,4.6].map(o=>rect(cx+o-1,3.2,2,2.6,hc)).join('')+rect(cx-6.8,5.2,13.6,1.2,hcL);
+ else hair=`<ellipse cx="${cx-2.4}" cy="6.4" rx="3.6" ry="1.7" fill="rgba(255,255,255,.4)"/>`;
+ return `<svg viewBox="0 0 160 208" width="${size}" class="pixel" shape-rendering="crispEdges" role="img" aria-label="${esc(f.name||'fighter')} ${build} pixel fighter in fighting stance">
+ <ellipse cx="80" cy="198" rx="48" ry="7" fill="rgba(0,0,0,.45)"/>
+ <g transform="scale(2) translate(40 52) scale(${divScale} 1) translate(-40 -52)">${legs}${torso}${tat}${shorts}${arms}${head}${hair}${glove(...leadGl,-1)}${glove(...rearGl,1)}</g></svg>`;
 }
 
 function foundingSlotsLeft(){return Math.max(0,30-db.fighters.filter(f=>f.founding).length);}
@@ -4268,7 +4340,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-awards-cancelled';
+const SITE_VERSION='2026-12-26-v8-sharp-pixels-more-looks';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -4302,7 +4374,7 @@ main{width:100%;max-width:1180px;margin:0 auto}
 .hero>*,.dash>*,.hub-top>*,.grid>*,.footer-grid>*,.wizard-grid>*{min-width:0;max-width:100%}
 .card{max-width:100%;overflow-wrap:break-word}
 .fighter-hero{display:flex;flex-direction:column;align-items:center;gap:.35rem;text-align:center;max-width:100%}
-.fighter-hero .pixel{width:min(220px,68vw);margin:0 auto}
+.pixel,#pixelCanvas{image-rendering:pixelated;image-rendering:crisp-edges}.pixel{shape-rendering:crispEdges}.fighter-hero .pixel{width:min(220px,68vw);margin:0 auto}
 .fighter-hero .ovr-ring{position:relative;flex:none;align-self:center;margin:.35rem auto .15rem}
 /* OVR ring is a fixed badge, never a stretched oval covering the
    fighter: explicit square size + aspect-ratio at every viewport,
@@ -6836,7 +6908,7 @@ function actionReplayBetaPage(user,t,opts={}){
   <div style="height:14px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.35rem 0"><i id="aCrowdBar" style="display:block;height:100%;width:22%;border-radius:99px;background:linear-gradient(90deg,#2ea6ff,#37e08b,#f5c542,#ff5a2a,#e33);transition:width .5s ease"></i></div>
   <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><span id="aChant" style="font-weight:800;color:#f5c542">the arena is filling in…</span><span class="muted" id="aCrowdLean"></span></div>
  </div>
- <canvas id="actionStage" width="960" height="600" style="width:100%;height:auto;display:block;border-radius:14px;background:#0b0e1a;box-shadow:0 18px 50px rgba(0,0,0,.55)" role="img" aria-label="Animated premium pixel fight replay with crowd"></canvas>
+ <canvas id="actionStage" width="1920" height="1200" style="image-rendering:pixelated;width:100%;height:auto;display:block;border-radius:14px;background:#0b0e1a;box-shadow:0 18px 50px rgba(0,0,0,.55)" role="img" aria-label="Animated premium pixel fight replay with crowd"></canvas>
  <p id="aCaption" style="min-height:5.2em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🎵 Walkouts first.</b> Press ▶ Play — entrances, tale of the tape, faceoff, then the bell.</p>
  <div id="aCeremony" hidden style="background:linear-gradient(180deg,rgba(245,197,66,.16),rgba(245,197,66,.05));border:1px solid rgba(245,197,66,.55);border-radius:14px;padding:.8rem 1rem;margin:.4rem 0 .7rem"></div>
  <p id="aCrowdLine" style="min-height:1.5em;margin:.2rem 0 .7rem;color:#f5c542;font-weight:700"></p>
@@ -6859,7 +6931,7 @@ function actionReplayBetaPage(user,t,opts={}){
  </div>
  <script>(function(){
  var events=${events},looks=${looks},meta=${meta},loadouts=${loadouts};
- var cv=document.getElementById('actionStage'),ctx=cv.getContext('2d');
+ var cv=document.getElementById('actionStage'),ctx=cv.getContext('2d');ctx.scale(2,2);ctx.imageSmoothingEnabled=false;
  var W=960,H=600,FLOOR=500;
  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  var idx=0,phase=1,playing=false,lastTs=0,holdUntil=0,hitstopUntil=0;
@@ -7328,10 +7400,14 @@ function actionReplayBetaPage(user,t,opts={}){
   /* thumb */
   ctx.fillStyle=shade(L.gloves,0.88);
   ctx.beginPath();ctx.ellipse(x-dir*w*0.18,y+h*0.34,r*0.34,r*0.24,dir*0.5,0,7);ctx.fill();
-  /* gold UVC wrist strap */
-  ctx.fillStyle='#f5c542';
+  /* accent piping + dark UVC wrist strap (V8 look pass) */
+  var acc=({ '#c8102e':'#f5c542','#f5c542':'#14141c','#1450b4':'#e8e8f0',
+   '#0a7a42':'#f5c542','#6a1bb0':'#cfd2e0','#111318':'#f5c542',
+   '#e8e8e8':'#c8102e','#ff6a00':'#14141c'})[L.gloves]||'#f5c542';
+  ctx.fillStyle=acc;ctx.fillRect(x-w/2+2,y+h/2-11,w-4,3);
+  ctx.fillStyle='#14141c';
   rr(x-w/2+1,y+h/2-8,w-2,8,3);ctx.fill();
-  ctx.fillStyle='#14141c';ctx.font='900 '+Math.max(7,r*0.44)+'px system-ui,sans-serif';
+  ctx.fillStyle='#f5c542';ctx.font='900 '+Math.max(7,r*0.44)+'px system-ui,sans-serif';
   ctx.textAlign='center';ctx.fillText('UVC',x,y+h/2-1.4);}
  /* Pose per fighter for an exchange. side 0 faces right, side 1 left. */
  function mineStrike(e,side){
@@ -7522,51 +7598,117 @@ function actionReplayBetaPage(user,t,opts={}){
   ctx.fillStyle=L.hairColor;var st=L.hairStyle;
   if(st==='bald'){ctx.fillStyle='rgba(255,255,255,0.28)';
    ctx.beginPath();ctx.ellipse(hx-dir*4*s,hy-15*s,10*s,5*s,-0.4,0,7);ctx.fill();return;}
-  if(st==='afro'){for(var i=0;i<9;i++){var a=i/8*Math.PI;
-    ctx.beginPath();ctx.arc(hx+Math.cos(a)*17*s,hy-13*s-Math.sin(a)*13*s,11*s,0,7);ctx.fill();}
+  if(st==='afro'){for(var i=0;i<11;i++){var a=i/10*Math.PI;
+    ctx.beginPath();ctx.arc(hx+Math.cos(a)*18*s,hy-12*s-Math.sin(a)*14*s,11.5*s,0,7);ctx.fill();}
+   ctx.fillStyle='rgba(255,255,255,0.20)';
+   [[-9,-22],[2,-27],[11,-20]].forEach(function(q){
+    ctx.beginPath();ctx.arc(hx+q[0]*s,hy+q[1]*s,4.5*s,0,7);ctx.fill();});
    return;}
-  if(st==='mohawk'){for(var m=0;m<6;m++)
-    poly([[hx-5*s,hy-(14+m*4)*s],[hx+5*s,hy-(14+m*4)*s],
-          [hx+2*s,hy-(30+m*4)*s],[hx-3*s,hy-(30+m*4)*s]],L.hairColor);
+  if(st==='mohawk'){ctx.fillStyle='rgba(0,0,0,0.35)';
+   ctx.beginPath();ctx.arc(hx,hy-7*s,20*s,Math.PI*0.94,Math.PI*2.04);ctx.fill();
+   ctx.fillStyle=L.hairColor;
+   for(var m=0;m<7;m++){var mx=hx-dir*(14-m*4.6)*s;
+    poly([[mx-4*s,hy-15*s],[mx+4*s,hy-15*s],
+          [mx+dir*2*s,hy-(36-Math.abs(m-3)*3.4)*s]],L.hairColor);}
    return;}
   if(st==='ponytail'||st==='braid'){
    ctx.beginPath();ctx.arc(hx,hy-7*s,20*s,Math.PI*0.92,Math.PI*2.02);ctx.fill();
-   for(var b=0;b<4;b++)joint(hx-dir*(17+b*4)*s,hy+(2+b*11)*s,(7-b)*s,L.hairColor);
+   for(var b=0;b<5;b++)joint(hx-dir*(17+b*4.4)*s,hy+(2+b*11)*s,(7.4-b*0.8)*s,
+    b%2?shade(L.hairColor,0.72):L.hairColor);
+   ctx.fillStyle='#f5c542';ctx.fillRect(hx-dir*21*s,hy-4*s,7*s,5*s);
    return;}
-  if(st==='dreads'){ctx.beginPath();ctx.arc(hx,hy-7*s,21*s,Math.PI*0.9,Math.PI*2.05);ctx.fill();
-   [-17,-9,10,18].forEach(function(o){
-    bone(hx+o*s,hy-4*s,hx+(o*1.15)*s,hy+30*s,7*s,L.hairColor);});
+  if(st==='dreads'||st==='cornrows'){
+   ctx.beginPath();ctx.arc(hx,hy-7*s,21*s,Math.PI*0.9,Math.PI*2.05);ctx.fill();
+   if(st==='cornrows'){ctx.strokeStyle='rgba(0,0,0,0.45)';ctx.lineWidth=2.6*s;
+    for(var c2=-2;c2<=2;c2++){ctx.beginPath();
+     ctx.arc(hx+c2*6*s,hy-8*s,13*s,Math.PI*1.05,Math.PI*1.95);ctx.stroke();}}
+   [-17,-9,10,18].forEach(function(o,i){
+    bone(hx+o*s,hy-4*s,hx+(o*1.15)*s,hy+(30+(i%2)*7)*s,7*s,L.hairColor);
+    if(st==='dreads'){ctx.fillStyle='#f5c542';
+     ctx.beginPath();ctx.arc(hx+(o*1.15)*s,hy+(31+(i%2)*7)*s,3.2*s,0,7);ctx.fill();
+     ctx.fillStyle=L.hairColor;}});
    return;}
-  /* short / slick */
+  if(st==='curly'){for(var ci=0;ci<9;ci++){var ca=ci/8*Math.PI;ctx.beginPath();ctx.arc(hx+Math.cos(ca)*17*s,hy-11*s-Math.sin(ca)*12*s,8*s,0,7);ctx.fill();}return;}
+  if(st==='mullet'||st==='long'){ctx.beginPath();ctx.arc(hx,hy-7*s,20*s,Math.PI*0.92,Math.PI*2.02);ctx.fill();bone(hx-dir*17*s,hy-2*s,hx-dir*20*s,hy+(st==='long'?52:38)*s,11*s,L.hairColor);return;}
+  if(st==='topknot'){ctx.fillStyle='rgba(0,0,0,0.35)';ctx.beginPath();ctx.arc(hx,hy-7*s,20*s,Math.PI*0.94,Math.PI*2.04);ctx.fill();ctx.fillStyle=L.hairColor;ctx.beginPath();ctx.arc(hx-dir*3*s,hy-27*s,10*s,0,7);ctx.fill();ctx.fillStyle='#f5c542';ctx.fillRect(hx-dir*10*s,hy-19*s,14*s,4*s);return;}
+  if(st==='undercut'||st==='waves'){ctx.beginPath();ctx.arc(hx,hy-8*s,20*s,Math.PI*0.95,Math.PI*2.03);ctx.fill();ctx.fillRect(hx-20*s,hy-14*s,40*s,6*s);ctx.fillStyle='rgba(0,0,0,0.38)';ctx.fillRect(hx-20*s,hy-10*s,8*s,10*s);ctx.fillRect(hx+12*s,hy-10*s,8*s,10*s);if(st==='waves'){ctx.strokeStyle='rgba(255,255,255,0.3)';ctx.lineWidth=2.4*s;for(var wi=-1;wi<2;wi++){ctx.beginPath();ctx.arc(hx+wi*11*s,hy-17*s,7*s,Math.PI,0);ctx.stroke();}}return;}
+  if(st==='spiky'){ctx.beginPath();ctx.arc(hx,hy-6*s,20*s,Math.PI*0.94,Math.PI*2.04);ctx.fill();
+   for(var q2=0;q2<7;q2++){var sx=hx+(-17+q2*5.6)*s;
+    poly([[sx-4*s,hy-15*s],[sx+4*s,hy-15*s],
+          [sx+(q2%2?3:-2)*s,hy-(31-(q2%3)*3)*s]],L.hairColor);}
+   return;}
+  /* short / fade / buzz / slick */
   ctx.beginPath();ctx.arc(hx,hy-6*s,20*s,Math.PI*0.94,Math.PI*2.04);ctx.fill();
   ctx.fillRect(hx-20*s,hy-13*s,40*s,7*s);
-  if(st==='slick'){ctx.fillStyle='rgba(255,255,255,0.22)';
-   ctx.fillRect(hx-15*s,hy-19*s,30*s,4*s);}
+  if(st==='fade'||st==='buzz'){ctx.fillStyle='rgba(0,0,0,0.38)';
+   ctx.fillRect(hx-20*s,hy-11*s,9*s,12*s);ctx.fillRect(hx+11*s,hy-11*s,9*s,12*s);
+   if(st==='buzz'){ctx.fillStyle='rgba(255,255,255,0.14)';
+    ctx.fillRect(hx-14*s,hy-21*s,28*s,4*s);}}
+  else if(st==='slick'){ctx.fillStyle='rgba(255,255,255,0.24)';
+   for(var q3=0;q3<3;q3++)ctx.fillRect(hx+(-15+q3*4)*s,hy-(19-q3*2)*s,26*s,3.4*s);}
   else for(var q=0;q<5;q++)ctx.fillRect(hx+(-16+q*8)*s,hy-24*s,5*s,8*s);
  }
  function drawTattoo(L,x,y,dir,s){
-  var t=L.tattoo;if(!t||t==='none')return;
+  var t=L.tattoo;if(!t||t==='none'||t==='sleeve')return;
   ctx.save();ctx.translate(x,y);ctx.scale(dir*s,s);
-  ctx.fillStyle='rgba(22,24,38,0.88)';ctx.strokeStyle='rgba(22,24,38,0.88)';
+  ctx.fillStyle='rgba(22,24,38,0.90)';ctx.strokeStyle='rgba(22,24,38,0.90)';
   if(t==='wings'){for(var w=0;w<4;w++){
-    poly([[-4,-6+w*5],[-34-w*3,-18+w*9],[-30-w*3,-6+w*9],[-4,2+w*5]],
-     'rgba(22,24,38,'+(0.88-w*0.14)+')');}}
-  else if(t==='skull'){ctx.beginPath();ctx.arc(0,0,12,0,7);ctx.fill();
-   ctx.fillRect(-7,8,14,7);ctx.fillStyle='#e8e8f0';
-   ctx.beginPath();ctx.arc(-4.5,-1,3,0,7);ctx.fill();
-   ctx.beginPath();ctx.arc(4.5,-1,3,0,7);ctx.fill();
-   ctx.fillRect(-1,3,2.4,5);}
-  else if(t==='koi'){ctx.strokeStyle='#e8641e';ctx.lineWidth=7;ctx.lineCap='round';
-   ctx.beginPath();ctx.arc(0,0,11,0.4,4.4);ctx.stroke();
-   ctx.fillStyle='#1e7a8a';poly([[9,-9],[20,-16],[17,-2]],'#1e7a8a');
-   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-8,7,2.4,0,7);ctx.fill();}
+    poly([[-4,-8+w*6],[-38-w*3,-22+w*10],[-33-w*3,-8+w*10],[-4,2+w*6]],
+     'rgba(22,24,38,'+(0.92-w*0.15)+')');
+    poly([[4,-8+w*6],[30-w*2,-18+w*9],[26-w*2,-6+w*9],[4,2+w*6]],
+     'rgba(22,24,38,'+(0.80-w*0.13)+')');}
+   poly([[-3,-10],[3,-10],[2,14],[0,18],[-2,14]],'rgba(22,24,38,0.92)');}
+  else if(t==='skull'){poly([[-12,-8],[-7,-15],[7,-15],[12,-8],[12,5],
+     [7,9],[7,16],[-7,16],[-7,9],[-12,5]],'rgba(22,24,38,0.92)');
+   ctx.fillStyle='#f2ead8';
+   ctx.beginPath();ctx.arc(-5,-2,3.6,0,7);ctx.fill();
+   ctx.beginPath();ctx.arc(5,-2,3.6,0,7);ctx.fill();
+   poly([[0,2],[2.4,7],[-2.4,7]],'#f2ead8');
+   for(var ti=-2;ti<=2;ti++)ctx.fillRect(ti*3-0.8,10,1.6,5.4);}
+  else if(t==='koi'){ctx.strokeStyle='#e8641e';ctx.lineWidth=8;ctx.lineCap='round';
+   ctx.beginPath();ctx.arc(0,0,12,0.4,4.4);ctx.stroke();
+   ctx.fillStyle='#1e7a8a';poly([[10,-10],[22,-18],[19,-2]],'#1e7a8a');
+   poly([[-12,4],[-22,-2],[-18,10]],'#1e7a8a');
+   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-9,8,2.6,0,7);ctx.fill();
+   ctx.strokeStyle='#1e7a8a';ctx.lineWidth=2.6;
+   for(var wv=0;wv<3;wv++){ctx.beginPath();
+    ctx.arc(-8+wv*8,16+wv*3,5,Math.PI,0);ctx.stroke();}}
+  else if(t==='dragon'){poly([[-14,14],[-16,2],[-6,-6],[4,-2],[14,-8],[17,2],
+     [8,7],[10,15],[0,18],[-8,16]],'rgba(20,96,58,0.92)');
+   poly([[4,-2],[20,-14],[17,2]],'#c93a22');
+   poly([[-6,-6],[-18,-14],[-16,2]],'#c93a22');
+   ctx.fillStyle='#f5c542';ctx.beginPath();ctx.arc(11,0,2.2,0,7);ctx.fill();
+   ctx.fillRect(-11,8,18,2.6);}
   else if(t==='tribal'){for(var i=0;i<4;i++)
-    poly([[-16+i*9,10],[-11+i*9,-14+i*3],[-6+i*9,10]],'rgba(22,24,38,0.88)');}
-  else if(t==='barbed'){ctx.lineWidth=3;ctx.beginPath();
-   for(var b2=0;b2<=6;b2++){var bx=-18+b2*6,by=(b2%2?-6:6);
+    poly([[-18+i*10,12],[-13+i*10,-16+i*3],[-7+i*10,12]],'rgba(22,24,38,0.90)');
+   poly([[-3,-14],[3,-14],[0,14]],'rgba(22,24,38,0.90)');}
+  else if(t==='barbed'){ctx.lineWidth=3.2;ctx.beginPath();
+   for(var b2=0;b2<=6;b2++){var bx=-20+b2*6.6,by=(b2%2?-7:7);
     if(b2===0)ctx.moveTo(bx,by);else ctx.lineTo(bx,by);}ctx.stroke();
    for(var b3=0;b3<4;b3++){ctx.beginPath();
-    ctx.moveTo(-14+b3*9,-8);ctx.lineTo(-10+b3*9,8);ctx.stroke();}}
+    ctx.moveTo(-16+b3*10,-9);ctx.lineTo(-11+b3*10,9);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-11+b3*10,-9);ctx.lineTo(-16+b3*10,9);ctx.stroke();}}
+  else if(t==='crown'){poly([[-16,12],[-18,-6],[-8,3],[0,-12],[8,3],[18,-6],[16,12]],
+     '#c9a227');ctx.fillStyle='#c9a227';ctx.fillRect(-16,12,32,5);
+   ctx.fillStyle='#c8102e';
+   [-10,0,10].forEach(function(o){ctx.beginPath();ctx.arc(o,7,2.8,0,7);ctx.fill();});
+   ctx.fillStyle='#c9a227';ctx.beginPath();ctx.arc(0,-15,3,0,7);ctx.fill();}
+  else if(t==='lightning'){poly([[6,-16],[-8,4],[-1,4],[-6,18],[10,-4],[2,-4]],
+     '#f5c542');
+   poly([[-14,-4],[-20,6],[-15,6],[-17,14],[-9,2],[-14,2]],'rgba(22,24,38,0.9)');
+   poly([[14,-4],[20,6],[15,6],[17,14],[9,2],[14,2]],'rgba(22,24,38,0.9)');}
+  else if(t==='octagon'){var oct=[];for(var oi=0;oi<8;oi++){
+     var oa=Math.PI/8+oi*Math.PI/4;
+     oct.push([Math.cos(oa)*17,Math.sin(oa)*15]);}
+   poly(oct,'rgba(22,24,38,0.92)');
+   ctx.fillStyle='#f5c542';ctx.font='900 10px system-ui,sans-serif';
+   ctx.textAlign='center';ctx.fillText('UVC',0,3.6);}
+  else if(t==='wolf'){poly([[-15,14],[-17,-6],[-7,0],[0,-13],[7,0],[17,-6],[15,14],[4,19],[0,15],[-4,19]],'rgba(22,24,38,0.92)');ctx.fillStyle='#f5c542';ctx.fillRect(-10,-1,5,4);ctx.fillRect(5,-1,5,4);poly([[-5,12],[5,12],[0,19]],'#f2ead8');}
+  else if(t==='snake'){ctx.strokeStyle='#1e7a4a';ctx.lineWidth=7;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-17,15);ctx.quadraticCurveTo(18,10,-10,-1);ctx.quadraticCurveTo(4,-9,13,-13);ctx.stroke();poly([[9,-17],[20,-12],[11,-7]],'#1e7a4a');ctx.strokeStyle='#c8102e';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(18,-12);ctx.lineTo(24,-12);ctx.stroke();}
+  else if(t==='rose'){ctx.fillStyle='#c8102e';ctx.beginPath();ctx.arc(0,-2,12,0,7);ctx.fill();ctx.fillStyle='#7f1d1d';ctx.beginPath();ctx.arc(0,-2,7,0,7);ctx.fill();ctx.fillStyle='#f5c542';ctx.beginPath();ctx.arc(0,-2,3,0,7);ctx.fill();poly([[-3,9],[-20,17],[-4,18]],'#1e7a4a');poly([[3,9],[20,17],[4,18]],'#1e7a4a');}
+  else if(t==='flames'){[-16,-8,0,8,16].forEach(function(o,i){poly([[o-5,17],[o,-13+Math.abs(o)*0.5],[o+5,17]],i%2?'#ff6a00':'#c8102e');});ctx.fillStyle='#f5c542';ctx.fillRect(-20,14,40,4);}
+  else if(t==='tiger'){poly([[-16,-8],[-7,-15],[7,-15],[16,-8],[14,12],[0,19],[-14,12]],'#ff7a1a');ctx.fillStyle='rgba(22,24,38,0.92)';[-11,-4,4,11].forEach(function(o){ctx.fillRect(o,-13,3,11);});ctx.fillRect(-10,2,5,4);ctx.fillRect(5,2,5,4);poly([[-5,13],[5,13],[0,19]],'#f2ead8');}
+  else if(t==='anchor'){ctx.fillRect(-2,-12,4,29);ctx.fillRect(-14,-6,28,4);ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,-15,5,0,7);ctx.stroke();poly([[-19,8],[-7,18],[-19,19]],'rgba(22,24,38,0.92)');poly([[19,8],[7,18],[19,19]],'rgba(22,24,38,0.92)');}
   ctx.restore();}
  function drawHead(L,hx,hy,dir,s,hurt,now){
   /* neck + skull + jaw profile */
@@ -7607,17 +7749,25 @@ function actionReplayBetaPage(user,t,opts={}){
   poly([[hipX-30*s*bw,hipY-30*s],[hipX-8*s,hipY-30*s],
         [hipX-8*s,hipY+30*s],[hipX-(30+spread)*s*bw,hipY+26*s]],
    'rgba(0,0,0,0.22)');
-  ctx.fillStyle='#f5c542';ctx.fillRect(hipX-30*s*bw,hipY-34*s,60*s*bw,9*s);
-  ctx.fillStyle='#14141c';ctx.font='900 '+(10*s)+'px system-ui,sans-serif';
+  ctx.fillStyle='#14141c';ctx.fillRect(hipX-30*s*bw,hipY-34*s,60*s*bw,9*s);
+  ctx.fillStyle='#f5c542';ctx.fillRect(hipX-30*s*bw,hipY-34*s,60*s*bw,2.4*s);
+  ctx.font='900 '+(10*s)+'px system-ui,sans-serif';
   ctx.textAlign='center';ctx.fillText('UVC',hipX,hipY-26.5*s);
   ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.lineWidth=2.2*s;ctx.lineCap='round';
   ctx.beginPath();ctx.moveTo(hipX-3*s,hipY-25*s);ctx.lineTo(hipX-5*s,hipY-14*s);
   ctx.moveTo(hipX+3*s,hipY-25*s);ctx.lineTo(hipX+5*s,hipY-14*s);ctx.stroke();
-  ctx.fillStyle='rgba(255,255,255,0.75)';
-  ctx.fillRect(hipX-(30+spread)*s*bw,hipY+22*s,(22+spread)*s*bw,4*s);
-  ctx.fillRect(hipX+8*s,hipY+26*s,(22+spread)*s*bw,4*s);
-  ctx.fillStyle='rgba(255,255,255,0.85)';
-  ctx.fillRect(hipX+dir*24*s*bw-2*s,hipY-26*s,4.4*s,50*s);
+  var acc=({ '#c8102e':'#f5c542','#f5c542':'#14141c','#1450b4':'#e8e8f0',
+   '#0a7a42':'#f5c542','#6a1bb0':'#cfd2e0','#111318':'#f5c542',
+   '#e8e8e8':'#c8102e','#ff6a00':'#14141c','#0a7a7a':'#f5c542',
+   '#e85d9e':'#14141c','#0b3d91':'#cfd2e0','#3f6212':'#f5c542','#7f1d1d':'#f2ead8','#164e63':'#ff6a00','#a21caf':'#14141c','#334155':'#f5c542'})[L.kit]||'#f5c542';
+  /* scheme side panel + diagonal slash + accent hem */
+  poly([[hipX+dir*19*s*bw,hipY-30*s],[hipX+dir*30*s*bw,hipY-30*s],
+        [hipX+dir*(30+spread)*s*bw,hipY+26*s],[hipX+dir*17*s*bw,hipY+28*s]],acc);
+  poly([[hipX-dir*4*s,hipY-24*s],[hipX+dir*18*s*bw,hipY-24*s],
+        [hipX+dir*6*s,hipY+28*s],[hipX-dir*2*s,hipY+28*s]],'rgba(0,0,0,0.26)');
+  ctx.fillStyle=acc;
+  ctx.fillRect(hipX-(30+spread)*s*bw,hipY+22*s,(22+spread)*s*bw,4.4*s);
+  ctx.fillRect(hipX+8*s,hipY+26*s,(22+spread)*s*bw,4.4*s);
   ctx.font='900 '+(13*s)+'px system-ui,sans-serif';ctx.textAlign='center';
   ctx.fillStyle='rgba(255,255,255,0.9)';
   ctx.fillText('UVC',hipX-dir*13*s*bw,hipY+8*s);}
@@ -10246,11 +10396,11 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <p class="muted" id="frame-note">Realistic class limits enforced. Taller/longer helps range, costs footwork and gas. Heavier helps power, costs speed.</p>
    <h3>🎨 Fighter Studio</h3>
    <label>Skin tone</label>${lookSwatches('skin',LOOK.skin[0])}
-   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(h=>`<option value="${h}">${h[0].toUpperCase()+h.slice(1)}</option>`).join('')}</select></label>
+   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(h=>`<option value="${h}">${LOOK_LABELS.hairStyle[h]||h}</option>`).join('')}</select></label>
    <label>Hair color</label>${lookSwatches('hairColor',LOOK.hairColor[0])}
    <label>Kit color</label>${lookSwatches('kit',LOOK.kit[0])}
    <label>Gloves</label>${lookSwatches('gloves',LOOK.gloves[0])}
-   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(t=>`<option value="${t}">${t==='none'?'None':t[0].toUpperCase()+t.slice(1)}</option>`).join('')}</select></label>
+   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(t=>`<option value="${t}">${LOOK_LABELS.tattoo[t]||t}</option>`).join('')}</select></label>
    </div><div class="studio"><canvas id="pixelCanvas" width="224" height="304"></canvas><p class="muted">Premium 2D pixel fighter · live preview</p>
    <h3>Attributes <span class="muted">(25 · <span id="points-left">60</span> points to allocate)</span></h3>
    <p class="muted">Base 30 everywhere. Spend 60 points, max 60 per attribute at creation. Archetype boosts apply on top. Cap 99 career.</p>
@@ -10395,13 +10545,13 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <p><input readonly value="${esc((req.headers['x-forwarded-proto']||'https').split(',')[0]+'://'+req.headers.host+'/?ref='+encodeURIComponent(user.discord||''))}" style="width:100%"></p>
    <p>Invites credited: <b>${user.invites||f.invites||0}</b>${user.referredBy?' · You were invited by @'+esc(user.referredBy):''}</p>
    </div></details>
-   <details class="dash-fold"><summary>🎨 Studio + style</summary><form method="post" action="/style-reset" class="card"><h3>🔄 Free Style Reset (1 per career)</h3><p class="muted">${f.styleResetUsed?'Already used this career.':'Change archetype once free. Attributes rebalanced to new style, record/purse/Fans kept.'}</p><label>New style<select name="style">${Object.keys(ARCH).map(a=>`<option ${a===f.style?'selected':''}>${a}</option>`).join('')}</select></label><button class="btn" ${f.styleResetUsed?'disabled':''}>Use free reset</button></form><form method="post" action="/edit-look" class="card" id="studio"><h3>🎨 Fighter Studio — edit look</h3><p class="muted">Current: ${esc(f.look?.tattoo||'none')} tattoo, ${esc(f.look?.hairStyle||'short')} hair. Changes save to your fighter everywhere.</p>
+   <details class="dash-fold"><summary>🎨 Studio + style</summary><form method="post" action="/style-reset" class="card"><h3>🔄 Free Style Reset (1 per career)</h3><p class="muted">${f.styleResetUsed?'Already used this career.':'Change archetype once free. Attributes rebalanced to new style, record/purse/Fans kept.'}</p><label>New style<select name="style">${Object.keys(ARCH).map(a=>`<option ${a===f.style?'selected':''}>${a}</option>`).join('')}</select></label><button class="btn" ${f.styleResetUsed?'disabled':''}>Use free reset</button></form><form method="post" action="/edit-look" class="card" id="studio"><h3>🎨 Fighter Studio — edit look</h3><p class="muted">Current: ${esc(LOOK_LABELS.tattoo[f.look?.tattoo]||'None')} tattoo, ${esc(LOOK_LABELS.hairStyle[f.look?.hairStyle]||'Textured crop')} hair, ${esc((KIT_SCHEMES[f.look?.kit]||{}).name||'kit')} kit. Changes save to your fighter everywhere.</p>
    <label>Skin tone</label>${lookSwatches('skin',f.look?.skin||LOOK.skin[0])}
-   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(v=>`<option value="${v}" ${f.look?.hairStyle===v?'selected':''}>${v[0].toUpperCase()+v.slice(1)}</option>`).join('')}</select></label>
+   <label>Hair style<select name="hairStyle">${LOOK.hairStyle.map(v=>`<option value="${v}" ${f.look?.hairStyle===v?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
    <label>Hair color</label>${lookSwatches('hairColor',f.look?.hairColor||LOOK.hairColor[0])}
    <label>Kit color</label>${lookSwatches('kit',f.look?.kit||LOOK.kit[0])}
    <label>Gloves</label>${lookSwatches('gloves',f.look?.gloves||LOOK.gloves[0])}
-   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(v=>`<option value="${v}" ${f.look?.tattoo===v?'selected':''}>${v==='none'?'None':v[0].toUpperCase()+v.slice(1)}</option>`).join('')}</select></label>
+   <label>Tattoo<select name="tattoo">${LOOK.tattoo.map(v=>`<option value="${v}" ${f.look?.tattoo===v?'selected':''}>${LOOK_LABELS.tattoo[v]||v}</option>`).join('')}</select></label>
    <label>Build<select name="build">${BUILDS.map(v=>`<option ${normalizeBuild(f.build)===v?'selected':''}>${v}</option>`).join('')}</select></label>
    <button class="btn small">Save look</button></form></details>
    <details class="dash-fold"><summary>⚠️ Retirement</summary><div class="card danger"><h3>Retirement</h3><p class="muted">Retire this fighter, preserve legacy, remake next-gen on same Discord. Gym ownership protected unless delegated.</p>
