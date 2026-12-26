@@ -3901,7 +3901,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-action-replay-beta-v3';
+const SITE_VERSION='2026-12-26-action-v3-slow-walkouts-tape-fix';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -4019,8 +4019,13 @@ code{white-space:normal;overflow-wrap:anywhere}
 /* Fight viewing broadcast layer: tale of the tape, walkouts, HUD
    health/stamina/KD lights/counters, crowd hype, predictions,
    reactions. Mobile vertical: HUD stacks, controls sticky thumb bar. */
-.tale-tape table{width:100%;text-align:center}
+.tale-tape table{width:100%;text-align:center;table-layout:fixed;border-collapse:collapse}
 .tale-tape th{color:#f5c542;text-transform:uppercase;font-size:.72rem;letter-spacing:.08em}
+.tale-tape td,.tale-tape th{padding:.5rem .35rem;overflow-wrap:anywhere;vertical-align:middle;border-bottom:1px solid rgba(255,255,255,.08)}
+.tale-tape td:first-child,.tale-tape td:last-child{width:36%}
+.tale-tape th:nth-child(2){width:28%}
+.tale-tape thead th{font-size:.95rem;letter-spacing:.02em;text-transform:none;color:#fff}
+@media(max-width:640px){.tale-tape td{font-size:.88rem}.tale-tape th{font-size:.64rem;letter-spacing:.04em}.tale-tape thead th{font-size:.85rem}}
 .walkout-grid{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.6rem;align-items:center;text-align:center}
 .walkout-side{display:flex;flex-direction:column;gap:.2rem;padding:.8rem;border:1px solid rgba(245,197,66,.35);border-radius:14px;min-width:0;overflow-wrap:anywhere}
 .broadcast-hud{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.8rem;margin:.8rem 0;align-items:start}
@@ -5772,6 +5777,7 @@ function taleTapeHtml(me,opp){
  const frame=f=>f.height?`${Math.floor(f.height/12)}'${f.height%12}" / ${f.reach||'—'}" reach`:'—';
  const row=(label,fn)=>`<tr><td><b>${esc(String(fn(me)??'—'))}</b></td><th>${label}</th><td><b>${esc(String(fn(opp)??'—'))}</b></td></tr>`;
  return `<section class="tale-tape"><h2>📏 Tale of the tape</h2><div class="tablewrap"><table>
+ <thead><tr><th>${esc(me.name||'Fighter')}</th><th>vs</th><th>${esc(opp.name||'Fighter')}</th></tr></thead>
  ${row('Pro Record',rec)}${row('Amateur Record',recAm)}${row('Division',f=>f.division||'Open weight')}${row('Style',f=>f.style||'—')}
  ${row('OVR',f=>f.ovr??'—')}${row('Elo',f=>f.elo??'—')}
  ${row('Rep',f=>f.reputation!=null?`${f.reputation} · ${repTier(f).name}`:'—')}
@@ -6059,9 +6065,8 @@ function actionReplayBetaPage(user,t){
    tapeRow('Regional record',f=>typeof f.wins==='number'?amateurRecordOf(f):'walk-on'),
    tapeRow('Division',f=>f.division||'Open weight'),
    tapeRow('Style',f=>f.style||'—'),
-   tapeRow('OVR',f=>f.ovr??'—'),tapeRow('Elo',f=>f.elo??'—'),
+   tapeRow('OVR / Elo',f=>(f.ovr??'—')+' / '+(f.elo??'—')),
    tapeRow('Rep',f=>f.reputation!=null?f.reputation+' · '+repTier(f).name:'—'),
-   tapeRow('Fans',f=>f.fans??'—'),
    tapeRow('Height / reach',f=>f.height?Math.floor(f.height/12)+"'"+(f.height%12)+'" / '+(f.reach||'—')+'" reach':'—'),
    tapeRow('Weight',f=>f.weight?f.weight+' lb':'—'),
    tapeRow('Gym',f=>f.gymId?gymOf(f).name:'Independent')]
@@ -6122,7 +6127,13 @@ function actionReplayBetaPage(user,t){
     exchanges (SAME pacing as V2) -> result ceremony -> octagon
     interview promo -> promo-stake settlement. */
  var introStep=0,introT=0,cerStep=-1,cerT=0,cerSpawned=false;
- var INTRO_MS=1750,CER_MS=2600;
+ var CER_MS=2600;
+ /* Jay Dec 26: walkouts were too fast at one shared 1.75s clock.
+    Each intro step gets its own duration at 1x: walkout 4.5s
+    (entrance + name/song/stake banners land), tape 6s to read,
+    faceoff 3.4s. Speed selector still scales all of it. */
+ var INTRO_DUR=[4500,4500,6000,3400];
+ function introDur(){return INTRO_DUR[Math.min(introStep,3)];}
  function speed(){return parseFloat(speedEl.value)||1;}
  function cur(){return idx>0?events[idx-1]:null;}
  function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
@@ -6873,7 +6884,7 @@ function actionReplayBetaPage(user,t){
   else if(introStep===3)caption.innerHTML='<b>👀 FACEOFF</b> — 🎤 winner gets the octagon interview promo and gains their stake; loser gets no promo and loses theirs. Touch gloves… bell next.';
   else caption.innerHTML='<b>🔔 BELL!</b> Press ▶ Play — exchange by exchange, same pacing.';}
  function drawIntro(now){
-  var t=clamp(introT/INTRO_MS,0,1),et=ease(t);
+  var t=clamp(introT/introDur(),0,1),et=ease(t);
   if(introStep===0||introStep===1){
    var side=introStep,dir=side===0?1:-1;
    var fromX=side===0?-90:1050,toX=side===0?330:630;
@@ -6891,19 +6902,37 @@ function actionReplayBetaPage(user,t){
    banner(meta.song[side].slice(0,44),214,19,'#ffffff');
    banner('🎤 PROMO STAKE: '+meta.stake[side]+' REP',FLOOR+52,20,'#9fd8ff');
   }else if(introStep===2){
-   drawFighter(looks[0],standingPose(0,238),now,0);
-   drawFighter(looks[1],standingPose(1,722),now,1);
-   ctx.fillStyle='rgba(5,6,13,0.82)';rr(300,150,360,330,16);ctx.fill();
-   ctx.strokeStyle='rgba(245,197,66,0.6)';ctx.lineWidth=2;rr(300,150,360,330,16);ctx.stroke();
-   ctx.fillStyle='#ffd23f';ctx.font='900 24px system-ui,sans-serif';ctx.textAlign='center';
-   ctx.fillText('📏 TALE OF THE TAPE',480,186);
+   /* Jay Dec 26: tape was jumbled — 11 rows crammed in a narrow
+      box, labels sitting on top of values. Now: full-width panel,
+      name headers over each column, banded rows, label in its own
+      center column, values auto-fitted so nothing overlaps. */
+   drawFighter(looks[0],standingPose(0,86),now,0);
+   drawFighter(looks[1],standingPose(1,874),now,1);
+   ctx.fillStyle='rgba(5,6,13,0.88)';rr(150,132,660,424,16);ctx.fill();
+   ctx.strokeStyle='rgba(245,197,66,0.6)';ctx.lineWidth=2;rr(150,132,660,424,16);ctx.stroke();
+   ctx.fillStyle='#ffd23f';ctx.font='900 27px system-ui,sans-serif';ctx.textAlign='center';
+   ctx.fillText('📏 TALE OF THE TAPE',480,172);
+   function fitTxt(txt,maxW,weight,size){
+    var fs=size;ctx.font=weight+' '+fs+'px system-ui,sans-serif';
+    while(ctx.measureText(txt).width>maxW&&fs>11){fs--;ctx.font=weight+' '+fs+'px system-ui,sans-serif';}
+    return txt;}
+   ctx.fillStyle='#ffffff';ctx.textAlign='right';
+   ctx.fillText(fitTxt(looks[0].name.toUpperCase(),238,'900',21),404,206);
+   ctx.textAlign='left';
+   ctx.fillText(fitTxt(looks[1].name.toUpperCase(),238,'900',21),556,206);
+   ctx.fillStyle='#ffd23f';ctx.font='900 17px system-ui,sans-serif';ctx.textAlign='center';
+   ctx.fillText('VS',480,206);
+   ctx.strokeStyle='rgba(245,197,66,0.45)';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(174,220);ctx.lineTo(786,220);ctx.stroke();
    meta.tape.forEach(function(r,i){
-    var y=218+i*24;
-    ctx.font='800 16px system-ui,sans-serif';ctx.fillStyle='#ffffff';
-    ctx.textAlign='right';ctx.fillText(String(r[1]).slice(0,18),452,y);
-    ctx.textAlign='left';ctx.fillText(String(r[2]).slice(0,18),508,y);
-    ctx.font='700 13px system-ui,sans-serif';ctx.fillStyle='#9fd8ff';
-    ctx.textAlign='center';ctx.fillText(r[0].toUpperCase(),480,y-13);});
+    var y=254+i*36;
+    if(i%2===0){ctx.fillStyle='rgba(255,255,255,0.05)';rr(166,y-25,628,34,8);ctx.fill();}
+    ctx.fillStyle='#ffffff';ctx.textAlign='right';
+    ctx.fillText(fitTxt(String(r[1]),232,'800',20),404,y);
+    ctx.textAlign='left';
+    ctx.fillText(fitTxt(String(r[2]),232,'800',20),556,y);
+    ctx.font='700 14px system-ui,sans-serif';ctx.fillStyle='#9fd8ff';
+    ctx.textAlign='center';ctx.fillText(r[0].toUpperCase(),480,y);});
   }else{
    drawFighter(looks[0],standingPose(0,398,{lean:0.1}),now,0);
    drawFighter(looks[1],standingPose(1,562,{lean:0.1}),now,1);
@@ -7013,7 +7042,7 @@ function actionReplayBetaPage(user,t){
   var dtMs=Math.max(0,now-lastTs);
   if(playing&&introStep<4){
    introT+=dtMs*speed();
-   if(introT>=INTRO_MS){introStep++;introT=0;introCaption();paintHud();}
+   if(introT>=introDur()){introStep++;introT=0;introCaption();paintHud();}
   }else if(playing&&cerStep>=0&&cerStep<3){
    cerT+=dtMs*speed();
    if(cerT>=CER_MS){cerStep++;cerT=0;ceremonyCaption();paintCeremonyPanel();
@@ -7089,7 +7118,9 @@ function actionReplayBetaPage(user,t){
   var key=introStep+'/'+idx+'/'+cerStep;
   if(key!==wdKey){wdKey=key;wdSince=Date.now();return;}
   if(!playing)return;
-  if(Date.now()-wdSince<3410/speed()+1800)return;
+  var wdWait=introStep<4?introDur()/speed()+1500
+   :cerStep>=0&&cerStep<3?CER_MS/speed()+1500:3410/speed()+1800;
+  if(Date.now()-wdSince<wdWait)return;
   wdSince=Date.now();
   if(introStep<4){introStep++;introT=0;introCaption();}
   else if(cerStep>=0&&cerStep<3){cerStep++;cerT=0;ceremonyCaption();
