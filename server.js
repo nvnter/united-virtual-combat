@@ -4641,7 +4641,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-3d-blackscreen-fix';
+const SITE_VERSION='2026-12-26-3d-play-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7324,17 +7324,52 @@ function threeDBetaPage(user,t){
  const A=t?t.aSnapshot||{name:t.aName}:jay;
  const B=t?t.bSnapshot||{name:t.bName}:other;
  const aName=esc(t?t.aName:A.name),bName=esc(t?t.bName:B.name);
+ /* Standalone proof has no sim behind it: Jay pressed Play and
+    nothing happened because events was empty (setPlaying forced
+    false). Give the proof a clearly-labelled demo exhibition so
+    Play/Next/Prev/Restart all run real exchanges. Demo only --
+    never official, never wired, no records move. */
+ const demoEvents=standalone?[
+  {round:1,clockFmt:'4:52',state:'distance',side:0,kind:'strike',
+   text:`Demo exhibition: ${A.name} opens behind a double jab, testing the range.`},
+  {round:1,clockFmt:'4:38',state:'pocket',side:1,kind:'counter',
+   text:`${B.name} slips and answers with a counter cross over the top.`},
+  {round:1,clockFmt:'4:21',state:'distance',side:0,kind:'strike',
+   text:`${A.name} chops the lead leg with a calf kick.`},
+  {round:1,clockFmt:'4:02',state:'pocket',side:0,kind:'strike',
+   text:`One-two from ${A.name} -- jab, cross, both touch.`},
+  {round:1,clockFmt:'3:44',state:'distance',side:1,kind:'strike',
+   text:`${B.name} fires a head kick that whistles past the guard.`},
+  {round:1,clockFmt:'3:20',state:'clinch',side:1,kind:'control',
+   text:`${B.name} ties up in the clinch and drives knees to the body.`},
+  {round:1,clockFmt:'2:58',state:'top',side:0,kind:'takedown',
+   text:`${A.name} changes levels and finishes the takedown into top control.`},
+  {round:1,clockFmt:'2:31',state:'guard',side:0,kind:'control',
+   text:`${A.name} postures up in guard and drops ground strikes.`},
+  {round:1,clockFmt:'2:05',state:'distance',side:1,kind:'escape',
+   text:`${B.name} scrambles free and resets at distance.`},
+  {round:1,clockFmt:'1:42',state:'pocket',side:1,kind:'power',
+   text:`Big overhand from ${B.name} rocks the guard back.`},
+  {round:1,clockFmt:'1:18',state:'pocket',side:0,kind:'wobble',
+   text:`${A.name} answers with a hook -- ${B.name} is wobbled!`},
+  {round:1,clockFmt:'0:52',state:'distance',side:1,kind:'defense',
+   text:`${B.name} shells up, blocks the flurry and circles out.`},
+  {round:1,clockFmt:'0:24',state:'pocket',side:0,kind:'strike',
+   text:`Final exchange of the demo: ${A.name} lands a three-piece combination.`},
+  {round:1,clockFmt:'0:00',state:'distance',side:0,kind:'finish',
+   text:`Demo exhibition complete -- that is the 3D player working. Run a private beta test for a real sim in 3D.`}
+ ]:[];
  const payload=JSON.stringify({looks:[threeDLookOf(A),threeDLookOf(B)],
   corners:[threeDCornerOf(A),threeDCornerOf(B)],
   names:[t?t.aName:A.name,t?t.bName:B.name],
-  events:t?(t.events||[]):[],
+  events:t?(t.events||[]):demoEvents,
   summary:t?(t.summary||''):'',
   standalone}).replace(/</g,'\\u003c');
  return layout('UVC 3D beta — Control Room only',user,`<div class="card hero-card">
  <p class="eyebrow">🧊 PROJECT UVC 3D EVOLUTION · MILESTONE 1–5 PROTOTYPE</p>
  <h1>${aName} vs ${bName}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — 3D preview · Jay only · never shared public until Jay approves · V8 stays official</b></p>
- <p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: two fighters in stance inside the cage. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in 3D.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom.</p>
+ <p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in 3D.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom.</p>
  <div style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
   <canvas id="uvc3d" style="width:100%;aspect-ratio:16/10;display:block;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters"></canvas>
   <canvas id="uvc3dSoft" hidden style="width:100%;aspect-ratio:16/10;display:none;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters (software renderer)"></canvas>
@@ -7348,7 +7383,7 @@ function threeDBetaPage(user,t){
    <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. The official V8 replay still works everywhere.</p>
   </div>
  </div>
- <p id="d3Caption" style="min-height:3.4em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${standalone?'Idle stances, guard up, footwork live. Pick a camera or drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
+ <p id="d3Caption" style="min-height:3.4em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${standalone?'Press ▶ Play — demo exhibition, every exchange animated. Drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
  <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
   <button class="btn small ghost" id="d3Prev" type="button">⏮ Prev</button>
   <button class="btn small red" id="d3Play" type="button">▶ Play</button>
@@ -8854,12 +8889,35 @@ function threeDBetaPage(user,t){
    ' · '+(idx+1)+'/'+events.length;}
  function setPlaying(p){playing=p&&events.length>0;
   playBtn.textContent=playing?'⏸ Pause':'▶ Play';}
- playBtn.onclick=function(){
-  if(idx>=events.length-1&&!playing){showEvent(-1);}
-  setPlaying(!playing);};
- document.getElementById('d3Next').onclick=function(){setPlaying(false);showEvent(idx+1);};
- document.getElementById('d3Prev').onclick=function(){setPlaying(false);showEvent(idx-1);};
- document.getElementById('d3Restart').onclick=function(){showEvent(-1);setPlaying(true);};
+ /* Android touch hardening (Jay Dec 26: tapped Play, nothing
+    started). Standalone had zero events, and Play from faceoff
+    also waited ~2s before the first exchange showed, so a tap
+    read as dead. Now: Play jumps straight into exchange 1,
+    every control answers pointerup AND click (deduped so one
+    tap never toggles twice), and an empty event list explains
+    itself instead of silently doing nothing. */
+ function onTap(el,fn){if(!el)return;var last=0,downAt=0;
+  el.style.touchAction='manipulation';
+  function go(e){var now=Date.now();
+   if(now-last<450)return;last=now;
+   if(e&&e.cancelable)e.preventDefault();fn();}
+  el.addEventListener('pointerdown',function(){downAt=Date.now();});
+  el.addEventListener('pointerup',function(e){
+   if(!downAt||Date.now()-downAt>1500)return;downAt=0;go(e);});
+  el.addEventListener('click',go);}
+ function togglePlay(){
+  if(!events.length){
+   caption.innerHTML='<b>No exchanges loaded here.</b> Run a private beta test in the Control Room, then open its 3D beta to watch that sim.';
+   return;}
+  if(playing){setPlaying(false);return;}
+  if(idx<0||idx>=events.length-1)showEvent(0);
+  setPlaying(true);}
+ onTap(playBtn,togglePlay);
+ onTap(document.getElementById('d3Next'),function(){setPlaying(false);showEvent(idx+1);});
+ onTap(document.getElementById('d3Prev'),function(){setPlaying(false);showEvent(idx-1);});
+ onTap(document.getElementById('d3Restart'),function(){
+  if(!events.length){togglePlay();return;}
+  showEvent(0);setPlaying(true);});
  var camMode='broadcast',yaw=0.5,pitch=0.30,dist=7.6;
  var camPresets={broadcast:{yaw:0.5,pitch:0.30,dist:7.6},
   wide:{yaw:0.9,pitch:0.55,dist:17},close:{yaw:0.25,pitch:0.2,dist:5.6},
