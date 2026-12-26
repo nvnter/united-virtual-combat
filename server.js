@@ -2948,11 +2948,11 @@ function ovrProgress(attrs,style){
   core:ovrCoreAttrs(style)};}
 function recalcOvr(f){if(!f)return f;const pr=ovrProgress(effectiveAttrs(f),f.style);f.ovr=pr.ovr;f.ovrRaw=pr.raw;return f;}
 function ovrProgressHtml(f){
- const pr=ovrProgress(f.attrs||{},f.style);
+ const pr=ovrProgress(effectiveAttrs(f),f.style);
  return `<div class="card ovr-progress"><h3>📈 OVR progress — ${pr.ovr} OVR${pr.maxed?' · MAXED at your '+esc(f.style)+' cap':` · ${pr.pct}% to ${pr.next} OVR`}</h3>
  <div class="bar big-bar" role="progressbar" aria-label="Progress to next OVR" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pr.pct}"><i data-w="${pr.pct}" style="width:${pr.pct}%"></i></div>
  ${pr.maxed?`<p class="muted">Your ${esc(f.style)} cap is ${pr.cap} OVR. Every attribute at cap = ${pr.cap}.</p>`
- :`<p class="muted">Weighted raw <b>${pr.raw.toFixed(2)}</b> — next OVR at ${(pr.ovr+0.5).toFixed(1)}. About <b>${pr.corePts} core attribute point${pr.corePts===1?'':'s'}</b> gets you to ${pr.next} OVR (off-style would take ~${pr.offPts}).</p>
+ :`<p class="muted">Weighted raw <b>${pr.raw.toFixed(2)}</b>${(()=>{const banked=Object.entries(f.attrProgress||{}).reduce((t,[a,v])=>t+(+v||0)*ovrWeightOf(a,f.style),0);return banked>0.01?' · banked training progress <b>+'+(banked/ALL_ATTRS.reduce((t,a)=>t+ovrWeightOf(a,f.style),0)).toFixed(2)+' raw</b> waiting to cross whole attribute points':'';})()} — next OVR at ${(pr.ovr+0.5).toFixed(1)}. About <b>${pr.corePts} core attribute point${pr.corePts===1?'':'s'}</b> gets you to ${pr.next} OVR (off-style would take ~${pr.offPts}).</p>
  <p class="muted">⭐ Your ${esc(f.style)} core skills count <b>triple</b> toward OVR: <b>${pr.core.map(esc).join(' · ')}</b>. Same-group support skills count 1.5x, everything else 1x. Train your lane, OVR moves.</p>
  <p class="muted">🎓 <b>${esc(phaseCapText(f))}.</b> ${esc(phaseInfoOf(f).blurb)} Training gains run at <b>${Math.round(phaseInfoOf(f).rate*100)}%</b> this phase${phaseInfoOf(f).condRate!==phaseInfoOf(f).rate?` (Conditioning ${Math.round(phaseInfoOf(f).condRate*100)}%)`:''} — fractional progress banks, nothing is wasted, and nobody maxes before The Farewell.</p>`}</div>`;}
 const attrGroupOf=attr=>Object.keys(ATTRS).find(g=>ATTRS[g].includes(attr))||null;
@@ -4912,7 +4912,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-limb-stretch-fix';
+const SITE_VERSION='2026-12-26-ovr-display-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -5311,7 +5311,7 @@ function nextMoveFor(user){
 function nextMoveHtml(user){const m=nextMoveFor(user);
  return `<section class="next-move${m.urgent?' urgent':''}" aria-label="Next move"><span class="nm-icon" aria-hidden="true">${m.icon}</span><div class="nm-body"><p class="eyebrow">▶ Next move</p><h2>${m.title}</h2><p class="muted">${m.sub}</p></div><a class="btn big nm-cta" href="${m.href}">${m.cta} →</a></section>`;}
 function milestoneStripHtml(f){if(!f)return'';
- const pr=ovrProgress(f.attrs||{},f.style),nt=nextRepTier(f),rank=divisionRank(f);
+ const pr=ovrProgress(effectiveAttrs(f),f.style),nt=nextRepTier(f),rank=divisionRank(f);
  const road=Math.min(100,Math.round((f.purse||0)/75000*100));
  const titleTxt=!f.pro?'Turn Pro first':rank&&rank<=4?'🏆 Title path — #'+rank:'Title path: top 4'+(rank?' · you #'+rank:'');
  const items=[
@@ -6466,8 +6466,8 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
   summary,rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,deductions:r.deductions||[],finish:r.finish||null,stats:r.stats||null,events:r.events||[],
   meLook:f.look||null,meBuild:f.build||null,oppLook:oppObj?oppObj.look||null:null,oppBuild:oppObj?oppObj.build||null:null,
   meStyle:f.style||null,
-  meSnapshot:{name:f.name,look:f.look||null,build:f.build||null,style:f.style||null,division:f.division||null,height:f.height||null,weight:f.weight||null,reach:f.reach||null,gymId:f.gymId||null,walkoutSong:f.walkoutSong||null,reputation:f.reputation||0,fans:f.fans||0,elo:f.elo||1000,ovr:ovrOf(f.attrs||{},f.style),wins:f.wins,losses:f.losses,draws:f.draws,proWins:f.proWins||0,proLosses:f.proLosses||0,proDraws:f.proDraws||0,amateurWins:f.amateurWins||0,amateurLosses:f.amateurLosses||0,amateurDraws:f.amateurDraws||0},
-  oppSnapshot:oppObj?{name:oppObj.name,look:oppObj.look||null,build:oppObj.build||null,style:oppObj.style||null,division:oppObj.division||null,height:oppObj.height||null,weight:oppObj.weight||null,reach:oppObj.reach||null,gymId:oppObj.gymId||null,walkoutSong:oppObj.walkoutSong||null,reputation:oppObj.reputation||0,fans:oppObj.fans||0,elo:oppObj.elo||1000,ovr:oppObj.attrs?ovrOf(oppObj.attrs,oppObj.style):(oppObj.ovr??null),wins:oppObj.wins,losses:oppObj.losses,draws:oppObj.draws,proWins:oppObj.proWins||0,proLosses:oppObj.proLosses||0,proDraws:oppObj.proDraws||0,amateurWins:oppObj.amateurWins||0,amateurLosses:oppObj.amateurLosses||0,amateurDraws:oppObj.amateurDraws||0,walkon:!oppObj.id}:null,
+  meSnapshot:{name:f.name,look:f.look||null,build:f.build||null,style:f.style||null,division:f.division||null,height:f.height||null,weight:f.weight||null,reach:f.reach||null,gymId:f.gymId||null,walkoutSong:f.walkoutSong||null,reputation:f.reputation||0,fans:f.fans||0,elo:f.elo||1000,ovr:ovrOf(effectiveAttrs(f),f.style),wins:f.wins,losses:f.losses,draws:f.draws,proWins:f.proWins||0,proLosses:f.proLosses||0,proDraws:f.proDraws||0,amateurWins:f.amateurWins||0,amateurLosses:f.amateurLosses||0,amateurDraws:f.amateurDraws||0},
+  oppSnapshot:oppObj?{name:oppObj.name,look:oppObj.look||null,build:oppObj.build||null,style:oppObj.style||null,division:oppObj.division||null,height:oppObj.height||null,weight:oppObj.weight||null,reach:oppObj.reach||null,gymId:oppObj.gymId||null,walkoutSong:oppObj.walkoutSong||null,reputation:oppObj.reputation||0,fans:oppObj.fans||0,elo:oppObj.elo||1000,ovr:oppObj.attrs?ovrOf(effectiveAttrs(oppObj),oppObj.style):(oppObj.ovr??null),wins:oppObj.wins,losses:oppObj.losses,draws:oppObj.draws,proWins:oppObj.proWins||0,proLosses:oppObj.proLosses||0,proDraws:oppObj.proDraws||0,amateurWins:oppObj.amateurWins||0,amateurLosses:oppObj.amateurLosses||0,amateurDraws:oppObj.amateurDraws||0,walkon:!oppObj.id}:null,
   purse:purse||0,eloBefore,oppEloBefore,eloDelta,eloAfter:f.elo,fightKey:opts.fightKey||null,overallWeek:opts.overallWeek||null,cardDay:opts.cardDay||null,proRegional:!!opts.proRegional,lonelyPro:!!opts.proRegional,at:new Date().toISOString()};
  db.bouts.unshift(bout);countContractFight(f,kind,opts.level);
  /* Walk-on gatekeeper on the other side of a Regional bout: their
@@ -7491,7 +7491,7 @@ function betaClone(src){const c=JSON.parse(JSON.stringify(src));
 function betaPickOptions(){
  const fighters=db.fighters.filter(f=>!f.retired).sort((a,b)=>a.name.localeCompare(b.name));
  const opts=[...fighters.map(f=>({value:'f:'+f.id,
-   label:`${f.name} · ${f.division||''} · ${f.style||''} · OVR ${ovrOf(f.attrs||{},f.style)} · ${f.wins}-${f.losses}-${f.draws}`})),
+   label:`${f.name} · ${f.division||''} · ${f.style||''} · OVR ${ovrOf(effectiveAttrs(f),f.style)} · ${f.wins}-${f.losses}-${f.draws}`})),
   ...WALKONS.map((w,i)=>({value:'w:'+i,label:`${w.name} (walk-on) · ${w.style} · OVR ${w.ovr}`}))];
  return opts.map(o=>`<option value="${o.value}">${esc(o.label)}</option>`).join('');}
 function betaResolvePick(token){
@@ -11627,7 +11627,7 @@ function sparGainText(g){
  if(!g||!g.attribute)return'no gain (at cap)';
  return esc(g.attribute)+' '+(g.gain?'+'+g.gain+' → '+g.value:'progress banked '+Math.round((g.progress||0)*100)+'% toward +1')+'/'+g.cap+(g.mult>1?' (🎄 2.5x)':'');}
 function bankSparGain(f,attribute,raw){
- const cap=attrCapOf(f),before=f.attrs[attribute]??30,oldOvr=ovrOf(f.attrs,f.style);
+ const cap=attrCapOf(f),before=f.attrs[attribute]??30,oldOvr=ovrOf(effectiveAttrs(f),f.style);
  if(before>=cap)return{attribute,gain:0,progress:0,value:before,cap,atCap:true};
  const rate=phaseGainRate(f,attrGroupOf(attribute));
  const mult=trainingMultiplierFor(f);
@@ -13409,7 +13409,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   if(p==='/style-reset'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    if(f.styleResetUsed)return errPage(res,user,'Free style reset already used this career.','/dashboard');
    const b=await body(req);const style=ARCH[b.style]?b.style:f.style;
-   const oldOvrReset=ovrOf(f.attrs,f.style);f.style=style;f.styleResetUsed=true;recalcOvr(f);if(f.ovr!==oldOvrReset)discordEvent('ovr_raise',f,`${f.name} OVR ${oldOvrReset} -> ${f.ovr} (style reset to ${style})`,[],{oldOvr:oldOvrReset,newOvr:f.ovr,attribute:'style reset',nickname:nicknameFor(f)});wire(`🔄 ${f.name} used their free style reset — now ${style}.`);await saveCritical();return redirect(res,'/dashboard');}
+   const oldOvrReset=ovrOf(effectiveAttrs(f),f.style);f.style=style;f.styleResetUsed=true;recalcOvr(f);if(f.ovr!==oldOvrReset)discordEvent('ovr_raise',f,`${f.name} OVR ${oldOvrReset} -> ${f.ovr} (style reset to ${style})`,[],{oldOvr:oldOvrReset,newOvr:f.ovr,attribute:'style reset',nickname:nicknameFor(f)});wire(`🔄 ${f.name} used their free style reset — now ${style}.`);await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/edit-look'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    f.look=lookFromBody(b,f.look);
    f.build=normalizeBuild(b.build);await saveCritical();return redirect(res,'/dashboard');}
@@ -13507,7 +13507,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const group=attrGroupOf(target),cap=attrCapOf(f),ph=phaseInfoOf(f);
    if((f.attrs[target]??30)>=cap)return errPage(res,user,target+' is at your '+ph.name+' phase cap of '+cap+' ('+f.style+' max '+styleCapOf(f)+'). '+(phaseIndexOf(f)<3?'The cap rises next season — train something else meanwhile.':'That is the full career cap.')+' Session not used.','/dashboard');
    const gym=gymOf(f),sponsorBoost=SPONSORS.some(sp=>sp.name===gym.sponsor&&sp.tendency===group)?1:0,equipLvl=gymUpgradeLevel(gym,'equipment'),specialtyBonus=(gymSpecialtyMatches(gym,group,target)?1+(equipLvl>=2?1:0):0)+(f.campFocus===group?1:0)+sponsorBoost;
-   const oldOvr=ovrOf(f.attrs,f.style),oldRaw=ovrRawOf(f.attrs,f.style); /* capture BEFORE gain */
+   const oldOvr=ovrOf(effectiveAttrs(f),f.style),oldRaw=ovrRawOf(effectiveAttrs(f),f.style); /* capture BEFORE gain, canonical basis (weight mods in) */
    f.trainCount++;spendEnergy(f,trainEnergyCost);
    if(extraSession)f.credits--;
    let gain=0,progress=null;
@@ -13526,7 +13526,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      f.attrProgress[target]=progress;}
    f.lastTraining={attribute:target,group,gain,progress,extraSession,creditSpent:extraSession?1:0,phase:ph.name,rate:phaseGainRate(f,group),mult:trainMult,basePoints:1+specialtyBonus+fxpBoost,value:f.attrs[target],cap,fxpBoost,core:ovrWeightOf(target,f.style)===3,at:new Date().toISOString()};touchActivity(f);
    f.trainingHistory=[...(f.trainingHistory||[]),{attribute:target,group,basePoints:1+specialtyBonus+fxpBoost,rate:phaseGainRate(f,group),mult:trainMult,gain,progress,extraSession,at:f.lastTraining.at}].slice(-200);
-   recalcOvr(f);const prAfter=ovrProgress(f.attrs,f.style);
+   recalcOvr(f);const prAfter=ovrProgress(effectiveAttrs(f),f.style);
    Object.assign(f.lastTraining,{ovrBefore:oldOvr,ovrAfter:f.ovr,ovrRawBefore:Math.round(oldRaw*100)/100,ovrRawAfter:prAfter.raw,ovrPct:prAfter.pct,ovrNext:prAfter.next,corePtsToNext:prAfter.corePts});
    /* OVR raise -> Discord nickname sync only (Jay: names, not announcements).
       Bot PATCHes nick to "Fighter Name OVR"; no League Wire post. */
