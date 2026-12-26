@@ -3901,7 +3901,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-action-v3-slow-walkouts-tape-fix';
+const SITE_VERSION='2026-12-26-action-v4-anatomy-fluid-crowd-banners';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6012,7 +6012,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — no official Rep moves until Jay rolls it to real cards.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V3</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V4</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
@@ -6051,6 +6051,19 @@ function actionReplayBetaPage(user,t){
  const aName=esc(t.aName),bName=esc(t.bName);
  const A=t.aSnapshot||{name:t.aName},B=t.bSnapshot||{name:t.bName};
  const tapeRow=(label,fn)=>[label,String(fn(A)??'—'),String(fn(B)??'—')];
+ /* V4 corner banners: each fighter's gym banner + that gym's
+    Sponsor Wars sponsor hang on their corner side of the octagon.
+    Resolved live from the snapshot (owner or signed), so a secured
+    sponsor shows up; independents/walk-ons get an honest banner. */
+ const cornerOf=f=>{
+  const g=db.gyms.find(x=>!x.local&&((f.id&&x.ownerFighterId===f.id)||
+   (f.gymId&&x.id===f.gymId)))||null;
+  const sp=g&&g.sponsor?SPONSORS.find(x=>x.name===g.sponsor):null;
+  return{gym:g?g.name:(f.division==='Regional walk-on'?'Regional Circuit':'Independent'),
+   logo:g?(g.logo||'🏟️'):(f.division==='Regional walk-on'?'🥊':'🔥'),
+   logoUrl:g?(g.logoUrl||null):null,color:g?(g.color||'#f5c542'):'#f5c542',
+   sponsor:sp?sp.name:(g?'Sponsor Wars — open':'No sponsor yet'),
+   sponsorIcon:sp?sp.icon:'⚔️',sponsorColor:sp?sp.color:'#8a93b8'};};
  const meta=JSON.stringify({
   winner:t.winner==='me'?0:t.winner==='opp'?1:null,
   summary:t.summary||'',
@@ -6061,6 +6074,7 @@ function actionReplayBetaPage(user,t){
   song:[A.walkoutSong||'House walkout — no song picked yet',B.walkoutSong||'House walkout — no song picked yet'],
   walkoutTier:[repTier(A).walkout,repTier(B).walkout],
   division:[A.division||'Open weight',B.division||'Open weight'],
+  corners:[cornerOf(A),cornerOf(B)],
   tape:[tapeRow('Pro record',f=>typeof f.wins==='number'?proRecordOf(f):'walk-on'),
    tapeRow('Regional record',f=>typeof f.wins==='number'?amateurRecordOf(f):'walk-on'),
    tapeRow('Division',f=>f.division||'Open weight'),
@@ -6071,11 +6085,11 @@ function actionReplayBetaPage(user,t){
    tapeRow('Weight',f=>f.weight?f.weight+' lb':'—'),
    tapeRow('Gym',f=>f.gymId?gymOf(f).name:'Independent')]
  }).replace(/</g,'\\u003c');
- return layout('Action replay beta V3',user,`<div class="card hero-card">
- <p class="eyebrow">🎬 ACTION REPLAY — BETA V3</p>
+ return layout('Action replay beta V4',user,`<div class="card hero-card">
+ <p class="eyebrow">🎬 ACTION REPLAY — BETA V4</p>
  <h1>${aName} vs ${bName}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — visual fight preview · never shared public · no record, purse, Rep, wire or Discord</b></p>
- <p style="text-align:center" class="muted">V3: walkouts, tale of the tape, faceoff, strike variety (jab / cross / hook / uppercut / overhand / elbow / knee / leg-body-head kicks), clinch + ground position clarity, crowd factor — then the result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
+ <p style="text-align:center" class="muted">V4: equal walkouts under your gym + sponsor corner banners, tale of the tape, faceoff, fluid strike variety (jab / cross / hook / uppercut / overhand / elbow / knee / leg-body-head kicks), single + double leg takedowns, eye pokes, clinch + ground position clarity, dynamic crowd factor — then the result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
   <div class="hud-side"><b>${aName}</b> <span class="kd-lights" id="akd0">○○○</span>
@@ -6132,7 +6146,11 @@ function actionReplayBetaPage(user,t){
     Each intro step gets its own duration at 1x: walkout 4.5s
     (entrance + name/song/stake banners land), tape 6s to read,
     faceoff 3.4s. Speed selector still scales all of it. */
- var INTRO_DUR=[4500,4500,6000,3400];
+ /* Jay Dec 26: equal walkout time — Fighter B's timing was the
+    accurate one, so BOTH walkouts run exactly that clock, same
+    distance, same ease, same celebrate beat. */
+ var WALKOUT_MS=4500;
+ var INTRO_DUR=[WALKOUT_MS,WALKOUT_MS,6000,3400];
  function introDur(){return INTRO_DUR[Math.min(introStep,3)];}
  function speed(){return parseFloat(speedEl.value)||1;}
  function cur(){return idx>0?events[idx-1]:null;}
@@ -6183,11 +6201,13 @@ function actionReplayBetaPage(user,t){
  var STRIKE_LABEL={jab:'JAB',cross:'CROSS',hook:'HOOK',uppercut:'UPPERCUT',
   overhand:'OVERHAND',elbow:'ELBOW',knee:'KNEE',legkick:'LEG KICK',
   bodykick:'BODY KICK',headkick:'HEAD KICK',teep:'TEEP',combo:'COMBINATION',
-  powercombo:'POWER COMBO',hammer:'GROUND & POUND',gnpelbow:'GROUND ELBOW'};
+  powercombo:'POWER COMBO',hammer:'GROUND & POUND',gnpelbow:'GROUND ELBOW',
+  eyepoke:'👁️ EYE POKE'};
  function strikeTypeFor(e,i){
   if(!e||e.side==null)return null;
   var txt=(e.text||'').toLowerCase(),ground=e.state==='top'||e.state==='guard'||
    e.state==='mount'||e.state==='back',clinch=e.state==='clinch'||e.state==='cage';
+  if(e.kind==='foul')return /eye poke/.test(txt)?'eyepoke':null;
   if(ground&&(e.kind==='strike'||e.kind==='power'||e.kind==='counter'))
    return i%3===2?'gnpelbow':'hammer';
   if(e.kind==='knockdown')return i%2?'overhand':'hook';
@@ -6203,6 +6223,12 @@ function actionReplayBetaPage(user,t){
    :e.kind==='counter'?['cross','hook','uppercut','overhand']
    :['jab','cross','hook','jab','legkick','teep','bodykick','uppercut','headkick','elbow'];
   return pool[(i*7+e.side*3)%pool.length];}
+ function takedownTypeFor(e,i){
+  if(!e||e.kind!=='takedown')return null;
+  var txt=(e.text||'').toLowerCase();
+  if(/double/.test(txt))return 'double';
+  if(/single/.test(txt))return 'single';
+  return i%2?'double':'single';}
  function comboSeq(i){
   return [['jab','cross','hook'],['cross','hook','uppercut'],
    ['jab','uppercut','hook'],['hook','cross','hook']][Math.abs(i)%4];}
@@ -6234,22 +6260,67 @@ function actionReplayBetaPage(user,t){
    Math.abs(lean)<14?'crowd split down the middle':
    'crowd leaning '+looks[lean>0?0:1].name;
   document.getElementById('aCrowdLine').textContent=crowdLineFor();}
- /* ---- optional generated crowd noise (off until tapped) ---- */
- var audio=null;
+ /* ---- dynamic generated crowd noise (off until tapped) ----
+    Three layers: low arena rumble, bandpass crowd body whose
+    centre sweeps with heat, and top hiss. Heat drives volume +
+    brightness, lean pans the body toward the favoured corner,
+    high heat pulses a chant rhythm, and big moments swell /
+    gasp / boo on top. Still generated, still off until tapped. */
+ var audio=null,crowdSwell=0;
+ function crowdReact(kind){
+  if(!audio)return;
+  var ac=audio.ctx,t=ac.currentTime;
+  if(kind==='foul'){ /* boo: descending voiced tone under noise */
+   var o=ac.createOscillator(),og=ac.createGain();
+   o.type='sawtooth';o.frequency.setValueAtTime(196,t);
+   o.frequency.exponentialRampToValueAtTime(130,t+0.7);
+   var of=ac.createBiquadFilter();of.type='lowpass';of.frequency.value=520;
+   og.gain.setValueAtTime(0.0001,t);
+   og.gain.exponentialRampToValueAtTime(0.05,t+0.12);
+   og.gain.exponentialRampToValueAtTime(0.0001,t+0.85);
+   o.connect(of);of.connect(og);og.connect(ac.destination);
+   o.start(t);o.stop(t+0.9);crowdSwell=Math.max(crowdSwell,0.5);return;}
+  if(kind==='wobble'||kind==='sub'){ /* gasp: filter sweeps up */
+   audio.bp.frequency.cancelScheduledValues(t);
+   audio.bp.frequency.setValueAtTime(900,t);
+   audio.bp.frequency.exponentialRampToValueAtTime(2100,t+0.28);
+   audio.bp.frequency.exponentialRampToValueAtTime(700+heatShown*6,t+0.9);
+   crowdSwell=Math.max(crowdSwell,0.65);return;}
+  crowdSwell=Math.max(crowdSwell,
+   kind==='finish'||kind==='knockdown'?1.6:
+   kind==='power'||kind==='counter'||kind==='takedown'?0.9:0.45);}
  document.getElementById('aSound').addEventListener('click',function(){
   var btn=this;
   if(audio){audio.gain.gain.value=0;audio.ctx.suspend();audio=null;
    btn.textContent='🔇 Crowd sound';btn.setAttribute('aria-pressed','false');return;}
   try{
    var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-   var ac=new AC(),len=ac.sampleRate*2,buf=ac.createBuffer(1,len,ac.sampleRate),
-    d=buf.getChannelData(0),last=0;
-   for(var i=0;i<len;i++){var w=Math.random()*2-1;last=(last+0.03*w)/1.03;d[i]=last*3.2;}
-   var src=ac.createBufferSource();src.buffer=buf;src.loop=true;
-   var bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=650;bp.Q.value=0.45;
-   var g=ac.createGain();g.gain.value=0.015;
-   src.connect(bp);bp.connect(g);g.connect(ac.destination);src.start();
-   audio={ctx:ac,gain:g};
+   var ac=new AC(),len=ac.sampleRate*3,buf=ac.createBuffer(1,len,ac.sampleRate),
+    d=buf.getChannelData(0),last=0,last2=0;
+   for(var i=0;i<len;i++){var w=Math.random()*2-1;
+    last=(last+0.028*w)/1.028;last2=(last2+0.012*w)/1.012;
+    d[i]=last*2.6+last2*1.8+w*0.05;}
+   function layer(type,freq,q,g0){
+    var src=ac.createBufferSource();src.buffer=buf;src.loop=true;
+    src.playbackRate.value=0.92+Math.random()*0.16;
+    var f=ac.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;
+    var g=ac.createGain();g.gain.value=g0;
+    src.connect(f);f.connect(g);src.start();
+    return{f:f,g:g};}
+   var master=ac.createGain();master.gain.value=0.02;
+   var pan=ac.createStereoPanner?ac.createStereoPanner():null;
+   if(pan){master.connect(pan);pan.connect(ac.destination);}
+   else master.connect(ac.destination);
+   var rumble=layer('lowpass',180,0.4,0.9);
+   var body=layer('bandpass',680,0.5,1);
+   var hiss=layer('highpass',3800,0.3,0.12);
+   [rumble,body,hiss].forEach(function(l){l.g.disconnect();l.g.connect(master);});
+   /* slow arena breathing on the body filter */
+   var lfo=ac.createOscillator(),lfoG=ac.createGain();
+   lfo.frequency.value=0.13;lfoG.gain.value=140;
+   lfo.connect(lfoG);lfoG.connect(body.f.frequency);lfo.start();
+   audio={ctx:ac,gain:master,bp:body.f,bodyG:body.g,hissG:hiss.g,
+    rumbleG:rumble.g,pan:pan};
    btn.textContent='🔊 Crowd sound on';btn.setAttribute('aria-pressed','true');
   }catch(err){}});
  document.getElementById('aFlashes').addEventListener('click',function(){
@@ -6308,7 +6379,7 @@ function actionReplayBetaPage(user,t){
   var dir=side===0?1:-1;
   var p={x:side===0?310:650,y:FLOOR,dir:dir,lean:0,punch:0,kick:0,
    guard:1,down:0,ground:0,top:0,clinch:0,level:0,celebrate:0,hurt:0,
-   headSnap:0,groundStyle:0,strikeType:null};
+   headSnap:0,groundStyle:0,strikeType:null,td:null,sprawl:0,eyeClutch:0};
   if(!e)return p;
   var st=e.state||'distance',gap={distance:168,pocket:104,clinch:62,cage:64,
    scramble:86,corner:215}[st];
@@ -6332,11 +6403,13 @@ function actionReplayBetaPage(user,t){
     if(stp==='legkick'||stp==='bodykick'||stp==='headkick'||stp==='teep'||stp==='knee')
      p.kick=1;else p.punch=1;
     p.lean=stp==='uppercut'?0.16:stp==='overhand'?0.34:0.24;}
-   if(e.kind==='takedown'){p.level=1;p.lean=0.55;p.x+=dir*30;}
+   if(e.kind==='takedown'){p.level=1;p.lean=0.55;p.x+=dir*30;
+    p.td=takedownTypeFor(e,events.indexOf(e)+1);}
    if(e.kind==='sub'){p.ground=1;p.top=1;p.clinch=1;}
    if(e.kind==='knockdown'){p.punch=1;p.lean=0.32;}
    if(e.kind==='finish'){p.celebrate=1;p.guard=0;}
-   if(e.kind==='foul'){p.guard=0;p.lean=-0.15;}
+   if(e.kind==='foul'){if(p.strikeType==='eyepoke'){p.punch=1;p.lean=0.2;}
+    else{p.guard=0;p.lean=-0.15;}}
    if(e.kind==='escape'){p.lean=0.18;p.x-=dir*10;}
    if(e.kind==='pressure'){p.lean=0.16;p.x+=dir*16;}
    if(e.kind==='advance'){p.ground=1;p.top=1;}
@@ -6347,24 +6420,53 @@ function actionReplayBetaPage(user,t){
    else if(e.kind==='wobble'){p.hurt=1;p.lean=-0.3;p.x-=dir*16;p.headSnap=0.8;}
    else if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
     p.hurt=0.6;p.lean=-0.17;p.x-=dir*11;p.headSnap=0.55;}
-   if(e.kind==='takedown'){p.down=0.7;p.lean=-0.42;}
+   if(e.kind==='takedown'){p.sprawl=1;p.lean=-0.3;p.x-=dir*14;}
    if(e.kind==='sub'){p.ground=1;p.top=0;}
    if(e.kind==='advance'||e.kind==='control'){p.ground=1;p.top=0;}
+   if(e.kind==='foul'&&/eye poke/.test(txt)){p.eyeClutch=1;p.hurt=0.7;
+    p.lean=-0.24;p.x-=dir*14;p.headSnap=0.5;}
+   if(e.kind==='defense'){p.guard=1;p.lean=-0.1;}
   }
   return p;
  }
  function blendPose(a,b,t){
   var p={dir:b.dir};
   ['x','y','lean','punch','kick','guard','down','ground','top','clinch',
-   'level','celebrate','hurt','headSnap'].forEach(function(k){
+   'level','celebrate','hurt','headSnap','sprawl','eyeClutch'].forEach(function(k){
    p[k]=lerp(a[k]||0,b[k]||0,t);});
-  p.groundStyle=b.groundStyle;p.strikeType=b.strikeType;return p;}
+  p.groundStyle=b.groundStyle;p.strikeType=b.strikeType;p.td=b.td;return p;}
+ function smooth(t){t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);}
  function strikeExt(){
-  /* windup -> snap out -> retract */
-  if(phase<0.22)return -0.14*Math.sin(phase/0.22*Math.PI/2);
-  if(phase<0.48)return Math.sin((phase-0.22)/0.26*Math.PI/2);
-  if(phase<0.62)return 1;
-  return Math.max(0,1-(phase-0.62)/0.38);}
+  /* fluid: small load -> accelerate out -> brief touch ->
+     rechamber back to guard, smootherstep throughout so limbs
+     never snap or freeze mid-path */
+  if(phase<0.2)return -0.12*smooth(phase/0.2);
+  if(phase<0.5)return lerp(-0.12,1,smooth((phase-0.2)/0.3));
+  if(phase<0.6)return 1;
+  return 1-smooth((phase-0.6)/0.4);}
+ function limbIK(x1,y1,x2,y2,l1,l2,bend,color,w){
+  /* two-bone IK: elbow/knee lands where anatomy puts it */
+  var dx=x2-x1,dy=y2-y1,d=clamp(Math.hypot(dx,dy),8,l1+l2-2);
+  var a=(l1*l1-l2*l2+d*d)/(2*d),h=Math.sqrt(Math.max(0,l1*l1-a*a));
+  var ux=dx/Math.max(1,Math.hypot(dx,dy)),uy=dy/Math.max(1,Math.hypot(dx,dy));
+  var ex=x1+ux*a-uy*h*bend,ey=y1+uy*a+ux*h*bend;
+  bone(x1,y1,ex,ey,w,color);
+  bone(ex,ey,x2,y2,w*0.85,shade(color,0.95));
+  joint(ex,ey,w*0.42,color);
+  return[ex,ey];}
+ function footAt(ax,ay,dir,L,pivot){
+  /* ankle -> heel -> arch -> toes pointing the way the fighter
+     faces (Fighter B's feet pointed backwards before: the foot
+     box was drawn rightward no matter which corner he was in) */
+  var toeX=ax+dir*(pivot?20:27),heelX=ax-dir*11;
+  poly([[heelX,ay-9],[ax+dir*8,ay-11],[toeX,ay-3],[toeX,ay+1],
+        [heelX,ay+1]],shade(L.skin,0.9));
+  ctx.fillStyle=shade(L.skin,0.78);
+  for(var ti=0;ti<3;ti++){ctx.beginPath();
+   ctx.arc(toeX-dir*(2+ti*5),ay-1,3.4-ti*0.5,0,7);ctx.fill();}
+  ctx.fillStyle=L.kit; /* ankle wrap hugs the shin */
+  rr(ax-8,ay-26,16,15,4);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.75)';ctx.fillRect(ax-8,ay-15,16,3);}
  /* ---- arena + crowd ---- */
  var crowdSeed=[];
  (function(){var skins=['#f2c79b','#e0aa72','#c07f4a','#8a5527','#5d3a1e'],
@@ -6578,9 +6680,11 @@ function actionReplayBetaPage(user,t){
     bone(x-dir*24,ly-14,x-dir*78,ly-34,20*s*0.72,shade(L.skin,0.8));}
    if(!flat&&p.groundStyle===2){ /* mount: knees pinning, arms covering */
     bone(x-dir*44,ly-16,x-dir*92,ly-44,22*s*0.72,shade(L.skin,0.86));}
+   footAt(x-dir*(flat?168:128),ly+(flat?12:-26),-dir,L,true);
+   footAt(x-dir*(flat?152:112),ly+(flat?-26:-48),-dir,L,true);
    shorts(L,x-dir*38,ly-8,dir,s*0.8,bw,16);
    bone(x-dir*16,ly-12,x+dir*52,ly-20,38*s*0.72,L.skin);
-   drawTattoo(L,x+dir*16,ly-22,dir,s*0.72);
+   drawTattoo(L,x+dir*30,ly-24,dir,s*0.62); /* chest, front */
    bone(x+dir*42,ly-24,x+dir*82,ly-58+struggle,17*s*0.72,L.skin);
    glove(x+dir*88,ly-64+struggle,16,L,dir);
    bone(x+dir*38,ly-8,x+dir*74,ly+8,17*s*0.72,shade(L.skin,0.88));
@@ -6606,10 +6710,12 @@ function actionReplayBetaPage(user,t){
     bone(x+dir*12,ky-64,x+dir*52,ky-10,25*s*0.72,L.skin);
     bone(x+dir*52,ky-10,x+dir*88,ky-6,18*s*0.72,shade(L.skin,0.92));
    }
+   if(!(mount||back)){footAt(x-dir*96,ky, -dir,L,true);
+    footAt(x+dir*88,ky-2,dir,L,true);}
    shorts(L,x,ky-58,dir,s*0.8,bw,10);
    var shX=x+dir*(back?16:42),shY=ky-(back?150:158)+press;
    bone(x,ky-72,shX,shY,42*s*0.72*bw,L.skin);
-   drawTattoo(L,(x+shX)/2-dir*8,(ky-72+shY)/2,dir,s*0.72);
+   drawTattoo(L,(x+shX)/2+dir*17,(ky-72+shY)/2-8,dir,s*0.62); /* chest, front */
    var pExt=p.punch>0.4?ext*56:0;
    if(back){
     bone(shX,shY+8,shX+dir*58,shY+30,17*s*0.72,L.skin);
@@ -6640,37 +6746,44 @@ function actionReplayBetaPage(user,t){
   var sway=p.hurt&&!reduced?Math.sin(now/125)*8*p.hurt:0;
   shX+=sway*dir;
   var shuffle=reduced?0:Math.sin(now/190+side*3)*4*(1-p.level);
-  /* rear leg */
-  bone(hipX-dir*12,hipY,x-dir*44+shuffle,y-56,27*s*0.72,shade(L.skin,0.86));
-  bone(x-dir*44+shuffle,y-56,x-dir*60+shuffle,y-4,19*s*0.72,shade(L.skin,0.8));
-  joint(x-dir*44+shuffle,y-56,11,shade(L.skin,0.84));
-  /* lead leg / kick */
-  var kExt=p.kick>0.4?ext:0;
-  if(kExt>0.04){
+  var tdExt=p.td?smooth(clamp(phase/0.72,0,1)):0;
+  var sprawlExt=p.sprawl?smooth(clamp(phase/0.6,0,1)):0;
+  if(sprawlExt>0){hipY+=26*sprawlExt;hipX-=dir*30*sprawlExt;
+   shX-=dir*10*sprawlExt;shY+=16*sprawlExt;}
+  /* rear leg (IK, knee tracks forward) */
+  var gait=p.walk&&!reduced?Math.sin(now/170+side*3)*30:0;
+  var rearAnkleX=x-dir*(60+52*sprawlExt)+shuffle-gait,
+      rearAnkleY=y-4-Math.max(0,-gait)*0.35;
+  limbIK(hipX-dir*12,hipY,rearAnkleX,rearAnkleY,74,74,dir,shade(L.skin,0.86),25*s*0.72);
+  footAt(rearAnkleX,rearAnkleY+4,dir,L,sprawlExt>0.3);
+  /* lead leg: stance -> chamber -> extend -> rechamber -> stance */
+  var kExt=p.kick>0.4?ext:0,leadAnkleX,leadAnkleY;
+  if(kExt>0.02){
    var kType=p.strikeType||'bodykick';
-   var kLift=kType==='legkick'?6:kType==='headkick'?128:kType==='knee'?52:64;
-   var kReach=kType==='knee'?34:kType==='teep'?92:74;
-   var kneeX=hipX+dir*(52+58*kExt),kneeY=hipY-26-(kLift-26)*kExt;
-   bone(hipX+dir*12,hipY,kneeX,kneeY,27*s*0.72,L.skin);
-   bone(kneeX,kneeY,kneeX+dir*(26+kReach*kExt),kneeY-8-(kType==='headkick'?34:10)*kExt,19*s*0.72,shade(L.skin,0.94));
-   if(kType==='knee'){ctx.fillStyle=shade(L.skin,0.9);
-    ctx.beginPath();ctx.arc(kneeX+dir*30*kExt,kneeY,13,0,7);ctx.fill();}
-   joint(kneeX,kneeY,11,L.skin);
+   var chamber={x:hipX+dir*58,y:hipY-44};
+   var targetY=kType==='legkick'?y-58:kType==='headkick'?shY-52:
+    kType==='knee'?hipY-34:hipY-16;
+   var targetX=hipX+dir*(kType==='knee'?104:kType==='teep'?168:148);
+   var tt=smooth(clamp((kExt-0.32)/0.68,0,1));
+   leadAnkleX=lerp(chamber.x,targetX,tt);
+   leadAnkleY=lerp(chamber.y,targetY,tt)-Math.sin(tt*Math.PI)*(kType==='headkick'?16:6);
+   if(kExt<0.32){var ct=smooth(kExt/0.32);
+    leadAnkleX=lerp(x+dir*62-shuffle,chamber.x,ct);
+    leadAnkleY=lerp(y-4,chamber.y,ct);}
+   limbIK(hipX+dir*12,hipY,leadAnkleX,leadAnkleY,74,74,dir,L.skin,25*s*0.72);
+   if(kType==='knee'){ctx.fillStyle=shade(L.skin,0.92);
+    ctx.beginPath();ctx.arc(leadAnkleX,leadAnkleY,14,0,7);ctx.fill();}
+   else footAt(leadAnkleX,leadAnkleY+4,dir,L,true);
    if(kExt>0.5){ctx.strokeStyle='rgba(255,255,255,0.3)';ctx.lineWidth=3;
     for(var ml=0;ml<3;ml++){ctx.beginPath();
-     ctx.moveTo(kneeX+dir*30,kneeY-24+ml*15);
-     ctx.lineTo(kneeX+dir*(70+50*kExt),kneeY-30+ml*15);ctx.stroke();}}
+     ctx.moveTo(leadAnkleX-dir*66,leadAnkleY-22+ml*15);
+     ctx.lineTo(leadAnkleX-dir*18,leadAnkleY-22+ml*15);ctx.stroke();}}
   }else{
-   bone(hipX+dir*12,hipY,x+dir*46-shuffle,y-58,27*s*0.72,L.skin);
-   bone(x+dir*46-shuffle,y-58,x+dir*62-shuffle,y-4,19*s*0.72,shade(L.skin,0.94));
-   joint(x+dir*46-shuffle,y-58,11,L.skin);
+   leadAnkleX=x+dir*(62+34*tdExt)-shuffle+gait;
+   leadAnkleY=y-4-Math.max(0,gait)*0.35;
+   limbIK(hipX+dir*12,hipY,leadAnkleX,leadAnkleY,74,74,dir,L.skin,25*s*0.72);
+   footAt(leadAnkleX,leadAnkleY+4,dir,L,tdExt>0.3);
   }
-  /* feet / ankle wraps */
-  ctx.fillStyle='#15151d';
-  rr(x-dir*76+shuffle,y-11,32,11,4);ctx.fill();
-  if(kExt<=0.04){rr(x+dir*46-shuffle,y-11,32,11,4);ctx.fill();}
-  ctx.fillStyle=L.kit;ctx.fillRect(x-dir*64+shuffle,y-24,15,13);
-  if(kExt<=0.04)ctx.fillRect(x+dir*50-shuffle,y-24,15,13);
   shorts(L,hipX,hipY,dir,s*0.82,bw,8);
   /* torso with muscle shading */
   bone(hipX,hipY-16,shX,shY,50*s*0.72*bw,L.skin);
@@ -6680,9 +6793,13 @@ function actionReplayBetaPage(user,t){
    ctx.beginPath();ctx.moveTo(lerp(hipX,shX,ab/2)-15*bw,ay);
    ctx.lineTo(lerp(hipX,shX,ab/2)+15*bw,ay);ctx.stroke();}
   ctx.beginPath();ctx.moveTo(hipX,hipY-26);ctx.lineTo(shX,shY+22);ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,0.13)'; /* front pec */
+  ctx.beginPath();ctx.ellipse(shX+dir*14,shY+30,17*bw,12,dir*0.3,0,7);ctx.fill();
+  ctx.strokeStyle='rgba(0,0,0,0.20)';ctx.lineWidth=2.4;
+  ctx.beginPath();ctx.moveTo(shX+dir*2,shY+16);ctx.lineTo(shX+dir*2,shY+52);ctx.stroke();
   joint(shX-dir*14,shY+8,15*bw,shade(L.skin,0.9)); /* rear delt */
   joint(shX+dir*13,shY+6,16*bw,L.skin);            /* lead delt */
-  drawTattoo(L,(hipX+shX)/2-dir*13,(hipY+shY)/2-16,dir,s*0.78);
+  drawTattoo(L,(hipX+shX)/2+dir*17,(hipY+shY)/2-22,dir,s*0.66); /* chest, front — was offset behind the torso, read as a back piece */
   /* arms */
   var pExt2=p.punch>0.4?ext:0;
   if(p.celebrate>0.5){
@@ -6703,57 +6820,95 @@ function actionReplayBetaPage(user,t){
     glove(shX+dir*78,shY+34-grip,17,L,dir);
    }else{
     /* collar tie high, underhook low — clinch reads clearly */
-    bone(shX,shY+10,shX+dir*70,shY-34+grip,19*s*0.72,L.skin);
-    bone(shX+dir*70,shY-34+grip,shX+dir*92,shY-18+grip,15*s*0.72,shade(L.skin,0.95));
+    limbIK(shX,shY+10,shX+dir*92,shY-18+grip,52,50,-dir,L.skin,18*s*0.72);
     glove(shX+dir*96,shY-14+grip,16,L,dir);
-    bone(shX,shY+28,shX+dir*58,shY+40-grip,19*s*0.72,shade(L.skin,0.9));
-    bone(shX+dir*58,shY+40-grip,shX+dir*80,shY+14-grip,15*s*0.72,shade(L.skin,0.86));
+    limbIK(shX,shY+28,shX+dir*80,shY+14-grip,52,50,-dir,shade(L.skin,0.9),18*s*0.72);
     glove(shX+dir*84,shY+10-grip,16,L,dir);
    }
+  }else if(p.td){
+   /* single leg: head outside, both arms wrap the lead leg.
+      double leg: head to the chest, arms behind BOTH knees. */
+   var wrapY=lerp(shY+70,FLOOR-58,tdExt);
+   if(p.td==='single'){
+    limbIK(shX,shY+12,shX+dir*(66+38*tdExt),wrapY,52,50,-dir,L.skin,18*s*0.72);
+    glove(shX+dir*(70+38*tdExt),wrapY+6,16,L,dir);
+    limbIK(shX,shY+24,shX+dir*(52+34*tdExt),wrapY+34,52,50,-dir,shade(L.skin,0.9),18*s*0.72);
+    glove(shX+dir*(56+34*tdExt),wrapY+40,16,L,dir);
+   }else{
+    limbIK(shX,shY+12,shX+dir*(74+30*tdExt),wrapY+16,52,50,-dir,L.skin,18*s*0.72);
+    glove(shX+dir*(78+30*tdExt),wrapY+22,16,L,dir);
+    limbIK(shX,shY+24,shX+dir*(70+30*tdExt),wrapY+52,52,50,-dir,shade(L.skin,0.9),18*s*0.72);
+    glove(shX+dir*(74+30*tdExt),wrapY+58,16,L,dir);
+   }
+  }else if(p.sprawl>0.4){
+   /* sprawl: hips back (legs above), hands post on the head/shoulders */
+   limbIK(shX,shY+12,shX+dir*78,shY+66,52,50,-dir,L.skin,18*s*0.72);
+   glove(shX+dir*84,shY+72,17,L,dir);
+   limbIK(shX,shY+24,shX+dir*64,shY+88,52,50,-dir,shade(L.skin,0.9),18*s*0.72);
+   glove(shX+dir*70,shY+94,17,L,dir);
   }else if(p.level>0.5){
-   bone(shX,shY+12,shX+dir*74,shY+44,19*s*0.72,L.skin);
-   bone(shX,shY+24,shX+dir*62,shY+66,19*s*0.72,shade(L.skin,0.9));
+   limbIK(shX,shY+12,shX+dir*74,shY+44,52,50,-dir,L.skin,18*s*0.72);
+   limbIK(shX,shY+24,shX+dir*62,shY+66,52,50,-dir,shade(L.skin,0.9),18*s*0.72);
    glove(shX+dir*80,shY+48,17,L,dir);
    glove(shX+dir*68,shY+70,17,L,dir);
   }else{
    var drop=p.hurt*26,sType=p.strikeType;
-   /* combo = jab-cross-hook in thirds of the exchange */
-   var cExt=pExt2,cArm=0;
+   var cExt=pExt2;
    if((sType==='combo'||sType==='powercombo')&&p.punch>0.4){
     var third=Math.min(2,Math.floor(phase*3)),lp=phase*3-third;
-    cExt=lp<0.55?Math.sin(lp/0.55*Math.PI/2):Math.max(0,1-(lp-0.55)/0.45);
-    cArm=third;sType=comboSeq(idx)[third];}
+    cExt=lp<0.5?smooth(lp/0.5):1-smooth((lp-0.5)/0.5);
+    sType=comboSeq(idx)[third];}
    var rear=sType==='cross'||sType==='overhand'||sType==='uppercut';
-   /* guard hand stays home (the non-striking arm) */
-   bone(shX,shY+16,shX-dir*18,shY-8+drop,19*s*0.72,shade(L.skin,0.9));
-   glove(shX-dir*12,shY-24+drop,18,L,dir);
-   var hx,hy,ex,ey;
-   if(sType==='hook'&&p.punch>0.4){
-    var hA=cExt*Math.PI*0.85;
-    ex=shX+dir*(6+52*Math.sin(hA));ey=shY+30-26*cExt;
-    hx=shX+dir*(16+96*Math.sin(hA));hy=shY-16-6*cExt+drop*0.6;
-   }else if(sType==='uppercut'&&p.punch>0.4){
-    ex=shX+dir*(20+30*cExt);ey=shY+44-58*cExt;
-    hx=shX+dir*(40+58*cExt);hy=shY+26-64*cExt+drop*0.6;
-   }else if(sType==='overhand'&&p.punch>0.4){
-    ex=shX+dir*(8+44*cExt);ey=shY-30-30*Math.sin(cExt*Math.PI*0.6);
-    hx=shX+dir*(30+92*cExt);hy=shY-52+40*cExt+drop*0.6;
-   }else if(sType==='elbow'&&p.punch>0.4){
-    ex=shX+dir*(30+52*cExt);ey=shY-14-10*cExt;
-    hx=shX+dir*(18+30*cExt);hy=shY-34-8*cExt+drop*0.6;
+   /* GUARD: both gloves home at chin/cheek, elbows tucked.
+      The non-striking hand never leaves; the striking hand
+      leaves FROM guard and returns TO guard. */
+   var guardLead={x:shX+dir*30,y:shY-16+drop};
+   var guardRear={x:shX+dir*8,y:shY-8+drop};
+   var bobG=reduced?0:Math.sin(now/210+side*2)*2.4;
+   guardLead.y+=bobG;guardRear.y-=bobG;
+   if(p.eyeClutch>0.4){
+    /* poked: lead glove clutches the eye, rear hand up, turns away */
+    limbIK(shX,shY+12,shX+dir*22,shY-30,52,50,-dir,L.skin,18*s*0.72);
+    glove(shX+dir*24,shY-36,17,L,dir);
+    limbIK(shX,shY+24,guardRear.x,guardRear.y,52,50,-dir,shade(L.skin,0.9),18*s*0.72);
+    glove(guardRear.x,guardRear.y,18,L,dir);
    }else{
-    var reach=sType==='jab'?88:104;
-    hx=shX+dir*(44+cExt*reach);hy=shY-12-cExt*10+drop*0.6;
-    ex=shX+dir*(30+cExt*52);ey=shY+22-cExt*26+drop*0.6;
+    var home=rear?guardRear:guardLead,otherG=rear?guardLead:guardRear;
+    limbIK(shX,shY+(rear?12:24),otherG.x,otherG.y,52,50,-dir,
+     rear?L.skin:shade(L.skin,0.9),18*s*0.72);
+    glove(otherG.x,otherG.y,18,L,dir);
+    /* strike target by type; hand travels an arc, not a teleport */
+    var tx=home.x,ty=home.y,arc=0;
+    if(p.punch>0.4){
+     if(sType==='jab'){tx=shX+dir*142;ty=shY-26;}
+     else if(sType==='cross'){tx=shX+dir*152;ty=shY-24;}
+     else if(sType==='hook'){tx=shX+dir*128;ty=shY-28;arc=-34;}
+     else if(sType==='uppercut'){tx=shX+dir*104;ty=shY-40;arc=44;}
+     else if(sType==='overhand'){tx=shX+dir*146;ty=shY-14;arc=-58;}
+     else if(sType==='elbow'){tx=shX+dir*112;ty=shY-30;arc=-22;}
+     else if(sType==='eyepoke'){tx=shX+dir*138;ty=shY-34;}
+     else{tx=shX+dir*140;ty=shY-24;}
+    }
+    var hx=lerp(home.x,tx,Math.max(0,cExt)),
+        hy=lerp(home.y,ty,Math.max(0,cExt))+
+         Math.sin(clamp(cExt,0,1)*Math.PI)*arc+
+         (cExt<0?-cExt*30:0); /* load dip on the windup */
+    limbIK(shX,shY+(rear?24:12),hx,hy,52,54,-dir,
+     rear?shade(L.skin,0.92):L.skin,18*s*0.72);
+    glove(hx+dir*8,hy,18,L,dir);
+    if(sType==='eyepoke'&&cExt>0.55){
+     /* fingers extended past the glove — that is the foul */
+     ctx.strokeStyle=L.skin;ctx.lineWidth=4;ctx.lineCap='round';
+     [-7,0,7].forEach(function(o){ctx.beginPath();
+      ctx.moveTo(hx+dir*20,hy+o*0.6);
+      ctx.lineTo(hx+dir*40,hy+o);ctx.stroke();});}
+    if(sType==='elbow'&&cExt>0.5){ctx.fillStyle=shade(L.skin,0.9);
+     ctx.beginPath();ctx.arc(hx-dir*16,hy+8,11,0,7);ctx.fill();}
+    if(cExt>0.45&&p.punch>0.4){ctx.strokeStyle='rgba(255,255,255,0.38)';ctx.lineWidth=3.4;
+     for(var ml2=0;ml2<3;ml2++){ctx.beginPath();
+      ctx.moveTo(hx-dir*58,hy-15+ml2*15);ctx.lineTo(hx-dir*18,hy-15+ml2*15);
+      ctx.stroke();}}
    }
-   bone(shX,shY+12,ex,ey,19*s*0.72,rear?shade(L.skin,0.92):L.skin);
-   bone(ex,ey,hx,hy,16*s*0.72,shade(L.skin,0.95));
-   joint(ex,ey,10,L.skin);
-   glove(hx+dir*10,hy,18,L,dir);
-   if(cExt>0.45&&p.punch>0.4){ctx.strokeStyle='rgba(255,255,255,0.38)';ctx.lineWidth=3.4;
-    for(var ml2=0;ml2<3;ml2++){ctx.beginPath();
-     ctx.moveTo(hx-dir*56,hy-15+ml2*15);ctx.lineTo(hx-dir*14,hy-15+ml2*15);
-     ctx.stroke();}}
   }
   var headX=shX+dir*12-p.headSnap*dir*13*(phase<0.7?1:0.4);
   drawHead(L,headX,shY-40,dir,s*0.84,p.hurt,now);
@@ -6854,16 +7009,65 @@ function actionReplayBetaPage(user,t){
   var label={knockdown:'💥 KNOCKDOWN',finish:'🏁 FINISH',wobble:'😱 WOBBLED',
    sub:'🐍 SUB THREAT',takedown:'🤼 TAKEDOWN',power:'💥 POWER',
    counter:'⚡ COUNTER',corner:'🪑 CORNER',foul:'⚠️ FOUL',round:'🔔 BELL',
-   escape:'🌀 SCRAMBLE',advance:'⬆️ ADVANCE'}[e.kind];
-  var stp=strikeTypeFor(e,idx);
+   escape:'🌀 SCRAMBLE',advance:'⬆️ ADVANCE',defense:'🛡️ DEFENSE'}[e.kind];
+   var stp=strikeTypeFor(e,idx);
+   var tdTxt=e.kind==='takedown'
+    ?(takedownTypeFor(e,idx)==='double'?'DOUBLE LEG':'SINGLE LEG'):null;
   var pos=positionText(e);
   caption.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> '+(label?'<b>'+label+'</b> ':'')+
+   (tdTxt?'<b style="color:#ffd23f">'+tdTxt+'</b> ':'')+
    (stp?'<b style="color:#ffd23f">'+STRIKE_LABEL[stp]+
     ((stp==='combo'||stp==='powercombo')?' ('+comboSeq(idx).join('-')+')':'')+
     '</b> ':'')+
    (pos?'<span style="color:#9fd8ff">'+pos+'</span> — ':'');
   caption.appendChild(document.createTextNode(e.text));
  }
+ var cornerImgs=[null,null];
+ (meta.corners||[]).forEach(function(c,i){
+  if(c&&c.logoUrl){try{var im=new Image();im.src=c.logoUrl;
+   cornerImgs[i]=im;}catch(e){}}});
+ function drawCornerBanners(now){
+  /* gym banner + gym sponsor hang on each fighter's corner side */
+  if(introStep===2)return; /* tape panel owns the screen */
+  (meta.corners||[]).forEach(function(c,side){
+   if(!c)return;
+   var x=side===0?14:946-118,w=118,y=132,h=252;
+   var sway=reduced?0:Math.sin(now/900+side*2.4)*2.2;
+   ctx.save();ctx.translate(x+w/2,y);ctx.rotate(sway*Math.PI/180*0.4);
+   ctx.translate(-w/2,0);
+   ctx.strokeStyle='rgba(245,197,66,0.8)';ctx.lineWidth=3;
+   ctx.beginPath();ctx.moveTo(-4,0);ctx.lineTo(w+4,0);ctx.stroke();
+   var g=ctx.createLinearGradient(0,0,0,h);
+   g.addColorStop(0,'rgba(10,12,26,0.92)');g.addColorStop(1,'rgba(10,12,26,0.78)');
+   ctx.fillStyle=g;
+   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(w,0);ctx.lineTo(w,h-26);
+   ctx.lineTo(w/2,h);ctx.lineTo(0,h-26);ctx.closePath();ctx.fill();
+   ctx.strokeStyle=c.color;ctx.lineWidth=3;ctx.stroke();
+   ctx.fillStyle=c.color;ctx.fillRect(0,0,w,7);
+   var im=cornerImgs[side];
+   if(im&&im.complete&&im.naturalWidth>0){
+    try{ctx.drawImage(im,w/2-30,14,60,60);}catch(e){}
+   }else{ctx.font='44px system-ui,sans-serif';ctx.textAlign='center';
+    ctx.fillText(c.logo,w/2,62);}
+   ctx.fillStyle='#ffffff';ctx.textAlign='center';
+   function wrap(txt,yy,size,weight,maxLines){
+    ctx.font=weight+' '+size+'px system-ui,sans-serif';
+    var words=String(txt).split(' '),lines=[],line='';
+    words.forEach(function(wd){
+     if(ctx.measureText(line?line+' '+wd:wd).width>w-14&&line){
+      lines.push(line);line=wd;}else line=line?line+' '+wd:wd;});
+    if(line)lines.push(line);
+    lines.slice(0,maxLines).forEach(function(l,i){
+     ctx.fillText(l,w/2,yy+i*(size+3));});
+    return yy+Math.min(lines.length,maxLines)*(size+3);}
+   var ny=wrap(c.gym.toUpperCase(),96,15,'900',3);
+   ctx.strokeStyle='rgba(245,197,66,0.5)';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(12,ny+2);ctx.lineTo(w-12,ny+2);ctx.stroke();
+   ctx.font='26px system-ui,sans-serif';
+   ctx.fillText(c.sponsorIcon,w/2,ny+34);
+   ctx.fillStyle=c.sponsorColor;
+   wrap(c.sponsor.toUpperCase(),ny+56,13,'900',2);
+   ctx.restore();});}
  function banner(txt,y,size,color){
   ctx.font='900 '+size+'px system-ui,sans-serif';
   var tw=ctx.measureText(txt).width;
@@ -6872,7 +7076,7 @@ function actionReplayBetaPage(user,t){
  function standingPose(side,x,opts){
   var p={x:x,y:FLOOR,dir:side===0?1:-1,lean:0,punch:0,kick:0,guard:1,down:0,
    ground:0,top:0,clinch:0,level:0,celebrate:0,hurt:0,headSnap:0,
-   groundStyle:0,strikeType:null};
+   groundStyle:0,strikeType:null,td:null,sprawl:0,eyeClutch:0,walk:0};
   if(opts)for(var k in opts)p[k]=opts[k];
   return p;}
  function introCaption(){
@@ -6897,7 +7101,7 @@ function actionReplayBetaPage(user,t){
     y:FLOOR-240+Math.random()*120,vx:(Math.random()-0.5)*1.4,vy:-1-Math.random()*2,
     life:1,decay:0.03,color:'#ffd23f',size:2.6});
    drawFighter(looks[side],standingPose(side,x,
-    {celebrate:t>0.82?1:0,guard:t>0.82?0:1}),now,side);
+    {celebrate:t>0.82?1:0,guard:t>0.82?0:1,walk:t<0.82?1:0}),now,side);
    banner('🎵 '+looks[side].name.toUpperCase(),168,34);
    banner(meta.song[side].slice(0,44),214,19,'#ffffff');
    banner('🎤 PROMO STAKE: '+meta.stake[side]+' REP',FLOOR+52,20,'#9fd8ff');
@@ -7042,10 +7246,11 @@ function actionReplayBetaPage(user,t){
   var dtMs=Math.max(0,now-lastTs);
   if(playing&&introStep<4){
    introT+=dtMs*speed();
-   if(introT>=introDur()){introStep++;introT=0;introCaption();paintHud();}
+   if(introT>=introDur()){introT-=introDur();introStep++;introCaption();paintHud();
+    if(introStep<=2)crowdReact('power');}
   }else if(playing&&cerStep>=0&&cerStep<3){
    cerT+=dtMs*speed();
-   if(cerT>=CER_MS){cerStep++;cerT=0;ceremonyCaption();paintCeremonyPanel();
+   if(cerT>=CER_MS){cerStep++;cerT=0;ceremonyCaption();paintCeremonyPanel();crowdReact('finish');
     if(cerStep>=3){playing=false;playBtn.textContent='↻ Replay again';}}
   }else if(playing&&now>=hitstopUntil&&phase<1){
    phase=Math.min(1,phase+((now-lastTs)/1050)*speed());
@@ -7062,14 +7267,23 @@ function actionReplayBetaPage(user,t){
   var e=cur();
   if(introStep>=4&&cerStep<0&&e&&phase>=0.46&&spawnedFor!==idx){
    spawnedFor=idx;
-   if(['strike','power','counter','knockdown','finish','wobble','takedown'].indexOf(e.kind)>=0){
-    spawnImpact(e);
+   if(['strike','power','counter','knockdown','finish','wobble','takedown','foul'].indexOf(e.kind)>=0){
+    if(e.kind!=='foul')spawnImpact(e);crowdReact(e.kind);
     if(playing&&!reduced&&(e.kind==='knockdown'||e.kind==='finish'||e.kind==='power'))
      hitstopUntil=now+(e.kind==='power'?70:130)/speed();}}
   try{
   heatShown=lerp(heatShown,heatAt[idx],0.06);
-  if(audio)audio.gain.gain.setTargetAtTime(
-   0.008+heatShown/100*0.075,audio.ctx.currentTime,0.25);
+  if(audio){var at=audio.ctx.currentTime;
+   crowdSwell*=0.965;
+   var chantPulse=heatShown>=62&&!reduced
+    ?0.82+0.34*Math.max(0,Math.sin(now/(66000/(96+heatShown)))):1;
+   audio.gain.gain.setTargetAtTime(
+    (0.006+heatShown/100*0.07)*(1+crowdSwell)*chantPulse,at,0.18);
+   audio.bp.frequency.setTargetAtTime(560+heatShown*7.5,at,0.4);
+   audio.hissG.gain.setTargetAtTime(0.05+heatShown/100*0.22,at,0.4);
+   audio.rumbleG.gain.setTargetAtTime(0.55+heatShown/100*0.8,at,0.5);
+   if(audio.pan)audio.pan.pan.setTargetAtTime(
+    clamp(leanAt[idx]/90,-0.55,0.55),at,0.5);}
   camT=cameraTarget();
   cam.x=lerp(cam.x,camT.x,0.055);cam.y=lerp(cam.y,camT.y,0.055);
   cam.z=lerp(cam.z,camT.z,reduced?0.2:0.05);
@@ -7092,6 +7306,7 @@ function actionReplayBetaPage(user,t){
   if(posTxt)banner(posTxt,152,19,'#9fd8ff');
   }
   ctx.restore();
+  drawCornerBanners(now);
   /* broadcast overlay: name plates + chant banner */
   ctx.font='800 21px system-ui,sans-serif';
   ctx.fillStyle='rgba(5,6,13,0.55)';rr(66,84,828,38,10);ctx.fill();
