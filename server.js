@@ -1233,17 +1233,73 @@ const WHEEL_DAYS=['2026-12-24','2026-12-25'];
 const WHEEL_PRIZES=[{label:'+5 FXP',w:30,apply:f=>f.fxp=(f.fxp||0)+5},{label:'+10 FXP',w:20,apply:f=>f.fxp=(f.fxp||0)+10},
 {label:'$1,000 purse money',w:20,apply:f=>f.purse=(f.purse||0)+1000},{label:'$2,500 purse money',w:12,apply:f=>f.purse=(f.purse||0)+2500},
 {label:'$5,000 purse money',w:6,apply:f=>f.purse=(f.purse||0)+5000},{label:'+3 Reputation',w:5,apply:f=>addRep(f,3)},
-{label:'+50 Fans',w:4,apply:f=>addFans(f,50)},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{if(f.giftedGym||f.earlyGymAdoption||(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id)){f.earlyGymAdoption=false;f.earlyGymAdoptionConsumed=true;f.duplicateKeysRedactedAt=f.duplicateKeysRedactedAt||new Date().toISOString();}else{f.earlyGymAdoption=true;f.gymEligible=true;}}}];
+{label:'+50 Fans',w:4,apply:f=>addFans(f,50)},{label:'+2 Training Credits',w:3,apply:f=>f.credits=(f.credits||0)+2}];
 /* Christmas Day wheel: raised rewards, unlocked only at 10 signed fighters.
-   Early Gym Adoption stays the best and rarest prize on the wheel. */
+   Jay Dec 25: gym keys are OFF the wheel for good — keys are earned/won
+   in the cage, never spun. */
 const WHEEL_PRIZES_CHRISTMAS=[{label:'+15 FXP',w:28,apply:f=>f.fxp=(f.fxp||0)+15},{label:'+25 FXP',w:20,apply:f=>f.fxp=(f.fxp||0)+25},
 {label:'$2,500 purse money',w:20,apply:f=>f.purse=(f.purse||0)+2500},{label:'$5,000 purse money',w:13,apply:f=>f.purse=(f.purse||0)+5000},
 {label:'$10,000 purse money',w:7,apply:f=>f.purse=(f.purse||0)+10000},{label:'+5 Reputation',w:5,apply:f=>addRep(f,5)},
-{label:'+100 Fans',w:4,apply:f=>addFans(f,100)},{label:'🏟️ EARLY GYM ADOPTION',w:3,apply:f=>{if(f.giftedGym||f.earlyGymAdoption||(db.gyms||[]).some(g=>!g.local&&g.ownerFighterId===f.id)){f.earlyGymAdoption=false;f.earlyGymAdoptionConsumed=true;f.duplicateKeysRedactedAt=f.duplicateKeysRedactedAt||new Date().toISOString();}else{f.earlyGymAdoption=true;f.gymEligible=true;}}}];
+{label:'+100 Fans',w:4,apply:f=>addFans(f,100)},{label:'+5 Training Credits',w:3,apply:f=>f.credits=(f.credits||0)+5}];
 const CHRISTMAS_GOAL=10;
 const signedFighters=()=>db.fighters.filter(f=>!f.retired).length;
 const christmasGoalMet=()=>signedFighters()>=CHRISTMAS_GOAL;
 const wheelPrizesFor=day=>day==='2026-12-25'?WHEEL_PRIZES_CHRISTMAS:WHEEL_PRIZES;
+
+/* Jay Dec 25 late: TIERED WHEEL — one loop, three spins.
+   Spin 1 finds your tier case: Rare / Epic / Legendary.
+   Spin 2 is the luck case: land the 2x case (25%) and your final
+   reward doubles; miss it and the final spin pays straight (1x).
+   Spin 3 is the final reward from your tier pool. NO gym keys —
+   keys are earned in the cage, never spun. One loop per fighter,
+   open Dec 25, 2026 through Jan 1, 2027 (Chicago), same window as
+   the 2.5x training gift so nobody misses it overnight. */
+const TIERED_WHEEL_KEY='tiered-2026-12-25';
+const TIERED_WHEEL_TIERS=[
+ {tier:'Rare',icon:'🔵',w:70,pool:[
+  {label:'+25 FXP',w:25,reward:{fxp:25}},
+  {label:'$5,000 purse money',w:25,reward:{purse:5000}},
+  {label:'+3 Reputation',w:20,reward:{rep:3}},
+  {label:'+100 Fans',w:15,reward:{fans:100}},
+  {label:'+2 Training Credits',w:15,reward:{credits:2}}]},
+ {tier:'Epic',icon:'🟣',w:25,pool:[
+  {label:'$10,000 purse money',w:25,reward:{purse:10000}},
+  {label:'+5 Reputation',w:20,reward:{rep:5}},
+  {label:'+5 Training Credits',w:20,reward:{credits:5}},
+  {label:'+2 Training Boosts',w:20,reward:{boosts:2}},
+  {label:'+50 FXP',w:15,reward:{fxp:50}}]},
+ {tier:'Legendary',icon:'🟡',w:5,pool:[
+  {label:'$25,000 purse money',w:30,reward:{purse:25000}},
+  {label:'+10 Training Credits',w:25,reward:{credits:10}},
+  {label:'+10 Reputation + 250 Fans',w:20,reward:{rep:10,fans:250}},
+  {label:'+5 Training Boosts + 50 FXP',w:25,reward:{boosts:5,fxp:50}}]}];
+const TIERED_WHEEL_2X_CHANCE=25; /* percent */
+const tieredWheelOpen=()=>{const d=chicagoDate();return d>='2026-12-25'&&d<='2027-01-01';};
+function pickWeighted(list){const total=list.reduce((a,x)=>a+x.w,0);let roll=Math.random()*total;
+ for(const x of list){if(roll<x.w)return x;roll-=x.w;}return list[list.length-1];}
+function tieredRewardLabel(reward,mult=1){const parts=[];
+ if(reward.fxp)parts.push('+'+(reward.fxp*mult)+' FXP');
+ if(reward.purse)parts.push(money(reward.purse*mult)+' purse money');
+ if(reward.rep)parts.push('+'+(reward.rep*mult)+' Reputation');
+ if(reward.fans)parts.push('+'+(reward.fans*mult)+' Fans');
+ if(reward.credits)parts.push('+'+(reward.credits*mult)+' Training Credits');
+ if(reward.boosts)parts.push('+'+(reward.boosts*mult)+' Training Boosts');
+ return parts.join(' + ');}
+function applyTieredReward(f,reward,mult=1){
+ if(reward.fxp)f.fxp=(f.fxp||0)+reward.fxp*mult;
+ if(reward.purse)f.purse=(f.purse||0)+reward.purse*mult;
+ if(reward.rep)addRep(f,reward.rep*mult);
+ if(reward.fans)addFans(f,reward.fans*mult);
+ if(reward.credits)f.credits=(f.credits||0)+reward.credits*mult; /* stacks over bank cap, gift-style */
+ if(reward.boosts)f.fxpTrainingBoosts=(f.fxpTrainingBoosts||0)+reward.boosts*mult;}
+function maybeQueueTieredWheelAnnouncement(){
+ db.settings=db.settings||{};
+ if(db.settings.tieredWheelAnnouncedAt)return false;
+ db.settings.tieredWheelAnnouncedAt=new Date().toISOString();
+ wire('🎡 @Fighter TIERED WHEEL IS LIVE — one loop, three spins. Spin 1 finds your case: 🔵 Rare, 🟣 Epic or 🟡 Legendary. Spin 2 is the luck case — land the 2x and your final reward DOUBLES. Spin 3 pays it out. No gym keys on the wheel, keys are earned in the cage. One loop per fighter, open through Jan 1: https://united-virtual-combat.onrender.com/wheel');
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='tiered-wheel';}
+ audit('system','tiered wheel announcement queued @Fighter');saveDB();return true;}
 /* Jay Dec 24: raised Christmas wheel unlocks 11:59 PM EST tonight
    (= 10:59 PM CST Dec 24), ahead of Chicago midnight. The raised spin is
    the Dec 25 spin, available early; the Dec 24 spin stays open until
@@ -1264,7 +1320,7 @@ function maybeQueueWheelUnlockAnnouncement(){
  if(!wheelRaisedUnlocked()||db.settings.wheelRaisedAnnouncedAt)return false;
  if(!christmasGoalMet())return false; /* waits; fires when goal lands */
  db.settings.wheelRaisedAnnouncedAt=new Date().toISOString();
- wire('🎡 @Fighter CHRISTMAS WHEEL UNLOCKED — raised rewards are LIVE NOW! Free spin: https://united-virtual-combat.onrender.com/wheel — +15/+25 FXP, up to $10,000 purse, +5 Rep, +100 Fans, and Early Gym Adoption is still on the wheel. Merry Christmas, fighters! 🎄');
+ wire('🎡 @Fighter CHRISTMAS WHEEL UNLOCKED — raised rewards are LIVE NOW! Free spin: https://united-virtual-combat.onrender.com/wheel — +15/+25 FXP, up to $10,000 purse, +5 Rep, +100 Fans, and Training Credits. No gym keys on the wheel — keys are earned. Merry Christmas, fighters! 🎄');
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='wheel-raised-unlock';ev.scheduledFor=new Date(WHEEL_RAISED_UNLOCK_AT).toISOString();}
  audit('system','wheel raised unlock announcement queued @Fighter');saveDB();return true;}
@@ -3725,7 +3781,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-submission-specialty';
+const SITE_VERSION='2026-12-25-tiered-wheel-2x';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6913,10 +6969,21 @@ const server=http.createServer(async(req,res)=>{
    const raisedOpen=wheelRaisedOpen(),can24=today==='2026-12-24'&&!me?.wheelSpins?.['2026-12-24'],can25=raisedOpen&&!me?.wheelSpins?.['2026-12-25'];
    const prizes=wheelPrizesFor(raisedOpen||today==='2026-12-25'?'2026-12-25':'2026-12-24');
    const spins=db.fighters.flatMap(f=>Object.entries(f.wheelSpins||{}).map(([d,prize])=>({f,d,prize}))).sort((a,b)=>b.d.localeCompare(a.d));
-   return send(res,200,layout('Christmas Wheel',user,`<h1 class="page-title">🎡 Christmas Wheel</h1>
+   const tw=me?.tieredWheel||null,twDone=me?.wheelSpins?.[TIERED_WHEEL_KEY];
+   const tieredHtml=`<div class="card gold"><h2>🎡 TIERED WHEEL — one loop, three spins</h2>
+   <p><b>Spin 1</b> finds your case: 🔵 Rare 70% · 🟣 Epic 25% · 🟡 Legendary 5%. <b>Spin 2</b> is the luck case — land the <b>2x case (${TIERED_WHEEL_2X_CHANCE}%)</b> and your final reward <b>doubles</b>. <b>Spin 3</b> pays the final reward from your tier. <b>No gym keys on the wheel</b> — keys are earned in the cage. One loop per fighter, open through <b>Jan 1</b>.</p>
+   <section class="grid">${TIERED_WHEEL_TIERS.map(t=>`<div class="card"><h3>${t.icon} ${t.tier} — ${t.w}%</h3><p class="muted">${t.pool.map(x=>esc(x.label)+' ('+x.w+'%)').join(' · ')}</p></div>`).join('')}</section>
+   ${!user?'<p>Sign in with Discord and create your fighter to spin.</p><p><a class="btn discord big" href="/auth/discord">Continue with Discord</a></p>'
+    :!me?'<p>Create your fighter first, then spin.</p><p><a class="btn big" href="/create-fighter">Create my fighter</a></p>'
+    :twDone?`<p>✅ Your tiered loop paid: <b>${esc(twDone)}</b></p>`
+    :!tieredWheelOpen()?'<p>🔒 Tiered Wheel ran Dec 25 – Jan 1.</p>'
+    :tw?`<p>${tw.stage===2?`Case found: <b>${esc(tw.icon||'')} ${esc(tw.tier)}</b>. Next spin is the luck case — land 2x and the final reward doubles.`:`Case: <b>${esc(tw.icon||'')} ${esc(tw.tier)}</b> · Multiplier: <b>${tw.mult===2?'🔥 2x — final reward DOUBLED':'1x straight'}</b>. One spin left — the final reward.`}</p><form method="post" action="/wheel/tiered/spin"><button class="btn huge" style="width:100%">${tw.stage===2?'🎡 SPIN 2 — THE 2x LUCK CASE':'🎡 SPIN 3 — FINAL REWARD'}</button></form>`
+    :'<form method="post" action="/wheel/tiered/spin"><button class="btn huge" style="width:100%">🎡 SPIN 1 — FIND MY CASE</button></form>'}
+   </div>`;
+   return send(res,200,layout('Tiered Wheel',user,`<h1 class="page-title">🎡 Tiered Wheel</h1>${tieredHtml}
    <p class="lead">Invite 1-3 people who would enjoy UVC, then spin free. Dec 24 spin is open. <b>Raised Christmas wheel unlocks tonight 11:59 PM EST / 10:59 PM CST</b> (goal: 10 fighters signed) — plus another free +5 Rep on Christmas Day.</p><div class="card gold"><h2>🎄 Christmas goal: ${signed}/10 fighters signed</h2><div class="bar big-bar"><i data-w="${Math.min(100,signed*10)}"></i></div><p>${goal?(raisedOpen?'✅ Goal met — raised Christmas wheel is OPEN now. Spin free!':'✅ Goal met — raised wheel unlocks tonight 11:59 PM EST / 10:59 PM CST, plus free +5 Rep on Christmas Day.'):`${10-signed} more fighter${10-signed===1?'':'s'} to unlock the raised wheel and free +5 Rep.`}</p><p><b>${wheelUnlockCountdown()}</b></p><p class="muted">${christmasCountdown()} · Best callouts fill the card — approaches lock 11:15 AM CT.</p></div>
-   <section class="grid">${prizes.map(x=>`<div class="card${raisedOpen||today==='2026-12-25'?' gold':''}"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel${x.label.includes('GYM')?' · best prize, rarest':''}</p></div>`).join('')}</section>
-   ${today==='2026-12-24'&&!raisedOpen?`<h2>🎄 Raised Christmas wheel — unlocks tonight 11:59 PM EST / 10:59 PM CST (${signed}/10)</h2><section class="grid">${WHEEL_PRIZES_CHRISTMAS.map(x=>`<div class="card gold"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel${x.label.includes('GYM')?' · best prize, rarest':''}</p></div>`).join('')}</section><p class="muted">Everyone also gets a free +5 Rep claim on Christmas Day, separate from today's gift.</p>`:''}
+   <section class="grid">${prizes.map(x=>`<div class="card${raisedOpen||today==='2026-12-25'?' gold':''}"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel</p></div>`).join('')}</section>
+   ${today==='2026-12-24'&&!raisedOpen?`<h2>🎄 Raised Christmas wheel — unlocks tonight 11:59 PM EST / 10:59 PM CST (${signed}/10)</h2><section class="grid">${WHEEL_PRIZES_CHRISTMAS.map(x=>`<div class="card gold"><h3>${esc(x.label)}</h3><p class="muted">${x.w}% of the wheel</p></div>`).join('')}</section><p class="muted">Everyone also gets a free +5 Rep claim on Christmas Day, separate from today's gift.</p>`:''}
    <div class="card gold"><h2>${raisedOpen?'🎡 Raised Christmas Wheel is OPEN':today==='2026-12-24'?'🎄 Dec 24 wheel is open':today==='2026-12-25'&&!goal?`🔒 Raised wheel locked — ${signed}/10 fighters`:'🎄 Wheel opens Dec 24-25'}</h2>
    ${!user?'<p>Sign in with Discord and create your fighter to spin.</p><p><a class="btn discord big" href="/auth/discord">Continue with Discord</a></p>'
     :!me?'<p>Create your fighter first, then spin.</p><p><a class="btn big" href="/create-fighter">Create my fighter</a></p>'
@@ -6930,6 +6997,38 @@ const server=http.createServer(async(req,res)=>{
    ${me?`<p class="muted">Your invite link: <b>${esc((req.headers['x-forwarded-proto']||'https').split(',')[0]+'://'+req.headers.host+'/?ref='+encodeURIComponent(user.discord||''))}</b> · Invites credited: <b>${user.invites||me.invites||0}</b>${me.earlyGymAdoption?' · 🏟️ Early Gym Adoption unlocked':''}</p>`:''}${me&&today==='2026-12-25'?(goal?(me.christmasDayRepClaimed?'<p>✅ Christmas Day +5 Rep claimed.</p>':'<form method="post" action="/christmas-day-rep"><button class="btn">Claim Christmas Day +5 Rep</button></form>'):`<p>🔒 Christmas Day +5 Rep unlocks at 10 fighters — ${signed}/10.</p>`):''}</div>
    ${user?.isAdmin?`<div class="card"><h3>👑 Admin/Founder only</h3><p class="muted">${spins.length} spins recorded. ${spins.slice(0,10).map(x=>esc(x.f.name)+' '+x.d+': '+esc(x.prize)).join(' · ')||'None yet.'}</p>
    <form method="post" action="/wheel/admin-reset"><button class="btn small ghost">Reset today's spins</button></form></div>`:''}`));}
+  if(p==='/wheel/tiered/spin'&&req.method==='POST'){
+   const me=fighterOf(user);if(!me)return redirect(res,user?'/create-fighter':'/login');
+   await body(req);
+   if(!tieredWheelOpen())return errPage(res,user,'The Tiered Wheel ran Dec 25 through Jan 1.','/wheel');
+   me.wheelSpins=me.wheelSpins||{};
+   if(me.wheelSpins[TIERED_WHEEL_KEY])return errPage(res,user,'One tiered loop per fighter. Yours paid: '+me.wheelSpins[TIERED_WHEEL_KEY],'/wheel');
+   const tw=me.tieredWheel||null;
+   if(!tw){ /* spin 1: tier case */
+     const t=pickWeighted(TIERED_WHEEL_TIERS);
+     me.tieredWheel={stage:2,tier:t.tier,icon:t.icon,startedAt:new Date().toISOString()};
+     audit(user.email,'tiered wheel spin1 '+t.tier);await saveCritical();
+     return send(res,200,layout('Case found',user,`<div class="card narrow hero-card" style="text-align:center"><p class="eyebrow">🎡 Tiered Wheel · Spin 1 of 3</p><h1>${t.icon} ${t.tier.toUpperCase()} CASE</h1>
+     <p>${esc(me.name)}, your final reward comes from the ${t.tier} pool. Next spin is the luck case — land the <b>2x</b> (${TIERED_WHEEL_2X_CHANCE}%) and it doubles.</p>
+     <form method="post" action="/wheel/tiered/spin"><button class="btn huge" style="width:100%">🎡 SPIN 2 — THE 2x LUCK CASE</button></form></div>`));}
+   if(tw.stage===2){ /* spin 2: 2x luck case */
+     const mult=Math.random()*100<TIERED_WHEEL_2X_CHANCE?2:1;
+     me.tieredWheel={...tw,stage:3,mult};
+     audit(user.email,'tiered wheel spin2 '+tw.tier+' x'+mult);await saveCritical();
+     return send(res,200,layout(mult===2?'2x landed':'Straight up',user,`<div class="card narrow hero-card" style="text-align:center"><p class="eyebrow">🎡 Tiered Wheel · Spin 2 of 3</p><h1>${mult===2?'🔥 2x CASE — DOUBLED!':'1x — STRAIGHT UP'}</h1>
+     <p>${mult===2?'You lucked into the 2x case. Whatever the final spin lands, it pays <b>double</b>.':'No 2x this time — the final spin pays straight from your '+esc(tw.tier)+' pool.'}</p>
+     <form method="post" action="/wheel/tiered/spin"><button class="btn huge" style="width:100%">🎡 SPIN 3 — FINAL REWARD</button></form></div>`));}
+   /* spin 3: final reward */
+   const t=TIERED_WHEEL_TIERS.find(x=>x.tier===tw.tier)||TIERED_WHEEL_TIERS[0];
+   const prize=pickWeighted(t.pool),mult=tw.mult===2?2:1;
+   applyTieredReward(me,prize.reward,mult);
+   const label=t.icon+' '+t.tier+(mult===2?' 2x':'')+': '+tieredRewardLabel(prize.reward,mult);
+   me.wheelSpins[TIERED_WHEEL_KEY]=label;delete me.tieredWheel;
+   wire(`🎡 TIERED WHEEL — ${me.name} ran the loop: ${t.icon} ${t.tier} case${mult===2?', landed the 2x,' :''} final reward ${tieredRewardLabel(prize.reward,mult)}!`);
+   audit(user.email,'tiered wheel final '+label);await saveCritical();
+   return send(res,200,layout('Final reward',user,`<div class="card narrow hero-card" style="text-align:center"><p class="eyebrow">🎡 Tiered Wheel · Final reward</p><h1>${esc(tieredRewardLabel(prize.reward,mult))}</h1>
+   <p>${t.icon} ${t.tier} case${mult===2?' · 🔥 2x doubled':''}. ${esc(me.name)}, it is on your fighter now.</p>
+   <p><a class="btn big" href="/dashboard">Back to my fighter</a> <a class="btn ghost big" href="/wheel">Back to the wheel</a></p></div>`));}
   if(p==='/wheel/spin'&&req.method==='POST'){
    const me=fighterOf(user);if(!me)return redirect(res,user?'/create-fighter':'/login');
    const b=await body(req),today=chicagoDate();
@@ -6949,11 +7048,11 @@ const server=http.createServer(async(req,res)=>{
    wire(`🎡 CHRISTMAS WHEEL — ${me.name} spun${day==='2026-12-25'?' the raised wheel':''} and won ${prize.label}!`);
    audit(user.email,'wheel spin '+day+' '+prize.label);await saveCritical();
    return send(res,200,layout('You won',user,`<div class="card narrow hero-card" style="text-align:center"><p class="eyebrow">🎡 Christmas Wheel</p><h1>${esc(prize.label)}</h1>
-   <p>${esc(me.name)}, it is on your fighter now.${prize.label.includes('GYM')?' Apply to own a gym from your dashboard, founder review still applies.':''}</p>
+   <p>${esc(me.name)}, it is on your fighter now.</p>
    <p><a class="btn big" href="/dashboard">Back to my fighter</a> <a class="btn ghost big" href="/wheel">Back to the wheel</a></p></div>`));}
   if(p==='/wheel/admin-reset'&&req.method==='POST'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Admin only',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
-   const today=chicagoDate();let n=0;for(const f of db.fighters)if(f.wheelSpins?.[today]){delete f.wheelSpins[today];n++;}
+   const today=chicagoDate();let n=0;for(const f of db.fighters){if(f.wheelSpins?.[today]){delete f.wheelSpins[today];n++;}if(f.wheelSpins?.[TIERED_WHEEL_KEY]){delete f.wheelSpins[TIERED_WHEEL_KEY];n++;}if(f.tieredWheel){delete f.tieredWheel;n++;}}
    audit(user.email,'wheel reset '+today+' ('+n+')');await saveCritical();return redirect(res,'/wheel');}
   if(p==='/christmas-rep'&&req.method==='POST'){
    const me=fighterOf(user);if(!me)return redirect(res,user?'/create-fighter':'/login');
@@ -7008,6 +7107,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Purse:</b> standard Pro card $10,000 show / $10,000 win plus bonuses and your Rep tier bonus (up to +30%). Signed fighters keep 90%, gym treasury takes 10%. <b>Gate:</b> card views × $100 plus fan draw, split to Pro gyms by fans share. <b>Merch:</b> poster price $500–$1,800 by Rep tier, split 50% fighter / 25% gym / 25% league. <b>Sponsor Wars:</b> six founding sponsors, <b>one sponsor per club</b> — nobody picks by hand. When partnerships open, a <b>5-minute live market</b> runs at /sponsors: every sponsor carries a probability line per club (tendency, Fans, Rep, stars drive it), the lines sharpen as the clock dies, and at zero the partnerships <b>secure</b> one-to-one for 3-fight terms, $2,500 treasury per card, camp boost for signed fighters. Term ends, market reopens.</p>
    <p>The loop: <b>win → Elo + Rep heat + Fans → bigger card spot, purse, merch and sponsor value → gym treasury → upgrades → better training and scouting → win again.</b></p>`)}
    ${ch('showdown','7 · Showdown & FXP',`<p><b>Showdown is Discord-only.</b> Draft. Bet. Compete. Earn FXP. Daily drafts 11:30 AM and 6:00 PM CT: community drafts 3 active fighters, counter-picks answer, 3 fights of 3 rounds, 10 attribute dice turns per fighter per round. Bet the card winner (win 2 of 3) at 2x, fold between fights for half back. Draft votes get 90 seconds a pick (clear leader closes early at 45s; board is top 9 by OVR, tap the 1️⃣-9️⃣ number reaction on the pick post or use !sd draft &lt;n&gt;, one vote per member, tally at lock), betting 1 minute. Active fighters only, no CPU journeymen. Weekly FXP pays Mondays 5:00 AM CT to positive records. Bot commands: <b>!uvc card</b> for the upcoming card, <b>!website</b> for the game link, <b>!sd help</b> for Showdown.</p>
+   <p><b>🎡 Tiered Wheel (Dec 25, 2026 – Jan 1, 2027, one loop per fighter):</b> three spins, one sequence. Spin 1 finds your tier case — <b>🔵 Rare 70% · 🟣 Epic 25% · 🟡 Legendary 5%</b>. Spin 2 is the luck case — land the <b>2x case (25%)</b> and your final reward doubles, miss it and it pays straight. Spin 3 is the final reward from your tier pool: Rare pays +25 FXP / $5,000 / +3 Rep / +100 Fans / +2 Training Credits; Epic pays $10,000 / +5 Rep / +5 Credits / +2 Boosts / +50 FXP; Legendary pays $25,000 / +10 Credits / +10 Rep + 250 Fans / +5 Boosts + 50 FXP — all doubled on a 2x. <b>No gym keys on the wheel, ever</b> — keys are earned in the cage.</p>
    <p><b>FXP is Fighter Exposure</b> — earned in Showdown, fights, practice, PPV viewers and events. The <b>FXP Shop is locked until you own or sign with a gym</b>; FXP banks meanwhile. Prices: Training Credit 6 (+1 credit = one EXTRA session past your free 3 if energy allows; free +1/6h), Training Boost 8 (+1 extra gain on your next session), Deep Scout Report 8 (+1 Film Room level on one target), Merch Drop 10, Gym Upgrade Fund 10 ($1,000 to treasury), Sponsor Spotlight 12 (+25 sponsor score, +15 Fans).</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division belts, all vacant until a title fight is won (nobody is champion off a ranking), Pro and Regional records kept separate (Regional = Regional fights only, Christmas Card counts Pro; cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title week, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
@@ -8409,6 +8509,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueTieredWheelAnnouncement();}catch(e){console.error('tiered wheel announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
