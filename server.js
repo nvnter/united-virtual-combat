@@ -3905,7 +3905,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-action-v5-human-builds-stances';
+const SITE_VERSION='2026-12-26-action-v5-crowd-voices';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6032,7 +6032,7 @@ function betaTestCardHtml(){
    shake/hitstop/rings/particles/confetti, referee wave-off, and
    the CROWD FACTOR: heat meter + lean + chants precomputed from
    exchange kinds, animated crowd rows with arms up, placards,
-   phone flashes, chant banner, optional generated crowd noise
+   phone flashes, chant banner, optional human crowd voices
    (off until tapped). Reduced-motion honored. PRIVATE:
    Admin/Founder route only, same quarantine as beta tests —
    nothing official moves, no wire, no Discord.
@@ -6266,67 +6266,218 @@ function actionReplayBetaPage(user,t){
    Math.abs(lean)<14?'crowd split down the middle':
    'crowd leaning '+looks[lean>0?0:1].name;
   document.getElementById('aCrowdLine').textContent=crowdLineFor();}
- /* ---- dynamic generated crowd noise (off until tapped) ----
-    Three layers: low arena rumble, bandpass crowd body whose
-    centre sweeps with heat, and top hiss. Heat drives volume +
-    brightness, lean pans the body toward the favoured corner,
-    high heat pulses a chant rhythm, and big moments swell /
-    gasp / boo on top. Still generated, still off until tapped. */
- var audio=null,crowdSwell=0;
- function crowdReact(kind){
+ /* ---- human crowd voices (off until tapped) ----
+    Jay Dec 26: the old filtered-noise bed sounded like gusts of
+    wind in the speaker. Gone: no hiss layer, no sweeping
+    bandpass, no gain pumping. The crowd is now synthesized
+    PEOPLE — dozens of formant voices (sawtooth vocal cords
+    through vowel-resonance filters) babbling in the murmur,
+    rising into cheers, chanting in unison with claps, gasping,
+    oohing and booing. Heat drives how many voices, how loud
+    and how high they get — never a filter sweep. */
+ var audio=null,crowdSwell=0,crowdHushUntil=0,chantUntil=0,
+  chantBeat=0,nextChantAt=0,chantPhraseBeats=0,chantPauseUntil=0;
+ var VOWELS={a:[730,1090,2440],e:[530,1840,2480],i:[270,2290,3010],
+  o:[570,840,2410],u:[300,870,2240],uh:[500,1500,2500]};
+ function rnd(a,b){return a+Math.random()*(b-a);}
+ function pick(arr){return arr[Math.floor(Math.random()*arr.length)];}
+ /* one human voice: pitch contour f0->f1, vowel v0->v1 */
+ function crowdVoice(t0,dur,f0,f1,v0,v1,gain,pan){
+  if(!audio)return;var ac=audio.ctx;
+  var osc=ac.createOscillator();osc.type='sawtooth';
+  osc.frequency.setValueAtTime(Math.max(60,f0),t0);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(60,f1),t0+dur);
+  /* vibrato so it reads as a throat, not a synth pad */
+  var vib=ac.createOscillator(),vibG=ac.createGain();
+  vib.frequency.value=rnd(4,6.5);vibG.gain.value=f0*rnd(0.004,0.012);
+  vib.connect(vibG);vibG.connect(osc.frequency);
+  var src=ac.createGain();src.gain.value=1;osc.connect(src);
+  var out=ac.createGain();
+  var atk=Math.min(0.09,dur*0.3),peak=Math.max(0.0002,gain);
+  out.gain.setValueAtTime(0.0001,t0);
+  out.gain.exponentialRampToValueAtTime(peak,t0+atk);
+  out.gain.setValueAtTime(peak,Math.max(t0+atk,t0+dur*0.72));
+  out.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  var F0=VOWELS[v0]||VOWELS.uh,F1=VOWELS[v1]||F0;
+  var fGain=[1,0.55,0.22];
+  for(var k=0;k<3;k++){
+   var bp=ac.createBiquadFilter();bp.type='bandpass';
+   bp.frequency.setValueAtTime(F0[k]*rnd(0.94,1.06),t0);
+   bp.frequency.exponentialRampToValueAtTime(F1[k]*rnd(0.94,1.06),t0+dur);
+   bp.Q.value=k===0?7:10;
+   var fg=ac.createGain();fg.gain.value=fGain[k];
+   src.connect(bp);bp.connect(fg);fg.connect(out);}
+  /* chest path so voices have body under the formants */
+  var lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420;
+  var lg=ac.createGain();lg.gain.value=0.35;
+  src.connect(lp);lp.connect(lg);lg.connect(out);
+  if(ac.createStereoPanner){var p=ac.createStereoPanner();
+   p.pan.value=clamp(pan==null?rnd(-0.8,0.8):pan,-1,1);
+   out.connect(p);p.connect(audio.bus);}
+  else out.connect(audio.bus);
+  osc.start(t0);vib.start(t0);osc.stop(t0+dur+0.05);vib.stop(t0+dur+0.05);}
+ function crowdClap(t0,gain,pan){
+  if(!audio)return;var ac=audio.ctx;
+  var src=ac.createBufferSource();src.buffer=audio.clapBuf;
+  src.playbackRate.value=rnd(0.9,1.15);
+  var bp=ac.createBiquadFilter();bp.type='bandpass';
+  bp.frequency.value=rnd(1300,1900);bp.Q.value=1.1;
+  var g=ac.createGain();g.gain.value=gain;
+  src.connect(bp);bp.connect(g);
+  if(ac.createStereoPanner){var p=ac.createStereoPanner();
+   p.pan.value=clamp(pan==null?rnd(-0.85,0.85):pan,-1,1);
+   g.connect(p);p.connect(audio.bus);}else g.connect(audio.bus);
+  src.start(t0);}
+ function crowdWhistle(t0){
+  if(!audio)return;var ac=audio.ctx;
+  var o=ac.createOscillator(),g=ac.createGain();
+  var f=rnd(1900,2600);
+  o.frequency.setValueAtTime(f*0.82,t0);
+  o.frequency.exponentialRampToValueAtTime(f,t0+0.14);
+  o.frequency.setValueAtTime(f,t0+0.4);
+  o.frequency.exponentialRampToValueAtTime(f*0.9,t0+0.65);
+  var vib=ac.createOscillator(),vg=ac.createGain();
+  vib.frequency.value=22;vg.gain.value=f*0.012;
+  vib.connect(vg);vg.connect(o.frequency);
+  g.gain.setValueAtTime(0.0001,t0);
+  g.gain.exponentialRampToValueAtTime(0.012,t0+0.08);
+  g.gain.exponentialRampToValueAtTime(0.0001,t0+0.7);
+  o.connect(g);g.connect(audio.bus);
+  o.start(t0);vib.start(t0);o.stop(t0+0.75);vib.stop(t0+0.75);}
+ /* group reactions: many staggered voices, mixed pitch ranges */
+ function crowdGroup(kind,intensity){
+  if(!audio)return;var ac=audio.ctx,t=ac.currentTime;
+  var n=Math.round(intensity*(kind==='cheer'?46:kind==='boo'?38:30));
+  for(var i=0;i<n;i++){
+   var female=Math.random()<0.38;
+   var base=female?rnd(210,330):rnd(95,175);
+   var t0=t+rnd(0,kind==='gasp'?0.14:0.45);
+   if(kind==='cheer'){ /* "yeaaah!" — pitch climbs, vowel opens */
+    crowdVoice(t0,rnd(0.9,1.9),base*rnd(0.95,1.1),base*rnd(1.25,1.55),
+     pick(['e','a']),pick(['a','a','e']),rnd(0.014,0.03)*intensity);}
+   else if(kind==='ooh'){ /* "oooh" — dip and swell */
+    crowdVoice(t0,rnd(0.7,1.2),base*1.15,base*0.92,'u','o',
+     rnd(0.014,0.028)*intensity);}
+   else if(kind==='gasp'){ /* sharp "oh!" intake, all at once */
+    crowdVoice(t0,rnd(0.28,0.5),base*1.3,base*1.55,'o','o',
+     rnd(0.016,0.032)*intensity);}
+   else if(kind==='boo'){ /* long descending "booo" */
+    crowdVoice(t0,rnd(1.0,1.7),base*1.05,base*rnd(0.72,0.85),'u','u',
+     rnd(0.016,0.032)*intensity);}}
+  if(kind==='cheer'){
+   var claps=Math.round(26*intensity);
+   for(var c=0;c<claps;c++)crowdClap(t+rnd(0,1.1),rnd(0.02,0.06)*intensity);
+   if(intensity>0.8)for(var w=0;w<3;w++)crowdWhistle(t+rnd(0.1,0.7));}}
+ /* chant syllables follow the banner: U-V-C after a finish, the
+    favoured fighter's name at high heat, LET'S GO otherwise */
+ function chantSyllables(){
+  var e=cur(),h=heatAt[idx],lean=leanAt[idx];
+  if(e&&e.kind==='finish')return['u','i','i'];
+  if(h>=82&&Math.abs(lean)>=14){
+   var nm=looks[lean>0?0:1].name.split(' ').pop().toLowerCase();
+   var groups=nm.match(/[aeiouy]+/g)||['a'];
+   return groups.slice(0,3).map(function(g){
+    var c=g.charAt(0);return VOWELS[c]?c:'uh';});}
+  return['e','o'];}
+ function chantBeatNow(t0){
   if(!audio)return;
-  var ac=audio.ctx,t=ac.currentTime;
-  if(kind==='foul'){ /* boo: descending voiced tone under noise */
-   var o=ac.createOscillator(),og=ac.createGain();
-   o.type='sawtooth';o.frequency.setValueAtTime(196,t);
-   o.frequency.exponentialRampToValueAtTime(130,t+0.7);
-   var of=ac.createBiquadFilter();of.type='lowpass';of.frequency.value=520;
-   og.gain.setValueAtTime(0.0001,t);
-   og.gain.exponentialRampToValueAtTime(0.05,t+0.12);
-   og.gain.exponentialRampToValueAtTime(0.0001,t+0.85);
-   o.connect(of);of.connect(og);og.connect(ac.destination);
-   o.start(t);o.stop(t+0.9);crowdSwell=Math.max(crowdSwell,0.5);return;}
-  if(kind==='wobble'||kind==='sub'){ /* gasp: filter sweeps up */
-   audio.bp.frequency.cancelScheduledValues(t);
-   audio.bp.frequency.setValueAtTime(900,t);
-   audio.bp.frequency.exponentialRampToValueAtTime(2100,t+0.28);
-   audio.bp.frequency.exponentialRampToValueAtTime(700+heatShown*6,t+0.9);
+  var syl=chantSyllables(),v=syl[chantBeat%syl.length];chantBeat++;
+  var heat=heatShown/100,n=Math.round(14+heat*20);
+  for(var i=0;i<n;i++){
+   var female=Math.random()<0.38;
+   var base=(female?rnd(215,265):rnd(120,155))*rnd(0.96,1.05);
+   crowdVoice(t0+rnd(0,0.035),0.34,base,base*0.94,v,v,
+    rnd(0.016,0.03)*(0.5+heat*0.7));}
+  var claps=Math.round(8+heat*14);
+  for(var c=0;c<claps;c++)crowdClap(t0+rnd(0,0.05),rnd(0.025,0.06));}
+ /* murmur babble + chant scheduler. Density follows heat; the
+    crowd hushes after a gasp (held breath); chanting takes over
+    at high heat or for a few seconds after a knockdown/finish. */
+ function crowdTick(){
+  if(!audio)return;var ac=audio.ctx,t=ac.currentTime;
+  var heat=heatShown,hushed=t<crowdHushUntil;
+  /* chants come in bursts — three repeats, then the crowd
+     breathes back into murmur/cheers before the next one */
+  var chanting=(heat>=62||t<chantUntil)&&t>=chantPauseUntil;
+  if(chanting&&!hushed){
+   if(nextChantAt<t)nextChantAt=t+0.05;
+   while(nextChantAt<t+0.35){
+    chantBeatNow(nextChantAt);chantPhraseBeats++;
+    var syl=chantSyllables().length;
+    nextChantAt+=(chantBeat%syl===0)?0.62:0.42;
+    if(chantPhraseBeats>=syl*3){chantPhraseBeats=0;
+     chantPauseUntil=nextChantAt+rnd(2.2,4.5);nextChantAt=0;break;}}}
+  else nextChantAt=0;
+  var density=hushed?0.15:chanting?0.35:0.5+heat/100*2.4;
+  var count=Math.floor(density)+(Math.random()<density%1?1:0);
+  for(var i=0;i<count;i++){
+   var female=Math.random()<0.4;
+   var base=(female?rnd(195,300):rnd(90,165))*(1+heat/100*0.22);
+   var excited=heat>55&&Math.random()<0.16;
+   crowdVoice(t+rnd(0,0.12),excited?rnd(0.5,0.9):rnd(0.14,0.4),
+    base,base*(excited?rnd(1.2,1.45):rnd(0.88,1.12)),
+    pick(['uh','a','e','o','u']),pick(['uh','a','e','o']),
+    (excited?rnd(0.012,0.024):rnd(0.005,0.013))*(0.45+heat/100));}
+  if(!hushed&&heat>42&&Math.random()<0.5)
+   crowdClap(t+rnd(0,0.12),rnd(0.012,0.035));
+  if(!hushed&&heat>74&&Math.random()<0.10)crowdWhistle(t+rnd(0,0.1));}
+ function crowdReact(kind){
+  if(!audio)return;var t=audio.ctx.currentTime;
+  if(kind==='foul'){crowdGroup('boo',1);
+   crowdSwell=Math.max(crowdSwell,0.5);return;}
+  if(kind==='wobble'){crowdGroup('gasp',1);crowdHushUntil=t+0.7;
    crowdSwell=Math.max(crowdSwell,0.65);return;}
-  crowdSwell=Math.max(crowdSwell,
-   kind==='finish'||kind==='knockdown'?1.6:
-   kind==='power'||kind==='counter'||kind==='takedown'?0.9:0.45);}
+  if(kind==='sub'){crowdGroup('gasp',0.8);crowdHushUntil=t+1.6;
+   crowdSwell=Math.max(crowdSwell,0.55);return;}
+  if(kind==='finish'||kind==='knockdown'){
+   crowdGroup('cheer',kind==='finish'?1.25:1.05);
+   chantUntil=t+(kind==='finish'?7:4);nextChantAt=t+0.85;
+   crowdSwell=Math.max(crowdSwell,1.4);return;}
+  if(kind==='power'||kind==='counter'){crowdGroup('ooh',0.9);
+   crowdSwell=Math.max(crowdSwell,0.8);return;}
+  if(kind==='takedown'||kind==='escape'||kind==='round'){
+   crowdGroup('cheer',0.65);crowdSwell=Math.max(crowdSwell,0.7);return;}
+  if(kind==='control'||kind==='reset'){
+   if(Math.random()<0.6)crowdGroup('boo',0.35);return;}
+  crowdSwell=Math.max(crowdSwell,0.4);}
  document.getElementById('aSound').addEventListener('click',function(){
   var btn=this;
-  if(audio){audio.gain.gain.value=0;audio.ctx.suspend();audio=null;
+  if(audio){clearInterval(audio.timer);audio.gain.gain.value=0;
+   audio.ctx.suspend();audio=null;chantUntil=0;nextChantAt=0;
    btn.textContent='🔇 Crowd sound';btn.setAttribute('aria-pressed','false');return;}
   try{
    var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-   var ac=new AC(),len=ac.sampleRate*3,buf=ac.createBuffer(1,len,ac.sampleRate),
-    d=buf.getChannelData(0),last=0,last2=0;
-   for(var i=0;i<len;i++){var w=Math.random()*2-1;
-    last=(last+0.028*w)/1.028;last2=(last2+0.012*w)/1.012;
-    d[i]=last*2.6+last2*1.8+w*0.05;}
-   function layer(type,freq,q,g0){
-    var src=ac.createBufferSource();src.buffer=buf;src.loop=true;
-    src.playbackRate.value=0.92+Math.random()*0.16;
-    var f=ac.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;
-    var g=ac.createGain();g.gain.value=g0;
-    src.connect(f);f.connect(g);src.start();
-    return{f:f,g:g};}
-   var master=ac.createGain();master.gain.value=0.02;
+   var ac=new AC();
+   /* master -> gentle compressor so fifty voices glue like an
+      arena; lean pans the whole crowd toward the favoured corner */
+   var master=ac.createGain();master.gain.value=0.55;
+   var comp=ac.createDynamicsCompressor();
+   comp.threshold.value=-20;comp.ratio.value=6;
+   comp.attack.value=0.01;comp.release.value=0.24;
    var pan=ac.createStereoPanner?ac.createStereoPanner():null;
-   if(pan){master.connect(pan);pan.connect(ac.destination);}
-   else master.connect(ac.destination);
-   var rumble=layer('lowpass',180,0.4,0.9);
-   var body=layer('bandpass',680,0.5,1);
-   var hiss=layer('highpass',3800,0.3,0.12);
-   [rumble,body,hiss].forEach(function(l){l.g.disconnect();l.g.connect(master);});
-   /* slow arena breathing on the body filter */
-   var lfo=ac.createOscillator(),lfoG=ac.createGain();
-   lfo.frequency.value=0.13;lfoG.gain.value=140;
-   lfo.connect(lfoG);lfoG.connect(body.f.frequency);lfo.start();
-   audio={ctx:ac,gain:master,bp:body.f,bodyG:body.g,hissG:hiss.g,
-    rumbleG:rumble.g,pan:pan};
+   master.connect(comp);
+   if(pan){comp.connect(pan);pan.connect(ac.destination);}
+   else comp.connect(ac.destination);
+   /* quiet room bed only: fixed lowpassed brown noise, no sweep,
+      no hiss — glue under the voices, never the sound itself */
+   var len=ac.sampleRate*3,buf=ac.createBuffer(1,len,ac.sampleRate),
+    d=buf.getChannelData(0),last=0;
+   for(var i=0;i<len;i++){var w=Math.random()*2-1;
+    last=(last+0.02*w)/1.02;d[i]=last*3.2;}
+   var bedSrc=ac.createBufferSource();bedSrc.buffer=buf;bedSrc.loop=true;
+   var bedF=ac.createBiquadFilter();bedF.type='lowpass';
+   bedF.frequency.value=220;
+   var bedG=ac.createGain();bedG.gain.value=0.012;
+   bedSrc.connect(bedF);bedF.connect(bedG);bedG.connect(master);
+   bedSrc.start();
+   /* clap burst: short decaying snap, bandpassed per clap */
+   var clen=Math.floor(ac.sampleRate*0.09),
+    cbuf=ac.createBuffer(1,clen,ac.sampleRate),cd=cbuf.getChannelData(0);
+   for(var j=0;j<clen;j++)cd[j]=(Math.random()*2-1)*Math.pow(1-j/clen,2.2);
+   audio={ctx:ac,gain:master,bus:master,pan:pan,bedG:bedG,clapBuf:cbuf,
+    timer:setInterval(crowdTick,130)};
+   if(ac.resume)ac.resume();
+   crowdTick();
    btn.textContent='🔊 Crowd sound on';btn.setAttribute('aria-pressed','true');
   }catch(err){}});
  document.getElementById('aFlashes').addEventListener('click',function(){
@@ -7386,16 +7537,14 @@ function actionReplayBetaPage(user,t){
   try{
   heatShown=lerp(heatShown,heatAt[idx],0.06);
   if(audio){var at=audio.ctx.currentTime;
-   crowdSwell*=0.965;
-   var chantPulse=heatShown>=62&&!reduced
-    ?0.82+0.34*Math.max(0,Math.sin(now/(66000/(96+heatShown)))):1;
+   /* voices carry the dynamics; master only breathes gently
+      with heat — no pumping, no sweeping (that was the wind) */
+   crowdSwell*=0.985;
    audio.gain.gain.setTargetAtTime(
-    (0.006+heatShown/100*0.07)*(1+crowdSwell)*chantPulse,at,0.18);
-   audio.bp.frequency.setTargetAtTime(560+heatShown*7.5,at,0.4);
-   audio.hissG.gain.setTargetAtTime(0.05+heatShown/100*0.22,at,0.4);
-   audio.rumbleG.gain.setTargetAtTime(0.55+heatShown/100*0.8,at,0.5);
+    0.34+heatShown/100*0.42+crowdSwell*0.16,at,0.35);
+   audio.bedG.gain.setTargetAtTime(0.006+heatShown/100*0.016,at,0.6);
    if(audio.pan)audio.pan.pan.setTargetAtTime(
-    clamp(leanAt[idx]/90,-0.55,0.55),at,0.5);}
+    clamp(leanAt[idx]/110,-0.45,0.45),at,0.6);}
   camT=cameraTarget();
   cam.x=lerp(cam.x,camT.x,0.055);cam.y=lerp(cam.y,camT.y,0.055);
   cam.z=lerp(cam.z,camT.z,reduced?0.2:0.05);
