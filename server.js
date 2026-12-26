@@ -5076,7 +5076,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-strike-first-rebrand';
+const SITE_VERSION='2026-12-26-coach-roster-status';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -11908,6 +11908,37 @@ function sparringGymCardHtml(user){
  return `<div class="card gold" id="sparring"><h2>🥊 Gym sparring — ${esc(access.gym.name)}</h2>
   <p>Sparring: ${used} / ${SPAR_SESSIONS_PER_DAY} today · ${SPAR_ENERGY_COST} energy each.</p>
   ${sparRecentHtml(access.gym,8)}</div>`;}
+/* Coach view (Jay, Dec 26): gym owners see their roster's energy +
+   training status so nobody has to ask "how is your energy?" in the
+   locker room. Owner eyes only — signed fighters and the public
+   never see another fighter's energy/training numbers. */
+function gymRosterStatusHtml(gym,viewer,inner=false){
+ if(!gym||gym.local||!viewer||gym.ownerFighterId!==viewer.id)return'';
+ const today=chicagoDay();
+ const roster=gymMembersOf(gym).slice()
+  .sort((a,b)=>(b.id===gym.ownerFighterId)-(a.id===gym.ownerFighterId));
+ const rows=roster.map(r=>{
+  refreshEnergy(r);
+  const rate=energyRate(r),energy=r.energy??100;
+  const fullIn=energy>=100?null:Math.ceil((100-energy)/rate);
+  const used=r.trainDay===today?(r.trainCount||0):0;
+  const freeLeft=Math.max(0,3-used),extraUsed=Math.max(0,used-3);
+  const spar=sparUsedToday(r),practiced=r.lastPracticeDay===today;
+  const lt=r.lastTraining;
+  const ltText=lt?`Last trained <b>${esc(lt.attribute||'')}</b>${lt.gain?' +'+lt.gain:''}${lt.at?' · '+esc(fmtCT(lt.at)):''}`:'No training logged yet';
+  const status=energy>=90?'🟢 Fresh':energy>=50?'🟡 Working':energy>=25?'🟠 Tired':'🔴 Running on fumes';
+  const regen=energy>=100?`full · passive +${rate}%/hr`
+   :`${esc(energyText(r).replace(/^⚡ /,''))} · full in ~${fullIn}h`;
+  return `<div class="slotrow" style="align-items:flex-start;gap:10px"><span style="flex:1;min-width:220px">
+   <b><a href="/fighter/${r.id}">${esc(r.name)}</a></b> <span class="muted">${r.id===gym.ownerFighterId?'🔑 Owner (you)':'✍️ Signed'} · ${esc(r.division)} · ${esc(r.style)} · OVR ${r.ovr}</span><br>
+   ⚡ <b>${energy}% energy</b> ${status} <span class="muted">· ${regen}</span>
+   <div class="bar"><i data-w="${energy}"></i></div>
+   <span class="muted">🏋️ Training today: <b>${Math.min(used,3)}/3 free</b>${extraUsed?' + '+extraUsed+' credit extra':''}${freeLeft?' · '+freeLeft+' free left':(r.credits>0?' · 🎟️ '+r.credits+' credit extra ready':' · done for today')} · credits banked ${r.credits||0}<br>
+   🥊 Sparring ${spar}/${SPAR_SESSIONS_PER_DAY} today${practiced?' · practice banked ✓':' · practice not banked yet'} · ⛺ Camp: ${esc(r.campFocus||'not set')}<br>
+   ${ltText}</span></span></div>`;}).join('');
+ const head=`<h${inner?3:2}>🧑‍🏫 Coach view — roster energy + training</h${inner?3:2}>
+  <p class="sub-tight">Owner eyes only. ${esc(gym.name)} roster right now — no need to ask in the locker room.</p>`;
+ return inner?head+rows:`<div class="card gold" id="roster-status">${head}${rows}</div>`;}
 function maybeQueueGymSparringAnnouncement(){
  if(db.settings.gymSparringAnnouncedAt)return false;
  db.settings.gymSparringAnnouncedAt=new Date().toISOString();
@@ -12909,7 +12940,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Discord gym role + logos:</b> on gym approval / keys handover, every gym gets its own Discord role created — <b>logo + gym name</b>, in the gym color (existing gyms were backdated). The owner and signed fighter wear it, and the sync refreshes on every new approval, signing or transfer. Owners upload their real logo image in the private <b>#league-reps</b> Discord channel (gym Owners, Referees + Founder only — the league-reps communication channel; square PNG, transparent if you have it): the bot syncs it to the gym role icon (where Discord allows role icons), a custom gym emoji, the site, and the <b>logo icon next to the owner and signed fighter's Discord nickname</b> (VGSL-style, refreshed on the 5-minute re-verify). Re-upload anytime to replace it. Leave a gym and the role comes off.</p>
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (paused Christmas morning while winners claimed gyms, then <b>reset and resumed 12:30 PM CT / 1:30 PM ET Fri Dec 25</b> — all previous bids wiped, sealed escrow refunded, fresh 12 hours to 12:30 AM CT Dec 26): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time:</b> each owner holds only one active bid, locked to that fighter until beaten, max-claimed, or the window closes. Lower bid amounts ($500 minimum, $500 steps, escrow from gym treasury) stay sealed, but <b>a beaten bid refunds its escrow to the gym treasury immediately</b> and that owner can bid again; only the current leader per fighter is held, and leaders settle at close. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Max 2 fighters per gym</b> — owner plus one signed fighter; a full gym cannot bid, offer, draft or sign. <b>No abolishing a gym, no walking out of a contract, no member transfers:</b> contracts run 3 fights, then re-sign or market; the only exception is a founder-approved admin trade. Retire and remake and your next-generation fighter starts <b>Regional</b> at The Local Gym, journey and all — retirement never shortcuts a contract. <b>Reset resume:</b> if bidding pauses while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty), resume wipes every previous bid, refunds all sealed escrow, and runs a fresh 12 hours from resume.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid.</p>
-   <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>🥊 Gym sparring:</b> signed Pros and Owners turn daily practice into sparring with their own members (3 sessions/day, 8 energy, small banked gains both sides, gym-only watchable replays, no record — see Daily Grind). Recent sessions live on your dashboard and the Gyms page; nobody outside the gym can open them. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it.</p>`)}
+   <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>🥊 Gym sparring:</b> signed Pros and Owners turn daily practice into sparring with their own members (3 sessions/day, 8 energy, small banked gains both sides, gym-only watchable replays, no record — see Daily Grind). Recent sessions live on your dashboard and the Gyms page; nobody outside the gym can open them. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it. <b>🧑‍🏫 Coach view:</b> gym owners see their roster's energy, training sessions, sparring and last session on their dashboard and the Gyms page — owner eyes only, so a coach never has to ask how a fighter's energy is.</p>`)}
    ${ch('standings','5.5 · Gym Wars Final Four',`<p><b>🏆 Gym Wars Final Four.</b> The <b>top 4 gyms</b> on <a href="/standings">/standings</a> enter. Semifinals one Saturday (#1 vs #4, #2 vs #3), bronze and final the next Saturday.</p>
    <p><b>Owner + 1 signed fighter — both fight</b>: signed vs signed, then owner vs owner, fight by fight. Win both and you advance; split 1-1 and <b>combined scorecards</b> decide (a finish counts +5), then star power, then higher seed. Rep, Fans and Gym Rep stars <b>never buy a Gym Wars spot</b>.</p>
    <p><b>Prize money: $250,000 to the Championship Gym, $100,000 runner-up, $50,000 third place.</b> Split <b>60/20/20</b> — 60% to the gym treasury ($150,000 / $60,000 / $30,000 for upgrades, upkeep and recruiting), 20% to the owner and 20% to the signed fighter ($50,000 / $20,000 / $10,000 each). No extra gym cut on prize money, and playoff bouts also pay the standard $10,000 show / $10,000 win. The Championship Gym locks Legacy achievements and a permanent milestone.</p>`)}
@@ -12971,7 +13002,7 @@ const server=http.createServer(async(req,res)=>{
    const freeAgents=db.fighters.filter(f=>isProFreeAgent(f));
    const myAccess=viewerFighter?gymSparAccess(viewerFighter):null;
    return send(res,200,layout('Gyms',user,`<h1 class="page-title">🏟️ Gyms</h1><p class="lead">Max 2 per gym. Owner + one signed. 10% of purse to treasury.</p>
-   ${myAccess?`<div class="card gold"><h2>🏟️ Your gym — ${esc(myAccess.gym.name)}</h2><p class="sub-tight">You are ${myAccess.role==='owner'?'the owner 🔑':'signed here'}. Everything for your room:</p><p><a class="btn small" href="#sparring">🥊 Sparring</a> <a class="btn small ghost" href="#upgrades">🏗️ Upgrades</a> <a class="btn small ghost" href="#scouting">🔍 Scouting</a> <a class="btn small ghost" href="/dashboard#gym-road">🔑 Gym controls</a></p></div>`:''}
+   ${myAccess?`<div class="card gold"><h2>🏟️ Your gym — ${esc(myAccess.gym.name)}</h2><p class="sub-tight">You are ${myAccess.role==='owner'?'the owner 🔑':'signed here'}. Everything for your room:</p><p><a class="btn small" href="#sparring">🥊 Sparring</a> <a class="btn small ghost" href="#upgrades">🏗️ Upgrades</a> <a class="btn small ghost" href="#scouting">🔍 Scouting</a> <a class="btn small ghost" href="/dashboard#gym-road">🔑 Gym controls</a></p>${myAccess.role==='owner'?gymRosterStatusHtml(myAccess.gym,viewerFighter,true):''}</div>`:''}
    <section class="grid">${db.gyms.map(g=>{const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
     return `<div class="card gym" id="gym-${g.id}" style="border-top:4px solid ${esc(g.color||'#f5c542')}"><h3>${g.logoUrl?`<img src="${esc(g.logoUrl)}" alt="${esc(g.name)} logo" style="width:34px;height:34px;object-fit:contain;vertical-align:-9px;border-radius:8px"> `:esc(g.logo||'🏟️')+' '}${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>${gymIdentityHtml(g)}${g.templateName?`<p class="muted">🔑 Keys handed over from ${esc(g.templateName)}</p>`:''}
     <p>${g.local?'Regional home base for newcomers completing their journey before applying to become Pro. Pro free agents also base here until signed.':`Specialty: <b>${esc(g.specialty)}</b> · Treasury ${money(g.treasury)} · ${PRO_GYM_CUT}% of signed fighters purse money lands here`}</p>
@@ -13483,7 +13514,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <div class="quick-actions"><a class="btn" href="#training">🏋️ Train (${trainLeft} free left${trainLeft<=0&&f.credits>0?' + '+f.credits+' credit extra':''})</a><a class="btn ghost" href="#gym-sparring">🥊 Spar / practice</a><a class="btn ghost" href="/gyms">${myGym||!gym.local?'🏟️ My Gym':'🏟️ Gyms'}</a><a class="btn ghost" href="/card">🥊 Card</a><a class="btn ghost" href="/callouts">🎤 Callouts</a></div>
-   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#gym-road">🏟️ My Gym</option><option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
+   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#gym-road">🏟️ My Gym</option>${myGym?'<option value="#roster-status">🧑‍🏫 Coach roster</option>':''}<option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
    ${ovrProgressHtml(f)}
    ${weightHtml(f)}
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Training credits ${f.credits||0} (first 3 sessions/day FREE · 1 credit = 1 extra session past 3 if energy allows · free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
@@ -13511,6 +13542,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="check ${f.energy>=100?'done':''}"><span>⚡ Energy ${f.energy??100}%</span><b>${energyText(f)}</b></div>
    <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${f.pro||regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${f.pro?'Pro — Regional is for newcomers':regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
    ${sparringHtml(f)}</details>
+   ${myGym?gymRosterStatusHtml(myGym,f):''}
    <details class="dash-fold" id="gym-road" ${((f.giftedGym&&!f.giftedGymClaimed)||((f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)))?'open':''}><summary>🏟️ ${myGym?'My Gym — '+esc(myGym.name):'Gym road'}</summary><div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
    ${f.giftedGym&&!f.giftedGymClaimed?'<p><b>🔑 You won on the Christmas Card — a template gym is on standby with your keys ready.</b> Pick a shell, submit your Name, Logo and Color below and elect your specialty yourself — template is only a shell, the keys are yours — and the keys hand over instantly: no $75,000 purse gate, nothing reserved from your purse, $50,000 founding treasury inside.</p>':''}
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)${f.giftedGym?' · gate waived for your gifted gym':''}</p>
