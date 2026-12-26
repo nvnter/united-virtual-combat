@@ -1270,9 +1270,8 @@ const CHRISTMAS_BELL_SHORT='12:30 PM EST / 11:30 AM CT';
 const CHRISTMAS_LOCK_LABEL='11:15 AM CT';
 function christmasCountdown(now=Date.now()){const ms=CHRISTMAS_CARD_AT-now;
  if(ms<=0)return '🎄 Christmas Card is live / bell time has passed — '+CHRISTMAS_BELL_LABEL;
- const h=Math.floor(ms/3600e3),m=Math.floor(ms%3600e3/60e3);
  const lock=now>=CHRISTMAS_LOCK_AT?'approaches LOCKED':'approaches lock '+CHRISTMAS_LOCK_LABEL;
- return `🎄 Christmas Card in ${h?h+'h ':''}${m}m — ${CHRISTMAS_BELL_LABEL} · ${lock}`;}
+ return `🎄 Christmas Card in ${fmtCountdownMs(ms)} — ${CHRISTMAS_BELL_LABEL} · ${lock}`;}
 /* Approaches really lock at 11:15 AM CT for the Christmas Card, then reopen
    once the card completes (next Saturday card uses the normal 6 PM lock). */
 function christmasApproachLocked(now=Date.now()){
@@ -4269,7 +4268,10 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-color-names-swatches';
+const SITE_VERSION='2026-12-26-countdown-hms';
+/* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
+const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
+const fmtCountdownSec=s=>fmtCountdownMs(Math.max(0,s)*1000);
 const MANUAL_UPDATED='December 26, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6266,10 +6268,10 @@ function bracketPreview(){
    countdown), runs it, replay goes prominent, then announce the next. */
 function pacingHtml(opts){
  const {nextLabel,nextNames,lastResult,lastBoutId,nextAt,admin,announceAction,runAction,runLabel,doneText}=opts;
- const cd=nextAt?`<p class="gold-text" style="font-size:1.3rem"><b>⏳ Next fight in <span class="uvc-countdown" data-at="${esc(nextAt)}">--:--</span></b></p>
+ const cd=nextAt?`<p class="gold-text" style="font-size:1.3rem"><b>⏳ Next fight in <span class="uvc-countdown" data-at="${esc(nextAt)}">--:--:--</span></b></p>
  <script>(function(){var el=document.currentScript.previousElementSibling.querySelector('.uvc-countdown');var at=new Date(el.dataset.at).getTime();
- function tick(){var d=Math.max(0,at-Date.now());var m=Math.floor(d/60000),sec=Math.floor(d%60000/1000);
- el.textContent=d<=0?'NOW — first bell!':m+':'+String(sec).padStart(2,'0');if(d>0)setTimeout(tick,500);}tick();})();</script>`:'';
+ function tick(){var d=Math.max(0,at-Date.now());var t=Math.ceil(d/1000);
+ el.textContent=d<=0?'NOW — first bell!':Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');if(d>0)setTimeout(tick,500);}tick();})();</script>`:'';
  return `<div class="card gold" id="live-pacing"><h2>🔴 LIVE — fight by fight</h2>
  ${lastResult?`<p><b>Just finished:</b> ${esc(lastResult)}</p>${lastBoutId?`<p><a class="btn red" style="font-size:1.1rem" href="/replay/${lastBoutId}">▶▶ WATCH THE REPLAY — exchange by exchange</a></p>`:''}`:''}
  ${nextLabel?`<p style="font-size:1.15rem"><b>Next up: ${esc(nextLabel)}</b>${nextNames?' — '+esc(nextNames):''}</p>${cd}
@@ -6515,7 +6517,7 @@ function nextFightHtml(){
  const a=db.fighters.find(f=>f.id===nx.aId)?.name||nx.aName||'TBA';
  const b=db.fighters.find(f=>f.id===nx.bId)?.name||nx.bName||'TBA';
  const at=(br&&nextBracketMatch(br)?br.nextFightAt:card?.nextFightAt)||null;
- return `<div class="next-fight"><b>⏭️ Next up: ${esc(nx.slot)} — ${esc(a)} vs ${esc(b)}</b>${at?` <span class="uvc-countdown" data-at="${esc(at)}">--:--</span><script>(function(){var el=document.currentScript.previousElementSibling;var t=new Date(el.dataset.at).getTime();function tick(){var d=Math.max(0,t-Date.now());el.textContent=d<=0?'· NOW — first bell!':'· in '+Math.floor(d/60000)+':'+String(Math.floor(d%60000/1000)).padStart(2,'0');if(d>0)setTimeout(tick,500);}tick();})();</script>`:' <span class="muted">· countdown starts when Admin announces it</span>'} <a class="btn small" href="/card">Card tab</a></div>`;}
+ return `<div class="next-fight"><b>⏭️ Next up: ${esc(nx.slot)} — ${esc(a)} vs ${esc(b)}</b>${at?` <span class="uvc-countdown" data-at="${esc(at)}">--:--:--</span><script>(function(){var el=document.currentScript.previousElementSibling;var t=new Date(el.dataset.at).getTime();function tick(){var d=Math.max(0,t-Date.now());var sec=Math.ceil(d/1000);el.textContent=d<=0?'· NOW — first bell!':'· in '+Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');if(d>0)setTimeout(tick,500);}tick();})();</script>`:' <span class="muted">· countdown starts when Admin announces it</span>'} <a class="btn small" href="/card">Card tab</a></div>`;}
 function boutPage(user,title,summary,r,me,opp,opts={}){
  const meName=typeof me==='string'?me:me.name,oppName=typeof opp==='string'?opp:opp.name;
  const meF=typeof me==='string'?{name:me}:me,oppF=typeof opp==='string'?{name:opp}:opp;
@@ -9366,7 +9368,7 @@ const server=http.createServer(async(req,res)=>{
      ${sp.inMarket||live?chartFor(sp):''}
      <div class="sp-rows">${rows||empty('🏟️','No open clubs','Every club already holds its one sponsor.')}</div>
      <p class="muted">${live?'Live probability to secure at the bell. Lines sharpen as the clock dies.':'Opening probability from tendency, Fans, Rep and stars.'}</p></div>`;}).join('');
-   const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+   const mmss=s=>fmtCountdownSec(s);
    const banner=live
     ?`<div class="card gold sp-banner"><div class="sp-live-dot"></div><div><h3 style="margin:0">📈 MARKET LIVE — partnerships secure in <span id="sp-clock">${mmss(pay.secondsLeft)}</span></h3><p style="margin:.25rem 0 0">Five minutes. One sponsor per club. Tendency, Fans, Rep and stars drive every line — early chaos, late truth. At zero, deals lock for 3-fight terms.</p></div></div>`
     :settled&&pay.results&&pay.results.length
@@ -9404,7 +9406,7 @@ const server=http.createServer(async(req,res)=>{
    const client=`<script>
    (function(){var wasLive=${live?'true':'false'};if(!wasLive)return;
     var clock=document.getElementById('sp-clock');
-    function mmss(s){return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+    function mmss(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
     function arrow(d){return d>0.05?'<span class="sp-up">▲ '+d.toFixed(1)+'</span>':d<-0.05?'<span class="sp-down">▼ '+Math.abs(d).toFixed(1)+'</span>':'<span class="sp-flat">■ 0.0</span>';}
     function poll(){fetch('/api/sponsors/market').then(function(r){return r.json();}).then(function(pay){
       if(pay.status!=='live'){location.reload();return;}
