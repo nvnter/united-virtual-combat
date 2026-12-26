@@ -3557,6 +3557,52 @@ function recordReplayView(b,vk){
    Regional undercard + Draftee Pro meat, $5k/$5k, contract burns),
    Saturday Beef (kind 'saturday', Regional undercard + Owner Pro
    meat, $10k/$10k), legacy callout smoke (kind 'callout', no burn). */
+
+/* ---------- 🎤 Post-fight promo Rep staking — REAL (Jay, Dec 26) ----------
+   Set BEFORE the match on the dashboard approach form (locks with
+   approaches, 2h before first bell; default 2 Rep, choices 0/1/2/3/5
+   + an optional "callout if I win" line). Winner gets the octagon
+   interview promo moment and GAINS their stake in Rep; loser gets no
+   promo and LOSES their stake (floored at 0); draw = nobody moves.
+   Settles on every official card bout (Sat/Wed/callout smoke, lonely
+   Pro vs walk-on for the signed Pro). Walk-on gatekeepers carry no
+   Rep, so their side stakes 0. Stored on the bout + card bout so the
+   official V8 replay ceremony shows the exact settlement. */
+function promoStakeOf(f){const v=parseInt(f&&f.promoStake,10);
+ return [0,1,2,3,5].includes(v)?v:2;}
+function promoCalloutOf(f){return String((f&&f.promoCallout)||'').trim().slice(0,60);}
+function settlePromoStake(A,B,r,fightKey){
+ const stake=[A?promoStakeOf(A):0,B&&B.id?promoStakeOf(B):0];
+ const callout=[A?promoCalloutOf(A):'',B&&B.id?promoCalloutOf(B):''];
+ const winner=r.winner==='me'?A:r.winner==='opp'?B:null;
+ const loser=r.winner==='me'?B:r.winner==='opp'?A:null;
+ let gained=0,lost=0;
+ if(winner&&winner.id){const i=winner===A?0:1;gained=stake[i];
+  if(gained)addRep(winner,gained);}
+ if(loser&&loser.id){const i=loser===A?0:1;
+  lost=Math.min(stake[i],loser.reputation||0);
+  if(stake[i])addRep(loser,-stake[i],{activity:false});}
+ const out={stake,callout,gained,lost,
+  winnerName:winner?winner.name:null,loserName:loser?loser.name:null,
+  draw:!winner,settledAt:new Date().toISOString()};
+ if(fightKey)for(const b of db.bouts||[]){
+  if(b.fightKey!==fightKey)continue;
+  const flip=A&&b.fighterId!==A.id;
+  b.promoStake=flip?[stake[1],stake[0]]:stake;
+  b.promoCallout=flip?[callout[1],callout[0]]:callout;
+  b.promoSettled=true;b.promoGained=flip?(winner===B?gained:0):(winner===A?gained:0);
+  b.promoLost=flip?(loser===B?lost:0):(loser===A?lost:0);}
+ if(winner&&(gained||lost))wire(`🎤 PROMO STAKE — ${winner.name} takes the mic${callout[winner===A?0:1]?` ("${callout[winner===A?0:1]}")`:''} and banks +${gained} Rep for the promo moment. ${loser?loser.name+' gets no promo and drops -'+lost+' Rep.':''} Stakes were set before the match.`);
+ else if(!winner&&(stake[0]||stake[1]))wire(`🎤 PROMO STAKE — draw, no mic for anybody: ${A?A.name:'A'} ${stake[0]} Rep / ${B?B.name:'B'} ${stake[1]} Rep stakes refunded, nobody moves.`);
+ return out;}
+function maybeQueueActionV8OfficialAnnouncement(){
+ db.settings=db.settings||{};
+ if(db.settings.actionV8OfficialAnnouncedAt)return false;
+ db.settings.actionV8OfficialAnnouncedAt=new Date().toISOString();
+ wire(`🎬 ACTION V8 IS THE OFFICIAL UVC VIEWING EXPERIENCE — every replay, every card, from tonight's Saturday Beef on. Walkouts under your gym + sponsor banners, tale of the tape, faceoff, premium pixel fighters in Slim / Athletic / Chunky builds, archetype move loadouts called exchange by exchange, crowd factor, result ceremony and the octagon interview. 🎤 PROMO STAKING IS REAL: set your Rep stake (0/1/2/3/5, default 2) and your post-fight callout on your dashboard BEFORE approaches lock — win and you take the mic and gain your stake, lose and there's no promo and you drop it. Future visual builds stay in the Control Room until Jay approves them. Watch: /card`);
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='action-v8-official';}
+ audit('system','Action V8 official + promo staking announcement queued @Fighter');saveDB();return true;}
 function runNextCardFight(card,opts={}){
  const bt=(card.bouts||[]).find(x=>!x.result);if(!bt)return null;
  const kind0=opts.kind||card.kind||'saturday';
@@ -3575,6 +3621,23 @@ function runNextCardFight(card,opts={}){
   bt.result=betaSummary(pa.clone,pb.clone,r)+' (Regional undercard — walk-ons, no purse · Regional records: '+pa.clone.name+' '+bt.aRegionalRecord+', '+pb.clone.name+' '+bt.bRegionalRecord+')';
   bt.winnerName=r.winner==='me'?pa.clone.name:r.winner==='opp'?pb.clone.name:null;
   bt.finish=!!r.finish;bt.at=new Date().toISOString();card.nextFightAt=null;
+  /* Official V8 replay for the undercard too: a stored bout row with
+     no signed fighter attached (history stays clean, replay is real). */
+  const woBout={id:nid(),fighterId:null,fighterName:pa.clone.name,
+   opponentId:null,opponentName:pb.clone.name,opponentStyle:pb.clone.style||null,
+   meStyle:pa.clone.style||null,division:pa.clone.division||pb.clone.division||null,
+   kind:kind0,recordClass:'amateur',level:'regional',
+   result:r.winner==='me'?'W':r.winner==='opp'?'L':'D',winner:r.winner,
+   method:r.method||(r.finish?r.finish.method:'Decision'),
+   summary:bt.result,rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,
+   decision:r.decision||null,deductions:r.deductions||[],finish:r.finish||null,
+   stats:r.stats||null,events:r.events||[],
+   meLook:pa.clone.look||null,meBuild:pa.clone.build||null,
+   oppLook:pb.clone.look||null,oppBuild:pb.clone.build||null,
+   meSnapshot:pa.clone,oppSnapshot:pb.clone,
+   promoStake:[0,0],promoCallout:['',''],promoSettled:true,
+   walkonUndercard:true,at:bt.at};
+  db.bouts.unshift(woBout);bt.boutId=woBout.id;bt.promoStake=[0,0];
   wire(`🥋 REGIONAL UNDERCARD — ${bt.result}. The gatekeepers open the card; Pro meat is next.`);
   if(card.bouts.every(x=>x.result)){
    card.status='complete';card.completedAt=new Date().toISOString();
@@ -3627,6 +3690,7 @@ function runNextCardFight(card,opts={}){
    fightKey,level:'pro',recordClass:'pro',proRegional:true,
    overallWeek:card.overallWeek||null,cardDay:kind});
   awardGymSeasonPoints(A,W,r,bt,pairHeat(A.id,null,A.name,W.name));
+  bt.promo=settlePromoStake(A,W,r,fightKey);bt.promoStake=bt.promo.stake;bt.promoCallout=bt.promo.callout;
   bt.result=announceFightResult(A,W,r,kind,{level:'pro',recordClass:'pro',proRegional:true});
   wire(`🧭 CATCH-UP BOUT — ${A.name} was the odd ${A.division} Pro out, so instead of sitting a fight short he fought Regional walk-on ${W.name} in-division. Stated Pro purse paid (${money(Math.max(0,purse))} incl. bonuses, before gym cut), Pro record/Elo build like any Pro bout, one contract fight burned. ${W.name} stays a gatekeeper — Regional record now ${bt.bRegionalRecord}.`);
   A.energyUpdatedAt=Date.now();
@@ -3719,6 +3783,7 @@ function runNextCardFight(card,opts={}){
  recordBout(B,A.name,mirroredResult(r),kind,Math.max(0,purseB),{opponent:A,announce:false,fightKey,spotlight,level:bt.level||(regional?'regional':'pro'),recordClass:regional?'amateur':(B.pro?'pro':'amateur'),proRegional,overallWeek:card.overallWeek||null,cardDay:kind});
  const heat=pairHeat(A.id,B.id,A.name,B.name);
  settleCalloutStake(A,B,winnerF,fightKey);
+ bt.promo=settlePromoStake(A,B,r,fightKey);bt.promoStake=bt.promo.stake;bt.promoCallout=bt.promo.callout;
  awardGymSeasonPoints(A,B,r,bt,heat);
  bt.result=announceFightResult(A,B,r,kind,{level:bt.level||(regional?'regional':'pro'),recordClass:regional?'amateur':'pro',proRegional});
  if(proRegional){const proF=A.pro?A:B,regF=A.pro?B:A;
@@ -3905,7 +3970,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-action-v8-archetype-loadouts-25';
+const SITE_VERSION='2026-12-26-action-v8-official';
 const MANUAL_UPDATED='December 26, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -5192,6 +5257,9 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
   result:won?'W':r.winner==='opp'?'L':'D',winner:r.winner,method:r.method||(r.finish?r.finish.method:'Decision'),
   summary,rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,deductions:r.deductions||[],finish:r.finish||null,stats:r.stats||null,events:r.events||[],
   meLook:f.look||null,meBuild:f.build||null,oppLook:oppObj?oppObj.look||null:null,oppBuild:oppObj?oppObj.build||null:null,
+  meStyle:f.style||null,
+  meSnapshot:{name:f.name,look:f.look||null,build:f.build||null,style:f.style||null,division:f.division||null,height:f.height||null,weight:f.weight||null,reach:f.reach||null,gymId:f.gymId||null,walkoutSong:f.walkoutSong||null,reputation:f.reputation||0,fans:f.fans||0,elo:f.elo||1000,ovr:ovrOf(f.attrs||{},f.style),wins:f.wins,losses:f.losses,draws:f.draws,proWins:f.proWins||0,proLosses:f.proLosses||0,proDraws:f.proDraws||0,amateurWins:f.amateurWins||0,amateurLosses:f.amateurLosses||0,amateurDraws:f.amateurDraws||0},
+  oppSnapshot:oppObj?{name:oppObj.name,look:oppObj.look||null,build:oppObj.build||null,style:oppObj.style||null,division:oppObj.division||null,height:oppObj.height||null,weight:oppObj.weight||null,reach:oppObj.reach||null,gymId:oppObj.gymId||null,walkoutSong:oppObj.walkoutSong||null,reputation:oppObj.reputation||0,fans:oppObj.fans||0,elo:oppObj.elo||1000,ovr:oppObj.attrs?ovrOf(oppObj.attrs,oppObj.style):(oppObj.ovr??null),wins:oppObj.wins,losses:oppObj.losses,draws:oppObj.draws,proWins:oppObj.proWins||0,proLosses:oppObj.proLosses||0,proDraws:oppObj.proDraws||0,amateurWins:oppObj.amateurWins||0,amateurLosses:oppObj.amateurLosses||0,amateurDraws:oppObj.amateurDraws||0,walkon:!oppObj.id}:null,
   purse:purse||0,eloBefore,oppEloBefore,eloDelta,eloAfter:f.elo,fightKey:opts.fightKey||null,overallWeek:opts.overallWeek||null,cardDay:opts.cardDay||null,proRegional:!!opts.proRegional,lonelyPro:!!opts.proRegional,at:new Date().toISOString()};
  db.bouts.unshift(bout);countContractFight(f,kind,opts.level);
  /* Walk-on gatekeeper on the other side of a Regional bout: their
@@ -6247,7 +6315,7 @@ function runBetaTest(aToken,bToken,actor,opts={}){
 function betaTestCardHtml(){
  const list=db.betaTests||[];
  return `<div class="card gold"><h3>${BETA_TEST_LABEL} — fight preview</h3>
- <p class="muted">Preview the full broadcast fight experience before tomorrow rolls. Pick any two fighters or Regional walk-ons and sim it here. <b>Private:</b> never shared public, no League Wire, no Discord post — only you can open these replays. <b>Quarantined:</b> records, Elo, purse, Rep, Fans, FXP and energy do not move; the sim runs on clones at full energy.</p>
+ <p class="muted"><b>Future visual builds live here for Jay's approval</b> — V8 is already the official replay everywhere else. Preview the full broadcast fight experience before tomorrow rolls. Pick any two fighters or Regional walk-ons and sim it here. <b>Private:</b> never shared public, no League Wire, no Discord post — only you can open these replays. <b>Quarantined:</b> records, Elo, purse, Rep, Fans, FXP and energy do not move; the sim runs on clones at full energy.</p>
  <form method="post" action="/admin/beta-test" class="form">
  <label>Fighter A<select name="a">${betaPickOptions()}</select></label>
  <label>Fighter B<select name="b">${betaPickOptions()}</select></label>
@@ -6255,7 +6323,7 @@ function betaTestCardHtml(){
  <label>🎤 Fighter B promo stake (Rep, set BEFORE the match)<select name="stakeB">${[0,1,2,3,5].map(v=>`<option value="${v}"${v===2?' selected':''}>${v} Rep</option>`).join('')}</select></label>
  <label>Fighter A post-fight callout if they win (optional)<input name="calloutA" maxlength="60" placeholder="e.g. Dylan Woods — you're next"></label>
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
- <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — no official Rep moves until Jay rolls it to real cards.</p>
+ <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
  ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
@@ -6292,7 +6360,8 @@ function actionLookOf(f){const L=(f&&f.look)||{};
   build:normalizeBuild(f&&f.build),division:(f&&f.division)||'',style:(f&&f.style)||'',
   height:(f&&f.height)||null,weight:(f&&f.weight)||null,
   name:(f&&f.name)||'Fighter'};}
-function actionReplayBetaPage(user,t){
+function actionReplayBetaPage(user,t,opts={}){
+ const official=!!opts.official;
  const events=JSON.stringify(t.events||[]).replace(/</g,'\\u003c');
  const looks=JSON.stringify([actionLookOf(t.aSnapshot),actionLookOf(t.bSnapshot)]).replace(/</g,'\\u003c');
  const loadouts=JSON.stringify([loadoutPayload((t.aSnapshot||{}).style),loadoutPayload((t.bSnapshot||{}).style)]).replace(/</g,'\\u003c');
@@ -6333,11 +6402,13 @@ function actionReplayBetaPage(user,t){
    tapeRow('Weight',f=>f.weight?f.weight+' lb':'—'),
    tapeRow('Gym',f=>f.gymId?gymOf(f).name:'Independent')]
  }).replace(/</g,'\\u003c');
- return layout('Action replay beta V7 — ground untangled',user,`<div class="card hero-card">
- <p class="eyebrow">🎬 ACTION REPLAY — BETA V7 · GROUND UNTANGLED</p>
+ return layout(official?'Action replay V8 — official':'Action replay beta V8 — Control Room preview',user,`<div class="card hero-card">
+ <p class="eyebrow">${official?'🎬 ACTION REPLAY V8 — OFFICIAL VIEWING EXPERIENCE':'🎬 ACTION REPLAY — BETA V8 · CONTROL ROOM PREVIEW'}</p>
  <h1>${aName} vs ${bName}</h1>
- <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — visual fight preview · never shared public · no record, purse, Rep, wire or Discord</b></p>
- <p style="text-align:center" class="muted">V7: ground positions rebuilt as readable side-profile scenes — guard with feet framing the top fighter, side control cross-side, mount astride the waist, back control with hooks — captions stacked in their own rows with no overlap, plus V6: bodies tucked into the shorts at the waist, smaller fingerless UVC-branded MMA gloves (not boxing gloves), thicker legs and bigger heads, and an archetype move dictionary called exchange by exchange — every style throws its own sequences: Muay Thai plum-clinch knees, Kickboxing switch/head kicks, Wrestling blast doubles and mat returns, BJJ triangles/omoplatas/D’Arce chokes, Sambo heel hooks and kneebars, Counter Fighting check hooks, plus feints, cage cutting, ground and pound and named submissions everywhere. Slim / Athletic / Chunky builds in every weight class and gender, equal walkouts under gym + sponsor banners, tale of the tape, faceoff, crowd factor, result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
+ ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🎬 OFFICIAL UVC REPLAY — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
+ :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord</b></p>`}
+ ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a></p>`
+ :`<p style="text-align:center" class="muted">Control Room preview build — future visuals live here until Jay approves them for the official replay. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
   <div class="hud-side"><b>${aName}</b> <span class="kd-lights" id="akd0">○○○</span>
@@ -6371,8 +6442,10 @@ function actionReplayBetaPage(user,t){
  </div>
  <details id="aSpoiler" style="margin-top:1rem"><summary><b>🏁 Result (spoiler — opens when the replay finishes)</b></summary>
  <p><b>${esc(t.summary||'')}</b></p></details>
- <p style="margin-top:1rem"><a class="btn" href="/admin/beta-test/${t.id}">📋 Text broadcast replay</a>
- <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>
+ ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a>
+ <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a></p>`
+ :`<p style="margin-top:1rem"><a class="btn" href="/admin/beta-test/${t.id}">📋 Text broadcast replay</a>
+ <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
  </div>
  <script>(function(){
  var events=${events},looks=${looks},meta=${meta},loadouts=${loadouts};
@@ -9361,7 +9434,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Predict winners and drop crowd reactions on the Card tab; hype and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Rankings protected slightly — title matches stay major.</b> Elo moves by opponent strength: beat somebody ranked above you and it jumps big (<b>up to +34</b>, finish +2 more inside that cap); farm somebody far below and it barely moves (<b>+10 floor</b>), so nobody climbs picking on the bottom; lose to somebody above you and the drop is small (<b>−8 floor</b>); lose to somebody below you and it costs (<b>to −26</b>). Equal Elo is about <b>+24 / −18</b>; a draw nudges toward the underdog. <b>Top 4 in each division is the title path:</b> Weeks 1–4 regular, <b>Week 5 contender/callout</b> (title-path callouts run through the top 4 above you), <b>Week 6 title card</b> — #1 vs the top contender, Rep breaking only near ties (within 25 Elo). <b>💰 Protected money match:</b> Dylan Woods vs Tee Bonez cannot book before Season 1 Week 6 — callouts, card builder and manual editor all block it — because titles are not set until the course runs its path. Admin can hand-set any Wed/Sat card bout by bout in the Control Room manual editor; Submit remains the final approve. Projected Week 6 title matches show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
-   <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid as each fight wraps from THAT card's unique viewers, topped up to the final tier when the card completes, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p>`)}
+   <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid as each fight wraps from THAT card's unique viewers, topped up to the final tier when the card completes, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p><p><b>🎬 Action V8 is the official viewing experience</b> for every replay and card: walkouts under gym + sponsor banners, tale of the tape, faceoff, premium pixel fighters (Slim / Athletic / Chunky), archetype move loadouts, crowd factor, result ceremony and octagon interview. The text broadcast with scorecards stays one tap away on every replay. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) and your post-fight callout on your dashboard. Win and you take the mic and gain your stake in Rep; lose and there is no promo and you drop your stake; draw and nobody moves. Real Rep, every official card bout.</p>`)}
    ${ch('moves','3.5 · Archetype Move Dictionary',`<p><b>Every style fights like itself.</b> The fight engine calls real sequences exchange by exchange, and the sequence depends on the archetype throwing it — a Muay Thai fighter lives in the plum clinch, a BJJ fighter hunts triangles and omoplatas, a Sambo fighter attacks the legs, a Counter Fighting fighter waits and makes you pay for reaching. Same mechanics for everybody; the vocabulary is yours. Pick a style whose dictionary you want to hear called.</p>
    ${Object.entries(ARCHETYPE_MOVES).map(([style,m])=>`<p><b>${esc(style)} — ${esc(m.identity)}.</b> Hands: ${esc(m.strike.slice(0,2).join('; '))}. Kicks: ${esc(m.kick.slice(0,2).join('; '))}. Clinch: ${esc(m.clinch.slice(0,2).join('; '))}. Takedowns: ${esc(m.takedown.concat(m.clinchTd).slice(0,2).join('; '))}. Submissions: ${esc(m.sub.concat(m.subBottom).slice(0,2).join('; '))}.</p>`).join('')}
    <p><b>🎬 The 25-move archetype loadouts.</b> Every fighter shares the Universal Core, then signature moves unlock by style category. The Action replay triggers the exact animation when play-by-play calls the move — same pixel fighter, same saved look and gear slots, every time.</p>
@@ -9498,11 +9571,26 @@ const server=http.createServer(async(req,res)=>{
    if(!b)return errPage(res,user,'That fight replay was not found. It may predate fight history.','/league');
    const replayView=recordReplayView(b,viewerKeyFor(req,user));saveDB();
    const me=db.fighters.find(x=>x.id===b.fighterId);
-   const meF=me||{name:b.fighterName||'Fighter',look:b.meLook,build:b.meBuild};
+   const meF=b.meSnapshot||me||{name:b.fighterName||'Fighter',look:b.meLook,build:b.meBuild,style:b.meStyle||null};
    const opp=db.fighters.find(x=>x.id===b.opponentId);
-   const oppF=opp||{name:b.opponentName||'Opponent',look:b.oppLook,build:b.oppBuild};
-   const r={rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,decision:b.decision||null,deductions:b.deductions||[],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method,boutId:b.id};
-   return send(res,200,boutPage(user,`${boutLevelLabel(b)} replay${b.at?' · '+new Date(b.at).toLocaleDateString():''}`,b.summary||'Fight result',r,meF,oppF,{replayViewers:replayView?.unique||0}));
+   const oppF=b.oppSnapshot||opp||{name:b.opponentName||'Opponent',look:b.oppLook,build:b.oppBuild,style:b.opponentStyle||null};
+   if(p.split('/')[3]==='text'||!(b.events&&b.events.length)){
+    const r={rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,decision:b.decision||null,deductions:b.deductions||[],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method,boutId:b.id};
+    return send(res,200,boutPage(user,`${boutLevelLabel(b)} replay${b.at?' · '+new Date(b.at).toLocaleDateString():''}`,b.summary||'Fight result',r,meF,oppF,{replayViewers:replayView?.unique||0}));}
+   /* 🎬 V8 is the OFFICIAL viewing experience (Jay, Dec 26): every
+      official replay opens in Action V8. Text broadcast stays one
+      tap away at /replay/:id/text. Future builds preview in the
+      Control Room beta only until Jay approves them. */
+   const t={id:b.id,aName:b.fighterName||meF.name,bName:b.opponentName||oppF.name,
+    aSnapshot:{...meF,id:b.fighterId||meF.id||null,name:b.fighterName||meF.name},
+    bSnapshot:{...oppF,id:b.opponentId||oppF.id||null,name:b.opponentName||oppF.name},
+    summary:b.summary||'',winner:b.winner,method:b.method,finish:b.finish||null,
+    rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,
+    decision:b.decision||null,deductions:b.deductions||[],stats:b.stats||null,
+    events:b.events||[],
+    promoStake:b.promoSettled&&Array.isArray(b.promoStake)?b.promoStake:[0,0], /* pre-staking bouts show 0 — never retroactive */
+    promoCallout:Array.isArray(b.promoCallout)?b.promoCallout:['','']};
+   return send(res,200,actionReplayBetaPage(user,t,{official:true}));
   }
   if(p.startsWith('/celebration/')&&req.method==='GET'){
    const cid=+p.split('/')[2];
@@ -10009,7 +10097,10 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <label>Pace<select name="pace">${['Patient','Balanced','Pressure'].map(o=>`<option ${f.approach?.pace===o?'selected':''}>${o}</option>`).join('')}</select></label>
    <label>Range<select name="range">${['Outside','Mixed','Clinch'].map(o=>`<option ${f.approach?.range===o?'selected':''}>${o}</option>`).join('')}</select></label>
    <label>Grappling<select name="grappling">${['Avoid','Opportunistic','Wrestle-heavy'].map(o=>`<option ${f.approach?.grappling===o?'selected':''}>${o}</option>`).join('')}</select></label>
-   <button class="btn small ghost" ${christmasApproachLocked()?'disabled':''}>${christmasApproachLocked()?'🔒 Approaches locked':'Save approach (locks 6 PM CT fight night)'}</button></form>
+   <label>🎤 Promo stake — Rep on your post-fight mic (set BEFORE the match)<select name="promoStake">${[0,1,2,3,5].map(v=>`<option value="${v}"${promoStakeOf(f)===v?' selected':''}>${v} Rep${v===2?' (default)':''}</option>`).join('')}</select></label>
+   <label>🎤 Callout if you win (octagon interview)<input name="promoCallout" maxlength="60" value="${esc(f.promoCallout||'')}" placeholder="e.g. Dylan Woods — you're next"></label>
+   <p class="muted">🎤 Win: you take the mic in the result ceremony and <b>gain your stake in Rep</b>. Lose: no promo, you <b>drop your stake</b>. Draw: nobody moves. Locks with approaches, 2 hours before first bell.</p>
+   <button class="btn small ghost" ${christmasApproachLocked()?'disabled':''}>${christmasApproachLocked()?'🔒 Approaches locked':'Save approach + promo stake (locks 6 PM CT fight night)'}</button></form>
    <form method="post" action="/camp" class="card"><h3>⛺ Camp focus (weekly)</h3>
    <label>Focus<select name="campFocus">${CAMP_FOCI.map(o=>`<option ${f.campFocus===o?'selected':''}>${o}</option>`).join('')}</select></label>
    <p class="muted">Striking/Grappling/Conditioning boost that training group. Media grows Fans/Rep. Energy only regens hourly: +5%/hr, faster with a gym Recovery Suite.</p>
@@ -10182,7 +10273,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(christmasApproachLocked())return errPage(res,user,'Approaches locked at 11:15 AM CT for the Christmas Card (bell 12:30 PM EST / 11:30 AM CT). Your saved approach rides into the fight.','/dashboard');
    if(db.card?.scheduledAt&&(db.card.bouts||[]).some(bt=>!bt.result&&(bt.aId===f.id||bt.bId===f.id))&&Date.now()>=Date.parse(db.card.scheduledAt)-2*3600e3)
     return errPage(res,user,'Approaches locked 2 hours before first bell ('+fmtCT(Date.parse(db.card.scheduledAt)-2*3600e3)+'). Your saved approach rides into the fight.','/dashboard');
-   const b=await body(req);f.approach={pace:b.pace,range:b.range,grappling:b.grappling};saveDB();return redirect(res,'/dashboard');}
+   const b=await body(req);f.approach={pace:b.pace,range:b.range,grappling:b.grappling};f.promoStake=[0,1,2,3,5].includes(parseInt(b.promoStake,10))?parseInt(b.promoStake,10):2;f.promoCallout=String(b.promoCallout||'').trim().slice(0,60);saveDB();return redirect(res,'/dashboard');}
   if(p==='/camp'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
    if(CAMP_FOCI.includes(b.campFocus)){f.campFocus=b.campFocus;f.campWeek=db.settings.week;
      if(b.campFocus==='Media'){addFans(f,25,{activity:true});addRep(f,1);}}
@@ -10798,6 +10889,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueTieredWheelAnnouncement();}catch(e){console.error('tiered wheel announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueTieredWheelAnnouncement();}catch(e){console.error('tiered wheel announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
