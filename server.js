@@ -2034,23 +2034,25 @@ function repTiersTableHtml(){return `<section class="card" id="rep-tiers"><h2>�
  <p class="muted">Full earn/decay numbers: <a href="/manual">Manual</a>.</p></section>`;}
 
 /* ---------- Gym upgrades: treasury spend, facility levels, boosts, upkeep ----------
-   Four tracks, levels 0–3. Owner buys from gym treasury; weekly upkeep
+   Four tracks, levels 0–5 (Jay, Dec 26): Lv4 ELITE $2.5M, Lv5 ICONIC $20M per track — prestige builds, exact price (no brand discount, no free-credit shortcut). Owner buys from gym treasury; weekly upkeep
    is assessed when the league week advances (and lazily on gym pages).
    Missed upkeep: treasury pays what it can, arrears weeks/amount track,
    facility boosts suspend until arrears are paid. */
 const GYM_UPGRADES={
  equipment:{name:'Training Equipment',icon:'🏋️',facility:'Equipment floor',
-  boosts:['Training costs 10 energy (was 12)','+1 extra training gain in gym specialty','Training costs 8 energy + specialty gain']},
+  boosts:['Training costs 10 energy (was 12)','+1 extra training gain in gym specialty','Training costs 8 energy + specialty gain','👑 ELITE — training costs 6 energy + specialty gain','💎 ICONIC — training costs 5 energy + DOUBLE specialty equipment gain']},
  recovery:{name:'Recovery Suite',icon:'🧊',facility:'Recovery suite',
-  boosts:['Members +2% energy/hr','Members +4% energy/hr','Members +6% energy/hr']},
+  boosts:['Members +2% energy/hr','Members +4% energy/hr','Members +6% energy/hr','👑 ELITE — members +8% energy/hr','💎 ICONIC — members +10% energy/hr']},
  film:{name:'Film Room / Scouting Lab',icon:'🎥',facility:'Film room',
-  boosts:['Peek lowest attribute','Peek lowest 3 + camp/gameplan tendency','Full group averages + suggested gameplan']},
+  boosts:['Peek lowest attribute','Peek lowest 3 + camp/gameplan tendency','Full group averages + suggested gameplan','👑 ELITE — peek lowest 5 attributes + full intel','💎 ICONIC — full attribute sheet on every rival']},
  branding:{name:'Branding & Fan Zone',icon:'📣',facility:'Fan zone',
-  boosts:['+15 Sponsor Wars score · Fans count +25% to sponsors · merch Fans up','+30 Sponsor Wars score · Fans count +50% to sponsors · merch Fans up','+45 Sponsor Wars score · Fans count +75% to sponsors · merch Fans up']}};
-const GYM_UPGRADE_COSTS=[5000,12500,25000]; /* to Lv1, Lv2, Lv3 */
+  boosts:['+15 Sponsor Wars score · Fans count +25% to sponsors · merch Fans up','+30 Sponsor Wars score · Fans count +50% to sponsors · merch Fans up','+45 Sponsor Wars score · Fans count +75% to sponsors · merch Fans up','👑 ELITE — +60 Sponsor Wars score · Fans count +100% to sponsors · merch Fans up','💎 ICONIC — +75 Sponsor Wars score · Fans count +125% to sponsors · merch Fans up']}};
+const GYM_UPGRADE_COSTS=[5000,12500,25000,2500000,20000000]; /* to Lv1, Lv2, Lv3, Lv4 ELITE, Lv5 ICONIC (Jay, Dec 26) */
+const GYM_UPGRADE_TIERS=['','','','','👑 ELITE','💎 ICONIC'];
+const gymUpgradeTierLabel=lvl=>GYM_UPGRADE_TIERS[lvl]?' '+GYM_UPGRADE_TIERS[lvl]:'';
 function ensureGymUpgrades(g){if(!g||g.local)return g;
  g.upgrades=g.upgrades||{};
- for(const k of Object.keys(GYM_UPGRADES))g.upgrades[k]=Math.max(0,Math.min(3,g.upgrades[k]||0));
+ for(const k of Object.keys(GYM_UPGRADES))g.upgrades[k]=Math.max(0,Math.min(5,g.upgrades[k]||0));
  if(g.lastUpkeepWeek===undefined)g.lastUpkeepWeek=db.settings?.week||1;
  g.arrears=g.arrears||0;g.arrearsAmount=g.arrearsAmount||0;
  g.freeUpgradeCredits=Math.max(0,Math.floor(g.freeUpgradeCredits||0));
@@ -2075,7 +2077,7 @@ function trainingBoostBreakdown(f,gym,group,attr){
  const sponsor=gym&&gym.sponsor?SPONSORS.find(sp=>sp.name===gym.sponsor&&sp.tendency===group):null;
  const b={gymName:gym?gym.name:null,gymSpecialty:gym?gym.specialty:null,equipLvl,
   specialtyMatch,gymSpecialtyPts:specialtyMatch?1:0,
-  equipmentPts:specialtyMatch&&equipLvl>=2?1:0,
+  equipmentPts:specialtyMatch?(equipLvl>=5?2:equipLvl>=2?1:0):0,
   campPts:f&&f.campFocus===group?1:0,campFocus:f?f.campFocus||null:null,
   sponsorPts:sponsor?1:0,sponsorName:sponsor?sponsor.name:null};
  b.bonusPts=b.gymSpecialtyPts+b.equipmentPts+b.campPts+b.sponsorPts;
@@ -2111,7 +2113,7 @@ function trainingSpecialtyHtml(f,gym){
   return `<p class="muted">🏟️ No gym specialty bonus at The Local Gym. Own a gym or sign with one and its specialty attributes train faster.</p>`;
  const equipLvl=gymUpgradeLevel(gym,'equipment'),mult=trainingMultiplierFor(f);
  const fxp=(f.fxpTrainingBoosts||0)>0;
- return `<p class="muted">🏟️ <b>${esc(gym.name)}</b> specialty: <b>${esc(gym.specialty)}</b>. Attributes marked 🏟️ below get <b>+1 training point</b>${equipLvl>=2?' plus <b>+1</b> from Training Equipment Lv'+equipLvl:''} on top of the 1 base point, before the phase rate${mult>1?' and the '+fmtTrainPts(mult)+'x event bonus':''}.${f.campFocus?' Camp focus <b>'+esc(f.campFocus)+'</b> adds +1 to that group.':''}${fxp?' Your banked FXP training boost adds +1 to your next session.':''}</p>`;}
+ return `<p class="muted">🏟️ <b>${esc(gym.name)}</b> specialty: <b>${esc(gym.specialty)}</b>. Attributes marked 🏟️ below get <b>+1 training point</b>${equipLvl>=2?' plus <b>+'+(equipLvl>=5?2:1)+'</b> from Training Equipment Lv'+equipLvl+(equipLvl>=5?' 💎 ICONIC':''):''} on top of the 1 base point, before the phase rate${mult>1?' and the '+fmtTrainPts(mult)+'x event bonus':''}.${f.campFocus?' Camp focus <b>'+esc(f.campFocus)+'</b> adds +1 to that group.':''}${fxp?' Your banked FXP training boost adds +1 to your next session.':''}</p>`;}
 
 function gymTotalUpgradeLevels(g){if(!g||g.local)return 0;ensureGymUpgrades(g);
  return Object.values(g.upgrades).reduce((a,b)=>a+b,0);}
@@ -2159,15 +2161,15 @@ function gymUpgradesHtml(g,viewerFighter){
  const brand=gymBrand(g);
  return `<div class="card" id="upgrades"><h3>🏗️ ${esc(g.logo||'🏟️')} ${esc(g.name)} — Gym Upgrades</h3>
  <p>Treasury <b>${money(g.treasury)}</b> · Weekly upkeep <b>${money(upkeep)}</b> (base $500 + $250/upgrade level + $100/roster spot over 2)${g.arrearsAmount?` · <b>Arrears ${money(g.arrearsAmount)}</b> (${g.arrears} missed week${g.arrears===1?'':'s'}) — boosts suspended until paid`:''}</p>
- ${isOwner&&g.freeUpgradeCredits?`<p>🎁 <b>Free upgrade credit: ${g.freeUpgradeCredits}</b> — pick any track below and hit FREE. Treasury pays $0. (Or pay normal price and save the credit for a pricier level.)</p>`:''}
+ ${isOwner&&g.freeUpgradeCredits?`<p>🎁 <b>Free upgrade credit: ${g.freeUpgradeCredits}</b> — pick any track below Lv3 and hit FREE. Treasury pays $0. (Free credits do not cover 👑 ELITE Lv4 or 💎 ICONIC Lv5.)</p>`:''}
  ${isOwner?`<div class="card" style="margin:.6rem 0"><h4>💰 Put your purse into the gym</h4>
  <p>Your personal purse: <b>${money(viewerFighter.purse)}</b>. Roll any of it into the ${esc(g.name)} treasury for upgrades, upkeep and signing bonuses. <b>One way</b> — treasury money stays in the gym and does not come back to your purse.${g.arrearsAmount?' You have upkeep arrears — deposit first, then pay arrears below to switch boosts back on.':''}</p>
  ${(viewerFighter.purse||0)>0?`<form method="post" action="/gym-deposit" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:end"><label>Deposit amount $<input name="amount" type="number" min="1" max="${Math.floor(viewerFighter.purse||0)}" step="1" value="${Math.min(5000,Math.floor(viewerFighter.purse||0))}" required inputmode="numeric" style="max-width:10rem"></label><button class="btn small">Deposit into treasury</button><button class="btn small ghost" name="depositAll" value="1" formnovalidate>Deposit all ${money(viewerFighter.purse)}</button></form>`:`<p class="muted">Your purse is empty right now. Win a purse first, then roll it in here.</p>`}
  ${g.ownerDeposited?`<p class="muted">Owner invested so far: <b>${money(g.ownerDeposited)}</b>${g.depositHistory&&g.depositHistory[0]?` · last deposit ${money(g.depositHistory[0].amount)}`:''}.</p>`:''}</div>`:''}
  <p><b>Gym Rep ${stars(brand.stars)} — brand trust.</b> ${brand.equipmentDiscount?`Equipment vendor discount <b>${brand.equipmentDiscount}%</b> · `:''}Sponsor score +${brand.sponsorPts} from brand · signing-bonus cap ${money(brand.signingCap)} · free-agent pull ${brand.attraction}${brand.scoutBonus?' · scouting peek +1 Film Room level from brand':''}. Stars come from wins, roster Rep/Fans, facilities, sponsor and retention; they cool on missed upkeep, departures, sponsor term ending, or 3+ winless weeks (upgrades slow cooling).</p>
- ${Object.entries(GYM_UPGRADES).map(([key,u])=>{const lvl=g.upgrades[key]||0,next=lvl<3?gymUpgradeCost(g,key):null,list=lvl<3?GYM_UPGRADE_COSTS[lvl]:null;
-  return `<div class="slotrow"><span>${u.icon} <b>${esc(u.name)}</b> Lv${lvl}/3<br><span class="muted">${lvl?esc(u.boosts[lvl-1]):'Not built'}${next?` · Next: ${esc(u.boosts[lvl])}`:' · Maxed'}${next&&next<list?` · brand discount: <s>${money(list)}</s> ${money(next)}`:''}</span></span>
-  ${isOwner&&next?`<span>${g.freeUpgradeCredits?`<form method="post" action="/gym-upgrade" style="display:inline"><input type="hidden" name="track" value="${key}"><input type="hidden" name="useFree" value="1"><button class="btn small">🎁 FREE Upgrade</button></form> `:''}<form method="post" action="/gym-upgrade" style="display:inline"><input type="hidden" name="track" value="${key}"><button class="btn small" ${(g.treasury||0)<next?'disabled':''}>Upgrade ${money(next)}</button></form></span>`:`<b>${next?money(next):'MAX'}</b>`}</div>`;}).join('')}
+ ${Object.entries(GYM_UPGRADES).map(([key,u])=>{const lvl=g.upgrades[key]||0,next=lvl<5?gymUpgradeCost(g,key):null,list=lvl<5?GYM_UPGRADE_COSTS[lvl]:null;
+  return `<div class="slotrow"><span>${u.icon} <b>${esc(u.name)}</b> Lv${lvl}/5${gymUpgradeTierLabel(lvl)}<br><span class="muted">${lvl?esc(u.boosts[lvl-1]):'Not built'}${next?` · Next Lv${lvl+1}${gymUpgradeTierLabel(lvl+1)}: ${esc(u.boosts[lvl])}`:' · 💎 ICONIC Maxed'}${next&&next<list?` · brand discount: <s>${money(list)}</s> ${money(next)}`:''}</span></span>
+  ${isOwner&&next?`<span>${g.freeUpgradeCredits&&lvl<3?`<form method="post" action="/gym-upgrade" style="display:inline"><input type="hidden" name="track" value="${key}"><input type="hidden" name="useFree" value="1"><button class="btn small">🎁 FREE Upgrade</button></form> `:''}<form method="post" action="/gym-upgrade" style="display:inline"><input type="hidden" name="track" value="${key}"><button class="btn small" ${(g.treasury||0)<next?'disabled':''}>Upgrade ${money(next)}</button></form></span>`:`<b>${next?money(next):'💎 MAX'}</b>`}</div>`;}).join('')}
  ${isOwner&&g.arrearsAmount?`<form method="post" action="/gym-upkeep"><button class="btn small">Pay arrears ${money(Math.min(g.treasury||0,g.arrearsAmount))} from treasury</button></form>`:''}
  <p class="muted">Owner spends treasury; boosts apply to gym owner + signed members. Upkeep assessed on week rollover. Miss it and boosts suspend until arrears clear.</p></div>`;}
 
@@ -2241,9 +2243,9 @@ function gymBrand(g){
   attraction:Math.round(starsV*20+fans/100+(g.sponsor?15:0)+gymTotalUpgradeLevels(g)*2)};}
 function gymUpgradeCost(g,key){
  ensureGymUpgrades(g);const lvl=g.upgrades[key]||0;
- if(lvl>=3)return null;
+ if(lvl>=5)return null;
  const list=GYM_UPGRADE_COSTS[lvl];
- if(key!=='equipment')return list;
+ if(key!=='equipment'||lvl>=3)return list; /* ELITE/ICONIC exact price, no brand discount */
  const d=gymBrand(g).equipmentDiscount;
  return Math.round(list*(100-d)/100/100)*100;}
 /* Title-shot tiebreak: ranking (Elo) picks the contender pool,
@@ -2328,7 +2330,7 @@ function gymScoutAccess(user){
  if(!gym)return null;
  const brand=gymBrand(gym);
  return{me,gym,role:gym.ownerFighterId===me.id?'owner':'member',brand,
-  filmLevel:Math.min(3,gymUpgradeLevel(gym,'film')+brand.scoutBonus)};}
+  filmLevel:Math.min(5,gymUpgradeLevel(gym,'film')+brand.scoutBonus)};}
 function weakAttrs(f,n=3){return ALL_ATTRS.map(a=>({a,v:f.attrs?.[a]??30}))
  .sort((x,y)=>x.v-y.v).slice(0,n);}
 function scoutSuggestion(f){const w=weakGroup(f);
@@ -5367,10 +5369,11 @@ function scoutHtml(f,user){
  <p>Style <b>${esc(f.style)}</b> · Strongest group <b>${esc(strong)}</b> · Rep <b>${f.reputation||0} (${esc(repTier(f).name)})</b> · Fans ${f.fans||0}</p>
  <p class="muted">Last ${bouts.length} fights: ${bouts.map(b=>b.result).join(' ')||'none yet'} · Finishes involved ${finishes}</p>`;
  if(!access)return head+`<p>🔒 <b>Weakness hidden.</b> Only gym owners and signed gym members can peek a fighter's weakness through their gym's scouting. Public profiles do not show it. <a href="/gyms#scouting">Gym scouting →</a></p></section>`;
- const wg=weakGroup(f),deep=(access.me.fxpScoutReports||{})[f.id]?1:0,film=Math.min(3,access.filmLevel+deep);
- const lowest=weakAttrs(f,film>=2?3:1);
+ const wg=weakGroup(f),deep=(access.me.fxpScoutReports||{})[f.id]?1:0,film=Math.min(5,access.filmLevel+deep);
+ const lowest=weakAttrs(f,film>=4?5:film>=2?3:1);
  return head+`<p>👁️ <b>Gym peek</b> (${esc(access.gym.name)} ${access.role}${film?' · Film Room Lv'+film+(deep?' incl. FXP deep report':''):''}): Weakest group <b>${esc(wg)} (${Math.round(attrAvg(f,wg))})</b>${film>=1?` · Lowest attribute${lowest.length>1?'s':''} <b>${lowest.map(x=>esc(x.a)+' '+x.v).join(' · ')}</b>`:''}</p>
  ${film>=2?`<p class="muted">Camp focus ${esc(f.campFocus||'none')} · Gameplan tendency ${esc(f.gameplan||'balanced')}</p>`:''}
+ ${film>=5?`<p class="muted">💎 ICONIC full attribute sheet: ${ALL_ATTRS.map(a=>esc(a)+' '+(f.attrs?.[a]??30)).join(' · ')}</p>`:''}
  ${film>=3?`<p class="muted">Group averages: ${Object.keys(ATTRS).map(g=>esc(g)+' '+Math.round(attrAvg(f,g))).join(' · ')}</p><p>🧠 Suggested gameplan: <b>${esc(scoutSuggestion(f))}</b></p>`
   :`<p class="muted">Upgrade your gym Film Room for ${film===0?'lowest attribute':film===1?'lowest 3 + camp/gameplan tendency':'full group averages + suggested gameplan'}.</p>`}
  </section>`;}
@@ -5382,7 +5385,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-no-ref-beta';
+const SITE_VERSION='2026-12-26-gym-elite-iconic';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -13788,7 +13791,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Discord roles re-verify every 5 minutes</b> against the fighter log (light cached check — unchanged state costs almost nothing, manual role drift gets corrected). Retired fighters wear <b>Retired / Legacy</b> (plus Founding Class, and Gym Owner + gym role if they still own their gym); Pro/Regional/division/phase and signed-gym roles come off. Remake a next-generation fighter and the new fighter's roles take over the same Discord.</p>
    <p><b>Discord gym role + logos:</b> on gym approval / keys handover, every gym gets its own Discord role created — <b>logo + gym name</b>, in the gym color (existing gyms were backdated). The owner and signed fighter wear it, and the sync refreshes on every new approval, signing or transfer. Owners upload their real logo image in the private <b>#league-reps</b> Discord channel (gym Owners, Referees + Founder only — the league-reps communication channel; square PNG, transparent if you have it): the bot syncs it to the gym role icon (where Discord allows role icons), a custom gym emoji, the site, and the <b>logo icon next to the owner and signed fighter's Discord nickname</b> (VGSL-style, refreshed on the 5-minute re-verify). Re-upload anytime to replace it. Leave a gym and the role comes off.</p>
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. Christmas losers go through a <b>12-hour silent auction</b> (paused Christmas morning while winners claimed gyms, then <b>reset and resumed 12:30 PM CT / 1:30 PM ET Fri Dec 25</b> — all previous bids wiped, sealed escrow refunded, fresh 12 hours to 12:30 AM CT Dec 26): <b>official owners first</b> — a winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding, pending winners cannot bid. <b>First official gym to bid the $5,000 maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time:</b> each owner holds only one active bid, locked to that fighter until beaten, max-claimed, or the window closes. Lower bid amounts ($500 minimum, $500 steps, escrow from gym treasury) stay sealed, but <b>a beaten bid refunds its escrow to the gym treasury immediately</b> and that owner can bid again; only the current leader per fighter is held, and leaders settle at close. One fighter per gym, owners never in the pool, winning bid is the signing bonus. <b>Max 2 fighters per gym</b> — owner plus one signed fighter; a full gym cannot bid, offer, draft or sign. <b>No abolishing a gym, no walking out of a contract, no member transfers:</b> contracts run 3 fights, then re-sign or market; the only exception is a founder-approved admin trade. Retire and remake and your next-generation fighter starts <b>Regional</b> at The Local Gym, journey and all — retirement never shortcuts a contract. <b>Reset resume:</b> if bidding pauses while winners claim/customize their gyms (dashboard: Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty), resume wipes every previous bid, refunds all sealed escrow, and runs a fresh 12 hours from resume.</p>
-   <p><b>Upgrades:</b> four tracks, levels 0–3, costing $5,000 / $12,500 / $25,000 — Training Equipment (cheaper energy, specialty gains), Recovery Suite (+2% energy/hr per level), Film Room (scouting depth), Branding &amp; Fan Zone (sponsor score, merch Fans). Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid. A 🎁 free upgrade credit (when granted) builds any one track for $0 treasury — upkeep still rises with the level. <b>Owner purse deposit:</b> a gym owner can roll any amount of their personal purse into their own gym treasury (dashboard → My Gym → Put your purse into the gym, or the Gyms page) — one way, treasury money stays in the gym. Signed fighters cannot deposit; their 10% purse cut already feeds the treasury.</p>
+   <p><b>Upgrades:</b> four tracks, levels 0–5, costing $5,000 / $12,500 / $25,000 / <b>👑 ELITE Lv4 $2,500,000</b> / <b>💎 ICONIC Lv5 $20,000,000</b> per track — Training Equipment (training energy 12→10→8→6→5, specialty gain, double equipment gain at ICONIC), Recovery Suite (+2% energy/hr per level, +10% at ICONIC), Film Room (scouting depth, lowest 5 at ELITE, full attribute sheet at ICONIC), Branding &amp; Fan Zone (+15 Sponsor Wars score and +25% Fans-to-sponsors per level). ELITE and ICONIC are exact price: no brand discount, no free-credit shortcut. Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid. A 🎁 free upgrade credit (when granted) builds any one track below Lv3 for $0 treasury — upkeep still rises with the level; it never covers ELITE or ICONIC. <b>Owner purse deposit:</b> a gym owner can roll any amount of their personal purse into their own gym treasury (dashboard → My Gym → Put your purse into the gym, or the Gyms page) — one way, treasury money stays in the gym. Signed fighters cannot deposit; their 10% purse cut already feeds the treasury.</p>
    <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>🥊 Gym sparring:</b> signed Pros and Owners turn daily practice into sparring with their own members (3 sessions/day, 8 energy, small banked gains both sides, gym-only watchable replays, no record — see Daily Grind). Recent sessions live on your dashboard and the Gyms page; nobody outside the gym can open them. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it. <b>🧑‍🏫 Coach view:</b> gym owners see their roster's energy, training sessions, sparring and last session on their dashboard and the Gyms page — owner eyes only, so a coach never has to ask how a fighter's energy is.</p>`)}
    ${ch('standings','5.5 · Gym Wars Final Four',`<p><b>🏆 Gym Wars Final Four.</b> The <b>top 4 gyms</b> on <a href="/standings">/standings</a> enter. Semifinals one Saturday (#1 vs #4, #2 vs #3), bronze and final the next Saturday.</p>
    <p><b>Owner + 1 signed fighter — both fight</b>: signed vs signed, then owner vs owner, fight by fight. Win both and you advance; split 1-1 and <b>combined scorecards</b> decide (a finish counts +5), then star power, then higher seed. Rep, Fans and Gym Rep stars <b>never buy a Gym Wars spot</b>.</p>
@@ -13833,7 +13836,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🎨 Where is my look?</h3><p>Fighter tab, Studio dropdown. 3D preview with skin, hair, facial hair, up to 4 pixel tattoos, kit schemes and gloves. Plain color names, no hex codes.</p></div>
    <div class="card"><h3>🏅 Awards / wheel?</h3><p>Off for now. Earned balances and history stay.</p></div>
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
-   <p>Gym owners spend treasury on four facility tracks, levels 0–3: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])}. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
+   <p>Gym owners spend treasury on four facility tracks, levels 0–5: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])} / 👑 ELITE Lv4 ${money(GYM_UPGRADE_COSTS[3])} / 💎 ICONIC Lv5 ${money(GYM_UPGRADE_COSTS[4])} per track, exact price with no discount or free-credit shortcut. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
    <div class="card"><h3>🎲 What is FXP and what does it buy?</h3>
    <p>FXP is <b>Fighter Exposure</b>, earned in Showdown, fights, practice, PPV viewers and events. Spend it in the <a href="/dashboard#fxp-shop">dashboard FXP Shop</a> — the whole shop is 🔒 Lock until Own/Signed (own a gym or sign with one; FXP banks meanwhile): Training Credit ${6} FXP (+1 credit = one EXTRA attribute-boosting session past your free 3 daily sessions, if energy allows; free +1 every 6h), Training Boost ${8} FXP (+1 extra gain on your next session), Deep Scout Report ${8} FXP (+1 Film Room level on one target), Merch Drop ${10} FXP (+1 sale, +25 Fans), Gym Upgrade Fund ${10} FXP ($1,000 to your gym treasury for facility upgrades), Sponsor Spotlight ${12} FXP (+25 Sponsor Wars score banked for your gym, +15 Fans). It rolls out with gym upgrades — exposure funds the building.</p></div>
    <div class="card"><h3>🔍 Who can see a fighter's weakness?</h3>
@@ -13865,7 +13868,7 @@ const server=http.createServer(async(req,res)=>{
    ${sparringGymCardHtml(user)}
    <div class="card gold" id="scouting"><h2>🔍 Gym Scouting — weakness peek</h2>
    ${scoutAccess?`<p>👁️ ${esc(scoutAccess.gym.name)} ${scoutAccess.role} access${scoutAccess.filmLevel?' · Film Room Lv'+scoutAccess.filmLevel:''}. Weakness is gym-only intel, hidden from public profiles.</p>
-   ${db.fighters.filter(f=>!f.retired&&f.gymId!==scoutAccess.gym.id).sort((a,b)=>(b.elo||1000)-(a.elo||1000)).map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> <span class="muted">${esc(f.division)} · ${esc(f.style)}</span><br><span class="muted">Weakest <b>${esc(weakGroup(f))} (${Math.round(attrAvg(f,weakGroup(f)))})</b>${scoutAccess.filmLevel>=1?' · Lowest '+weakAttrs(f,scoutAccess.filmLevel>=2?3:1).map(x=>esc(x.a)+' '+x.v).join(' · '):''}${scoutAccess.filmLevel>=3?' · '+esc(scoutSuggestion(f)):''}</span></span><b>OVR ${f.ovr}</b></div>`).join('')||'<p class="muted">No outside fighters to scout yet.</p>'}`
+   ${db.fighters.filter(f=>!f.retired&&f.gymId!==scoutAccess.gym.id).sort((a,b)=>(b.elo||1000)-(a.elo||1000)).map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> <span class="muted">${esc(f.division)} · ${esc(f.style)}</span><br><span class="muted">Weakest <b>${esc(weakGroup(f))} (${Math.round(attrAvg(f,weakGroup(f)))})</b>${scoutAccess.filmLevel>=1?' · Lowest '+weakAttrs(f,scoutAccess.filmLevel>=4?5:scoutAccess.filmLevel>=2?3:1).map(x=>esc(x.a)+' '+x.v).join(' · '):''}${scoutAccess.filmLevel>=5?' · 💎 ICONIC full sheet on profile':''}${scoutAccess.filmLevel>=3?' · '+esc(scoutSuggestion(f)):''}</span></span><b>OVR ${f.ovr}</b></div>`).join('')||'<p class="muted">No outside fighters to scout yet.</p>'}`
    :'<p>🔒 <b>Weakness is hidden from the public.</b> Only gym owners and signed gym members can peek fighter weakness through their gym scouting. Local Gym independents cannot. Win/earn a gym or sign with one, then scout here and on fighter profiles. Film Room upgrades deepen the peek.</p>'}
    </div>
    <div class="card"><h2>Road to Gym Ownership</h2><p class="sub-tight">Bank <b>${money(75000)}</b> earned purse. Apply. Keys yours.</p></div>`));
@@ -14425,7 +14428,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <details class="dash-fold" open><summary>🏋️ Train · ${trainLeft} free left</summary><form method="post" action="/train" class="card" id="training"><h3>🏋️ TRAIN — ${trainLeft} free session${trainLeft===1?'':'s'} left today${trainLeft<=0&&f.credits>0?' · 🎟️ '+f.credits+' credit extra ready':''}${trainingMultiplierFor(f)>1?' · 🎄 2.5X ON':''}</h3>
    <p class="sub-tight">⭐ Core skills count triple toward OVR. First 3 sessions free.</p>${trainingSpecialtyHtml(f,gym)}
    ${f.lastTraining?.weightAfter!=null?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b> ${f.lastTraining.weightBefore} → <b>${f.lastTraining.weightAfter} lb</b> · strength ${(f.lastTraining.strengthMod>0?'+':'')+f.lastTraining.strengthMod} · cardio ${(f.lastTraining.cardioMod>0?'+':'')+f.lastTraining.cardioMod} in the cage${f.lastTraining.ovrAfter!=null?' · OVR <b>'+f.lastTraining.ovrBefore+' → '+f.lastTraining.ovrAfter+'</b>':''}.</p>`:f.lastTraining?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b>${f.lastTraining.core?' ⭐ core (triple OVR weight)':''} ${f.lastTraining.gain?'+'+f.lastTraining.gain+' → '+f.lastTraining.value+'/'+attrCapOf(f)+(f.lastTraining.fxpBoost?' (incl. FXP training boost)':'')+(f.lastTraining.mult>1?' · 🎄 2.5x Christmas bonus applied':''):f.lastTraining.progress!=null?'progress banked '+Math.round(f.lastTraining.progress*100)+'% toward +1 ('+esc(f.lastTraining.phase||'')+' gain rate) — next session crosses it':'(progress banked)'}${f.lastTraining.extraSession?' · 🎟️ credit extra session':''}${f.lastTraining.ovrAfter!=null?` · OVR <b>${f.lastTraining.ovrBefore} → ${f.lastTraining.ovrAfter}</b> (raw ${Number(f.lastTraining.ovrRawBefore).toFixed(2)} → ${Number(f.lastTraining.ovrRawAfter).toFixed(2)}${f.lastTraining.ovrNext?', '+f.lastTraining.ovrPct+'% to '+f.lastTraining.ovrNext+' OVR, ~'+f.lastTraining.corePtsToNext+' core pts to go':', maxed'})`:''}.</p>`:''}${trainingMathHtml(f.lastTraining)}
-   <label>Attribute to train<select name="attribute" required><optgroup label="⚖️ Weight (2 lb a session — strength/cardio per pound)"><option value="__cut">⚖️ Weight Cut −${WEIGHT_LB_PER_SESSION} lb — now ${f.weight} lb · cardio +, strength −</option><option value="__bulk">⚖️ Weight Bulk +${WEIGHT_LB_PER_SESSION} lb — now ${f.weight} lb · strength +, cardio −</option></optgroup>${Object.entries(ATTRS).map(([g,list])=>`<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${f.attrs[a]>=attrCapOf(f)?'disabled':''}>${ovrWeightOf(a,f.style)===3?'⭐ ':''}${esc(a)} — ${f.attrs[a]}/${attrCapOf(f)}${weightModFor(f,a)?' ('+(weightModFor(f,a)>0?'+':'')+weightModFor(f,a)+' weight)':''}${ovrWeightOf(a,f.style)===3?' · core x3 OVR':ovrWeightOf(a,f.style)===1.5?' · support x1.5 OVR':''}${gymSpecialtyMatches(gym,g,a)?' · 🏟️ gym specialty +1'+(gymUpgradeLevel(gym,'equipment')>=2?' +1 equipment':''):''}${f.campFocus===g?' · camp +1':''}${gym.sponsor&&SPONSORS.some(sp=>sp.name===gym.sponsor&&sp.tendency===g)?' · sponsor +1':''}${f.attrs[a]>=attrCapOf(f)?' (at '+phaseInfoOf(f).name+' cap)':''}</option>`).join('')}</optgroup>`).join('')}</select></label>
+   <label>Attribute to train<select name="attribute" required><optgroup label="⚖️ Weight (2 lb a session — strength/cardio per pound)"><option value="__cut">⚖️ Weight Cut −${WEIGHT_LB_PER_SESSION} lb — now ${f.weight} lb · cardio +, strength −</option><option value="__bulk">⚖️ Weight Bulk +${WEIGHT_LB_PER_SESSION} lb — now ${f.weight} lb · strength +, cardio −</option></optgroup>${Object.entries(ATTRS).map(([g,list])=>`<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${f.attrs[a]>=attrCapOf(f)?'disabled':''}>${ovrWeightOf(a,f.style)===3?'⭐ ':''}${esc(a)} — ${f.attrs[a]}/${attrCapOf(f)}${weightModFor(f,a)?' ('+(weightModFor(f,a)>0?'+':'')+weightModFor(f,a)+' weight)':''}${ovrWeightOf(a,f.style)===3?' · core x3 OVR':ovrWeightOf(a,f.style)===1.5?' · support x1.5 OVR':''}${gymSpecialtyMatches(gym,g,a)?' · 🏟️ gym specialty +1'+(gymUpgradeLevel(gym,'equipment')>=2?' +'+(gymUpgradeLevel(gym,'equipment')>=5?2:1)+' equipment':''):''}${f.campFocus===g?' · camp +1':''}${gym.sponsor&&SPONSORS.some(sp=>sp.name===gym.sponsor&&sp.tendency===g)?' · sponsor +1':''}${f.attrs[a]>=attrCapOf(f)?' (at '+phaseInfoOf(f).name+' cap)':''}</option>`).join('')}</optgroup>`).join('')}</select></label>
    <button class="btn" ${trainLeft<=0&&!(f.credits>0)?'disabled':''}>${trainLeft>0?'🏋️ Train it (free session)':f.credits>0?'🎟️ Train extra session (1 credit)':'✓ Training done — resets tomorrow'}</button></form></details>
    <details class="dash-fold"><summary>🎯 Fight setup</summary><form method="post" action="/approach" class="card" id="approach"><h3>🎯 Fight approach</h3>
    <label>Pace<select name="pace">${['Patient','Balanced','Pressure'].map(o=>`<option ${f.approach?.pace===o?'selected':''}>${o}</option>`).join('')}</select></label>
@@ -14535,7 +14538,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       and runs as long as energy covers the cost. */
    const extraSession=(f.trainCount||0)>=3;
    if(extraSession&&!(f.credits>0))return errPage(res,user,'Free training done for today: your 3 free sessions are used and you have no Training Credits left. Credits refill free +1 every 6 hours (or 6 FXP in the shop) — each one buys an extra session if your energy allows. Practice and Showdown still count.','/dashboard');
-   const trainEnergyCost=gymUpgradeLevel(gymOf(f),'equipment')>=3?8:gymUpgradeLevel(gymOf(f),'equipment')>=1?10:12;
+   const equipLvlTrain=gymUpgradeLevel(gymOf(f),'equipment');const trainEnergyCost=equipLvlTrain>=5?5:equipLvlTrain>=4?6:equipLvlTrain>=3?8:equipLvlTrain>=1?10:12;
    refreshEnergy(f);
    if((f.energy??100)<trainEnergyCost)return errPage(res,user,'Not enough energy to train: a session costs '+trainEnergyCost+' energy, you have '+(f.energy??100)+'%. '+energyText(f)+'. Session not used'+(extraSession?' and no Training Credit burned':'')+'.','/dashboard#training');
    if(b.attribute==='__cut'||b.attribute==='__bulk'){
@@ -14795,14 +14798,14 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(!track)return errPage(res,user,'Pick an upgrade track: Training Equipment, Recovery Suite, Film Room or Branding.','/dashboard');
    ensureGymUpgrades(g);assessGymUpkeep(g,'upgrade check');
    const lvl=g.upgrades[track]||0;
-   if(lvl>=3)return errPage(res,user,GYM_UPGRADES[track].name+' is already max level 3.','/dashboard');
+   if(lvl>=5)return errPage(res,user,GYM_UPGRADES[track].name+' is already 💎 ICONIC max level 5.','/dashboard');
    const cost=gymUpgradeCost(g,track),list=GYM_UPGRADE_COSTS[lvl];
-   const useFree=b.useFree==='1'&&(g.freeUpgradeCredits||0)>0;
-   if(!useFree&&(g.treasury||0)<cost)return errPage(res,user,`${g.name} treasury ${money(g.treasury)} cannot cover ${GYM_UPGRADES[track].name} Lv${lvl+1} (${money(cost)}${cost<list?' after '+gymBrand(g).equipmentDiscount+'% brand equipment discount, list '+money(list):''}). Earn purse cuts, sponsor support and gate first.`,'/dashboard');
+   const useFree=b.useFree==='1'&&(g.freeUpgradeCredits||0)>0&&lvl<3; /* free credits never cover ELITE/ICONIC */
+   if(!useFree&&(g.treasury||0)<cost)return errPage(res,user,`${g.name} treasury ${money(g.treasury)} cannot cover ${GYM_UPGRADES[track].name} Lv${lvl+1}${gymUpgradeTierLabel(lvl+1)} (${money(cost)}${cost<list?' after '+gymBrand(g).equipmentDiscount+'% brand equipment discount, list '+money(list):''}). Earn purse cuts, sponsor support and gate first.`,'/dashboard');
    if(useFree)g.freeUpgradeCredits--;else g.treasury-=cost;
    g.upgrades[track]=lvl+1;g.facilities=gymFacilitiesList(g);recomputeGymRep(g);
-   wire(useFree?`🎁🏗️ FREE GYM UPGRADE — ${g.name} built ${GYM_UPGRADES[track].icon} ${GYM_UPGRADES[track].name} Lv${lvl+1} with a free upgrade credit. Treasury paid $0 (would have cost ${money(cost)}). Boost: ${GYM_UPGRADES[track].boosts[lvl]}. Weekly upkeep now ${money(gymUpkeepPerWeek(g))}. Treasury ${money(g.treasury)}.`
-    :`🏗️ GYM UPGRADE — ${g.name} built ${GYM_UPGRADES[track].icon} ${GYM_UPGRADES[track].name} Lv${lvl+1} for ${money(cost)} treasury${cost<list?' ('+gymBrand(g).equipmentDiscount+'% Gym Rep equipment discount, list '+money(list)+')':''}. Boost: ${GYM_UPGRADES[track].boosts[lvl]}. Weekly upkeep now ${money(gymUpkeepPerWeek(g))}. Treasury ${money(g.treasury)}.`);
+   wire(useFree?`🎁🏗️ FREE GYM UPGRADE — ${g.name} built ${GYM_UPGRADES[track].icon} ${GYM_UPGRADES[track].name} Lv${lvl+1}${gymUpgradeTierLabel(lvl+1)} with a free upgrade credit. Treasury paid $0 (would have cost ${money(cost)}). Boost: ${GYM_UPGRADES[track].boosts[lvl]}. Weekly upkeep now ${money(gymUpkeepPerWeek(g))}. Treasury ${money(g.treasury)}.`
+    :`🏗️ GYM UPGRADE — ${g.name} built ${GYM_UPGRADES[track].icon} ${GYM_UPGRADES[track].name} Lv${lvl+1}${gymUpgradeTierLabel(lvl+1)} for ${money(cost)} treasury${cost<list?' ('+gymBrand(g).equipmentDiscount+'% Gym Rep equipment discount, list '+money(list)+')':''}. Boost: ${GYM_UPGRADES[track].boosts[lvl]}. Weekly upkeep now ${money(gymUpkeepPerWeek(g))}. Treasury ${money(g.treasury)}.`);
    audit(user.email,'gym upgrade '+g.name+' '+track+' Lv'+(lvl+1)+(useFree?' (free credit, $0 treasury)':''));await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/gym-upkeep'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const g=db.gyms.find(x=>!x.local&&x.ownerFighterId===f.id);
