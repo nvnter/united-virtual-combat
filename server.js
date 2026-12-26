@@ -4374,7 +4374,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-3d-android-software';
+const SITE_VERSION='2026-12-26-3d-fallback-overlay-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7056,7 +7056,7 @@ function threeDBetaPage(user,t){
    <b id="d3Clock" style="color:#f5c542;text-shadow:0 1px 4px #000">FACEOFF</b>
    <b style="color:#fff;text-shadow:0 1px 4px #000">${bName}</b>
   </div>
-  <div id="d3Fallback" hidden style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
+  <div id="d3Fallback" hidden style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
    <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. The official V8 replay still works everywhere.</p>
   </div>
  </div>
@@ -7093,16 +7093,26 @@ function threeDBetaPage(user,t){
  for(var gi=0;gi<glTries.length&&!gl;gi++){
   try{gl=glTries[gi]?cvGl.getContext('webgl',glTries[gi])
                      :cvGl.getContext('experimental-webgl');}catch(e){gl=null;}}
+ function showFallback(){
+  var fb=document.getElementById('d3Fallback');
+  if(fb){fb.hidden=false;fb.style.display='flex';}}
  function enableSoftware(){
   software=true;gl=null;
-  cvGl.style.display='none';cvSoft.hidden=false;cvSoft.style.display='block';
+  cvGl.style.display='none';
+  /* free the GL canvas backing store: Android tab/GPU pressure is
+     why WebGL refused in the first place */
+  try{cvGl.width=1;cvGl.height=1;}catch(e){}
+  cvSoft.hidden=false;cvSoft.style.display='block';
   cv=cvSoft;
-  try{ctx2=cv.getContext('2d');}catch(e){ctx2=null;}
+  ctx2=null;
+  var tries=[{alpha:false,desynchronized:true},{alpha:false},null];
+  for(var ti=0;ti<tries.length&&!ctx2;ti++){
+   try{ctx2=tries[ti]?cv.getContext('2d',tries[ti]):cv.getContext('2d');}
+   catch(e){ctx2=null;}}
   var mode=document.getElementById('d3Mode');
   if(mode)mode.textContent='🧊 Software 3D';
   return !!ctx2;}
- if(!gl&&!enableSoftware()){
-  document.getElementById('d3Fallback').hidden=false;return;}
+ if(!gl&&!enableSoftware()){showFallback();return;}
  if(gl){var modeEl=document.getElementById('d3Mode');
   if(modeEl)modeEl.textContent='🧊 WebGL 3D';}
  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -7140,8 +7150,7 @@ function threeDBetaPage(user,t){
     camPos:gl.getUniformLocation(prog,'camPos')};
    buf=gl.createBuffer();
   }catch(e){
-   if(!enableSoftware()){
-    document.getElementById('d3Fallback').hidden=false;return;}}}
+   if(!enableSoftware()){showFallback();return;}}}
  /* ---------- math ---------- */
  function ident(){return[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];}
  function mul(a,b){var o=new Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++){
@@ -7638,6 +7647,7 @@ function threeDBetaPage(user,t){
    Math.min(window.devicePixelRatio||1,window.innerWidth<700?1.5:2);
   var w=cv.clientWidth||960,h=cv.clientHeight||600;
   var nw=Math.round(w*dpr),nh=Math.round(h*dpr);
+  if(software&&nw>760){nh=Math.round(nh*760/nw);nw=760;}
   if(cv.width!==nw||cv.height!==nh){cv.width=nw;cv.height=nh;}
   if(gl)gl.viewport(0,0,cv.width,cv.height);return q;}
  /* ---------- render ---------- */
@@ -7731,8 +7741,14 @@ function threeDBetaPage(user,t){
   if(useTex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
    gl.uniform1i(U.tex,0);}
   gl.drawArrays(mode===1?gl.LINES:gl.TRIANGLES,0,arr.length/12);}
+ var frameFailed=false;
  function frame(ts){
   requestAnimationFrame(frame);
+  try{frameBody(ts);}catch(e){
+   if(frameFailed)return;frameFailed=true;
+   if(!software&&enableSoftware()){attachPointer(cv);frameFailed=false;}
+   else showFallback();}}
+ function frameBody(ts){
   var dt=Math.min(0.05,(ts-lastTs)/1000||0.016);lastTs=ts;
   var time=ts/1000;
   var quality=resize();
