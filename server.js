@@ -1006,6 +1006,17 @@ function migrateRecords(){
   delete f.champion;delete f.isChampion; /* no Championship label on Pros */
  }
 }
+function maybeClearScreenshotLogos(){
+ if(db.settings?.screenshotLogosClearedAt)return false;
+ const bad=['IMG_7217.png','IMG_7818.png'];let cleared=0;
+ for(const g of db.gyms||[]){
+  if(g.logoUrl&&bad.some(n=>String(g.logoUrl).includes('/'+n))){
+   g.logoUrl=null;g.logoEmojiId=null;g.logoEmojiName=null;g.logoMessageId=null;
+   g.logoUpdatedAt=new Date().toISOString();cleared++;
+   audit('system','screenshot logo cleared for '+g.name+' (chat screenshot had synced as logo)');}}
+ db.settings=db.settings||{};db.settings.screenshotLogosClearedAt=new Date().toISOString();
+ if(cleared)saveDB();
+ return cleared>0;}
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
  db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);ensureWeightBase(f);recalcOvr(f);});db.walkonRecords=db.walkonRecords||{};[db.card,db.wednesdayCard,db.midweekCard].forEach((c,i)=>{if(c&&(c.bouts||[]).length)ensureCardInstance(c,['saturday','wednesday','callout'][i]);});migrateRecords();backfillWalkonRecords();ensureJayIndependentPro();
  /* Roster arrays hold ACTIVE fighters only (retired signed spot is
@@ -4193,11 +4204,19 @@ function settleFxpBets(card,bt,winnerSide){
   wire(`🎲 FXP BETS — ${bt.slot||'Bout'} settled. ${winners} winner${winners===1?'':'s'} paid ${paid} FXP${league?' · '+league+' FXP to the League':''}${refunded?' · '+refunded+' refunded':''}.`);}
  return bt.fxpBets||null;}
 function findBetBout(key){
- const m=/^c:([a-z]+-\d+):f:(\d+)v(\d+)$/.exec(key||'');if(!m)return null;
+ /* Scoped key c:<instance>:f:<a>v<b>, plus the legacy pre-FXP-bets
+    key f:<a>v<b> from a stale open tab (David, Dec 26: old form had
+    no stake field and no card scope, so every wager HOLD ON'd).
+    Legacy resolves to that pairing on an open card and the handler
+    stores it under the scoped key. */
+ const m=/^c:([a-z][a-z0-9-]*-\d+):f:(\d+)v(\d+)$/.exec(key||'')
+  ||/^f:(\d+)v(\d+)$/.exec(key||'');
+ if(!m)return null;
+ const inst=m.length===4?m[1]:null,aId=m.length===4?m[2]:m[1],bId=m.length===4?m[3]:m[2];
  for(const card of[db.card,db.wednesdayCard,db.midweekCard]){
-  if(!card||card.cardInstanceId!==m[1])continue;
-  const bt=(card.bouts||[]).find(x=>String(x.aId??(x.aWalkon!=null?9000+x.aWalkon:''))===m[2]&&String(x.bId??(x.bWalkon!=null?9000+x.bWalkon:''))===m[3]);
-  if(bt)return{card,bt};}
+  if(!card||(inst&&card.cardInstanceId!==inst))continue;
+  const bt=(card.bouts||[]).find(x=>String(x.aId??(x.aWalkon!=null?9000+x.aWalkon:''))===aId&&String(x.bId??(x.bWalkon!=null?9000+x.bWalkon:''))===bId);
+  if(bt)return{card,bt,key:scopedPredictKey(card,aId,bId)};}
  return null;}
 function pruneCardEngagement(instanceId){
  if(!instanceId)return;
@@ -4964,7 +4983,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-specialty-breakdown';
+const SITE_VERSION='2026-12-26-gym-wager-logo-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7332,7 +7351,7 @@ function predictHtml(a,b,user,back,card){
  if(!card)return head+`<div class="predict-btns"><span class="chip">${esc(a.name)} ${pa}%</span><span class="chip">${esc(b.name)} ${100-pa}%</span></div></div>`;
  if(!user)return head+`<p class="sub-tight"><a href="/login">Sign in</a> to bet. FXP balance required.</p><div class="predict-btns"><span class="chip">${esc(a.name)} ${pa}% · ${c.stakeA} FXP</span><span class="chip">${esc(b.name)} ${100-pa}% · ${c.stakeB} FXP</span></div></div>`;
  const me=fighterOf(user),bal=me?(me.fxp||0):0,available=bal+(mine?.stake||0);
- const def=FXP_BET_STAKES.includes(mine?.stake)?mine.stake:(available>=2?2:1);
+ const def=FXP_BET_STAKES.includes(mine?.stake)?mine.stake:(available>=2?2:available>=1?1:null);
  const stakePills=FXP_BET_STAKES.map(v=>`<label><input type="radio" name="stake" value="${v}" ${v===def?'checked':''} ${v>available?'disabled':''}><span>${v} FXP</span></label>`).join('');
  const pickBtn=(pick,f,pct,staked)=>`<button class="btn ${mine?.pick===pick?'red':'ghost'}" name="pick" value="${pick}" ${!me||available<1?'disabled':''}>${mine?.pick===pick?'✅ ':''}${esc(f.name)}<br><small>${pct}% · ${staked} FXP on them</small></button>`;
  return head+`<p class="sub-tight">Balance <b>${bal} FXP</b>${mine?mine.stake?` · your bet: <b>${mine.stake} FXP</b> on ${esc(mine.pick==='a'?a.name:b.name)} — change it and the old stake moves with you`:` · your old free pick rides free — stake FXP to make it count`:me?'':' · create a fighter to bet'}</p>
@@ -11790,6 +11809,7 @@ function sparringHtml(f){
   <h4>Recent gym sessions — gym eyes only</h4>${sparRecentHtml(access.gym)}</div>`;}
 function sparringGymCardHtml(user){
  const me=fighterOf(user),access=me?gymSparAccess(me):null;
+ const used=me?sparUsedToday(me):0; /* was undefined: /gyms 500'd for every gym member (Tee shut out, Dec 26) */
  if(!access)return `<div class="card" id="sparring"><h2>🥊 Gym sparring</h2>
   <p class="muted">🔒 Sign with a gym to spar.</p></div>`;
  return `<div class="card gold" id="sparring"><h2>🥊 Gym sparring — ${esc(access.gym.name)}</h2>
@@ -12201,6 +12221,13 @@ const server=http.createServer(async(req,res)=>{
      let url;try{url=new URL(String(b.logoUrl||''));}catch(e){return json(res,400,{error:'bad logoUrl'});}
      if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordcdn.net','images-ext-1.discordapp.net'].includes(url.hostname))
        return json(res,400,{error:'logoUrl must be a Discord CDN url'});
+     /* Screenshot guard (Steve/David, Dec 26): any owner image in
+        #league-reps used to become the logo, so a phone screenshot
+        posted for chat hijacked it. Tall/wide images only sync when
+        the owner explicitly called it a logo. */
+     const lw=+b.width||0,lh=+b.height||0;
+     if(lw>0&&lh>0&&!b.explicitLogo&&(lw/lh<0.66||lw/lh>1.5))
+       return json(res,400,{error:'that image is screenshot-shaped, not a logo — post a square logo or write logo with it'});
      const same=gym.logoUrl===url.toString();
      gym.logoUrl=url.toString();gym.logoEmojiId=b.logoEmojiId||gym.logoEmojiId||null;
      gym.logoEmojiName=b.logoEmojiName||gym.logoEmojiName||null;
@@ -12848,9 +12875,11 @@ const server=http.createServer(async(req,res)=>{
    db.gyms.forEach(g=>{ensureGymUpgrades(g);assessGymUpkeep(g,'gyms check');recomputeGymRep(g);});
    const scoutAccess=gymScoutAccess(user),viewerFighter=fighterOf(user);
    const freeAgents=db.fighters.filter(f=>isProFreeAgent(f));
+   const myAccess=viewerFighter?gymSparAccess(viewerFighter):null;
    return send(res,200,layout('Gyms',user,`<h1 class="page-title">🏟️ Gyms</h1><p class="lead">Max 2 per gym. Owner + one signed. 10% of purse to treasury.</p>
+   ${myAccess?`<div class="card gold"><h2>🏟️ Your gym — ${esc(myAccess.gym.name)}</h2><p class="sub-tight">You are ${myAccess.role==='owner'?'the owner 🔑':'signed here'}. Everything for your room:</p><p><a class="btn small" href="#sparring">🥊 Sparring</a> <a class="btn small ghost" href="#upgrades">🏗️ Upgrades</a> <a class="btn small ghost" href="#scouting">🔍 Scouting</a> <a class="btn small ghost" href="/dashboard#gym-road">🔑 Gym controls</a></p></div>`:''}
    <section class="grid">${db.gyms.map(g=>{const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
-    return `<div class="card gym" style="border-top:4px solid ${esc(g.color||'#f5c542')}"><h3>${g.logoUrl?`<img src="${esc(g.logoUrl)}" alt="${esc(g.name)} logo" style="width:34px;height:34px;object-fit:contain;vertical-align:-9px;border-radius:8px"> `:esc(g.logo||'🏟️')+' '}${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>${gymIdentityHtml(g)}${g.templateName?`<p class="muted">🔑 Keys handed over from ${esc(g.templateName)}</p>`:''}
+    return `<div class="card gym" id="gym-${g.id}" style="border-top:4px solid ${esc(g.color||'#f5c542')}"><h3>${g.logoUrl?`<img src="${esc(g.logoUrl)}" alt="${esc(g.name)} logo" style="width:34px;height:34px;object-fit:contain;vertical-align:-9px;border-radius:8px"> `:esc(g.logo||'🏟️')+' '}${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>${gymIdentityHtml(g)}${g.templateName?`<p class="muted">🔑 Keys handed over from ${esc(g.templateName)}</p>`:''}
     <p>${g.local?'Regional home base for newcomers completing their journey before applying to become Pro. Pro free agents also base here until signed.':`Specialty: <b>${esc(g.specialty)}</b> · Treasury ${money(g.treasury)} · ${PRO_GYM_CUT}% of signed fighters purse money lands here`}</p>
     ${g.local?'':`<p class="muted"><b>Brand:</b> ${stars(gymBrand(g).stars)} · sponsor +${gymBrand(g).sponsorPts} pts${gymBrand(g).equipmentDiscount?' · equipment −'+gymBrand(g).equipmentDiscount+'%':''} · signing cap ${money(gymBrand(g).signingCap)} · free-agent pull ${gymBrand(g).attraction}${gymBrand(g).scoutBonus?' · scouting +1 film level':''} · roster 👥 ${roster.reduce((a,f)=>a+(f.fans||0),0)} Fans</p>`}
     <p class="muted">Roster ${roster.length}${g.local?'':'/'+GYM_ROSTER_MAX+' max'} · Facilities: ${esc(gymFacilitiesList(g).join(', ')||'Basic')}${g.local?'':`<br>Upgrades: ${Object.entries(GYM_UPGRADES).map(([k,u])=>u.icon+' Lv'+gymUpgradeRawLevel(g,k)).join(' · ')} · Upkeep ${money(gymUpkeepPerWeek(g))}/week${g.arrearsAmount?' · Arrears '+money(g.arrearsAmount)+' (boosts suspended)':''}`}${g.sponsor?`<br>Sponsor: <b>${esc(g.sponsor)}</b> (${g.sponsorFightsLeft} fights left)`:''}</p>
@@ -13364,8 +13393,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="mini"><b>${f.elo||1000}</b><span>Rating</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
-   <div class="quick-actions"><a class="btn" href="#training">🏋️ Train (${trainLeft} free left${trainLeft<=0&&f.credits>0?' + '+f.credits+' credit extra':''})</a><a class="btn ghost" href="#gym-sparring">🥊 Spar / practice</a><a class="btn ghost" href="/card">🥊 Card</a><a class="btn ghost" href="/callouts">🎤 Callouts</a></div>
-   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
+   <div class="quick-actions"><a class="btn" href="#training">🏋️ Train (${trainLeft} free left${trainLeft<=0&&f.credits>0?' + '+f.credits+' credit extra':''})</a><a class="btn ghost" href="#gym-sparring">🥊 Spar / practice</a><a class="btn ghost" href="/gyms">${myGym||!gym.local?'🏟️ My Gym':'🏟️ Gyms'}</a><a class="btn ghost" href="/card">🥊 Card</a><a class="btn ghost" href="/callouts">🎤 Callouts</a></div>
+   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#gym-road">🏟️ My Gym</option><option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
    ${ovrProgressHtml(f)}
    ${weightHtml(f)}
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Training credits ${f.credits||0} (first 3 sessions/day FREE · 1 credit = 1 extra session past 3 if energy allows · free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
@@ -13393,7 +13422,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="check ${f.energy>=100?'done':''}"><span>⚡ Energy ${f.energy??100}%</span><b>${energyText(f)}</b></div>
    <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${f.pro||regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${f.pro?'Pro — Regional is for newcomers':regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
    ${sparringHtml(f)}</details>
-   <details class="dash-fold" ${((f.giftedGym&&!f.giftedGymClaimed)||((f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)))?'open':''}><summary>🏟️ Gym road</summary><div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
+   <details class="dash-fold" id="gym-road" ${((f.giftedGym&&!f.giftedGymClaimed)||((f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)))?'open':''}><summary>🏟️ ${myGym?'My Gym — '+esc(myGym.name):'Gym road'}</summary><div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
    ${f.giftedGym&&!f.giftedGymClaimed?'<p><b>🔑 You won on the Christmas Card — a template gym is on standby with your keys ready.</b> Pick a shell, submit your Name, Logo and Color below and elect your specialty yourself — template is only a shell, the keys are yours — and the keys hand over instantly: no $75,000 purse gate, nothing reserved from your purse, $50,000 founding treasury inside.</p>':''}
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)${f.giftedGym?' · gate waived for your gifted gym':''}</p>
    ${((f.giftedGym&&!f.giftedGymClaimed)||((f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)))?`<form method="post" action="/apply-gym" class="form claim-form" id="claim-gym">
@@ -13408,7 +13437,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${myGym?`<form method="post" action="/gym-specialty" class="form"><h3>🔑 ${esc(myGym.logo||'🏟️')} ${esc(myGym.name)} — your keys, your direction</h3>
      <p class="muted">Current specialty <b>${esc(myGym.specialty)}</b> · Facilities: ${esc((myGym.facilities||[]).join(', '))}. The template was only a shell — elect a new specialty/strength anytime and facilities + training bonus follow your election.</p>
      <label>Elect gym specialty<select name="specialty" required>${GYM_SPECIALTIES.map(s=>`<option ${s===myGym.specialty?'selected':''}>${s}</option>`).join('')}</select></label>
-     <button class="btn small">Change my gym specialty</button></form>`:''}
+     <button class="btn small">Change my gym specialty</button></form>
+     ${myGym.logoUrl?`<form method="post" action="/gym-logo-reset" class="form" onsubmit="return confirm('Remove the uploaded gym logo image? Your emoji logo stays. Post a square logo in #league-reps to replace it.')"><p class="muted">Logo image wrong (screenshot got synced)? Remove it here, then post a <b>square</b> logo in #league-reps with the word <b>logo</b>.</p><button class="btn small ghost">Remove uploaded logo image</button></form>`:''}`:''}
    ${myGym?gymUpgradesHtml(myGym,f):(!gym.local?gymUpgradesHtml(gym,f):'')}</div></details>
    <div class="actions">
    ${gymSparAccess(f)?.partners.length?`<a class="btn" href="#gym-sparring">🥊 Gym sparring — daily practice (${sparUsedToday(f)}/${SPAR_SESSIONS_PER_DAY} today)</a>`
@@ -13608,22 +13638,26 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const back=typeof b.back==='string'&&b.back.startsWith('/')&&!b.back.startsWith('//')?b.back:'/card';
    const key=String(b.key||'').slice(0,90);
    if(p==='/predict'){
-    const stake=parseInt(b.stake,10);
-    if(!/^c:[a-z]+-\d+:f:\d+v\d+$/.test(key)||!['a','b'].includes(b.pick)||!FXP_BET_STAKES.includes(stake))
+    /* Missing stake = stale pre-update form (or a disabled checked
+       pill): ride the 1 FXP minimum instead of HOLD ON. A stake
+       that was sent but is not 1/2/5/10 still errors plainly. */
+    const stake=b.stake===undefined||b.stake==='' ?1:parseInt(b.stake,10);
+    if(!['a','b'].includes(b.pick)||!FXP_BET_STAKES.includes(stake))
      return errPage(res,user,'Pick a fighter and stake 1, 2, 5 or 10 FXP.','/card');
     const found=findBetBout(key);
     if(!found)return errPage(res,user,'That bout is not on an open card anymore. No FXP charged.','/card');
     if(found.bt.result)return errPage(res,user,'That fight already wrapped. Bets are closed. No FXP charged.','/card');
     const me=fighterOf(user);
     if(!me)return errPage(res,user,'Create your fighter first — bets come out of your FXP balance.','/dashboard');
-    db.predictions=db.predictions||{};db.predictions[key]=db.predictions[key]||{};
-    const old=betEntry(db.predictions[key][user.id]),oldStake=old&&!old.settled?(old.stake||0):0;
+    const betKey=found.key||key;
+    db.predictions=db.predictions||{};db.predictions[betKey]=db.predictions[betKey]||{};
+    const old=betEntry(db.predictions[betKey][user.id]),oldStake=old&&!old.settled?(old.stake||0):0;
     if((me.fxp||0)+oldStake<stake)
      return errPage(res,user,`Not enough FXP: that bet needs ${stake}, you have ${me.fxp||0}${oldStake?' plus your '+oldStake+' already staked here':''}. No FXP charged.`,'/card');
     me.fxp=(me.fxp||0)+oldStake-stake;
     betLedger(me,'Bet '+(oldStake?'moved':'placed')+' — '+(found.bt.slot||'bout'),oldStake-stake);
-    db.predictions[key][user.id]={pick:b.pick,stake,fighterId:me.id,at:new Date().toISOString(),settled:false};
-    audit(user.email,'fxp bet '+stake+' on '+b.pick+' '+key+' balance '+me.fxp);
+    db.predictions[betKey][user.id]={pick:b.pick,stake,fighterId:me.id,at:new Date().toISOString(),settled:false};
+    audit(user.email,'fxp bet '+stake+' on '+b.pick+' '+betKey+' balance '+me.fxp);
    }else{
     if(!/^[a-z0-9:_-]{1,90}$/i.test(key)||!REACTION_EMOJI.includes(b.emoji))
      return errPage(res,user,'That reaction did not parse. Tap a crowd reaction and try again.','/card');
@@ -13666,6 +13700,11 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const tpl=ensureGymTemplates().find(t=>t.key===g.templateKey);if(tpl)tpl.electedSpecialty=b.specialty;
    wire(`🔑 ${g.name} direction change — owner ${f.name} elected ${b.specialty} specialty${from&&from!==b.specialty?' (was '+from+')':''}. The keys are theirs; facilities and training bonus follow the election.`);
    audit(user.email,'gym specialty elected '+g.name+' '+b.specialty);await saveCritical();return redirect(res,'/dashboard');}
+  if(p==='/gym-logo-reset'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   const g=db.gyms.find(x=>!x.local&&x.ownerFighterId===f.id);
+   if(!g)return errPage(res,user,'Only a gym owner can remove the gym logo image.','/gyms');
+   g.logoUrl=null;g.logoEmojiId=null;g.logoEmojiName=null;g.logoMessageId=null;g.logoUpdatedAt=new Date().toISOString();
+   audit(user.email,'gym logo image removed '+g.name);await saveCritical();return redirect(res,'/dashboard#gym-road');}
   if(p==='/gym-upgrade'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const g=db.gyms.find(x=>!x.local&&x.ownerFighterId===f.id);
    if(!g)return errPage(res,user,'Only a gym owner can buy gym upgrades — win or earn your keys first.','/gyms');
@@ -14236,6 +14275,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
