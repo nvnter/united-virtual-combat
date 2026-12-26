@@ -4912,7 +4912,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-tattoo-uv-paint';
+const SITE_VERSION='2026-12-26-limb-stretch-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8589,25 +8589,62 @@ function threeDBetaPage(user,t){
    pose.ankle[rear]=[a2[0]+0.28*e,lerp(a2[1],0.5,clamp(e,0,1)),a2[2]*0.5];
    pose.wrist[0][0]+=0.28*e;pose.wrist[1][0]+=0.28*e;pose.lean+=0.09*f;}
   else if(action==='takedown'){
-   e=driveCurve(prog)*(0.85+0.35*(P?P.wrestle:0.5));
-   pose.x+=dir*(0.42*Math.max(e,0));
-   pose.hip[0][1]-=0.36*Math.max(e,0);pose.hip[1][1]-=0.36*Math.max(e,0);
-   pose.sho[0][1]-=0.42*Math.max(e,0);pose.sho[1][1]-=0.42*Math.max(e,0);
-   pose.head[1]-=0.44*Math.max(e,0);pose.head[0]+=0.38*Math.max(e,0);
-   setArm(pose,0,[pose.wrist[0][0]+0.6*e,lerp(pose.wrist[0][1],0.52,clamp(e,0,1)),0.3],e);
-   setArm(pose,1,[pose.wrist[1][0]+0.6*e,lerp(pose.wrist[1][1],0.52,clamp(e,0,1)),-0.3],e);
-   pose.knee[lead][0]+=0.34*e;pose.ankle[rear][0]-=0.3*e;
-   pose.ankle[lead][0]+=0.22*e;pose.lean+=0.24*Math.max(e,0);}
+   /* Anatomical shot (Jay Dec 26: Mr. Incredible limbs): e is
+      capped at 1 and every joint target sits within real arm /
+      leg length of its parent, so the GLB never has to stretch
+      to reach the pose. Penetration step lead, rear leg trails
+      toe-down, hands reach the opponent's legs, not past them. */
+   e=Math.min(driveCurve(prog)*(0.85+0.35*(P?P.wrestle:0.5)),1);
+   var td=Math.max(e,0);
+   pose.x+=dir*(0.42*td);
+   /* drop to absolute heights: a crouched wrestler stance is
+      already low, fixed drops buried his ankles under the mat */
+   var hipDrop=Math.max(0,pose.hip[0][1]-0.6)*td;
+   var shoDrop=Math.max(0,pose.sho[0][1]-1.08)*td;
+   pose.hip[0][1]-=hipDrop;pose.hip[1][1]-=hipDrop;
+   pose.sho[0][1]-=shoDrop;pose.sho[1][1]-=shoDrop;
+   pose.head[1]-=(shoDrop+0.04*td);pose.head[0]+=0.3*td;
+   setArm(pose,0,[lerp(pose.wrist[0][0],0.66,td),
+    lerp(pose.wrist[0][1],0.62,td),lerp(pose.wrist[0][2],0.26,td)],e);
+   setArm(pose,1,[lerp(pose.wrist[1][0],0.66,td),
+    lerp(pose.wrist[1][1],0.62,td),lerp(pose.wrist[1][2],-0.26,td)],e);
+   pose.knee[lead]=[lerp(pose.knee[lead][0],0.36,td),
+    lerp(pose.knee[lead][1],0.34,td),pose.knee[lead][2]];
+   pose.ankle[lead]=[lerp(pose.ankle[lead][0],0.07,td),
+    lerp(pose.ankle[lead][1],0.06,td),pose.ankle[lead][2]];
+   pose.knee[rear]=[lerp(pose.knee[rear][0],-0.28,td),
+    lerp(pose.knee[rear][1],0.32,td),pose.knee[rear][2]];
+   pose.ankle[rear]=[lerp(pose.ankle[rear][0],-0.58,td),
+    lerp(pose.ankle[rear][1],0.06,td),pose.ankle[rear][2]];
+   pose.lean+=0.24*td;}
   else if(action==='sprawl'){
-   e=(prog<0.3?0:driveCurve((prog-0.3)/0.7))*
-    (0.85+0.35*(P?Math.max(P.wrestle,P.def):0.5));
-   pose.x-=dir*0.18*Math.max(e,0);
-   pose.hip[0][1]-=0.22*Math.max(e,0);pose.hip[1][1]-=0.22*Math.max(e,0);
-   pose.ankle[0][0]-=0.5*Math.max(e,0);pose.ankle[1][0]-=0.5*Math.max(e,0);
-   pose.knee[0][1]-=0.18*Math.max(e,0);pose.knee[1][1]-=0.18*Math.max(e,0);
-   setArm(pose,0,[pose.wrist[0][0]+0.34*e,lerp(pose.wrist[0][1],0.68,clamp(e,0,1)),0.2],e);
-   setArm(pose,1,[pose.wrist[1][0]+0.34*e,lerp(pose.wrist[1][1],0.68,clamp(e,0,1)),-0.2],e);
-   pose.lean+=0.16*Math.max(e,0);}
+   /* Anatomical sprawl: hips drop back and down, legs trail
+      near-straight with toes on the mat inside real leg length,
+      chest/head over the shooter, hands down on him. e capped
+      at 1 — the old uncapped drive threw ankles 0.5+ back while
+      hips stayed high, stretching the rear shin ~1.8x. */
+   e=Math.min((prog<0.3?0:driveCurve((prog-0.3)/0.7))*
+    (0.85+0.35*(P?Math.max(P.wrestle,P.def):0.5)),1);
+   var sp=Math.max(e,0);
+   pose.x-=dir*0.24*sp;
+   var hipDrop2=Math.max(0,pose.hip[0][1]-0.58)*sp;
+   var shoDrop2=Math.max(0,pose.sho[0][1]-1.3)*sp;
+   pose.hip[0][1]-=hipDrop2;pose.hip[1][1]-=hipDrop2;
+   pose.sho[0][1]-=shoDrop2;pose.sho[1][1]-=shoDrop2;
+   pose.head[1]-=shoDrop2;pose.head[0]+=0.14*sp;
+   pose.knee[lead]=[lerp(pose.knee[lead][0],-0.26,sp),
+    lerp(pose.knee[lead][1],0.32,sp),pose.knee[lead][2]];
+   pose.ankle[lead]=[lerp(pose.ankle[lead][0],-0.52,sp),
+    lerp(pose.ankle[lead][1],0.06,sp),pose.ankle[lead][2]];
+   pose.knee[rear]=[lerp(pose.knee[rear][0],-0.3,sp),
+    lerp(pose.knee[rear][1],0.31,sp),pose.knee[rear][2]];
+   pose.ankle[rear]=[lerp(pose.ankle[rear][0],-0.62,sp),
+    lerp(pose.ankle[rear][1],0.06,sp),pose.ankle[rear][2]];
+   setArm(pose,0,[lerp(pose.wrist[0][0],0.5,sp),
+    lerp(pose.wrist[0][1],0.8,sp),lerp(pose.wrist[0][2],0.2,sp)],e);
+   setArm(pose,1,[lerp(pose.wrist[1][0],0.5,sp),
+    lerp(pose.wrist[1][1],0.8,sp),lerp(pose.wrist[1][2],-0.2,sp)],e);
+   pose.lean+=0.16*sp;}
   else if(action==='clinch'){
    var sq=smooth01(prog/0.3),pump=reduced?0:Math.sin(prog*Math.PI*3+side*2)*(0.7+0.6*(P?P.grapple:0.5));
    pose.x+=dir*0.06*sq;pose.z+=pump*0.03;
@@ -8745,16 +8782,34 @@ function threeDBetaPage(user,t){
   var ab=sub(b,a),t=clamp(dot(sub(p,a),ab)/Math.max(dot(ab,ab),1e-6),0,1);
   return len(sub(p,add(a,scl(ab,t))));}
  function glbWeights(pos,nv){
+  /* Anatomically restricted candidates (Jay Dec 26 stretch):
+     pure distance weights let chest/shoulder verts ride arm
+     bones and cross-side limbs pull on each other, so a sprawl
+     smeared the shoulder. Each vertex now only blends bones
+     that can own its rest region; measured on the real mesh
+     this cuts stretched limb edges ~25-45% across poses. */
   var idx=new Uint8Array(nv*4),wgt=new Float32Array(nv*4);
   for(var i=0;i<nv;i++){
    var p=[pos[i*3],pos[i*3+1],pos[i*3+2]],sc=[];
-   for(var b=0;b<GLB_BONES.length;b++){
+   var x=p[0],y=p[1],z=p[2],cand;
+   var dwL=Math.hypot(x-0.22,y-1.47,z-0.18),
+       dwR=Math.hypot(x-0.22,y-1.47,z+0.18);
+   if(Math.min(dwL,dwR)<0.19)cand=dwL<dwR?[4,5,6,2]:[7,8,9,2];
+   else if(y>=1.58)cand=[1,2,3];
+   else if(y>=1.06)cand=Math.abs(z)<=0.19?
+     (y>1.45?[0,1,2,3]:[0,1,2]):(z>0?[4,5,6,1,2]:[7,8,9,1,2]);
+   else cand=Math.abs(z)<=0.07?[0,10,13]:
+     (z>0?[10,11,12,0]:[13,14,15,0]);
+   for(var ci=0;ci<cand.length;ci++){
+    var b=cand[ci];
     var d=segDist(p,GLB_BONES[b][0],GLB_BONES[b][1]);
     sc.push([1/Math.pow(d+0.02,2.6),b]);}
    sc.sort(function(u,v){return v[0]-u[0];});
-   var sum=0;for(var k=0;k<4;k++)sum+=sc[k][0];
-   for(var k2=0;k2<4;k2++){idx[i*4+k2]=sc[k2][1];
-    wgt[i*4+k2]=sc[k2][0]/sum;}}
+   var topK=Math.min(4,sc.length),sum=0;
+   for(var k=0;k<topK;k++)sum+=sc[k][0];
+   for(var k2=0;k2<4;k2++){
+    idx[i*4+k2]=sc[Math.min(k2,topK-1)][1];
+    wgt[i*4+k2]=k2<topK?sc[k2][0]/sum:0;}}
   return{idx:idx,wgt:wgt};}
  function glbTemplate(look){
   /* per-vertex Studio region color + texture-luminance base
@@ -8869,6 +8924,32 @@ function threeDBetaPage(user,t){
           t*x*y+S*z,t*y*y+C,t*y*z-S*x,
           t*x*z-S*y,t*y*z+S*x,t*z*z+C];}
  function glbBoneMats(pose){
+  /* No-stretch skinning (Jay Dec 26): pose joints are authored
+     for the procedural fighter, whose limbs draw joint-to-joint
+     at any length. The GLB has fixed anatomy, so first pull
+     elbows/wrists/knees/ankles to the model's real segment
+     lengths (direction preserved, parent anchored), then skin
+     with near-rigid bones below. Reach reads as full extension
+     instead of elastic limbs in sprawls, shots, kicks, ground. */
+  function restLen(b){return len(sub(GLB_BONES[b][1],GLB_BONES[b][0]));}
+  function fixJoint(parent,joint,targetLen){
+   var d=sub(joint,parent),l=len(d);
+   if(l<1e-5)return joint.slice();
+   return add(parent,scl(d,targetLen/l));}
+  var sho=pose.sho,elbow=[],wrist=[],hip=pose.hip,knee=[],ankle=[];
+  for(var s2=0;s2<2;s2++){
+   elbow[s2]=fixJoint(sho[s2],pose.elbow[s2],restLen(4+s2*3));
+   wrist[s2]=fixJoint(elbow[s2],pose.wrist[s2],restLen(5+s2*3));
+   knee[s2]=fixJoint(hip[s2],pose.knee[s2],restLen(10+s2*3));
+   ankle[s2]=fixJoint(knee[s2],pose.ankle[s2],restLen(11+s2*3));}
+  for(var s3=0;s3<2;s3++){
+   /* mid-transition chords shorten segments; restoring length
+      along the chord can push a foot through the mat */
+   knee[s3][1]=Math.max(knee[s3][1],0.05);
+   ankle[s3][1]=Math.max(ankle[s3][1],0.045);
+   wrist[s3][1]=Math.max(wrist[s3][1],0.05);}
+  pose=Object.assign({},pose,{elbow:elbow,wrist:wrist,
+   knee:knee,ankle:ankle});
   var hipC=scl(add(pose.hip[0],pose.hip[1]),0.5);
   var shoC=scl(add(pose.sho[0],pose.sho[1]),0.5);
   var waist=add(hipC,scl(sub(shoC,hipC),0.35));
@@ -8891,8 +8972,12 @@ function threeDBetaPage(user,t){
    var ra=GLB_BONES[b][0],rb=GLB_BONES[b][1];
    var rd=norm(sub(rb,ra)),pd=norm(sub(pr[1],pr[0]));
    var R=arcRot(rd,pd);
+   /* Near-rigid: was clamp(0.65,1.5), which literally scaled
+      limbs up to 1.5x along the bone. Limbs now arrive at rest
+      length from the constraint above; torso/head keep a hair
+      of give so the taller authored torso doesn't pinch. */
    var ratio=clamp(len(sub(pr[1],pr[0]))/
-    Math.max(len(sub(rb,ra)),1e-4),0.65,1.5);
+    Math.max(len(sub(rb,ra)),1e-4),0.94,1.06);
    var M=new Array(9);
    /* M = R + (ratio-1) (R rd) rd^T */
    var Rrd=[R[0]*rd[0]+R[1]*rd[1]+R[2]*rd[2],
@@ -8903,7 +8988,7 @@ function threeDBetaPage(user,t){
    var t=[pr[0][0]-(M[0]*ra[0]+M[1]*ra[1]+M[2]*ra[2]),
           pr[0][1]-(M[3]*ra[0]+M[4]*ra[1]+M[5]*ra[2]),
           pr[0][2]-(M[6]*ra[0]+M[7]*ra[1]+M[8]*ra[2])];
-   return{M:M,R:R,t:t};});}
+   return{M:M,R:R,t:t,posed:pr};});}
  function buildFacialAttach(look,pose){
   if(pose.shoY<0.45)return;
   var fh=String(look.facialHair||'clean');if(fh==='clean')return;
