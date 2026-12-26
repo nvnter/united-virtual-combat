@@ -4374,7 +4374,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-3d-fallback-overlay-fix';
+const SITE_VERSION='2026-12-26-3d-identity-sharp';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7028,7 +7028,18 @@ function threeDLookOf(f){const L=(f&&f.look)||{};
   gloves:L.gloves||'#111318',tattoo:L.tattoo||'none',
   build:normalizeBuild(f&&f.build),name:(f&&f.name)||'Fighter',
   division:(f&&f.division)||'',style:(f&&f.style)||'',
-  height:(f&&f.height)||70,reach:(f&&f.reach)||70};}
+  height:(f&&f.height)||70,reach:(f&&f.reach)||70,
+  attrs:(f&&f.attrs)||{},ovr:(f&&f.ovr)||null};}
+function threeDCornerOf(f){
+ const g=db.gyms.find(x=>!x.local&&f&&((f.id&&x.ownerFighterId===f.id)||
+  (f.gymId&&x.id===f.gymId)))||null;
+ const sp=g&&g.sponsor?SPONSORS.find(x=>x.name===g.sponsor):null;
+ return{gym:g?g.name:((f&&(f.walkon||f.division==='Regional walk-on'))?'Regional Circuit':'Independent'),
+  logo:g?(g.logo||'🏟️'):((f&&(f.walkon||f.division==='Regional walk-on'))?'🥊':'🔥'),
+  logoUrl:g?(g.logoUrl||null):null,color:g?(g.color||'#f5c542'):'#f5c542',
+  sponsor:sp?sp.name:(g?'Sponsor Wars — open':'No sponsor yet'),
+  sponsorIcon:sp?sp.icon:'⚔️',sponsorColor:sp?sp.color:'#8a93b8',
+  sponsorTicker:sp?sp.ticker:'UVC'};}
 function threeDBetaPage(user,t){
  const standalone=!t;
  const active=db.fighters.filter(f=>!f.retired);
@@ -7038,6 +7049,7 @@ function threeDBetaPage(user,t){
  const B=t?t.bSnapshot||{name:t.bName}:other;
  const aName=esc(t?t.aName:A.name),bName=esc(t?t.bName:B.name);
  const payload=JSON.stringify({looks:[threeDLookOf(A),threeDLookOf(B)],
+  corners:[threeDCornerOf(A),threeDCornerOf(B)],
   names:[t?t.aName:A.name,t?t.bName:B.name],
   events:t?(t.events||[]):[],
   summary:t?(t.summary||''):'',
@@ -7087,7 +7099,9 @@ function threeDBetaPage(user,t){
  var cv=cvGl,gl=null,ctx2=null,software=false;
  /* Android Chrome can refuse WebGL (GPU blocklist, too many tabs,
     antialias cost). Try cheap contexts first; never dead-end. */
- var glTries=[{antialias:false,alpha:false,depth:true,stencil:false,
+ var glTries=[{antialias:true,alpha:false,depth:true,stencil:false,
+   powerPreference:'high-performance',failIfMajorPerformanceCaveat:false},
+  {antialias:false,alpha:false,depth:true,stencil:false,
    powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
   {antialias:false,alpha:false},null];
  for(var gi=0;gi<glTries.length&&!gl;gi++){
@@ -7125,7 +7139,7 @@ function threeDBetaPage(user,t){
  'void main(){vec4 base=vc;if(useTex>0.5){vec4 tx=texture2D(tex,vuv);base=vec4(tx.rgb,tx.a*vc.a);}'+
  'vec3 N=normalize(vn);vec3 L=normalize(vec3(0.35,0.9,0.45));vec3 L2=normalize(vec3(-0.6,0.5,-0.4));'+
  'float dif=max(dot(N,L),0.0)*0.85+max(dot(N,L2),0.0)*0.3;'+
- 'vec3 V=normalize(camPos);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),28.0)*0.18;'+
+ 'vec3 V=normalize(camPos);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),28.0)*0.07;'+
  'vec3 col=base.rgb*(0.34+dif)+spec;'+
  'float fog=smoothstep(16.0,42.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.75);'+
  'gl_FragColor=vec4(col,base.a);}';
@@ -7175,9 +7189,17 @@ function threeDBetaPage(user,t){
   return[((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255];}
  function shade(c,f){return[clamp(c[0]*f,0,1),clamp(c[1]*f,0,1),clamp(c[2]*f,0,1)];}
  /* ---------- geometry batch ---------- */
- var verts=[],lines=[];
+ var verts=[],alphaVerts=[],lines=[];
  function vtx(arr,p,n,c,a,uv){arr.push(p[0],p[1],p[2],n[0],n[1],n[2],c[0],c[1],c[2],a==null?1:a,uv?uv[0]:0,uv?uv[1]:0);}
- function tri(a,b,c,n,col,alpha,uvs){vtx(verts,a,n,col,alpha,uvs&&uvs[0]);vtx(verts,b,n,col,alpha,uvs&&uvs[1]);vtx(verts,c,n,col,alpha,uvs&&uvs[2]);}
+ /* Jay Dec 26: fighters lost in lens flare. Transparent geometry
+    (spot cones, chain-link panels) was writing depth, so fighter
+    pixels behind a cone front face failed the depth test and got
+    washed out / erased. Route alpha tris to their own batch,
+    drawn last with depthMask off. */
+ function tri(a,b,c,n,col,alpha,uvs){
+  var arr=(alpha!=null&&alpha<1&&verts===sceneVerts)?alphaVerts:verts;
+  vtx(arr,a,n,col,alpha,uvs&&uvs[0]);vtx(arr,b,n,col,alpha,uvs&&uvs[1]);vtx(arr,c,n,col,alpha,uvs&&uvs[2]);}
+ var sceneVerts=verts;
  function quad(a,b,c,d,col,alpha,uvs){var n=norm(cross(sub(b,a),sub(c,a)));
   tri(a,b,c,n,col,alpha,uvs&&[uvs[0],uvs[1],uvs[2]]);
   tri(a,c,d,n,col,alpha,uvs&&[uvs[0],uvs[2],uvs[3]]);}
@@ -7207,7 +7229,7 @@ function threeDBetaPage(user,t){
    tri(a,add(a,scl(e1,r1)),add(a,scl(e0,r1)),na,col,alpha);
    tri(b,add(b,scl(e0,r2)),add(b,scl(e1,r2)),nb,col,alpha);}}
  function sphere(c,r,col,sy,alpha){
-  var seg=software?8:10,rings=software?5:7;sy=sy||1;
+  var seg=software?8:14,rings=software?5:10;sy=sy||1;
   for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
    for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
     function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
@@ -7215,12 +7237,24 @@ function threeDBetaPage(user,t){
     var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
     tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
  /* ---------- textures (mat + banners, drawn live) ---------- */
- function makeTex(w,h,draw){if(software)return null;
+ function makeTex(w,h,draw,solid){if(software)return null;
   var c=document.createElement('canvas');c.width=w;c.height=h;
   draw(c.getContext('2d'),w,h);var t=gl.createTexture();
+  t._solid=solid||[0.05,0.05,0.1];t._canvas=c;t._draw=draw;
   gl.bindTexture(gl.TEXTURE_2D,t);
+  /* flipY: without it every banner/mat texture rendered upside
+     down (Jay's video: apron text reversed). v=1 is canvas top. */
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  var pot=(w&(w-1))===0&&(h&(h-1))===0;
+  if(pot){gl.generateMipmap(gl.TEXTURE_2D);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,
+    gl.LINEAR_MIPMAP_LINEAR);
+   var aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+   if(aniso)gl.texParameterf(gl.TEXTURE_2D,
+    aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+    Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));}
+  else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -7246,6 +7280,83 @@ function threeDBetaPage(user,t){
   g.fillStyle='#c8102e';g.fillRect(0,h-18,w,18);
   g.fillStyle='#f5c542';g.textAlign='center';g.font='900 104px Arial,sans-serif';
   g.fillText('UNITED VIRTUAL COMBAT',w/2,h/2+38);});
+ /* Team + sponsor corner banners (Jay Dec 26): each fighter's gym
+    banner with its Sponsor Wars sponsor hangs over their corner;
+    sponsor boards ring the apron. Real gym/sponsor data only —
+    independents get an honest banner, never a fake sponsor. */
+ var CORNERS=DATA.corners||[{gym:'Independent',logo:'🔥',color:'#f5c542',
+   sponsor:'No sponsor yet',sponsorIcon:'⚔️',sponsorColor:'#8a93b8'},
+  {gym:'Independent',logo:'🔥',color:'#2ea6ff',
+   sponsor:'No sponsor yet',sponsorIcon:'⚔️',sponsorColor:'#8a93b8'}];
+ function wrapText(g,text,x,y,maxW,lh,maxLines){
+  var words=String(text||'').split(' '),line='',lines=[];
+  for(var i=0;i<words.length;i++){
+   var test=line?line+' '+words[i]:words[i];
+   if(g.measureText(test).width>maxW&&line){lines.push(line);line=words[i];}
+   else line=test;}
+  if(line)lines.push(line);
+  lines=lines.slice(0,maxLines||2);
+  lines.forEach(function(l,li){g.fillText(l,x,y+li*lh);});
+  return lines.length;}
+ function cornerDraw(corner,label,fighter){
+  return function(g,w,h,logoImg){
+   g.fillStyle='#0b0e1a';g.fillRect(0,0,w,h);
+   g.fillStyle=corner.color||'#f5c542';g.fillRect(0,0,w,26);
+   g.fillRect(0,h-118,w,10);
+   g.strokeStyle=corner.color||'#f5c542';g.lineWidth=8;
+   g.strokeRect(6,6,w-12,h-12);
+   g.beginPath();g.arc(150,168,104,0,Math.PI*2);
+   g.fillStyle='rgba(255,255,255,.08)';g.fill();
+   g.strokeStyle=corner.color||'#f5c542';g.lineWidth=6;g.stroke();
+   if(logoImg){g.save();g.beginPath();g.arc(150,168,96,0,Math.PI*2);
+    g.clip();g.drawImage(logoImg,54,72,192,192);g.restore();}
+   else{g.font='120px Arial,sans-serif';g.textAlign='center';
+    g.textBaseline='middle';g.fillText(corner.logo||'🏟️',150,176);}
+   g.textAlign='left';g.textBaseline='alphabetic';
+   g.fillStyle=corner.color||'#f5c542';
+   g.font='800 40px Arial,sans-serif';
+   g.fillText(label+' CORNER',292,84);
+   g.fillStyle='#ffffff';g.font='900 76px Arial,sans-serif';
+   wrapText(g,String(corner.gym||'').toUpperCase(),292,168,w-330,82,2);
+   g.fillStyle='rgba(255,255,255,.8)';g.font='700 42px Arial,sans-serif';
+   g.fillText(String(fighter||'').toUpperCase(),292,h-140);
+   g.fillStyle=corner.sponsorColor||'#8a93b8';
+   g.font='900 58px Arial,sans-serif';g.textAlign='center';
+   g.fillText((corner.sponsorIcon||'⚔️')+' '+
+    String(corner.sponsor||'').toUpperCase(),w/2,h-38);
+   g.textAlign='left';};}
+ function sponsorDraw(corner){
+  return function(g,w,h){
+   g.fillStyle='#0b0e1a';g.fillRect(0,0,w,h);
+   g.fillStyle=corner.sponsorColor||'#8a93b8';g.fillRect(0,h-16,w,16);
+   g.fillRect(0,0,w,10);
+   g.textAlign='center';g.fillStyle=corner.sponsorColor||'#8a93b8';
+   g.font='900 92px Arial,sans-serif';
+   g.fillText((corner.sponsorIcon||'⚔️')+' '+
+    String(corner.sponsor||'').toUpperCase(),w/2,h/2+6);
+   g.fillStyle='rgba(255,255,255,.75)';g.font='700 38px Arial,sans-serif';
+   g.fillText(String(corner.gym||'').toUpperCase(),w/2,h-34);
+   g.textAlign='left';};}
+ function loadCornerLogo(tex,corner,drawFn){
+  if(software||!tex||!corner.logoUrl)return;
+  try{var im=new Image();im.crossOrigin='anonymous';
+   im.onload=function(){try{
+     drawFn(tex._canvas.getContext('2d'),tex._canvas.width,
+            tex._canvas.height,im);
+     gl.bindTexture(gl.TEXTURE_2D,tex);
+     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,
+                   gl.UNSIGNED_BYTE,tex._canvas);
+     if((tex._canvas.width&(tex._canvas.width-1))===0)
+      gl.generateMipmap(gl.TEXTURE_2D);}catch(e){}};
+   im.src=corner.logoUrl;}catch(e){}}
+ var cornerTex=[0,1].map(function(i){
+  var draw=cornerDraw(CORNERS[i],i===0?'🔴 RED':'🔵 BLUE',DATA.names[i]);
+  var t=makeTex(1024,512,draw,hex(CORNERS[i].color||'#f5c542'));
+  loadCornerLogo(t,CORNERS[i],draw);return t;});
+ var sponsorTex=[0,1].map(function(i){
+  return makeTex(1024,192,sponsorDraw(CORNERS[i]),
+                 hex(CORNERS[i].sponsorColor||'#8a93b8'));});
  var screenTex=makeTex(512,512,function(g,w,h){
   g.fillStyle='#07070c';g.fillRect(0,0,w,h);
   g.strokeStyle='#f5c542';g.lineWidth=10;g.strokeRect(14,14,w-28,h-28);
@@ -7296,8 +7407,8 @@ function threeDBetaPage(user,t){
   for(var sp=0;sp<8;sp++){var sa=sp/8*Math.PI*2+Math.PI/8;
    var sx=Math.cos(sa)*trussR,sz=Math.sin(sa)*trussR;
    box(sx,trussY-0.25,sz,0.34,0.3,0.34,[0.08,0.08,0.11],-sa);
-   sphere([sx*0.96,trussY-0.42,sz*0.96],0.11,[1,0.95,0.8],0.7);
-   cylBetween([sx*0.96,trussY-0.45,sz*0.96],[sx*0.35,0,sz*0.35],0.16,1.5,[1,0.93,0.7],10,0.05);}
+   sphere([sx*0.96,trussY-0.42,sz*0.96],0.08,[0.85,0.8,0.65],0.7);
+   cylBetween([sx*0.96,trussY-0.45,sz*0.96],[sx*0.35,0,sz*0.35],0.12,1.0,[1,0.93,0.7],10,0.02);}
   /* jumbotron */
   box(0,6.1,0,2.5,1.7,2.5,[0.05,0.05,0.09],0);
   cylBetween([0,6.95,0],[0,trussY,0],0.05,0.05,[0.2,0.2,0.26],6);}
@@ -7333,7 +7444,8 @@ function threeDBetaPage(user,t){
      line([x0,y0,z0],[x1,y1,z1],[0.55,0.6,0.7],0.5);
      line([x0,y1,z0],[x1,y0,z1],[0.55,0.6,0.7],0.5);}}
    /* corner pads: red/blue corners + neutral */
-   var padCol=k===1?[0.78,0.06,0.18]:k===5?[0.08,0.28,0.78]:[0.09,0.09,0.13];
+   var padCol=k===1?hex(CORNERS[0].color||'#c8102e'):
+              k===5?hex(CORNERS[1].color||'#1450c8'):[0.09,0.09,0.13];
    var inward=norm([-v0[0],0,-v0[2]]);
    var pc=add([v0[0],0.95,v0[2]],scl(inward,0.09));
    box(pc[0],pc[1],pc[2],0.34,1.7,0.16,padCol,Math.atan2(v0[0],v0[2]));}
@@ -7344,11 +7456,28 @@ function threeDBetaPage(user,t){
   cylBetween([dm[0],0.05,dm[2]],[dm[0],1.8,dm[2]],0.035,0.035,[0.3,0.3,0.38],6);
   cylBetween([dn[0],0.05,dn[2]],[dn[0],1.8,dn[2]],0.035,0.035,[0.3,0.3,0.38],6);
   cylBetween([dm[0],1.8,dm[2]],[dn[0],1.8,dn[2]],0.035,0.035,[0.3,0.3,0.38],6);
-  /* apron sponsor banners (textured pass) */
-  bannerQuads.length=0;
+  /* apron sponsor boards: each corner's sponsor alternates
+     with the UVC board around the apron */
+  bannerQuads.length=0;bannerTexIdx.length=0;
   for(var bn=0;bn<8;bn++){var q0=octPoint(bn,R+0.86,-0.48),q1=octPoint(bn+1,R+0.86,-0.48),
     q2=octPoint(bn+1,R+0.86,-0.02),q3=octPoint(bn,R+0.86,-0.02);
-   bannerQuads.push([q0,q1,q2,q3]);}
+   bannerQuads.push([q0,q1,q2,q3]);
+   bannerTexIdx.push(bn%4===0?0:bn%4===2?1:-1);}
+  /* hanging team banners over each corner + vertical corner
+     banners on the red/blue posts, facing out */
+  cornerQuads.length=0;
+  for(var cb=0;cb<2;cb++){
+   var bx=cb===0?-5.7:5.7,bz=-3.4,bw=1.85,bh=0.82,by=3.75;
+   cornerQuads.push({side:cb,off:[0,0,-0.015],q:[
+    [bx-bw,by-bh,bz],[bx+bw,by-bh,bz],[bx+bw,by+bh,bz],[bx-bw,by+bh,bz]]});
+   var vk=cb===0?1:5,vp=octPoint(vk,R+0.22,0);
+   var out=norm([vp[0],0,vp[2]]),tan=[-out[2],0,out[0]];
+   var cc=[vp[0]+out[0]*0.05,1.05,vp[2]+out[2]*0.05];
+   cornerQuads.push({side:cb,off:scl(out,-0.015),q:[
+    add(add(cc,scl(tan,-0.85)),[0,-0.95,0]),
+    add(add(cc,scl(tan,0.85)),[0,-0.95,0]),
+    add(add(cc,scl(tan,0.85)),[0,0.95,0]),
+    add(add(cc,scl(tan,-0.85)),[0,0.95,0])]});}
   /* jumbotron faces */
   screenQuads.length=0;
   for(var sc=0;sc<4;sc++){var sa2=sc*Math.PI/2;
@@ -7357,7 +7486,7 @@ function threeDBetaPage(user,t){
    screenQuads.push([
     [ctr[0]-rx*1.1,5.35,ctr[2]-rz*1.1],[ctr[0]+rx*1.1,5.35,ctr[2]+rz*1.1],
     [ctr[0]+rx*1.1,6.85,ctr[2]+rz*1.1],[ctr[0]-rx*1.1,6.85,ctr[2]-rz*1.1]]);}}
- var matFan=[],bannerQuads=[],screenQuads=[];
+ var matFan=[],bannerQuads=[],bannerTexIdx=[],screenQuads=[],cornerQuads=[];
  /* ---------- fighters ---------- */
  function buildFighter(look,pose){
   /* pose: computed joint set in local space, facing +X */
@@ -7366,11 +7495,12 @@ function threeDBetaPage(user,t){
   var bulk=look.build==='Chunky'?1.28:look.build==='Slim'?0.82:1;
   var H=clamp((look.height||70)/70,0.86,1.14);
   var P=pose;
+  var FS=1.16; /* fighters read bigger in frame (Jay: lost in flare) */
   function T(p){ /* local -> world */
    var c=Math.cos(P.yaw),s=Math.sin(P.yaw);
-   return[P.x+p[0]*c+p[2]*s,p[1],P.z-p[0]*s+p[2]*c];}
-  function limb(a,b,r1,r2,col){cylBetween(T(a),T(b),r1*bulk,r2*bulk,col,10);}
-  function ball(p,r,col,sy){sphere(T(p),r,col,sy);}
+   return[P.x+(p[0]*c+p[2]*s)*FS,p[1]*FS,P.z+(-p[0]*s+p[2]*c)*FS];}
+  function limb(a,b,r1,r2,col){cylBetween(T(a),T(b),r1*bulk*FS,r2*bulk*FS,col,10);}
+  function ball(p,r,col,sy){sphere(T(p),r*FS,col,sy);}
   var hip=P.hip,sho=P.sho,head=P.head;
   /* legs: thigh + shin + foot, shorts over thigh top */
   for(var side=0;side<2;side++){
@@ -7386,7 +7516,7 @@ function threeDBetaPage(user,t){
   /* shorts: pelvis block + leg sleeves */
   var pelvisC=scl(add(hip[0],hip[1]),0.5);
   var shortsC=T(add(pelvisC,[0,0.02,0]));
-  box(shortsC[0],shortsC[1],shortsC[2],0.34*bulk,0.34,0.46*bulk,kit,-P.yaw);
+  box(shortsC[0],shortsC[1],shortsC[2],0.34*bulk*FS,0.34*FS,0.46*bulk*FS,kit,-P.yaw);
   for(side=0;side<2;side++){
    var mid=add(hip[side],scl(sub(P.knee[side],hip[side]),0.45));
    limb(add(hip[side],[0,0.06,0]),mid,0.135,0.115,kit);}
@@ -7399,7 +7529,7 @@ function threeDBetaPage(user,t){
   /* tattoo mark on chest when the fighter has one */
   if(look.tattoo&&look.tattoo!=='none'){
    var tp=T(add(chest,[0.17*bulk,0.05,0]));
-   box(tp[0],tp[1],tp[2],0.05,0.2,0.24,[0.08,0.08,0.12],-P.yaw);}
+   box(tp[0],tp[1],tp[2],0.05*FS,0.2*FS,0.24*FS,[0.08,0.08,0.12],-P.yaw);}
   /* arms: upper + forearm + glove */
   for(side=0;side<2;side++){
    var el=P.elbow[side],wr=P.wrist[side];
@@ -7417,7 +7547,7 @@ function threeDBetaPage(user,t){
   var hs=String(look.hairStyle||'short').toLowerCase();
   if(hs.indexOf('mohawk')>=0){
    var mc=T(add(head,[-0.01,0.17,0]));
-   box(mc[0],mc[1],mc[2],0.3,0.22,0.07,hair,-P.yaw);}
+   box(mc[0],mc[1],mc[2],0.3*FS,0.22*FS,0.07*FS,hair,-P.yaw);}
   else if(hs.indexOf('bald')<0&&hs.indexOf('buzz')<0){
    var long=hs.indexOf('long')>=0||hs.indexOf('dread')>=0||hs.indexOf('braid')>=0||hs.indexOf('ponytail')>=0;
    ball(add(head,[-0.035,0.055,0]),0.152,hair,long?1.35:1.12);
@@ -7426,131 +7556,349 @@ function threeDBetaPage(user,t){
     ball(add(head,[-0.01,0.12,0]),0.19,hair,1.05);}
   else if(hs.indexOf('buzz')>=0){
    ball(add(head,[-0.02,0.045,0]),0.148,hair,1.14);}}
+
+ /* ---------- fighter identity (Jay Dec 26: sharper, smoother,
+    archetype + attribute true). Style sets the stance/movement
+    vocabulary; the fighter's REAL 25 attributes scale timing,
+    commitment, defense and fatigue. Visual only — the sim stays
+    authority, no hidden gameplay advantage. ---------- */
+ var STYLE_PROF={
+  'Striking':{crouch:0.03,lean:0.06,guardY:0.05,guardW:0.9,bounce:0.8,
+   bounceRate:0.9,sway:0.7,slip:1.15,pressure:0.1,gap:-0.08,
+   stanceW:0.95,headFwd:0.03,label:'Knockout artist'},
+  'Kickboxing':{crouch:0.0,lean:0.02,guardY:0.07,guardW:1.0,bounce:1.15,
+   bounceRate:1.1,sway:0.9,slip:0.85,pressure:0.05,gap:0.1,
+   stanceW:1.1,headFwd:0,label:'Kickboxer'},
+  'Muay Thai':{crouch:-0.03,lean:0.0,guardY:0.13,guardW:0.8,bounce:0.55,
+   bounceRate:0.75,sway:0.55,slip:0.6,pressure:0.16,gap:-0.02,
+   stanceW:0.82,headFwd:0.01,label:'Muay Thai'},
+  'Clinch':{crouch:0.06,lean:0.1,guardY:0.02,guardW:1.1,bounce:0.6,
+   bounceRate:0.8,sway:0.8,slip:0.55,pressure:0.24,gap:-0.16,
+   stanceW:1.05,headFwd:0.06,label:'Clinch brawler'},
+  'Wrestling':{crouch:0.13,lean:0.12,guardY:-0.06,guardW:1.15,bounce:0.7,
+   bounceRate:0.95,sway:1.0,slip:0.7,pressure:0.2,gap:-0.1,
+   stanceW:1.2,headFwd:0.07,label:'Wrestler'},
+  'BJJ':{crouch:0.09,lean:0.08,guardY:-0.03,guardW:1.1,bounce:0.65,
+   bounceRate:0.85,sway:0.95,slip:0.8,pressure:0.06,gap:0.02,
+   stanceW:1.12,headFwd:0.04,label:'Submission specialist'},
+  'Sambo/Grappling':{crouch:0.1,lean:0.1,guardY:-0.02,guardW:1.12,
+   bounce:0.75,bounceRate:0.9,sway:0.9,slip:0.7,pressure:0.16,
+   gap:-0.06,stanceW:1.15,headFwd:0.05,label:'Sambo grappler'},
+  'Counter Fighting':{crouch:0.02,lean:-0.02,guardY:0.08,guardW:0.92,
+   bounce:1.0,bounceRate:1.05,sway:1.25,slip:1.4,pressure:-0.08,
+   gap:0.16,stanceW:0.98,headFwd:-0.02,label:'Counter striker'},
+  'Hybrid/Counter':{crouch:0.04,lean:0.04,guardY:0.05,guardW:1.0,
+   bounce:0.95,bounceRate:1.0,sway:1.0,slip:1.05,pressure:0.02,
+   gap:0.04,stanceW:1.0,headFwd:0.01,label:'Hybrid'}};
+ function profOf(side){
+  var look=DATA.looks[side]||{},at=look.attrs||{};
+  var base=STYLE_PROF[look.style]||STYLE_PROF['Hybrid/Counter'];
+  function av(names){var t=0;for(var i=0;i<names.length;i++)
+   t+=(typeof at[names[i]]==='number'?at[names[i]]:45);
+   return t/names.length;}
+  var n=function(v){return clamp((v-30)/55,0,1.25);}; /* 30->0, 85->1 */
+  var speed=n(av(['Explosiveness','Footwork','Combinations']));
+  var tech=n(av(['Punch Technique','Kick Technique','Counter Timing']));
+  var power=n(av(['Punch Power','Kick Power','Explosiveness']));
+  var foot=n(av(['Footwork','Energy Efficiency']));
+  var def=n(av(['Blocking','Head Movement','Counter Timing']));
+  var wrestle=n(av(['Takedowns','Top Control','Takedown Defense']));
+  var grapple=n(av(['Submissions','Ground Escapes','Top Control']));
+  var gas=n(av(['Endurance','Energy Efficiency','Recovery']));
+  var chin=n(av(['Head Resilience','Body Resilience','Leg Resilience']));
+  return{style:look.style||'Hybrid/Counter',label:base.label,
+   crouch:base.crouch,lean:base.lean,guardY:base.guardY,
+   guardW:base.guardW,bounce:base.bounce,bounceRate:base.bounceRate,
+   sway:base.sway,slip:base.slip,pressure:base.pressure,gap:base.gap,
+   stanceW:base.stanceW,headFwd:base.headFwd,
+   speed:speed,tech:tech,power:power,foot:foot,def:def,
+   wrestle:wrestle,grapple:grapple,gas:gas,chin:chin,
+   /* derived animation scales, all bounded and visual only */
+   strikeTempo:0.82+0.4*speed,        /* fast hands peak earlier */
+   commit:0.88+0.3*power,             /* power = deeper extension */
+   overshoot:0.03+0.07*power-0.035*tech, /* technique cleans it up */
+   recover:0.8+0.45*speed,            /* rechamber speed */
+   lateral:0.55+0.8*foot,             /* footwork travels more */
+   react:1.12-0.45*chin,              /* resilience shrugs shots off */
+   fatigueRate:1.15-0.75*gas};}       /* gas tank holds form late */
+ var PROFS=[profOf(0),profOf(1)];
+ function fatigueOf(side,ev,idx){
+  if(!ev||idx<0)return 0;
+  var round=ev.round||1,frac=events.length?idx/events.length:0;
+  return clamp(((round-1)/2*0.7+frac*0.5)*PROFS[side].fatigueRate,0,1);}
  function basePose(side,time,dist,opts){
   opts=opts||{};
   var dir=side===0?1:-1;
   var yaw=side===0?0:Math.PI;
-  var bounce=reduced?0:Math.abs(Math.sin(time*3.1+side*1.4))*0.035;
-  var sway=reduced?0:Math.sin(time*1.7+side*2.2)*0.05;
-  var crouch=opts.crouch||0;
+  var P=opts.prof||PROFS[side]||{};
+  var fat=opts.fatigue||0;
+  var bounce=reduced?0:Math.abs(Math.sin(time*3.1*(P.bounceRate||1)+
+   side*1.4))*0.035*(P.bounce==null?1:P.bounce)*(1-0.55*fat);
+  var sway=reduced?0:Math.sin(time*1.7+side*2.2)*0.05*
+   (P.sway==null?1:P.sway)*(P.lateral||1);
+  var crouch=(opts.crouch||0)+(P.crouch||0)+0.05*fat;
   var hipY=0.92-crouch+bounce;
   var x=dir*-dist/2+(opts.advance||0)*dir;
   var z=sway+(opts.lateral||0);
   var lead=opts.southpaw?1:0,rear=1-lead;
   var hip=[[0,hipY,0.13],[0,hipY,-0.13]];
   var knee=[[0.24,0.52-crouch*0.5,0.17],[-0.2,0.5-crouch*0.5,-0.2]];
-  var ankle=[[0.34,0.07,0.2],[-0.38,0.07,-0.24]];
+  var ankle=[[0.34,0.07,0.2*(P.stanceW||1)],[-0.38,0.07,-0.24*(P.stanceW||1)]];
+  knee[0][2]*=(P.stanceW||1);knee[1][2]*=(P.stanceW||1);
   if(lead===1){knee=[knee[1],knee[0]];ankle=[ankle[1],ankle[0]];
    knee[0][2]=-knee[0][2];knee[1][2]=-knee[1][2];
    ankle[0][2]=-ankle[0][2];ankle[1][2]=-ankle[1][2];}
-  var lean=0.10+(opts.lean||0);
+  var lean=0.10+(opts.lean||0)+(P.lean||0)+0.05*fat;
   var shoY=hipY+0.52;
+  var gw=P.guardW||1,gy=(P.guardY||0)-0.13*fat;
   var sho=[[lean,shoY,0.24],[lean-0.06,shoY,-0.24]];
-  var head=[lean+0.08,shoY+0.27,0];
-  var elbow=[[lean+0.16,shoY-0.34,0.3],[lean+0.1,shoY-0.34,-0.3]];
-  var wrist=[[lean+0.34,shoY+0.02,0.14],[lean+0.3,shoY+0.06,-0.13]];
+  var head=[lean+0.08+(P.headFwd||0),shoY+0.27-0.04*fat,0];
+  var elbow=[[lean+0.16,shoY-0.34+gy*0.6,0.3*gw],
+             [lean+0.1,shoY-0.34+gy*0.6,-0.3*gw]];
+  var wrist=[[lean+0.34,shoY+0.02+gy,0.14*gw],
+             [lean+0.3,shoY+0.06+gy,-0.13*gw]];
+  if(!reduced){ /* living guard: hands pump, head slips, lead foot taps */
+   var gb=Math.sin(time*4.4+side*2.1);
+   wrist[0][1]+=gb*0.028;wrist[1][1]-=gb*0.028;
+   wrist[0][0]+=Math.sin(time*2.2+side)*0.02;
+   elbow[0][1]+=gb*0.015;elbow[1][1]-=gb*0.015;
+   head[2]+=Math.sin(time*1.9+side*1.7)*0.035*(P.slip||1)*
+    (0.6+0.6*(P.def==null?0.5:P.def))*(1-0.4*fat);
+   ankle[lead][1]+=Math.max(0,Math.sin(time*3.4+side*2.6))*0.045;
+   hip[0][2]+=sway*0.25;hip[1][2]+=sway*0.25;}
   return{x:x,z:z,yaw:yaw,hip:hip,knee:knee,ankle:ankle,sho:sho,head:head,
    elbow:elbow,wrist:wrist,lean:lean,
    footDir:[[1,0,0.25],[0.4,0,-0.6]],lead:lead,rear:rear,hipY:hipY,shoY:shoY};}
- function applyAction(pose,action,prog,side){
-  /* prog 0..1 through the exchange; strike curve peaks mid-way */
-  var s=Math.sin(clamp(prog,0,1)*Math.PI);
-  var lead=pose.lead,rear=pose.rear;
-  if(action==='jab'){var w=pose.wrist[lead];
-   pose.wrist[lead]=[w[0]+0.62*s,w[1]+0.05*s,w[2]*0.4];
-   pose.elbow[lead]=[pose.elbow[lead][0]+0.3*s,pose.elbow[lead][1]+0.12*s,pose.elbow[lead][2]*0.7];
-   pose.lean+=0.05*s;}
-  else if(action==='cross'){var w2=pose.wrist[rear];
-   pose.wrist[rear]=[w2[0]+0.68*s,w2[1]+0.04*s,w2[2]*0.3];
-   pose.elbow[rear]=[pose.elbow[rear][0]+0.34*s,pose.elbow[rear][1]+0.14*s,pose.elbow[rear][2]*0.6];
-   pose.lean+=0.09*s;pose.head[0]+=0.05*s;}
-  else if(action==='hook'){var w3=pose.wrist[lead];
-   pose.wrist[lead]=[w3[0]+0.45*s,w3[1]+0.08*s,w3[2]*(1-1.6*s)];
-   pose.elbow[lead]=[pose.elbow[lead][0]+0.28*s,pose.elbow[lead][1]+0.22*s,pose.elbow[lead][2]];
-   pose.lean+=0.07*s;}
-  else if(action==='uppercut'){var w4=pose.wrist[rear];
-   pose.wrist[rear]=[w4[0]+0.4*s,w4[1]-0.25*s+0.55*s*s,w4[2]*0.4];
-   pose.lean+=0.06*s;}
-  else if(action==='elbow'){var w5=pose.wrist[lead];
-   pose.wrist[lead]=[w5[0]+0.3*s,w5[1]+0.12*s,w5[2]*0.2];
-   pose.elbow[lead]=[pose.elbow[lead][0]+0.55*s,pose.elbow[lead][1]+0.3*s,pose.elbow[lead][2]*0.5];
-   pose.lean+=0.1*s;}
-  else if(action==='kick'||action==='legkick'){
-   var leg=action==='kick'?rear:lead;
-   var h=action==='kick'?0.95:0.42;
-   pose.knee[leg]=[pose.knee[leg][0]+0.55*s,lerp(pose.knee[leg][1],h,s),pose.knee[leg][2]*0.6];
-   pose.ankle[leg]=[pose.ankle[leg][0]+0.95*s,lerp(pose.ankle[leg][1],h+0.08,s),pose.ankle[leg][2]*0.4];
-   pose.lean-=0.08*s;pose.wrist[rear][1]-=0.15*s;}
-  else if(action==='teep'){var leg2=lead;
-   pose.knee[leg2]=[pose.knee[leg2][0]+0.4*s,lerp(pose.knee[leg2][1],0.8,s),pose.knee[leg2][2]];
-   pose.ankle[leg2]=[pose.ankle[leg2][0]+0.85*s,lerp(pose.ankle[leg2][1],0.95,s),pose.ankle[leg2][2]*0.5];
-   pose.lean-=0.05*s;}
-  else if(action==='knee'){var leg3=rear;
-   pose.knee[leg3]=[pose.knee[leg3][0]+0.5*s,lerp(pose.knee[leg3][1],1.05,s),pose.knee[leg3][2]*0.5];
-   pose.ankle[leg3]=[pose.ankle[leg3][0]+0.25*s,lerp(pose.ankle[leg3][1],0.55,s),pose.ankle[leg3][2]*0.5];
-   pose.wrist[0][0]+=0.25*s;pose.wrist[1][0]+=0.25*s;pose.lean+=0.08*s;}
+ /* ---------- dynamic motion (Jay Dec 26: 3D must follow through
+    like V8). V8 loads, snaps, touches, rechambers with smootherstep
+    and blends poses exchange to exchange; the old 3D sine curve
+    was symmetric slow-in/slow-out, arm-only, and popped between
+    states. Curves: negative load, fast snap with overshoot,
+    settle, retract overshooting guard a hair before settling.
+    Reactions start at impact. Takedown/clinch/sub drive THROUGH
+    the end of the exchange into the next state. */
+ function smooth01(t){t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);}
+ function strikeCurve(prog,slow,P){
+  var tempo=P?P.strikeTempo:1,over=P?P.overshoot:0.07;
+  var loadEnd=(slow?0.24:0.17)/tempo,peak=(slow?0.56:0.44)/tempo;
+  peak=Math.min(peak,0.72);loadEnd=Math.min(loadEnd,peak*0.55);
+  if(prog<loadEnd)return -0.16*smooth01(prog/loadEnd);
+  if(prog<peak)return lerp(-0.16,1+over,
+   smooth01((prog-loadEnd)/(peak-loadEnd)));
+  if(prog<peak+0.09)return lerp(1+over,1,smooth01((prog-peak)/0.09));
+  var rec=P?P.recover:1;
+  var r=clamp((prog-peak-0.09)*rec/(1-peak-0.09),0,1);
+  return (1-smooth01(r))-0.035*Math.sin(r*Math.PI)*(1-r);}
+ function driveCurve(prog){
+  if(prog<0.2)return -0.14*smooth01(prog/0.2);
+  return lerp(-0.14,1,smooth01((prog-0.2)/0.42))+
+   0.12*smooth01((prog-0.62)/0.38);}
+ function reactCurve(prog){
+  if(prog<0.38)return 0;
+  var t=(prog-0.38)/0.62;
+  if(t<0.2)return smooth01(t/0.2);
+  return 1-0.82*smooth01((t-0.2)/0.8);}
+ function impactPulse(prog,peak){peak=peak||0.44;
+  if(prog<peak-0.05||prog>peak+0.36)return 0;
+  return Math.sin(clamp((prog-peak+0.05)/0.41,0,1)*Math.PI);}
+ function followCurve(prog){
+  return Math.sin(clamp((prog-0.3)/0.7,0,1)*Math.PI);}
+ function setArm(pose,arm,target,ext){
+  pose.wrist[arm]=target;
+  var sh=pose.sho[arm],bend=clamp(1-Math.abs(ext),0,1);
+  pose.elbow[arm]=[lerp(sh[0],target[0],0.46)-0.04,
+   lerp(sh[1],target[1],0.46)-0.2*bend-0.03,
+   lerp(sh[2],target[2],0.46)+(arm===0?1:-1)*0.13*bend];}
+ function setLeg(pose,leg,target,ext,lift){
+  pose.ankle[leg]=target;
+  var hp=pose.hip[leg],bend=clamp(1-Math.abs(ext),0,1);
+  pose.knee[leg]=[lerp(hp[0],target[0],0.5)+0.1+0.18*bend,
+   lerp(hp[1],target[1],0.5)+(lift||0)*bend,
+   lerp(hp[2],target[2],0.5)];}
+ function bodyDrive(pose,side,arm,ext,prog,step){
+  var dir=side===0?1:-1,f=followCurve(prog);
+  pose.x+=dir*((step==null?0.16:step)*Math.max(ext,0)+0.07*smooth01(prog));
+  pose.z+=(arm===pose.rear?-1:1)*0.05*f;
+  var dip=ext<0?ext*0.07:0.02*f;
+  pose.hip[0][1]+=dip;pose.hip[1][1]+=dip;
+  pose.sho[0][1]+=dip;pose.sho[1][1]+=dip;pose.head[1]+=dip;
+  if(arm!=null){
+   pose.sho[arm][0]+=0.15*ext;pose.sho[1-arm][0]-=0.11*ext;
+   pose.hip[arm][0]+=0.08*f;pose.hip[1-arm][0]-=0.06*f;
+   pose.head[0]+=0.05*f;pose.lean+=0.06*f;
+   pose.wrist[1-arm][0]-=0.09*f;pose.wrist[1-arm][1]-=0.05*f;}}
+ function applyAction(pose,action,prog,side,P,reactScale){
+  prog=clamp(prog,0,1);
+  var lead=pose.lead,rear=pose.rear,dir=side===0?1:-1;
+  var e,f=followCurve(prog);
+  if(action==='combo'){
+   /* overlapping shots: jab retracts while the cross snaps,
+      cross rechambers while the hook follows through */
+   var seq=['jab','cross','hook'],starts=[0,0.3,0.6];
+   for(var ci=0;ci<3;ci++)if(prog>=starts[ci])
+    pose=applyAction(pose,seq[ci],clamp((prog-starts[ci])/0.4,0,1),side,P);
+   return pose;}
+  if(action==='jab'){e=strikeCurve(prog,false,P)*(P?P.commit:1);var w=pose.wrist[lead];
+   bodyDrive(pose,side,lead,e,prog,0.13);
+   setArm(pose,lead,[w[0]+0.66*e,w[1]+0.06*e,w[2]*(1-0.65*Math.max(e,0))],e);}
+  else if(action==='cross'||action==='overhand'){
+   e=strikeCurve(prog,action==='overhand',P)*(P?P.commit:1);var w2=pose.wrist[rear];
+   bodyDrive(pose,side,rear,e,prog,0.2);
+   var arc=action==='overhand'?0.22*Math.sin(prog*Math.PI):0;
+   setArm(pose,rear,[w2[0]+0.72*e,w2[1]+0.05*e+arc,w2[2]*(1-0.75*Math.max(e,0))],e);
+   pose.head[0]+=0.04*f;}
+  else if(action==='hook'){e=strikeCurve(prog,false,P)*(P?P.commit:1);var w3=pose.wrist[lead];
+   bodyDrive(pose,side,lead,e,prog,0.15);
+   setArm(pose,lead,[w3[0]+0.5*e,w3[1]+0.09*e,
+    w3[2]*(1-1.9*Math.max(e,0))-0.1*f],e);}
+  else if(action==='uppercut'){e=strikeCurve(prog,false,P)*(P?P.commit:1);var w4=pose.wrist[rear];
+   bodyDrive(pose,side,rear,e,prog,0.14);
+   var dip2=prog<0.44?-0.3*Math.sin(clamp(prog/0.3,0,1)*Math.PI*0.5):0;
+   setArm(pose,rear,[w4[0]+0.44*e,w4[1]+dip2+0.62*Math.max(e,0),w4[2]*0.4],e);}
+  else if(action==='elbow'){e=strikeCurve(prog,false,P)*(P?P.commit:1);
+   bodyDrive(pose,side,lead,e,prog,0.17);
+   pose.elbow[lead]=[pose.elbow[lead][0]+0.6*e,
+    pose.elbow[lead][1]+0.34*e,pose.elbow[lead][2]*(1-0.6*Math.max(e,0))];
+   pose.wrist[lead]=[pose.wrist[lead][0]+0.34*e,
+    pose.wrist[lead][1]+0.14*e,pose.wrist[lead][2]*(1-0.85*Math.max(e,0))];}
+  else if(action==='kick'||action==='legkick'||action==='headkick'||
+          action==='bodykick'){
+   e=strikeCurve(prog,true,P)*(P?P.commit:1);
+   var leg=action==='legkick'?lead:rear;
+   var h=action==='headkick'?1.52:action==='bodykick'?1.08:
+         action==='kick'?0.98:0.4;
+   bodyDrive(pose,side,leg,e,prog,0.1);
+   pose.z+=(leg===rear?1:-1)*0.09*f;
+   var a0=pose.ankle[leg];
+   setLeg(pose,leg,[a0[0]+1.0*e,lerp(a0[1],h,clamp(e,0,1))+
+    0.1*Math.sin(prog*Math.PI),a0[2]*(1-0.6*Math.max(e,0))],e,0.22);
+   pose.lean-=0.1*f;pose.wrist[rear][1]-=0.16*f;
+   pose.sho[leg][0]-=0.1*f;pose.sho[1-leg][0]+=0.08*f;}
+  else if(action==='teep'){e=strikeCurve(prog,false,P)*(P?P.commit:1);
+   bodyDrive(pose,side,lead,e,prog,0.08);pose.lean-=0.07*f;
+   var a1=pose.ankle[lead];
+   setLeg(pose,lead,[a1[0]+0.9*e,lerp(a1[1],0.95,clamp(e,0,1)),a1[2]*0.5],e,0.18);}
+  else if(action==='knee'||action==='flyingknee'){
+   e=strikeCurve(prog,action==='flyingknee',P)*(P?P.commit:1);
+   bodyDrive(pose,side,rear,e,prog,action==='flyingknee'?0.42:0.18);
+   if(action==='flyingknee'){var air=Math.sin(prog*Math.PI);
+    pose.hip[0][1]+=0.3*air;pose.hip[1][1]+=0.3*air;
+    pose.sho[0][1]+=0.3*air;pose.sho[1][1]+=0.3*air;pose.head[1]+=0.3*air;}
+   var a2=pose.ankle[rear],k0=pose.knee[rear];
+   pose.knee[rear]=[k0[0]+0.55*e,lerp(k0[1],1.08,clamp(e,0,1)),k0[2]*0.5];
+   pose.ankle[rear]=[a2[0]+0.28*e,lerp(a2[1],0.5,clamp(e,0,1)),a2[2]*0.5];
+   pose.wrist[0][0]+=0.28*e;pose.wrist[1][0]+=0.28*e;pose.lean+=0.09*f;}
   else if(action==='takedown'){
-   pose.hip[0][1]-=0.34*s;pose.hip[1][1]-=0.34*s;
-   pose.sho[0][1]-=0.4*s;pose.sho[1][1]-=0.4*s;
-   pose.head[1]-=0.42*s;pose.head[0]+=0.35*s;
-   pose.wrist[0]=[pose.wrist[0][0]+0.55*s,0.55,0.28];
-   pose.wrist[1]=[pose.wrist[1][0]+0.55*s,0.55,-0.28];
-   pose.knee[lead][0]+=0.3*s;pose.ankle[rear][0]-=0.25*s;pose.lean+=0.22*s;}
+   e=driveCurve(prog)*(0.85+0.35*(P?P.wrestle:0.5));
+   pose.x+=dir*(0.42*Math.max(e,0));
+   pose.hip[0][1]-=0.36*Math.max(e,0);pose.hip[1][1]-=0.36*Math.max(e,0);
+   pose.sho[0][1]-=0.42*Math.max(e,0);pose.sho[1][1]-=0.42*Math.max(e,0);
+   pose.head[1]-=0.44*Math.max(e,0);pose.head[0]+=0.38*Math.max(e,0);
+   setArm(pose,0,[pose.wrist[0][0]+0.6*e,lerp(pose.wrist[0][1],0.52,clamp(e,0,1)),0.3],e);
+   setArm(pose,1,[pose.wrist[1][0]+0.6*e,lerp(pose.wrist[1][1],0.52,clamp(e,0,1)),-0.3],e);
+   pose.knee[lead][0]+=0.34*e;pose.ankle[rear][0]-=0.3*e;
+   pose.ankle[lead][0]+=0.22*e;pose.lean+=0.24*Math.max(e,0);}
   else if(action==='sprawl'){
-   pose.hip[0][1]-=0.2*s;pose.hip[1][1]-=0.2*s;
-   pose.ankle[0][0]-=0.45*s;pose.ankle[1][0]-=0.45*s;
-   pose.wrist[0]=[pose.wrist[0][0]+0.3*s,0.7,0.2];
-   pose.wrist[1]=[pose.wrist[1][0]+0.3*s,0.7,-0.2];pose.lean+=0.15*s;}
+   e=(prog<0.3?0:driveCurve((prog-0.3)/0.7))*
+    (0.85+0.35*(P?Math.max(P.wrestle,P.def):0.5));
+   pose.x-=dir*0.18*Math.max(e,0);
+   pose.hip[0][1]-=0.22*Math.max(e,0);pose.hip[1][1]-=0.22*Math.max(e,0);
+   pose.ankle[0][0]-=0.5*Math.max(e,0);pose.ankle[1][0]-=0.5*Math.max(e,0);
+   pose.knee[0][1]-=0.18*Math.max(e,0);pose.knee[1][1]-=0.18*Math.max(e,0);
+   setArm(pose,0,[pose.wrist[0][0]+0.34*e,lerp(pose.wrist[0][1],0.68,clamp(e,0,1)),0.2],e);
+   setArm(pose,1,[pose.wrist[1][0]+0.34*e,lerp(pose.wrist[1][1],0.68,clamp(e,0,1)),-0.2],e);
+   pose.lean+=0.16*Math.max(e,0);}
   else if(action==='clinch'){
-   pose.wrist[0]=[0.62,pose.shoY+0.12,0.12];
-   pose.wrist[1]=[0.62,pose.shoY+0.12,-0.12];
-   pose.elbow[0]=[0.4,pose.shoY-0.25,0.3];
-   pose.elbow[1]=[0.4,pose.shoY-0.25,-0.3];pose.lean+=0.06;}
-  else if(action==='block'){
-   pose.wrist[0]=[pose.head[0]+0.18,pose.head[1]+0.05,0.1];
-   pose.wrist[1]=[pose.head[0]+0.18,pose.head[1]+0.05,-0.1];
-   pose.head[0]-=0.07*s;}
-  else if(action==='hurt'){pose.head[0]-=0.16*s;pose.head[1]-=0.06*s;
-   pose.wrist[0][1]-=0.18*s;pose.wrist[1][1]-=0.18*s;pose.lean-=0.08*s;}
+   var sq=smooth01(prog/0.3),pump=reduced?0:Math.sin(prog*Math.PI*3+side*2)*(0.7+0.6*(P?P.grapple:0.5));
+   pose.x+=dir*0.06*sq;pose.z+=pump*0.03;
+   setArm(pose,0,[lerp(pose.wrist[0][0],0.64,sq),pose.shoY+0.14-0.05*pump,0.12],sq);
+   setArm(pose,1,[lerp(pose.wrist[1][0],0.64,sq),pose.shoY+0.14+0.05*pump,-0.12],sq);
+   pose.head[0]+=0.1*sq;pose.head[1]-=0.07*sq+0.02*pump;
+   pose.lean+=0.08*sq;
+   var kl=Math.max(0,pump)*0.5*sq;
+   pose.knee[rear][0]+=0.3*kl;pose.knee[rear][1]+=0.42*kl;
+   pose.ankle[rear][1]+=0.2*kl;}
+  else if(action==='block'){e=reactCurve(prog)*
+   clamp((reactScale||1)*(0.8+0.4*(P?P.def:0.5)),0.5,1.5);
+   pose.x-=dir*0.1*e;
+   setArm(pose,0,[lerp(pose.wrist[0][0],pose.head[0]+0.2,e),
+    lerp(pose.wrist[0][1],pose.head[1]+0.06,e),0.1],e);
+   setArm(pose,1,[lerp(pose.wrist[1][0],pose.head[0]+0.2,e),
+    lerp(pose.wrist[1][1],pose.head[1]+0.06,e),-0.1],e);
+   pose.head[0]-=0.08*e;pose.lean-=0.05*e;}
+  else if(action==='hurt'){e=reactCurve(prog)*
+   clamp((reactScale||1)*(P?P.react:1),0.45,1.6);
+   pose.x-=dir*0.24*e;pose.z+=0.1*e*(side===0?1:-1);
+   pose.head[0]-=0.2*e;pose.head[1]-=0.07*e;pose.head[2]+=0.08*e;
+   pose.sho[0][0]-=0.12*e;pose.sho[1][0]-=0.12*e;
+   pose.wrist[0][1]-=0.22*e;pose.wrist[1][1]-=0.22*e;
+   pose.wrist[0][0]-=0.1*e;pose.wrist[1][0]-=0.1*e;
+   pose.lean-=0.12*e;
+   pose.hip[0][1]-=0.05*e;pose.hip[1][1]-=0.05*e;}
   else if(action==='celebrate'){
-   pose.wrist[0]=[0.15,pose.shoY+0.85,0.3];
-   pose.wrist[1]=[0.15,pose.shoY+0.85,-0.3];
-   pose.elbow[0]=[0.1,pose.shoY+0.45,0.34];
-   pose.elbow[1]=[0.1,pose.shoY+0.45,-0.34];}
+   var up=smooth01(prog/0.35),hop=reduced?0:
+    Math.abs(Math.sin(prog*Math.PI*2.5))*0.09*up;
+   pose.hip[0][1]+=hop;pose.hip[1][1]+=hop;
+   pose.sho[0][1]+=hop;pose.sho[1][1]+=hop;pose.head[1]+=hop;
+   setArm(pose,0,[lerp(pose.wrist[0][0],0.15,up),
+    lerp(pose.wrist[0][1],pose.shoY+0.88+hop,up),0.3],up);
+   setArm(pose,1,[lerp(pose.wrist[1][0],0.15,up),
+    lerp(pose.wrist[1][1],pose.shoY+0.88+hop,up),-0.3],up);
+   pose.head[1]+=0.05*up;}
   return pose;}
- function groundPose(side,top,action,prog,time){
+ function groundPose(side,top,action,prog,time,P){
   var dir=side===0?1:-1,yaw=side===0?0:Math.PI;
-  var s=Math.sin(clamp(prog,0,1)*Math.PI);
+  prog=clamp(prog,0,1);
   if(top){
-   /* kneeling over opponent, posture up, ground strikes / sub grip */
-   var strike=action==='groundstrike'?s:0;
-   return{x:-dir*0.15,z:0,yaw:yaw,
-    hip:[[0.05,0.62,0.16],[0.05,0.62,-0.16]],
+   var cyc=prog*3,arm=Math.min(1,Math.floor(cyc)%2);
+   var e=action==='groundstrike'?strikeCurve(cyc-Math.floor(cyc),false,P)*(P?P.commit:1):0;
+   var sq=action==='sub'?(smooth01(prog/0.4)+
+     0.12*Math.sin(prog*Math.PI*4)*smooth01(prog/0.4))*
+     (0.8+0.45*(P?P.grapple:0.5)):0;
+   var bob=reduced?0:Math.sin(time*2.6+side)*0.02;
+   var p={x:-dir*0.15,z:0,yaw:yaw,
+    hip:[[0.05,0.62+bob,0.16],[0.05,0.62+bob,-0.16]],
     knee:[[0.35,0.1,0.3],[-0.25,0.12,-0.3]],
     ankle:[[0.05,0.06,0.42],[-0.6,0.06,-0.35]],
-    sho:[[0.28,1.12,0.24],[0.22,1.12,-0.24]],
-    head:[0.38,1.38,0],
+    sho:[[0.28,1.12+bob,0.24],[0.22,1.12+bob,-0.24]],
+    head:[0.38,1.38+bob,0],
     elbow:[[0.45,0.85,0.32],[0.4,0.85,-0.32]],
-    wrist:[[0.62+0.25*strike,0.55-0.2*strike,0.14],[0.58,0.5,-0.14]],
-    lean:0.28,footDir:[[0,0,1],[-1,0,0]],lead:0,rear:1,hipY:0.62,shoY:1.12};}
-  /* bottom: on back, guard legs up, frames with arms */
-  return{x:dir*0.35,z:0,yaw:yaw,
-   hip:[[-0.35,0.22,0.15],[-0.35,0.22,-0.15]],
-   knee:[[0.25,0.75,0.34],[0.25,0.75,-0.34]],
-   ankle:[[0.55,0.95,0.2],[0.55,0.95,-0.2]],
-   sho:[[-0.75,0.3,0.24],[-0.75,0.3,-0.24]],
-   head:[-0.95,0.32,0],
+    wrist:[[0.62,0.55,0.14],[0.58,0.5,-0.14]],
+    lean:0.28,footDir:[[0,0,1],[-1,0,0]],lead:0,rear:1,hipY:0.62,shoY:1.12};
+   if(action==='groundstrike'){
+    var w=p.wrist[arm],lp=cyc-Math.floor(cyc);
+    p.sho[arm][0]+=0.12*e;p.sho[1-arm][0]-=0.08*e;
+    p.lean+=0.08*followCurve(lp);
+    setArm(p,arm,[w[0]+0.3*e,w[1]+0.34*Math.sin(lp*Math.PI)-0.24*Math.max(e,0),w[2]*0.6],e);}
+   if(action==='sub'){
+    p.wrist[0]=[0.55,0.42,0.08];p.wrist[1]=[0.55,0.42,-0.08];
+    p.elbow[0]=[0.3,0.62,0.3];p.elbow[1]=[0.3,0.62,-0.3];
+    p.head[0]+=0.12*sq;p.head[1]-=0.1*sq;p.lean+=0.14*sq;
+    p.hip[0][1]-=0.06*sq;p.hip[1][1]-=0.06*sq;}
+   return p;}
+  var buck=action==='escape'?Math.sin(prog*Math.PI)*(0.75+0.5*(P?P.grapple:0.5)):0;
+  var push=action==='sub'?reactCurve(prog):0.4+0.3*Math.sin(prog*Math.PI*2);
+  var legPump=reduced?0:Math.sin(time*3.1+side*2)*0.05;
+  return{x:dir*(0.35-0.18*buck),z:0.12*buck,yaw:yaw,
+   hip:[[-0.35,0.22+0.16*buck,0.15],[-0.35,0.22+0.16*buck,-0.15]],
+   knee:[[0.25,0.75+legPump,0.34],[0.25,0.75-legPump,-0.34]],
+   ankle:[[0.55,0.95-legPump,0.2],[0.55,0.95+legPump,-0.2]],
+   sho:[[-0.75,0.3+0.1*buck,0.24],[-0.75,0.3+0.1*buck,-0.24]],
+   head:[-0.95,0.32+0.08*buck,0.06*buck],
    elbow:[[-0.45,0.45,0.34],[-0.45,0.45,-0.34]],
-   wrist:[[-0.15,0.72,0.16],[-0.15,0.72,-0.16]],
+   wrist:[[-0.15+0.22*push,0.72+0.1*push,0.16],
+          [-0.15+0.22*push,0.72+0.1*push,-0.16]],
    lean:-0.4,footDir:[[1,0,0],[1,0,0]],lead:0,rear:1,hipY:0.22,shoY:0.3};}
- function downPose(side){
+ function downPose(side,prog){
   var dir=side===0?1:-1,yaw=side===0?0:Math.PI;
+  var settle=reduced?0:Math.sin(clamp(prog||0,0,1)*Math.PI*2)*0.03*
+   (1-clamp(prog||0,0,1));
   return{x:dir*0.5,z:0.2,yaw:yaw,
-   hip:[[-0.3,0.18,0.14],[-0.3,0.18,-0.14]],
+   hip:[[-0.3,0.18+settle,0.14],[-0.3,0.18+settle,-0.14]],
    knee:[[0.25,0.14,0.3],[0.3,0.12,-0.28]],
    ankle:[[0.75,0.08,0.36],[0.8,0.08,-0.3]],
-   sho:[[-0.72,0.24,0.24],[-0.72,0.24,-0.24]],
-   head:[-0.92,0.26,0],
+   sho:[[-0.72,0.24+settle,0.24],[-0.72,0.24+settle,-0.24]],
+   head:[-0.92,0.26+settle,0],
    elbow:[[-0.5,0.3,0.4],[-0.5,0.3,-0.4]],
    wrist:[[-0.2,0.18,0.5],[-0.2,0.18,-0.5]],
    lean:-0.4,footDir:[[1,0,0],[1,0,0]],lead:0,rear:1,hipY:0.18,shoY:0.24};}
@@ -7576,7 +7924,12 @@ function threeDBetaPage(user,t){
   else if(kind==='escape'){act='idle';react='idle';}
   else if(kind==='defense'){act='jab';react='block';}
   else if(kind==='control'){act='clinch';react='clinch';}
-  else if(/kick|teep|calf|question-mark/.test(text))act=/teep/.test(text)?'teep':(/calf|leg kick/.test(text)?'legkick':'kick');
+  else if(/combination|one-two|one two|flurry|jab-cross|jab, cross|double jab|three-piece/.test(text))act='combo';
+  else if(/flying knee/.test(text))act='flyingknee';
+  else if(/head kick|question-mark/.test(text))act='headkick';
+  else if(/body kick|liver kick/.test(text))act='bodykick';
+  else if(/overhand/.test(text))act='overhand';
+  else if(/kick|teep|calf/.test(text))act=/teep/.test(text)?'teep':(/calf|leg kick/.test(text)?'legkick':'kick');
   else if(/knee/.test(text))act='knee';
   else if(/elbow/.test(text))act='elbow';
   else if(/uppercut/.test(text))act='uppercut';
@@ -7588,7 +7941,57 @@ function threeDBetaPage(user,t){
   if((kind==='power'||kind==='counter')&&react==='idle')react='hurt';
   if(kind==='strike'&&react==='idle')react='block';
   return{side:side,act:act,react:react,state:ev.state||'distance'};}
+ /* Pose for one exchange + V8-style blending between exchanges */
+ function poseFor(side,ev,evIdx,prog,time){
+  var map=ev?actionFor(ev,evIdx):{side:null,act:'idle',react:'idle',state:'distance'};
+  var state=map.state;
+  var P=PROFS[side],opp=PROFS[1-side];
+  var gap=state==='clinch'||state==='cage'?1.05:state==='pocket'?1.7:
+   2.5+P.gap+opp.gap-P.pressure-opp.pressure;
+  var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+  var isActor=map.side===side,isReact=map.side!==null&&map.side!==side;
+  var action=isActor?map.act:isReact?map.react:'idle';
+  if(action==='down'||(ev&&ev.kind==='finish'&&isReact))
+   return downPose(side,prog);
+  if(ground){
+   var topSide=map.side!==null?map.side:0;
+   var gAct=action==='sub'?'sub':ev&&ev.kind==='escape'?'escape':'groundstrike';
+   return groundPose(side,side===topSide,gAct,prog,time,P);}
+  var p=basePose(side,time,gap,{crouch:action==='takedown'?0.1:0,
+   prof:P,fatigue:fatigueOf(side,ev,evIdx),
+   advance:P.pressure*(state==='distance'?1:0.4),
+   lateral:evIdx>=0?Math.sin(evIdx*1.7+side*3.1)*0.22*P.lateral:0,
+   southpaw:/counter/i.test(DATA.looks[side].style||'')||
+    (/hybrid/i.test(DATA.looks[side].style||'')&&evIdx>=0&&
+     Math.floor(evIdx/4)%2===1)});
+  var reactScale=0.75+0.55*opp.power;
+  if(state==='clinch'||state==='cage')
+   p=applyAction(p,'clinch',prog,side,P,reactScale);
+  else if(action!=='idle'&&action!=='sub')
+   p=applyAction(p,action,prog,side,P,reactScale);
+  return p;}
+ function blendPose3(a,b,t){
+  if(!a||t>=1)return b;
+  t=smooth01(t);
+  var p=JSON.parse(JSON.stringify(b));
+  ['x','z','lean','hipY','shoY'].forEach(function(k){
+   p[k]=lerp(a[k]||0,b[k]||0,t);});
+  var dy=b.yaw-a.yaw;
+  while(dy>Math.PI)dy-=Math.PI*2;
+  while(dy<-Math.PI)dy+=Math.PI*2;
+  p.yaw=a.yaw+dy*t;
+  ['hip','knee','ankle','sho','elbow','wrist','footDir'].forEach(function(k){
+   for(var i=0;i<2;i++)for(var j=0;j<3;j++)
+    p[k][i][j]=lerp(a[k][i][j],b[k][i][j],t);});
+  for(var j2=0;j2<3;j2++)p.head[j2]=lerp(a.head[j2],b.head[j2],t);
+  return p;}
+ function exchangeDur(ev){
+  if(!ev)return 2;
+  return {finish:3.2,knockdown:2.2,wobble:2,sub:2.6,takedown:2.3,
+   escape:2,control:2.6,clinch:2.4,round:1.9,reset:1.9,power:1.85,
+   counter:1.75,strike:1.65,defense:1.7}[ev.kind]||1.9;}
  /* ---------- playback + camera ---------- */
+
  var idx=-1,playing=false,prog=0,lastTs=0;
  var caption=document.getElementById('d3Caption');
  var clockEl=document.getElementById('d3Clock');
@@ -7609,10 +8012,10 @@ function threeDBetaPage(user,t){
  document.getElementById('d3Next').onclick=function(){setPlaying(false);showEvent(idx+1);};
  document.getElementById('d3Prev').onclick=function(){setPlaying(false);showEvent(idx-1);};
  document.getElementById('d3Restart').onclick=function(){showEvent(-1);setPlaying(true);};
- var camMode='broadcast',yaw=0.5,pitch=0.42,dist=10.5;
- var camPresets={broadcast:{yaw:0.5,pitch:0.34,dist:9.5},
-  wide:{yaw:0.9,pitch:0.55,dist:17},close:{yaw:0.25,pitch:0.22,dist:6.2},
-  top:{yaw:0.5,pitch:1.25,dist:12},orbit:{yaw:0.5,pitch:0.4,dist:11}};
+ var camMode='broadcast',yaw=0.5,pitch=0.30,dist=7.6;
+ var camPresets={broadcast:{yaw:0.5,pitch:0.30,dist:7.6},
+  wide:{yaw:0.9,pitch:0.55,dist:17},close:{yaw:0.25,pitch:0.2,dist:5.6},
+  top:{yaw:0.5,pitch:1.25,dist:12},orbit:{yaw:0.5,pitch:0.38,dist:9.5}};
  Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'),function(b){
   b.onclick=function(){camMode=b.getAttribute('data-cam');
    var p=camPresets[camMode];yaw=p.yaw;pitch=p.pitch;dist=p.dist;
@@ -7643,11 +8046,12 @@ function threeDBetaPage(user,t){
   if(!software&&enableSoftware())attachPointer(cv);});
  function resize(){
   var q=document.getElementById('d3Quality').value;
-  var dpr=software?1:q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,2):
-   Math.min(window.devicePixelRatio||1,window.innerWidth<700?1.5:2);
+  var dpr=software?Math.min(window.devicePixelRatio||1,1.25):
+   q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,2.5):
+   Math.min(window.devicePixelRatio||1,2);
   var w=cv.clientWidth||960,h=cv.clientHeight||600;
   var nw=Math.round(w*dpr),nh=Math.round(h*dpr);
-  if(software&&nw>760){nh=Math.round(nh*760/nw);nw=760;}
+  if(software&&nw>960){nh=Math.round(nh*960/nw);nw=960;}
   if(cv.width!==nw||cv.height!==nh){cv.width=nw;cv.height=nh;}
   if(gl)gl.viewport(0,0,cv.width,cv.height);return q;}
  /* ---------- render ---------- */
@@ -7697,6 +8101,26 @@ function threeDBetaPage(user,t){
    ctx2.strokeStyle='rgba('+Math.round(ln.col[0]*255)+','+
     Math.round(ln.col[1]*255)+','+Math.round(ln.col[2]*255)+','+ln.alpha+')';
    ctx2.beginPath();ctx2.moveTo(pa[0],pa[1]);ctx2.lineTo(pb[0],pb[1]);ctx2.stroke();}
+  /* corner team/sponsor labels (software has no textures) */
+  for(var cbi=0;cbi<2;cbi++){
+   var bp=project([cbi===0?-5.7:5.7,3.75,-3.4]);
+   if(bp&&bp[2]<22&&bp[0]>-80&&bp[0]<W+80&&bp[1]>0&&bp[1]<H){
+    var cw2=clamp(W*3.4/bp[2],90,300),ch2=cw2*0.44;
+    ctx2.save();
+    ctx2.fillStyle='rgba(8,10,22,.92)';
+    ctx2.strokeStyle=CORNERS[cbi].color||'#f5c542';ctx2.lineWidth=2;
+    ctx2.beginPath();ctx2.rect(bp[0]-cw2/2,bp[1]-ch2/2,cw2,ch2);
+    ctx2.fill();ctx2.stroke();
+    ctx2.textAlign='center';ctx2.textBaseline='middle';
+    ctx2.fillStyle='#fff';
+    ctx2.font='900 '+clamp(cw2*0.11,11,30)+'px Arial,sans-serif';
+    ctx2.fillText((CORNERS[cbi].logo||'🏟️')+' '+
+      String(CORNERS[cbi].gym||'').toUpperCase(),bp[0],bp[1]-ch2*0.18,cw2-12);
+    ctx2.fillStyle=CORNERS[cbi].sponsorColor||'#8a93b8';
+    ctx2.font='800 '+clamp(cw2*0.085,10,24)+'px Arial,sans-serif';
+    ctx2.fillText((CORNERS[cbi].sponsorIcon||'⚔️')+' '+
+      String(CORNERS[cbi].sponsor||'').toUpperCase(),bp[0],bp[1]+ch2*0.22,cw2-12);
+    ctx2.restore();}}
   /* mat branding: projected center mark */
   var ctr=project([0,0.03,0]);
   if(ctr&&ctr[2]<16){
@@ -7708,12 +8132,11 @@ function threeDBetaPage(user,t){
    ctx2.fillText('UVC',ctr[0],ctr[1]);
    ctx2.restore();}
   softTris=[];softLines=[];}
- function drawBatch(arr,mode,useTex,tex,mvp,eye){
+ function drawBatch(arr,mode,useTex,tex,mvp,eye,solidCol){
   if(!arr.length)return;
   if(software){
    /* textured passes become branded solids in software mode */
-   var solid=useTex?(tex===matTex?[0.14,0.15,0.20]:
-                     tex===bannerTex?[0.05,0.05,0.10]:[0.04,0.04,0.08]):null;
+   var solid=useTex?(solidCol||(tex&&tex._solid)||[0.05,0.05,0.10]):null;
    if(mode===1){ /* LINES sentinel; gl may be null in software mode */
     for(var li=0;li+24<=arr.length;li+=24){
      softLines.push({p:[[arr[li],arr[li+1],arr[li+2]],
@@ -7741,7 +8164,8 @@ function threeDBetaPage(user,t){
   if(useTex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
    gl.uniform1i(U.tex,0);}
   gl.drawArrays(mode===1?gl.LINES:gl.TRIANGLES,0,arr.length/12);}
- var frameFailed=false;
+ var frameFailed=false,hitstopUntil=0,hitstopFor=-1;
+ var camYawS=null,camPitchS=null,camDistS=null;
  function frame(ts){
   requestAnimationFrame(frame);
   try{frameBody(ts);}catch(e){
@@ -7753,7 +8177,12 @@ function threeDBetaPage(user,t){
   var time=ts/1000;
   var quality=resize();
   if(playing){var speed=parseFloat(document.getElementById('d3Speed').value)||1;
-   prog+=dt*speed/2.3;
+   var curEv=idx>=0?events[idx]:null;
+   if(curEv&&!reduced&&hitstopFor!==idx&&prog>=0.44&&
+      ['power','counter','knockdown','wobble','finish'].indexOf(curEv.kind)>=0){
+    hitstopFor=idx;hitstopUntil=ts+95;}
+   var slowmo=ts<hitstopUntil?0.22:1;
+   prog+=dt*speed*slowmo/exchangeDur(curEv);
    if(prog>=1){if(idx<events.length-1)showEvent(idx+1);
     else{prog=1;setPlaying(false);}}}
   if(camMode==='orbit'&&!reduced)yaw+=dt*0.25;
@@ -7765,46 +8194,73 @@ function threeDBetaPage(user,t){
           state==='pocket'?1.7:2.5;
   var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
   var poses=[];
+  var prevEv=idx>0?events[idx-1]:null;
+  var prevState=prevEv?(prevEv.state||'distance'):'distance';
+  var bigShift=['top','mount','back','guard','scramble','clinch','cage']
+   .indexOf(state)>=0||['top','mount','back','guard','scramble','clinch','cage']
+   .indexOf(prevState)>=0||(ev&&(ev.kind==='finish'||ev.kind==='knockdown'));
+  var blendT=idx<0?1:clamp(prog/(bigShift?0.52:0.3),0,1);
   for(var side=0;side<2;side++){
-   var isActor=map.side===side,isReact=map.side!==null&&map.side!==side;
-   var action=isActor?map.act:isReact?map.react:'idle';
-   var p;
-   if(action==='down'||(ev&&ev.kind==='finish'&&isReact))p=downPose(side);
-   else if(ground){
-    var topSide=map.side!==null?map.side:0;
-    p=groundPose(side,side===topSide,action==='sub'?'sub':'groundstrike',prog,time);}
-   else{
-    p=basePose(side,time,gap,{crouch:action==='takedown'?0.12:0,
-     southpaw:/counter|southpaw/i.test(DATA.looks[side].style||'')});
-    if(state==='clinch'||state==='cage')p=applyAction(p,'clinch',1,side);
-    if(action!=='idle'&&action!=='sub')p=applyAction(p,action,ease(clamp(prog,0,1)),side);
-    if(action==='celebrate')p=applyAction(p,'celebrate',1,side);}
-   poses.push(p);}
-  verts=[];lines=[];
+   var curP=poseFor(side,ev,idx,prog,time);
+   var prevP=idx<0?curP:poseFor(side,prevEv,idx-1,1,time);
+   poses.push(blendPose3(prevP,curP,blendT));}
+  var impact=ev&&map.side!==null&&
+   ['strike','power','counter','knockdown','wobble','finish'].indexOf(ev.kind)>=0?
+   impactPulse(prog,map.act==='kick'||map.act==='headkick'||
+    map.act==='bodykick'?0.56:0.44):0;
+  verts=[];alphaVerts=[];lines=[];sceneVerts=verts;
   buildArena(time,quality==='auto'?(window.innerWidth<700?'low':'high'):quality);
   buildOctagon();
   buildFighter(DATA.looks[0],poses[0]);
   buildFighter(DATA.looks[1],poses[1]);
   buildReferee(time,ev&&ev.kind==='finish');
+  if(impact>0.04&&!reduced){
+   var ip=[(poses[0].x+poses[1].x)/2,1.72,(poses[0].z+poses[1].z)/2];
+   var big=ev.kind==='knockdown'||ev.kind==='finish'||ev.kind==='power';
+   sphere(ip,0.07+0.16*impact,big?[1,0.45,0.2]:[1,0.85,0.35],1,0.5*impact);
+   for(var sp2=0;sp2<10;sp2++){
+    var ang=sp2/10*Math.PI*2+idx,rr2=(0.18+0.4*impact)*(big?1.35:1);
+    line(ip,[ip[0]+Math.cos(ang)*rr2,ip[1]+Math.sin(ang)*rr2*0.8,
+     ip[2]+Math.sin(ang*2)*0.08],big?[1,0.6,0.25]:[1,0.9,0.5],0.85*impact);}}
   /* textured geometry */
-  var matVerts=[],bannerVerts=[],screenVerts=[];
+  var matVerts=[],bannerVerts=[[],[],[]],screenVerts=[],cornerVerts=[[],[]];
   var keep=verts;
   verts=matVerts;
   matFan.forEach(function(f){
-   function uvOf(p){return[p[0]/(R*2)+0.5,p[2]/(R*2)+0.5];}
+   function uvOf(p){return[p[0]/(R*2)+0.5,0.5-p[2]/(R*2)];}
    tri(f[0],f[1],f[2],[0,1,0],[1,1,1],1,[uvOf(f[0]),uvOf(f[1]),uvOf(f[2])]);});
-  verts=bannerVerts;
-  bannerQuads.forEach(function(q){
-   quad(q[0],q[1],q[2],q[3],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);});
+  /* LED-board style: front face + readable back face (offset a
+     hair so the two never z-fight), text correct from both sides */
+  function board(arr,q,off){
+   verts=arr;
+   quad(q[0],q[1],q[2],q[3],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);
+   var b=q.map(function(p){return add(p,off);});
+   quad(b[1],b[0],b[3],b[2],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);}
+  bannerQuads.forEach(function(q,qi){
+   var ti=bannerTexIdx[qi];
+   var ctr=scl(add(add(q[0],q[1]),add(q[2],q[3])),0.25);
+   var inw=norm([-ctr[0],0,-ctr[2]]);
+   board(bannerVerts[ti<0?2:ti],q,scl(inw,0.015));});
+  cornerQuads.forEach(function(cq){
+   board(cornerVerts[cq.side],cq.q,cq.off);});
   verts=screenVerts;
   screenQuads.forEach(function(q){
    quad(q[0],q[1],q[2],q[3],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);});
   verts=keep;
-  /* camera */
-  var target=[0,1.0,0];
-  var eye=[Math.sin(yaw)*Math.cos(pitch)*dist,
-           Math.sin(pitch)*dist+0.6,
-           Math.cos(yaw)*Math.cos(pitch)*dist];
+  /* camera: smoothed follow, push-in on impact, tiny shake */
+  if(camYawS===null){camYawS=yaw;camPitchS=pitch;camDistS=dist;}
+  var push=(camMode==='broadcast'||camMode==='close')&&!reduced?impact*0.6:0;
+  var k=1-Math.exp(-dt*7);
+  var dyaw=yaw-camYawS;
+  while(dyaw>Math.PI)dyaw-=Math.PI*2;
+  while(dyaw<-Math.PI)dyaw+=Math.PI*2;
+  camYawS+=dyaw*k;camPitchS+=(pitch-camPitchS)*k;
+  camDistS+=((dist-push)-camDistS)*(1-Math.exp(-dt*9));
+  var shake=reduced?0:impact*impact*0.035;
+  var target=[Math.sin(time*47)*shake,1.0+Math.cos(time*53)*shake*0.7,0];
+  var eye=[Math.sin(camYawS)*Math.cos(camPitchS)*camDistS,
+           Math.sin(camPitchS)*camDistS+0.6,
+           Math.cos(camYawS)*Math.cos(camPitchS)*camDistS];
   var asp=cv.width/Math.max(1,cv.height);
   var mvp=mul(persp(0.82,asp,0.1,80),lookAt(eye,target,[0,1,0]));
   if(gl){
@@ -7812,11 +8268,20 @@ function threeDBetaPage(user,t){
    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
    gl.clearColor(0.02,0.025,0.05,1);
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}
-  drawBatch(matVerts,0,true,matTex,mvp,eye);
-  drawBatch(bannerVerts,0,true,bannerTex,mvp,eye);
+  drawBatch(matVerts,0,true,matTex,mvp,eye,[0.14,0.15,0.20]);
+  drawBatch(bannerVerts[2],0,true,bannerTex,mvp,eye);
+  drawBatch(bannerVerts[0],0,true,sponsorTex[0],mvp,eye,hex(CORNERS[0].sponsorColor||'#8a93b8'));
+  drawBatch(bannerVerts[1],0,true,sponsorTex[1],mvp,eye,hex(CORNERS[1].sponsorColor||'#8a93b8'));
+  drawBatch(cornerVerts[0],0,true,cornerTex[0],mvp,eye,hex(CORNERS[0].color||'#f5c542'));
+  drawBatch(cornerVerts[1],0,true,cornerTex[1],mvp,eye,hex(CORNERS[1].color||'#2ea6ff'));
   drawBatch(screenVerts,0,true,screenTex,mvp,eye);
   drawBatch(verts,0,false,null,mvp,eye);
+  /* transparent last, no depth writes: cones/panels glow AROUND
+     the fighters, never over them */
+  if(gl)gl.depthMask(false);
+  drawBatch(alphaVerts,0,false,null,mvp,eye);
   drawBatch(lines,1,false,null,mvp,eye);
+  if(gl)gl.depthMask(true);
   if(software)flushSoftware(mvp);}
  showEvent(-1);
  requestAnimationFrame(frame);
@@ -7908,13 +8373,13 @@ function actionReplayBetaPage(user,t,opts={}){
  :`<p style="text-align:center" class="muted">Control Room preview build — future visuals live here until Jay approves them for the official replay. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
-  <div class="hud-side"><b>${aName}</b> <span class="kd-lights" id="akd0">○○○</span>
+  <div class="hud-side"><b>${aName}<br><small style="color:#f5c542">${esc(A.style||'')}</small></b> <span class="kd-lights" id="akd0">○○○</span>
    <label>Health <span id="ahp0Txt">100</span></label><div class="hudbar hp"><i id="ahp0" style="width:100%"></i></div>
    <label>Stamina <span id="ast0Txt">100</span></label><div class="hudbar st"><i id="ast0" style="width:100%"></i></div></div>
   <div class="hud-mid"><div class="replay-clock" id="aClock">R1 5:00</div>
    <div class="replay-state" id="aState">distance</div>
    <p class="muted" id="aProgress">Exchange 0 / ${(t.events||[]).length}</p></div>
-  <div class="hud-side"><b>${bName}</b> <span class="kd-lights" id="akd1">○○○</span>
+  <div class="hud-side"><b>${bName}<br><small style="color:#f5c542">${esc(B.style||'')}</small></b> <span class="kd-lights" id="akd1">○○○</span>
    <label>Health <span id="ahp1Txt">100</span></label><div class="hudbar hp"><i id="ahp1" style="width:100%"></i></div>
    <label>Stamina <span id="ast1Txt">100</span></label><div class="hudbar st"><i id="ast1" style="width:100%"></i></div></div>
  </div>
