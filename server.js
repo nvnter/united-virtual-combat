@@ -2633,12 +2633,12 @@ function pixelSVG(f,size=150){
  const build=normalizeBuild(f.build)==='Chunky'?3:normalizeBuild(f.build)==='Slim'?-2:0;
  return `<svg viewBox="0 0 56 76" width="${size}" class="pixel" shape-rendering="crispEdges" role="img" aria-label="${esc(f.name||'fighter')} pixel fighter">
  <ellipse cx="28" cy="72" rx="18" ry="3" fill="rgba(0,0,0,.45)"/>${hair}
- ${px(20,7,16,13,L.skin)}${px(23,13,3,3,'#101016')}${px(30,13,3,3,'#101016')}${px(25,17,6,2,'#7a3b2e')}${px(20,19,16,2,'rgba(0,0,0,.18)')}
- ${px(18-build,20,20+build*2,16,L.skin)}${tat}${px(18-build,32,20+build*2,5,L.kit)}
- ${px(9-build,21,8,15,L.skin)}${px(39+build,21,8,15,L.skin)}${px(6-build,13,11,11,L.gloves)}${px(39+build,13,11,11,L.gloves)}
- ${px(8-build,13,11,3,'rgba(255,255,255,.25)')}${px(41+build,13,11,3,'rgba(255,255,255,.25)')}
- ${px(18-build,37,20+build*2,11,L.kit)}${px(18-build,37,20+build*2,3,'#f5c542')}${px(26,40,4,8,'rgba(0,0,0,.25)')}
- ${px(19,48,7,19,L.skin)}${px(30,48,7,19,L.skin)}${px(17,67,10,4,'#15151d')}${px(29,67,10,4,'#15151d')}</svg>`;
+ ${px(19,6,18,15,L.skin)}${px(23,13,3,3,'#101016')}${px(30,13,3,3,'#101016')}${px(25,17,6,2,'#7a3b2e')}${px(19,20,18,2,'rgba(0,0,0,.18)')}
+ ${px(18-build,20,20+build*2,17,L.skin)}${tat}
+ ${px(10-build,21,7,15,L.skin)}${px(39+build,21,7,15,L.skin)}
+ ${px(7-build,14,9,8,L.gloves)}${px(40+build,14,9,8,L.gloves)}${px(5-build,15,2,5,L.skin)}${px(49+build,15,2,5,L.skin)}${px(7-build,20,9,2,'#f5c542')}${px(40+build,20,9,2,'#f5c542')}<text x="${8-build}" y="19" font-size="3.2" font-weight="900" fill="#fff">UVC</text><text x="${41+build}" y="19" font-size="3.2" font-weight="900" fill="#fff">UVC</text>
+ ${px(17-build,34,22+build*2,14,L.kit)}${px(17-build,34,22+build*2,3,'#f5c542')}${px(26,37,4,11,'rgba(0,0,0,.25)')}<text x="21" y="44" font-size="4" font-weight="900" fill="#fff">UVC</text>
+ ${px(18,48,9,19,L.skin)}${px(29,48,9,19,L.skin)}${px(16,67,11,4,'#15151d')}${px(29,67,11,4,'#15151d')}</svg>`;
 }
 
 function foundingSlotsLeft(){return Math.max(0,30-db.fighters.filter(f=>f.founding).length);}
@@ -3905,7 +3905,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-action-v5-crowd-voices';
+const SITE_VERSION='2026-12-26-action-v6-mma-gloves-move-list';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -4639,15 +4639,22 @@ function simBout(me,opp,opts={}){
    crit[att].aggression+=mods[att].aggression*(landed?1:0.45);
    spend(att,0.55*volume+(isKick?0.35:0));
    if(landed>=2||powerLanded>=1){
-    const what=isKick?(Math.random()<0.5?'chopping leg kicks':'a thudding body kick')
-      :(powerLanded?'a clean power combination':'a crisp combination');
+    /* V6 fight calling: name the actual sequence, not just
+       "combination" — the replay animates and captions it. */
+    const seqs=opts2.clinch
+      ?['dirty boxing — short uppercut, elbow over the top','Thai clinch knees to the body','collar-tie knee, then an elbow on the break']
+      :isKick?['chopping calf kicks','a thudding body kick','switch kick to the body','jab, cross, leg kick','teep up the middle, then a body kick','question-mark kick over the guard']
+      :powerLanded?['a clean power combination — cross, hook, uppercut','jab, cross, hook to the body','overhand right behind the jab','superman punch off the feint','jab to the body, cross over the top']
+      :['a crisp combination — jab, cross, hook','double jab, cross down the middle','jab, cross, leg kick','lead hook, cross, body kick','jab, uppercut, hook'];
+    const what=seqs[Math.floor(Math.random()*seqs.length)];
     say(att,`${F[att].name} lands ${what} (${landed}/${volume} significant).`,powerLanded?'power':'strike');
    }else if(Math.random()<0.3){
-    say(def,`${F[def].name} slips and blocks — ${F[att].name}'s shots find air.`,'defense');
+    const defs=['slips and blocks','rolls under and pivots out','pulls back, shots whistle past','checks the kick and answers with position','parries and circles off the fence'];
+    say(def,`${F[def].name} ${defs[Math.floor(Math.random()*defs.length)]} — ${F[att].name}'s shots find air.`,'defense');
    }
    // Counter window for counter archetypes / patient approach
    if(!finish&&landed===0&&Math.random()<0.34*archOf(F[def]).counter*mods[def].counter){
-    say(def,`${F[def].name} counters over the top!`,'counter');
+    say(def,`${F[def].name} counters over the top — check hook, cross behind it!`,'counter');
     strikeExchangeCounter(def,att);
    }
    return{landed,powerLanded};
@@ -4671,11 +4678,13 @@ function simBout(me,opp,opts={}){
    if(Math.random()<p){
     crit[att].takedowns++;crit[att].grappling+=2.0;crit[att].impact+=0.5;
     topSide=att;state=Math.random()<0.3?'guard':'top';
-    say(att,`${F[att].name} ${fromClinch?'trips them down from the clinch':'changes levels and completes the takedown'} — ${state==='guard'?'into guard':'settles on top'}.`,'takedown');
+    const tdName=fromClinch?['outside trip from the clinch','body-lock trip','inside trip off the collar tie'][Math.floor(Math.random()*3)]
+      :['double leg through the hips','single leg, runs the pipe','ankle pick off the jab','blast double against the fence'][Math.floor(Math.random()*4)];
+    say(att,`${F[att].name} hits the ${tdName} — ${state==='guard'?'into guard':'settles on top'}.`,'takedown');
     return true;
    }
    crit[def].defense+=1.2;crit[def].grappling+=0.7;
-   say(def,`${F[def].name} sprawls and stuffs the ${chain?'first shot — chain wrestling coming':'takedown'}.`,'defense');
+   say(def,`${F[def].name} sprawls heavy, crossface in — stuffs the ${chain?'first shot, chain wrestling coming':'takedown'}.`,'defense');
    if(chain&&Math.random()<0.45&&clock<285){
     clock+=6;say(att,`${F[att].name} re-shoots immediately, driving through the hips!`,'takedown');
     if(Math.random()<p*0.85){crit[att].takedowns++;crit[att].grappling+=2.0;topSide=att;state='top';
@@ -4712,17 +4721,18 @@ function simBout(me,opp,opts={}){
       crit[att].impact+=dmg;crit[att].damage+=dmg*0.85;rt[def].head+=dmg*2.3;}}
     crit[att].striking+=landed*0.5;crit[att].aggression+=0.9;crit[att].groundStrikes+=landed;
     if(landed)crit[att].dominanceSec+=landed;
-    if(landed)say(att,`${F[att].name} postures and lands ${landed} heavy ground strikes.`,'power');
+    if(landed)say(att,`${F[att].name} postures up — ${Math.random()<0.5?'hammerfists':'short elbows'} rain down, ${landed} heavy ground strikes land.`,'power');
     if(rt[def].head>95&&Math.random()<0.16){finish={winner:att===0?'me':'opp',method:'TKO',round,clock:Math.round(clock),
      text:`Unanswered ground strikes — referee stops it. TKO for ${F[att].name}!`};say(att,finish.text,'finish');}
    }else if(action==='sub'){
     crit[att].subAtt++;crit[att].aggression+=0.8;
     const threat=clampN(logistic((eff(att,'Submissions')*1.2-eff(def,'Submission Defense')*1.15+(state==='back'?9:state==='mount'?5:0)-7)/10),0.03,0.7);
     if(Math.random()<threat*0.30){crit[att].subThreats++;crit[att].grappling+=4.2;crit[att].damage+=2.4;crit[att].impact+=2.2;
+     const subName=state==='back'?'rear naked choke':state==='mount'?'arm triangle':['armbar','triangle choke','kimura'][Math.floor(Math.random()*3)];
      finish={winner:att===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
-      text:`${F[att].name} locks it in — ${F[def].name} taps! Submission!`};say(att,finish.text,'finish');}
+      text:`${F[att].name} locks in the ${subName} — ${F[def].name} taps! Submission!`};say(att,finish.text,'finish');}
     else if(Math.random()<threat){crit[att].subThreats++;crit[att].grappling+=2.6;crit[att].damage+=1.3;crit[att].impact+=1.2;
-     say(att,`Deep submission threat from ${F[att].name} — ${F[def].name} barely survives!`,'sub');state='scramble';}
+     say(att,`Deep ${state==='back'?'rear naked choke':state==='mount'?'arm triangle':'guillotine'} threat from ${F[att].name} — ${F[def].name} barely survives!`,'sub');state='scramble';}
     else say(def,`${F[def].name} defends the submission and improves position.`,'defense');
    }else{
     crit[att].grappling+=0.35;
@@ -4734,9 +4744,9 @@ function simBout(me,opp,opts={}){
     const bt=clampN(logistic((eff(def,'Submissions')*1.15-eff(att,'Submission Defense')*1.1-6)/10),0.03,0.65);
     if(Math.random()<bt*0.18){crit[def].subThreats++;crit[def].grappling+=4;crit[def].damage+=2.2;crit[def].impact+=2;
      finish={winner:def===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
-      text:`${F[def].name} catches it from the bottom — tap! Submission!`};say(def,finish.text,'finish');return;}
+      text:`${F[def].name} catches the ${Math.random()<0.5?'triangle choke':'armbar'} from the bottom — tap! Submission!`};say(def,finish.text,'finish');return;}
     if(Math.random()<bt){crit[def].subThreats++;crit[def].grappling+=2.4;crit[def].impact+=1.1;crit[def].activeControlSec+=10;
-     say(def,`Submission threat from the bottom — ${F[def].name} nearly finishes it!`,'sub');state='scramble';topSide=null;return;}
+     say(def,`Submission threat from the bottom — ${F[def].name} nearly finishes the ${Math.random()<0.5?'triangle':'kimura'}!`,'sub');state='scramble';topSide=null;return;}
     say(att,`${F[att].name} stays heavy and shuts down the guard game.`,'control');
    }
    // Bottom escape / standup / scramble
@@ -5944,7 +5954,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
- </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V3 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
+ </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V6 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
 }
 
 /* ---------- Private beta fight tests (Control Room only) ----------
@@ -6016,7 +6026,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — no official Rep moves until Jay rolls it to real cards.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V5</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V6</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
@@ -6091,11 +6101,11 @@ function actionReplayBetaPage(user,t){
    tapeRow('Weight',f=>f.weight?f.weight+' lb':'—'),
    tapeRow('Gym',f=>f.gymId?gymOf(f).name:'Independent')]
  }).replace(/</g,'\\u003c');
- return layout('Action replay beta V5',user,`<div class="card hero-card">
- <p class="eyebrow">🎬 ACTION REPLAY — BETA V5</p>
+ return layout('Action replay beta V6',user,`<div class="card hero-card">
+ <p class="eyebrow">🎬 ACTION REPLAY — BETA V6</p>
  <h1>${aName} vs ${bName}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — visual fight preview · never shared public · no record, purse, Rep, wire or Discord</b></p>
- <p style="text-align:center" class="muted">V5: human fighters — Slim / Athletic / Chunky builds in every weight class and gender, real bladed MMA stances (no more mantis men), equal walkouts under your gym + sponsor corner banners, tale of the tape, faceoff, fluid strike variety (jab / cross / hook / uppercut / overhand / elbow / knee / leg-body-head kicks), single + double leg takedowns, eye pokes, clinch + ground position clarity, dynamic crowd factor — then the result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
+ <p style="text-align:center" class="muted">V6: bodies tucked into the shorts at the waist, smaller fingerless UVC-branded MMA gloves (not boxing gloves), thicker legs and bigger heads, and a real move list called exchange by exchange — jab-cross-hook, body work, calf kicks, switch kicks, question-mark kicks, superman punches, dirty boxing, Thai knees, single/double legs, trips, ankle picks, hammerfists, ground elbows and named submissions. Slim / Athletic / Chunky builds in every weight class and gender, equal walkouts under gym + sponsor banners, tale of the tape, faceoff, crowd factor, result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
   <div class="hud-side"><b>${aName}</b> <span class="kd-lights" id="akd0">○○○</span>
@@ -6207,7 +6217,11 @@ function actionReplayBetaPage(user,t){
  var STRIKE_LABEL={jab:'JAB',cross:'CROSS',hook:'HOOK',uppercut:'UPPERCUT',
   overhand:'OVERHAND',elbow:'ELBOW',knee:'KNEE',legkick:'LEG KICK',
   bodykick:'BODY KICK',headkick:'HEAD KICK',teep:'TEEP',combo:'COMBINATION',
-  powercombo:'POWER COMBO',hammer:'GROUND & POUND',gnpelbow:'GROUND ELBOW',
+  powercombo:'POWER COMBO',hammer:'HAMMERFISTS',gnpelbow:'GROUND ELBOWS',
+  bodyjab:'JAB TO THE BODY',bodycross:'CROSS TO THE BODY',
+  calfkick:'CALF KICK',switchkick:'SWITCH KICK',questionmark:'QUESTION-MARK KICK',
+  superman:'SUPERMAN PUNCH',flyingknee:'FLYING KNEE',dirtybox:'DIRTY BOXING',
+  thaiknee:'THAI CLINCH KNEE',checkhook:'CHECK HOOK',
   eyepoke:'👁️ EYE POKE'};
  function strikeTypeFor(e,i){
   if(!e||e.side==null)return null;
@@ -6215,35 +6229,61 @@ function actionReplayBetaPage(user,t){
    e.state==='mount'||e.state==='back',clinch=e.state==='clinch'||e.state==='cage';
   if(e.kind==='foul')return /eye poke/.test(txt)?'eyepoke':null;
   if(ground&&(e.kind==='strike'||e.kind==='power'||e.kind==='counter'))
-   return i%3===2?'gnpelbow':'hammer';
+   return /elbow/.test(txt)?'gnpelbow':'hammer';
   if(e.kind==='knockdown')return i%2?'overhand':'hook';
   if(e.kind==='wobble')return i%2?'uppercut':'cross';
   if(e.kind!=='strike'&&e.kind!=='power'&&e.kind!=='counter')return null;
+  if(/question-mark/.test(txt))return 'questionmark';
+  if(/switch kick/.test(txt))return 'switchkick';
+  if(/calf kick/.test(txt))return 'calfkick';
   if(/leg kick|chopping/.test(txt))return 'legkick';
   if(/body kick/.test(txt))return 'bodykick';
+  if(/teep/.test(txt))return 'teep';
+  if(/superman/.test(txt))return 'superman';
+  if(/flying knee/.test(txt))return 'flyingknee';
+  if(/dirty boxing/.test(txt))return 'dirtybox';
+  if(/thai clinch knees|collar-tie knee/.test(txt))return 'thaiknee';
+  if(/check hook/.test(txt))return 'checkhook';
+  if(/jab to the body/.test(txt))return 'bodyjab';
+  if(/hook to the body/.test(txt))return 'bodycross';
   if(/power combination/.test(txt))return 'powercombo';
-  if(/combination/.test(txt))return 'combo';
+  if(/combination|jab, cross|double jab|lead hook/.test(txt))return 'combo';
   if(/counters over the top/.test(txt))return 'overhand';
-  if(clinch)return i%2?'knee':'elbow';
-  var pool=e.kind==='power'?['cross','hook','uppercut','overhand','headkick','bodykick']
-   :e.kind==='counter'?['cross','hook','uppercut','overhand']
-   :['jab','cross','hook','jab','legkick','teep','bodykick','uppercut','headkick','elbow'];
+  if(clinch)return i%2?'thaiknee':'elbow';
+  var pool=e.kind==='power'?['cross','hook','uppercut','overhand','headkick','bodykick','superman','bodycross']
+   :e.kind==='counter'?['checkhook','cross','hook','uppercut','overhand']
+   :['jab','cross','hook','bodyjab','calfkick','teep','switchkick','uppercut','questionmark','elbow'];
   return pool[(i*7+e.side*3)%pool.length];}
  function takedownTypeFor(e,i){
   if(!e||e.kind!=='takedown')return null;
   var txt=(e.text||'').toLowerCase();
-  if(/double/.test(txt))return 'double';
-  if(/single/.test(txt))return 'single';
+  if(/double|blast/.test(txt))return 'double';
+  if(/single|ankle pick/.test(txt))return 'single';
+  if(/trip|body-lock/.test(txt))return 'trip';
   return i%2?'double':'single';}
  function comboSeq(i){
   return [['jab','cross','hook'],['cross','hook','uppercut'],
-   ['jab','uppercut','hook'],['hook','cross','hook']][Math.abs(i)%4];}
+   ['jab','uppercut','hook'],['hook','cross','hook'],
+   ['jab','cross','legkick'],['bodyjab','cross','hook'],
+   ['jab','cross','bodykick'],['checkhook','cross','uppercut'],
+   ['jab','bodycross','hook'],['jab','cross','switchkick']][Math.abs(i)%10];}
+ function comboSeqFor(e,i){
+  var txt=(e&&e.text||'').toLowerCase();
+  if(/cross, hook, uppercut/.test(txt))return['cross','hook','uppercut'];
+  if(/jab, cross, leg kick/.test(txt))return['jab','cross','legkick'];
+  if(/jab, cross, hook to the body/.test(txt))return['jab','cross','bodycross'];
+  if(/jab to the body, cross/.test(txt))return['bodyjab','cross','hook'];
+  if(/double jab, cross/.test(txt))return['jab','jab','cross'];
+  if(/lead hook, cross, body kick/.test(txt))return['hook','cross','bodykick'];
+  if(/jab, uppercut, hook/.test(txt))return['jab','uppercut','hook'];
+  if(/check hook, cross/.test(txt))return['checkhook','cross','uppercut'];
+  return comboSeq(i);}
  function strikeTargetY(e){
   var st=strikeTypeFor(e,idx);
   if(e&&(e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back'))
    return FLOOR-84;
-  if(st==='legkick')return FLOOR-70;
-  if(st==='bodykick'||st==='teep'||st==='knee')return FLOOR-160;
+  if(st==='legkick'||st==='calfkick')return FLOOR-70;
+  if(st==='bodykick'||st==='switchkick'||st==='teep'||st==='knee'||st==='thaiknee'||st==='bodyjab'||st==='bodycross')return FLOOR-160;
   return FLOOR-232;}
  function positionText(e){
   if(!e)return '';
@@ -6518,17 +6558,40 @@ function actionReplayBetaPage(user,t){
  function joint(x,y,r,color){ctx.fillStyle=color;
   ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
  function glove(x,y,r,L,dir){
-  ctx.fillStyle=shade(L.gloves,0.72);ctx.beginPath();ctx.arc(x,y+2,r,0,7);ctx.fill();
-  ctx.fillStyle=L.gloves;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
-  ctx.fillStyle='rgba(255,255,255,0.4)';
-  ctx.beginPath();ctx.ellipse(x-dir*r*0.3,y-r*0.42,r*0.42,r*0.24,-0.5,0,7);ctx.fill();
-  ctx.fillStyle='rgba(0,0,0,0.25)';ctx.fillRect(x-r*0.7,y+r*0.55,r*1.4,3);
-  ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=1.8;
-  [-0.35,0,0.35].forEach(function(o){ctx.beginPath();
-   ctx.moveTo(x+o*r,y-r*0.72);ctx.lineTo(x+o*r,y-r*0.1);ctx.stroke();});
-  ctx.strokeStyle='rgba(255,255,255,0.55)';ctx.lineWidth=1.6;
-  ctx.beginPath();ctx.moveTo(x-r*0.4,y+r*0.62);ctx.lineTo(x+r*0.4,y+r*0.62);
-  ctx.stroke();}
+  /* V6: MMA glove, not boxing — compact knuckle pad, open
+     fingerless front with skin finger stubs, thumb loop, and a
+     gold UVC wrist strap. r is the old boxing radius; the MMA
+     glove draws at ~0.72r so hands stop swallowing the head. */
+  var w=r*1.5,h=r*1.18;
+  ctx.fillStyle='rgba(8,8,16,0.85)';
+  rr(x-w/2-2.5,y-h/2-2.5,w+5,h+5,7);ctx.fill();
+  ctx.fillStyle=shade(L.gloves,0.72);
+  rr(x-w/2,y-h/2+3,w,h,6);ctx.fill();
+  ctx.fillStyle=L.gloves;
+  rr(x-w/2,y-h/2,w,h-3,6);ctx.fill();
+  /* stepped pixel shading + highlight */
+  ctx.fillStyle='rgba(255,255,255,0.34)';
+  ctx.fillRect(x-w/2+3,y-h/2+3,w*0.52,4);
+  ctx.fillStyle='rgba(0,0,0,0.24)';
+  ctx.fillRect(x-w/2+2,y+h/2-9,w-4,4);
+  /* fingerless front: four skin stubs past the pad, knuckle
+     seams between them */
+  ctx.fillStyle=L.skin;
+  for(var fi=0;fi<4;fi++){
+   var fy=y-h/2+3+fi*(h-6)/4;
+   rr(dir>0?x+w/2-2:x-w/2-6,fy,8,(h-8)/4,2.4);ctx.fill();}
+  ctx.strokeStyle='rgba(0,0,0,0.45)';ctx.lineWidth=1.7;
+  for(var fj=1;fj<4;fj++){ctx.beginPath();
+   ctx.moveTo(x+dir*(w/2-5),y-h/2+fj*h/4);
+   ctx.lineTo(x+dir*(w/2+5),y-h/2+fj*h/4);ctx.stroke();}
+  /* thumb */
+  ctx.fillStyle=shade(L.gloves,0.88);
+  ctx.beginPath();ctx.ellipse(x-dir*w*0.18,y+h*0.34,r*0.34,r*0.24,dir*0.5,0,7);ctx.fill();
+  /* gold UVC wrist strap */
+  ctx.fillStyle='#f5c542';
+  rr(x-w/2+1,y+h/2-8,w-2,8,3);ctx.fill();
+  ctx.fillStyle='#14141c';ctx.font='900 '+Math.max(7,r*0.44)+'px system-ui,sans-serif';
+  ctx.textAlign='center';ctx.fillText('UVC',x,y+h/2-1.4);}
  /* Pose per fighter for an exchange. side 0 faces right, side 1 left. */
  function mineStrike(e,side){
   return e&&e.side===side?strikeTypeFor(e,events.indexOf(e)+1):null;}
@@ -6557,7 +6620,7 @@ function actionReplayBetaPage(user,t){
   if(mine){
    if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
     var stp=p.strikeType;
-    if(stp==='legkick'||stp==='bodykick'||stp==='headkick'||stp==='teep'||stp==='knee')
+    if(['legkick','calfkick','bodykick','switchkick','headkick','questionmark','teep','knee','thaiknee','flyingknee'].indexOf(stp)>=0)
      p.kick=1;else p.punch=1;
     p.lean=stp==='uppercut'?0.16:stp==='overhand'?0.34:0.24;}
    if(e.kind==='takedown'){p.level=1;p.lean=0.55;p.x+=dir*30;
@@ -6803,7 +6866,15 @@ function actionReplayBetaPage(user,t){
   poly([[hipX-30*s*bw,hipY-30*s],[hipX-8*s,hipY-30*s],
         [hipX-8*s,hipY+30*s],[hipX-(30+spread)*s*bw,hipY+26*s]],
    'rgba(0,0,0,0.22)');
-  ctx.fillStyle='#f5c542';ctx.fillRect(hipX-30*s*bw,hipY-34*s,60*s*bw,8*s);
+  ctx.fillStyle='#f5c542';ctx.fillRect(hipX-30*s*bw,hipY-34*s,60*s*bw,9*s);
+  ctx.fillStyle='#14141c';ctx.font='900 '+(10*s)+'px system-ui,sans-serif';
+  ctx.textAlign='center';ctx.fillText('UVC',hipX,hipY-26.5*s);
+  ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.lineWidth=2.2*s;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(hipX-3*s,hipY-25*s);ctx.lineTo(hipX-5*s,hipY-14*s);
+  ctx.moveTo(hipX+3*s,hipY-25*s);ctx.lineTo(hipX+5*s,hipY-14*s);ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,0.75)';
+  ctx.fillRect(hipX-(30+spread)*s*bw,hipY+22*s,(22+spread)*s*bw,4*s);
+  ctx.fillRect(hipX+8*s,hipY+26*s,(22+spread)*s*bw,4*s);
   ctx.fillStyle='rgba(255,255,255,0.85)';
   ctx.fillRect(hipX+dir*24*s*bw-2*s,hipY-26*s,4.4*s,50*s);
   ctx.font='900 '+(13*s)+'px system-ui,sans-serif';ctx.textAlign='center';
@@ -6828,9 +6899,9 @@ function actionReplayBetaPage(user,t){
   var female=div.indexOf('Women')===0;
   var cls=div.indexOf('Heavyweight')>=0?'Heavy':
    div.indexOf('Flyweight')>=0?'Fly':'Light';
-  var base={Slim:{sh:31,chest:26,waist:20,hip:22,thigh:22,calf:15,arm:14,fore:12,neck:12,belly:0},
-   Athletic:{sh:37,chest:32,waist:24,hip:25,thigh:27,calf:18,arm:17,fore:14,neck:14,belly:1},
-   Chunky:{sh:43,chest:39,waist:35,hip:32,thigh:32,calf:21,arm:20,fore:16,neck:17,belly:10}}[b];
+  var base={Slim:{sh:31,chest:26,waist:20,hip:23,thigh:27,calf:18,arm:14,fore:12,neck:12,belly:0},
+   Athletic:{sh:37,chest:32,waist:24,hip:26,thigh:33,calf:22,arm:17,fore:14,neck:14,belly:1},
+   Chunky:{sh:43,chest:39,waist:35,hip:33,thigh:39,calf:26,arm:20,fore:16,neck:17,belly:10}}[b];
   var P={},k;for(k in base)P[k]=base[k];
   var scale=cls==='Heavy'?1.05:cls==='Fly'?0.94:1;
   if(cls==='Heavy'){P.chest*=1.1;P.waist*=1.12;P.hip*=1.1;P.thigh*=1.12;P.arm*=1.08;}
@@ -6894,14 +6965,14 @@ function actionReplayBetaPage(user,t){
     bone(x-dir*44,ly-16,x-dir*92,ly-44,P.thigh-2,shade(L.skin,0.86));}
    footAt(x-dir*(flat?168:128),ly+(flat?12:-26),-dir,L,true);
    footAt(x-dir*(flat?152:112),ly+(flat?-26:-48),-dir,L,true);
-   shorts(L,x-dir*38,ly-8,dir,s*0.8,bw,16);
    bone(x-dir*16,ly-12,x+dir*52,ly-20,P.chest+10,L.skin);
    drawTattoo(L,x+dir*30,ly-24,dir,s*0.62); /* chest, front */
+   shorts(L,x-dir*38,ly-8,dir,s*0.8,bw,16); /* waistband over torso: tucked in */
    bone(x+dir*42,ly-24,x+dir*82,ly-58+struggle,P.arm+1,L.skin);
    glove(x+dir*88,ly-64+struggle,16,L,dir);
    bone(x+dir*38,ly-8,x+dir*74,ly+8,P.arm+1,shade(L.skin,0.88));
    glove(x+dir*80,ly+10,15,L,dir);
-   drawHead(L,x+dir*76,ly-26,dir,s*0.8,p.down,now);
+   drawHead(L,x+dir*76,ly-26,dir,s*0.94,p.down,now);
    if(flat&&!reduced)for(var st2=0;st2<3;st2++){
     var sa=now/420+st2*2.1;
     ctx.fillStyle='#ffd23f';ctx.font='900 17px system-ui,sans-serif';
@@ -6924,10 +6995,10 @@ function actionReplayBetaPage(user,t){
    }
    if(!(mount||back)){footAt(x-dir*96,ky, -dir,L,true);
     footAt(x+dir*88,ky-2,dir,L,true);}
-   shorts(L,x,ky-58,dir,s*0.8,bw,10);
    var shX=x+dir*(back?16:42),shY=ky-(back?150:158)+press;
    bone(x,ky-72,shX,shY,P.chest+12,L.skin);
    drawTattoo(L,(x+shX)/2+dir*17,(ky-72+shY)/2-8,dir,s*0.62); /* chest, front */
+   shorts(L,x,ky-58,dir,s*0.8,bw,10); /* waistband over torso: tucked in */
    var pExt=p.punch>0.4?ext*56:0;
    if(back){
     bone(shX,shY+8,shX+dir*58,shY+30,P.arm+1,L.skin);
@@ -6948,7 +7019,7 @@ function actionReplayBetaPage(user,t){
      glove(shX+dir*(38+30*hExt),shY-44+74*hExt,16,L,dir);
     }
    }
-   drawHead(L,shX+dir*12,shY-30,dir,s*0.8,0,now);
+   drawHead(L,shX+dir*12,shY-30,dir,s*0.94,0,now);
    return;
   }
   /* standing — V5 human skeleton. Bladed MMA stance: feet under
@@ -6973,8 +7044,8 @@ function actionReplayBetaPage(user,t){
   if((sType==='combo'||sType==='powercombo')&&p.punch>0.4){
    var third=Math.min(2,Math.floor(phase*3)),lp=phase*3-third;
    cExt=lp<0.5?smooth(lp/0.5):1-smooth((lp-0.5)/0.5);
-   sType=comboSeq(idx)[third];}
-  var rearStrike=sType==='cross'||sType==='overhand'||sType==='uppercut';
+   sType=comboSeqFor(cur(),idx)[third];}
+  var rearStrike=['cross','overhand','uppercut','superman','bodycross','dirtybox'].indexOf(sType)>=0;
   if(p.punch>0.4&&cExt>0)shX+=dir*(rearStrike?11:4)*cExt; /* hip/shoulder turn */
   var headX=shX+dir*15-p.headSnap*dir*12*(phase<0.7?1:0.4);
   var headY=shY-36*hs;
@@ -7001,12 +7072,12 @@ function actionReplayBetaPage(user,t){
    var chKnee={x:hipX+dir*54,y:hipY-36*hs};
    var chAnkle={x:hipX+dir*24,y:hipY+18};
    var tAnkle,tKnee;
-   if(kType==='legkick'){tAnkle={x:hipX+dir*118,y:y-62};}
-   else if(kType==='headkick'){tAnkle={x:hipX+dir*116,y:shY-56};}
+   if(kType==='legkick'||kType==='calfkick'){tAnkle={x:hipX+dir*118,y:y-(kType==='calfkick'?46:62)};}
+   else if(kType==='headkick'||kType==='questionmark'){tAnkle={x:hipX+dir*116,y:shY-56};}
    else if(kType==='teep'){tAnkle={x:hipX+dir*132,y:hipY-18};}
-   else if(kType==='knee'){tAnkle={x:hipX+dir*60,y:hipY+8};}
+   else if(kType==='knee'||kType==='thaiknee'||kType==='flyingknee'){tAnkle={x:hipX+dir*60,y:hipY+8};}
    else{tAnkle={x:hipX+dir*124,y:hipY-4};}
-   if(kType==='knee')tKnee={x:hipX+dir*98,y:hipY-42*hs};
+   if(kType==='knee'||kType==='thaiknee'||kType==='flyingknee')tKnee={x:hipX+dir*98,y:hipY-42*hs};
    else tKnee={x:(leadHip.x+tAnkle.x)/2+dir*8,
     y:(leadHip.y+tAnkle.y)/2-(kType==='teep'?2:16)};
    if(kExt<0.3){var ct=smooth(kExt/0.3);
@@ -7017,7 +7088,7 @@ function actionReplayBetaPage(user,t){
     leadAnkle={x:lerp(chAnkle.x,tAnkle.x,tt),
      y:lerp(chAnkle.y,tAnkle.y,tt)-Math.sin(tt*Math.PI)*(kType==='headkick'?10:4)};}
    legTo(leadHip,leadKnee,leadAnkle,P,L.skin);
-   if(kType==='knee'){joint(leadKnee.x,leadKnee.y,13,shade(L.skin,0.94));}
+   if(kType==='knee'||kType==='thaiknee'||kType==='flyingknee'){joint(leadKnee.x,leadKnee.y,14,shade(L.skin,0.94));}
    else footAt(leadAnkle.x,leadAnkle.y+4,dir,L,true);
    if(kExt>0.55){ctx.strokeStyle='rgba(255,255,255,0.3)';ctx.lineWidth=3;
     for(var ml=0;ml<3;ml++){ctx.beginPath();
@@ -7027,7 +7098,6 @@ function actionReplayBetaPage(user,t){
    legTo(leadHip,leadKnee,leadAnkle,P,L.skin);
    footAt(leadAnkle.x,leadAnkle.y+4,dir,L,tdExt>0.3);
   }
-  shorts(L,hipX,hipY+2,dir,0.98,bw,6);
   /* ---- torso: shoulders -> chest -> waist/belly -> hips ---- */
   var midX=(shX+hipX)/2,midY=(shY+hipY)/2+8;
   var torso=[[shX-dir*P.sh*0.55,shY-2],[shX+dir*P.sh*0.6,shY+2],
@@ -7067,6 +7137,7 @@ function actionReplayBetaPage(user,t){
     joint(midX+dir*(P.waist*0.5+P.belly*0.7),midY+14,2.6,'rgba(0,0,0,0.35)');}
   }
   drawTattoo(L,shX+dir*P.chest*0.3,shY+(P.female?24:32),dir,0.58);
+  shorts(L,hipX,hipY+2,dir,0.98,bw,6); /* waistband over lower torso: body IN the shorts */
   /* traps + neck into the head */
   limb(shX,shY+8,headX-dir*5,headY+18,P.neck+7,P.neck,shade(L.skin,0.9));
   joint(rearSh.x,rearSh.y,P.arm*0.78,shade(L.skin,0.9));
@@ -7146,9 +7217,11 @@ function actionReplayBetaPage(user,t){
    if(p.punch>0.4){
     if(sType==='jab'){tx=shX+dir*122;ty=headY+12;}
     else if(sType==='cross'){tx=shX+dir*128;ty=headY+12;}
-    else if(sType==='hook'){tx=shX+dir*106;ty=headY+10;arc=-30;}
-    else if(sType==='uppercut'){tx=shX+dir*92;ty=headY+4;arc=40;}
-    else if(sType==='overhand'){tx=shX+dir*124;ty=headY+16;arc=-50;}
+    else if(sType==='hook'||sType==='checkhook'){tx=shX+dir*106;ty=headY+10;arc=-30;}
+    else if(sType==='uppercut'||sType==='dirtybox'){tx=shX+dir*92;ty=headY+4;arc=40;}
+    else if(sType==='overhand'||sType==='superman'){tx=shX+dir*124;ty=headY+16;arc=-50;}
+    else if(sType==='bodyjab'){tx=shX+dir*112;ty=hipY-34;arc=18;}
+    else if(sType==='bodycross'){tx=shX+dir*118;ty=hipY-30;arc=14;}
     else if(sType==='elbow'){tx=shX+dir*96;ty=headY+12;arc=-18;}
     else if(sType==='eyepoke'){tx=shX+dir*116;ty=headY+8;}
     else{tx=shX+dir*120;ty=headY+12;}
@@ -7174,7 +7247,7 @@ function actionReplayBetaPage(user,t){
      ctx.moveTo(hx-dir*54,hy-14+ml2*14);
      ctx.lineTo(hx-dir*17,hy-14+ml2*14);ctx.stroke();}}
   }
-  drawHead(L,headX,headY,dir,0.98*hs,p.hurt,now);
+  drawHead(L,headX,headY,dir,1.14*hs,p.hurt,now);
  }
  function drawReferee(now){
   var e=cur();if(!e||e.kind!=='finish'||phase<0.55)return;
@@ -7264,6 +7337,22 @@ function actionReplayBetaPage(user,t){
    document.getElementById('akd'+s).textContent=
     '●'.repeat(Math.min(3,h.kd||0))+'○'.repeat(Math.max(0,3-(h.kd||0)));});
   paintCrowd();}
+ function callFor(e,stp){
+  if(!e||e.side==null)return '';
+  var who=looks[e.side].name,txt=(e.text||'').toLowerCase();
+  if(e.kind==='knockdown')return who+' puts them DOWN — the arena is on its feet!';
+  if(e.kind==='wobble')return who+' has them hurt — legs are not answering!';
+  if(e.kind==='counter')return 'Counter window — '+who+' makes them pay for reaching.';
+  if(e.kind==='takedown')return who+' changes levels — wrestling is on the menu.';
+  if(e.kind==='sub')return 'Submission danger — '+who+' is hunting the finish.';
+  if(e.kind==='escape')return 'Scramble! Position flips in a blink.';
+  if(e.kind==='advance')return who+' climbs the ladder — position is getting worse.';
+  if(stp==='combo'||stp==='powercombo')
+   return who+' strings it together: '+comboSeqFor(e,idx).map(function(m){return STRIKE_LABEL[m]||m;}).join(' → ')+'.';
+  if(stp)return who+' goes to the '+(STRIKE_LABEL[stp]||stp).toLowerCase()+' — clean entry, back to guard.';
+  if(/rear naked|triangle|armbar|kimura|guillotine|arm triangle/.test(txt))
+   return who+' is squeezing — defense has seconds, not minutes.';
+  return '';}
  function showCaption(){
   var e=cur();
   if(introStep<4){introCaption();return;}
@@ -7275,15 +7364,19 @@ function actionReplayBetaPage(user,t){
    escape:'🌀 SCRAMBLE',advance:'⬆️ ADVANCE',defense:'🛡️ DEFENSE'}[e.kind];
    var stp=strikeTypeFor(e,idx);
    var tdTxt=e.kind==='takedown'
-    ?(takedownTypeFor(e,idx)==='double'?'DOUBLE LEG':'SINGLE LEG'):null;
+    ?({double:'DOUBLE LEG',single:'SINGLE LEG',trip:'CLINCH TRIP'}[takedownTypeFor(e,idx)]||'TAKEDOWN'):null;
   var pos=positionText(e);
   caption.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> '+(label?'<b>'+label+'</b> ':'')+
    (tdTxt?'<b style="color:#ffd23f">'+tdTxt+'</b> ':'')+
    (stp?'<b style="color:#ffd23f">'+STRIKE_LABEL[stp]+
-    ((stp==='combo'||stp==='powercombo')?' ('+comboSeq(idx).join('-')+')':'')+
+    ((stp==='combo'||stp==='powercombo')?' ('+comboSeqFor(e,idx).map(function(m){return STRIKE_LABEL[m]||m;}).join(' → ')+')':'')+
     '</b> ':'')+
    (pos?'<span style="color:#9fd8ff">'+pos+'</span> — ':'');
   caption.appendChild(document.createTextNode(e.text));
+  var call=callFor(e,stp);
+  if(call){var cd=document.createElement('div');
+   cd.style.cssText='color:#ffd23f;font-weight:800;margin-top:.25rem';
+   cd.textContent='🎙️ '+call;caption.appendChild(cd);}
  }
  var cornerImgs=[null,null];
  (meta.corners||[]).forEach(function(c,i){
