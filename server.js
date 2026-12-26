@@ -5385,7 +5385,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-gym-elite-iconic';
+const SITE_VERSION='2026-12-26-3d-fluid-sharp-beta';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8233,7 +8233,7 @@ function threeDBetaPage(user,t){
  <p class="eyebrow">🧊 PROJECT UVC 3D EVOLUTION · MILESTONE 1–5 PROTOTYPE</p>
  <h1>${aName} vs ${bName}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — 3D preview · Jay only · never shared public until Jay approves · V8 stays official</b></p>
- <p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in 3D.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — unpublished until Jay approves.</p>
+ <p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in 3D.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — now with adaptive sharpness, smoother range of motion and continuous cage travel. Unpublished until Jay approves.</p>
  <div style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
   <canvas id="uvc3d" style="width:100%;aspect-ratio:16/10;display:block;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters"></canvas>
   <canvas id="uvc3dSoft" hidden style="width:100%;aspect-ratio:16/10;display:none;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters (software renderer)"></canvas>
@@ -8321,18 +8321,32 @@ function threeDBetaPage(user,t){
  if(gl){var modeEl=document.getElementById('d3Mode');
   if(modeEl)modeEl.textContent='🧊 WebGL 3D';}
  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ /* Adaptive sharpness/fluidity (beta only): Auto renders at up to
+    2x on phones / 2.5x desktop and steps its internal resolution
+    down only if measured frame cost stays high, back up when the
+    device is cruising. High pins the sharper ceiling. */
+ var renderQuality='auto',renderScale=1,frameCostEma=12,lastScaleAdj=0;
+ var texScale=isMobile?1:2; /* 2x canvas art on desktop; phones
+    keep texture memory lean and get sharpness from DPR/aniso */
  /* ---------- shaders ---------- */
  var VS='attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;'+
- 'uniform mat4 mvp;uniform mat4 model;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;'+
- 'void main(){vec4 wp=model*vec4(p,1.0);gl_Position=mvp*vec4(p,1.0);vn=normalize(mat3(model)*n);vc=c;vuv=uv;vz=gl_Position.w;}';
- var FS='precision mediump float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;'+
+ 'uniform mat4 mvp;uniform mat4 model;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
+ 'void main(){vec4 wp=model*vec4(p,1.0);vwp=wp.xyz;gl_Position=mvp*vec4(p,1.0);vn=normalize(mat3(model)*n);vc=c;vuv=uv;vz=gl_Position.w;}';
+ /* Sharpness pass (Jay Dec 26, beta only): highp where the GPU
+    offers it, true view vector for rim definition on fighter
+    silhouettes, wider texture-detail range, later fog. */
+ var fsPrec=(gl&&gl.getShaderPrecisionFormat&&
+  gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision>0)?
+  'highp':'mediump';
+ var FS='precision '+fsPrec+' float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
  'uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;uniform vec3 camPos;'+
- 'void main(){vec4 base=vc;if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(0.299,0.587,0.114));float det=clamp(lum/max(vc.a,0.05),0.45,1.45);base=vec4(vc.rgb*det,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>0.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}'+
+ 'void main(){vec4 base=vc;if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(0.299,0.587,0.114));float det=clamp(lum/max(vc.a,0.05),0.38,1.60);base=vec4(vc.rgb*det,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>0.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}'+
  'vec3 N=normalize(vn);vec3 L=normalize(vec3(0.35,0.9,0.45));vec3 L2=normalize(vec3(-0.6,0.5,-0.4));'+
  'float dif=max(dot(N,L),0.0)*0.85+max(dot(N,L2),0.0)*0.3;'+
- 'vec3 V=normalize(camPos);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),28.0)*0.07;'+
- 'vec3 col=base.rgb*(0.34+dif)+spec;'+
- 'float fog=smoothstep(16.0,42.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.75);'+
+ 'vec3 V=normalize(camPos-vwp);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),42.0)*0.10;'+
+ 'float rim=pow(1.0-max(dot(N,V),0.0),3.0)*0.13;'+
+ 'vec3 col=base.rgb*(0.34+dif)+spec+rim*vec3(0.62,0.74,1.0);'+
+ 'float fog=smoothstep(20.0,48.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.65);'+
  'gl_FragColor=vec4(col,base.a);}';
  var A=null,U=null,buf=null;
  if(!software){
@@ -8404,7 +8418,7 @@ function threeDBetaPage(user,t){
   var F=[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]];
   for(var i=0;i<6;i++){var f=F[i];quad(P[f[0]],P[f[1]],P[f[2]],P[f[3]],shade(col,i===4?1.12:i===5?0.55:0.92),alpha);}}
  function cylBetween(a,b,r1,r2,col,seg,alpha){
-  seg=software?Math.min(seg||10,6):(seg||10);var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
+  seg=software?Math.min(seg||10,6):renderQuality==='high'?Math.max(seg||10,14):renderQuality==='low'?Math.min(seg||10,8):Math.max(seg||10,11);var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
   var x=norm(cross(up,axis)),z=norm(cross(axis,x));
   for(var i=0;i<seg;i++){var t0=i/seg*Math.PI*2,t1=(i+1)/seg*Math.PI*2;
    var d0=add(scl(x,Math.cos(t0)),scl(z,Math.sin(t0)));
@@ -8420,7 +8434,7 @@ function threeDBetaPage(user,t){
    tri(a,add(a,scl(e1,r1)),add(a,scl(e0,r1)),na,col,alpha);
    tri(b,add(b,scl(e0,r2)),add(b,scl(e1,r2)),nb,col,alpha);}}
  function sphere(c,r,col,sy,alpha){
-  var seg=software?7:(window.innerWidth<700?9:14),rings=software?4:(window.innerWidth<700?6:10);sy=sy||1;
+  var seg=software?7:renderQuality==='high'?18:renderQuality==='low'?9:14,rings=software?4:renderQuality==='high'?12:renderQuality==='low'?6:10;sy=sy||1;
   for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
    for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
     function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
@@ -8428,7 +8442,7 @@ function threeDBetaPage(user,t){
     var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
     tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
  function ellipsoid(c,rx,ry,rz,col,yaw,alpha){
-  var seg=software?7:(window.innerWidth<700?10:18),rings=software?4:(window.innerWidth<700?7:12);var cy=Math.cos(yaw||0),sy2=Math.sin(yaw||0);
+  var seg=software?7:renderQuality==='high'?22:renderQuality==='low'?10:16,rings=software?4:renderQuality==='high'?14:renderQuality==='low'?7:11;var cy=Math.cos(yaw||0),sy2=Math.sin(yaw||0);
   for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
    for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
     function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
@@ -8460,13 +8474,13 @@ function threeDBetaPage(user,t){
    var aniso=gl.getExtension('EXT_texture_filter_anisotropic');
    if(aniso)gl.texParameterf(gl.TEXTURE_2D,
     aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-    Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));}
+    Math.min(16,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));}
   else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   return t;}
- var matTex=makeTex(1024,1024,function(g,w,h){
+ var matTex=makeTex(1024*texScale,1024*texScale,function(g,w,h){g.setTransform(texScale,0,0,texScale,0,0);w=1024;h=1024;
   g.fillStyle='#232733';g.fillRect(0,0,w,h);
   g.strokeStyle='rgba(255,255,255,.10)';g.lineWidth=3;
   for(var i=0;i<=8;i++){g.beginPath();g.moveTo(i*w/8,0);g.lineTo(i*w/8,h);g.stroke();
@@ -8482,7 +8496,7 @@ function threeDBetaPage(user,t){
   g.font='800 40px Arial,sans-serif';g.fillStyle='rgba(255,255,255,.75)';
   g.fillText('ONE FIGHTER · ONE CAREER · ONE LEGACY',w/2,86);
   g.fillText('SATURDAY BEEF · WEDNESDAY GRIND',w/2,h-56);});
- var bannerTex=makeTex(1024,192,function(g,w,h){
+ var bannerTex=makeTex(1024*texScale,192*texScale,function(g,w,h){g.setTransform(texScale,0,0,texScale,0,0);w=1024;h=192;
   g.fillStyle='#0b0e1a';g.fillRect(0,0,w,h);
   g.fillStyle='#c8102e';g.fillRect(0,h-18,w,18);
   g.fillStyle='#f5c542';g.textAlign='center';g.font='900 104px Arial,sans-serif';
@@ -8507,6 +8521,7 @@ function threeDBetaPage(user,t){
   return lines.length;}
  function cornerDraw(corner,label,fighter){
   return function(g,w,h,logoImg){
+   var sc=w/1024;g.setTransform(sc,0,0,sc,0,0);w=1024;h=512;
    g.fillStyle='#0b0e1a';g.fillRect(0,0,w,h);
    g.fillStyle=corner.color||'#f5c542';g.fillRect(0,0,w,26);
    g.fillRect(0,h-118,w,10);
@@ -8534,6 +8549,7 @@ function threeDBetaPage(user,t){
    g.textAlign='left';};}
  function sponsorDraw(corner){
   return function(g,w,h){
+   var sc=w/1024;g.setTransform(sc,0,0,sc,0,0);w=1024;h=192;
    g.fillStyle='#0b0e1a';g.fillRect(0,0,w,h);
    g.fillStyle=corner.sponsorColor||'#8a93b8';g.fillRect(0,h-16,w,16);
    g.fillRect(0,0,w,10);
@@ -8559,12 +8575,12 @@ function threeDBetaPage(user,t){
    im.src=corner.logoUrl;}catch(e){}}
  var cornerTex=[0,1].map(function(i){
   var draw=cornerDraw(CORNERS[i],i===0?'🔴 RED':'🔵 BLUE',DATA.names[i]);
-  var t=makeTex(1024,512,draw,hex(CORNERS[i].color||'#f5c542'));
+  var t=makeTex(1024*texScale,512*texScale,draw,hex(CORNERS[i].color||'#f5c542'));
   loadCornerLogo(t,CORNERS[i],draw);return t;});
  var sponsorTex=[0,1].map(function(i){
-  return makeTex(1024,192,sponsorDraw(CORNERS[i]),
+  return makeTex(1024*texScale,192*texScale,sponsorDraw(CORNERS[i]),
                  hex(CORNERS[i].sponsorColor||'#8a93b8'));});
- var screenTex=makeTex(512,512,function(g,w,h){
+ var screenTex=makeTex(512*texScale,512*texScale,function(g,w,h){g.setTransform(texScale,0,0,texScale,0,0);w=512;h=512;
   g.fillStyle='#07070c';g.fillRect(0,0,w,h);
   g.strokeStyle='#f5c542';g.lineWidth=10;g.strokeRect(14,14,w-28,h-28);
   g.fillStyle='#f5c542';g.textAlign='center';g.font='900 190px Arial,sans-serif';
@@ -9019,8 +9035,8 @@ function threeDBetaPage(user,t){
   var yaw=side===0?0:Math.PI;
   var P=opts.prof||PROFS[side]||{};
   var fat=opts.fatigue||0;
-  var bounce=reduced?0:Math.abs(Math.sin(time*3.1*(P.bounceRate||1)+
-   side*1.4))*0.035*(P.bounce==null?1:P.bounce)*(1-0.55*fat);
+  var bounce=reduced?0:(0.5-0.5*Math.cos(time*6.2*(P.bounceRate||1)+
+   side*2.8))*0.035*(P.bounce==null?1:P.bounce)*(1-0.55*fat);
   var sway=reduced?0:Math.sin(time*1.7+side*2.2)*0.05*
    (P.sway==null?1:P.sway)*(P.lateral||1);
   var crouch=(opts.crouch||0)+(P.crouch||0)+0.05*fat;
@@ -9051,9 +9067,18 @@ function threeDBetaPage(user,t){
    elbow[0][1]+=gb*0.015;elbow[1][1]-=gb*0.015;
    head[2]+=Math.sin(time*1.9+side*1.7)*0.035*(P.slip||1)*
     (0.6+0.6*(P.def==null?0.5:P.def))*(1-0.4*fat);
-   ankle[lead][1]+=Math.max(0,Math.sin(time*3.4+side*2.6))*0.045;
-   hip[0][2]+=sway*0.25;hip[1][2]+=sway*0.25;}
-  return{x:x,z:z,yaw:yaw,hip:hip,knee:knee,ankle:ankle,sho:sho,head:head,
+   var tap=Math.max(0,Math.sin(time*3.4+side*2.6));
+   ankle[lead][1]+=tap*tap*0.045;
+   var heel=Math.max(0,Math.sin(time*3.4+side*2.6+Math.PI));
+   ankle[rear][1]+=heel*heel*0.025;
+   /* weight shift: pelvis and shoulders counter-rotate a hair,
+      chest breathes — a stance that lives between exchanges */
+   var shift=Math.sin(time*1.7+side*2.2)*(P.sway==null?1:P.sway);
+   hip[0][2]+=sway*0.25+shift*0.018;hip[1][2]+=sway*0.25-shift*0.018;
+   sho[0][2]-=shift*0.014;sho[1][2]+=shift*0.014;
+   var br=Math.sin(time*2.3+side*1.3)*0.008*(1-0.5*fat);
+   sho[0][1]+=br;sho[1][1]+=br;head[1]+=br*0.6;}
+  return{x:x,z:z,yaw:yaw+(reduced?0:Math.sin(time*1.35+side*2.0)*0.035*(P.sway==null?1:P.sway)),hip:hip,knee:knee,ankle:ankle,sho:sho,head:head,
    elbow:elbow,wrist:wrist,lean:lean,
    footDir:[[1,0,0.25],[0.4,0,-0.6]],lead:lead,rear:rear,hipY:hipY,shoY:shoY};}
  /* ---------- dynamic motion (Jay Dec 26: 3D must follow through
@@ -9065,25 +9090,26 @@ function threeDBetaPage(user,t){
     Reactions start at impact. Takedown/clinch/sub drive THROUGH
     the end of the exchange into the next state. */
  function smooth01(t){t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);}
+ function easeOutQuint(t){t=clamp(t,0,1);return 1-Math.pow(1-t,5);}
  function strikeCurve(prog,slow,P){
   var tempo=P?P.strikeTempo:1,over=P?P.overshoot:0.07;
   var loadEnd=(slow?0.24:0.17)/tempo,peak=(slow?0.56:0.44)/tempo;
   peak=Math.min(peak,0.72);loadEnd=Math.min(loadEnd,peak*0.55);
   if(prog<loadEnd)return -0.16*smooth01(prog/loadEnd);
   if(prog<peak)return lerp(-0.16,1+over,
-   smooth01((prog-loadEnd)/(peak-loadEnd)));
+   easeOutQuint((prog-loadEnd)/(peak-loadEnd)));
   if(prog<peak+0.09)return lerp(1+over,1,smooth01((prog-peak)/0.09));
   var rec=P?P.recover:1;
   var r=clamp((prog-peak-0.09)*rec/(1-peak-0.09),0,1);
   return (1-smooth01(r))-0.035*Math.sin(r*Math.PI)*(1-r);}
  function driveCurve(prog){
   if(prog<0.2)return -0.14*smooth01(prog/0.2);
-  return lerp(-0.14,1,smooth01((prog-0.2)/0.42))+
+  return lerp(-0.14,1,easeOutQuint((prog-0.2)/0.42))+
    0.12*smooth01((prog-0.62)/0.38);}
  function reactCurve(prog){
   if(prog<0.38)return 0;
   var t=(prog-0.38)/0.62;
-  if(t<0.2)return smooth01(t/0.2);
+  if(t<0.2)return easeOutQuint(t/0.2);
   return 1-0.82*smooth01((t-0.2)/0.8);}
  function impactPulse(prog,peak){peak=peak||0.44;
   if(prog<peak-0.05||prog>peak+0.36)return 0;
@@ -9093,14 +9119,16 @@ function threeDBetaPage(user,t){
  function setArm(pose,arm,target,ext){
   pose.wrist[arm]=target;
   var sh=pose.sho[arm],bend=clamp(1-Math.abs(ext),0,1);
+  var arc=Math.sin(clamp(Math.abs(ext),0,1)*Math.PI);
   pose.elbow[arm]=[lerp(sh[0],target[0],0.46)-0.04,
-   lerp(sh[1],target[1],0.46)-0.2*bend-0.03,
-   lerp(sh[2],target[2],0.46)+(arm===0?1:-1)*0.13*bend];}
+   lerp(sh[1],target[1],0.46)-0.2*bend-0.03+0.03*arc,
+   lerp(sh[2],target[2],0.46)+(arm===0?1:-1)*(0.13*bend+0.05*arc)];}
  function setLeg(pose,leg,target,ext,lift){
   pose.ankle[leg]=target;
   var hp=pose.hip[leg],bend=clamp(1-Math.abs(ext),0,1);
-  pose.knee[leg]=[lerp(hp[0],target[0],0.5)+0.1+0.18*bend,
-   lerp(hp[1],target[1],0.5)+(lift||0)*bend,
+  var kArc=Math.sin(clamp(Math.abs(ext),0,1)*Math.PI);
+  pose.knee[leg]=[lerp(hp[0],target[0],0.5)+0.1+0.18*bend+0.06*kArc,
+   lerp(hp[1],target[1],0.5)+(lift||0)*bend+0.05*kArc,
    lerp(hp[2],target[2],0.5)];}
  function bodyDrive(pose,side,arm,ext,prog,step){
   var dir=side===0?1:-1,f=followCurve(prog);
@@ -9121,9 +9149,9 @@ function threeDBetaPage(user,t){
   if(action==='combo'){
    /* overlapping shots: jab retracts while the cross snaps,
       cross rechambers while the hook follows through */
-   var seq=['jab','cross','hook'],starts=[0,0.3,0.6];
+   var seq=['jab','cross','hook'],starts=[0,0.26,0.52];
    for(var ci=0;ci<3;ci++)if(prog>=starts[ci])
-    pose=applyAction(pose,seq[ci],clamp((prog-starts[ci])/0.4,0,1),side,P);
+     pose=applyAction(pose,seq[ci],clamp((prog-starts[ci])/0.48,0,1),side,P);
    return pose;}
   if(action==='jab'){e=strikeCurve(prog,false,P)*(P?P.commit:1);var w=pose.wrist[lead];
    bodyDrive(pose,side,lead,e,prog,0.13);
@@ -9160,7 +9188,14 @@ function threeDBetaPage(user,t){
    setLeg(pose,leg,[a0[0]+1.0*e,lerp(a0[1],h,clamp(e,0,1))+
     0.1*Math.sin(prog*Math.PI),a0[2]*(1-0.6*Math.max(e,0))],e,0.22);
    pose.lean-=0.1*f;pose.wrist[rear][1]-=0.16*f;
-   pose.sho[leg][0]-=0.1*f;pose.sho[1-leg][0]+=0.08*f;}
+   pose.sho[leg][0]-=0.1*f;pose.sho[1-leg][0]+=0.08*f;
+   /* hip rolls over, support foot pivots, knee chambers then
+      extends — the leg travels its full arc instead of a chord */
+   pose.yaw+=(leg===rear?-1:1)*0.24*f;
+   pose.hip[leg][0]+=0.1*f;pose.hip[1-leg][0]-=0.06*f;
+   pose.ankle[1-leg][2]+=(leg===rear?1:-1)*0.05*f;
+   pose.knee[leg][1]+=0.16*Math.sin(clamp(prog,0,1)*Math.PI)*Math.max(e,0);
+   pose.wrist[leg][1]-=0.14*f;pose.wrist[1-leg][0]+=0.06*f;}
   else if(action==='teep'){e=strikeCurve(prog,false,P)*(P?P.commit:1);
    bodyDrive(pose,side,lead,e,prog,0.08);pose.lean-=0.07*f;
    var a1=pose.ankle[lead];
@@ -9460,6 +9495,10 @@ function threeDBetaPage(user,t){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    var aniso2=gl.getExtension('EXT_texture_filter_anisotropic');
+     if(aniso2)gl.texParameterf(gl.TEXTURE_2D,
+     aniso2.TEXTURE_MAX_ANISOTROPY_EXT,
+     Math.min(16,gl.getParameter(aniso2.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     return tx;});
    glbOut=new Float32Array(nv*12*2);
    glbBuf=gl.createBuffer();
@@ -9484,7 +9523,7 @@ function threeDBetaPage(user,t){
      var aniso=gl.getExtension('EXT_texture_filter_anisotropic');
      if(aniso)gl.texParameterf(gl.TEXTURE_2D,
       aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-      Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      Math.min(16,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
      var mode=document.getElementById('d3Mode');
      if(mode)mode.textContent='🧊 WebGL 3D · GLB fighter';
     }catch(e){glb=null;}};
@@ -9808,18 +9847,34 @@ function threeDBetaPage(user,t){
    var r=Math.hypot(cx,cz);
    if(r>maxR){cx*=maxR/r;cz*=maxR/r;
     if(kind==='pressure'||state==='cage')ang+=turn*2.2;}
-   out.push({cx:cx,cz:cz,ang:ang});}
+   out.push({cx:cx,cz:cz,ang:ang,maxR:maxR});}
   return out;})();
  function cageTrackAt(idx,prog){
   if(idx<0||!CAGE_TRACK.length)return{cx:0,cz:0,ang:0.35};
-  var cur=CAGE_TRACK[Math.min(idx,CAGE_TRACK.length-1)];
-  var prev=idx>0?CAGE_TRACK[idx-1]:{cx:0,cz:0,ang:0.35};
-  var t=smooth01(clamp(prog,0,1));
-  var da=cur.ang-prev.ang;
-  while(da>Math.PI)da-=Math.PI*2;
-  while(da<-Math.PI)da+=Math.PI*2;
-  return{cx:lerp(prev.cx,cur.cx,t),cz:lerp(prev.cz,cur.cz,t),
-   ang:prev.ang+da*t};}
+  /* Catmull-Rom through the exchange points: travel velocity
+     carries across exchange boundaries in wide arcs instead of
+     easing to a stop on every beat (the old smooth01 segment
+     lerp). Radius re-clamped so arcs never clip the fence. */
+  var n=CAGE_TRACK.length,ci=Math.min(idx,n-1);
+  var p1=ci>0?CAGE_TRACK[ci-1]:{cx:0,cz:0,ang:0.35,maxR:2.35};
+  var p2=CAGE_TRACK[ci];
+  var p0=ci>1?CAGE_TRACK[ci-2]:p1;
+  var p3=ci<n-1?CAGE_TRACK[ci+1]:p2;
+  function unwrap(a,ref){var d=a-ref;
+   while(d>Math.PI)d-=Math.PI*2;
+   while(d<-Math.PI)d+=Math.PI*2;
+   return ref+d;}
+  var a0=unwrap(p0.ang,p1.ang),a2=unwrap(p2.ang,p1.ang),
+      a3=unwrap(p3.ang,p1.ang);
+  var t=clamp(prog,0,1),t2=t*t,t3=t2*t;
+  function cr(v0,v1,v2,v3){return 0.5*((2*v1)+(-v0+v2)*t+
+   (2*v0-5*v1+4*v2-v3)*t2+(-v0+3*v1-3*v2+v3)*t3);}
+  var cx=cr(p0.cx,p1.cx,p2.cx,p3.cx);
+  var cz=cr(p0.cz,p1.cz,p2.cz,p3.cz);
+  var maxR=lerp(p1.maxR||2.35,p2.maxR||2.35,t);
+  var r=Math.hypot(cx,cz);
+  if(r>maxR&&r>0){cx*=maxR/r;cz*=maxR/r;}
+  return{cx:cx,cz:cz,ang:cr(a0,p1.ang,a2,a3)};}
  function cageZone(idx){
   if(idx<0||!CAGE_TRACK[idx])return'';
   var t=CAGE_TRACK[idx],r=Math.hypot(t.cx,t.cz);
@@ -9868,7 +9923,8 @@ function threeDBetaPage(user,t){
   if(!mv)return pose;
   prog=clamp(prog,0,1);
   var dir=side===0?1:-1,lead=pose.lead,rear=pose.rear;
-  var amt=smooth01(clamp(prog/0.6,0,1))*(reduced?0.35:1);
+  var amt=smooth01(clamp(prog/0.6,0,1))*
+   (1-0.25*smooth01(clamp((prog-0.7)/0.3,0,1)))*(reduced?0.35:1);
   var lat=P&&P.lateral?P.lateral:1; /* footwork travels more */
   var sign=((Math.abs(idx||0)+side)%2)?1:-1;
   /* stepping feet: lead steps first half, rear catches up second */
@@ -9946,17 +10002,33 @@ function threeDBetaPage(user,t){
  function blendPose3(a,b,t){
   if(!a||t>=1)return b;
   t=smooth01(t);
-  var p=JSON.parse(JSON.stringify(b));
+  /* manual clone: JSON round-trip per fighter per frame was GC
+     churn on phones. Joints blend on arcs (lift ∝ travel) so
+     feet clear the mat and hands swing through instead of
+     dragging along straight chords that shorten limbs. */
+  var p={x:b.x,z:b.z,yaw:b.yaw,lean:b.lean,hipY:b.hipY,shoY:b.shoY,
+   head:b.head.slice(),lead:b.lead,rear:b.rear};
+  ['hip','knee','ankle','sho','elbow','wrist','footDir'].forEach(function(k){
+   p[k]=[b[k][0].slice(),b[k][1].slice()];});
   ['x','z','lean','hipY','shoY'].forEach(function(k){
    p[k]=lerp(a[k]||0,b[k]||0,t);});
   var dy=b.yaw-a.yaw;
   while(dy>Math.PI)dy-=Math.PI*2;
   while(dy<-Math.PI)dy+=Math.PI*2;
   p.yaw=a.yaw+dy*t;
+  var liftK={ankle:0.20,wrist:0.10,knee:0.08,elbow:0.07,hip:0.03,sho:0.03};
+  var arc=Math.sin(t*Math.PI);
   ['hip','knee','ankle','sho','elbow','wrist','footDir'].forEach(function(k){
-   for(var i=0;i<2;i++)for(var j=0;j<3;j++)
-    p[k][i][j]=lerp(a[k][i][j],b[k][i][j],t);});
+   for(var i=0;i<2;i++){
+    var d=Math.hypot(b[k][i][0]-a[k][i][0],b[k][i][2]-a[k][i][2]);
+    for(var j=0;j<3;j++)
+     p[k][i][j]=lerp(a[k][i][j],b[k][i][j],t);
+    if(liftK[k])p[k][i][1]+=Math.min(0.13,d*liftK[k])*arc;
+    if(k==='footDir'){var fl=Math.hypot(p[k][i][0],p[k][i][2])||1;
+     p[k][i][0]/=fl;p[k][i][2]/=fl;}}});
+  var hd=Math.hypot(b.head[0]-a.head[0],b.head[2]-a.head[2]);
   for(var j2=0;j2<3;j2++)p.head[j2]=lerp(a.head[j2],b.head[j2],t);
+  p.head[1]+=Math.min(0.05,hd*0.06)*arc;
   return p;}
  function exchangeDur(ev){
   if(!ev)return 2;
@@ -10022,12 +10094,14 @@ function threeDBetaPage(user,t){
    var p=camPresets[camMode];yaw=p.yaw;pitch=p.pitch;dist=p.dist;
    Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'),function(x){
     x.className='btn small '+(x===b?'gold':'ghost');});};});
- var dragging=false,lastX=0,lastY=0,pinchD=0;
+ var dragging=false,lastX=0,lastY=0,pinchD=0,yawVel=0,pitchVel=0;
  function attachPointer(el){
   el.addEventListener('pointerdown',function(e){dragging=true;lastX=e.clientX;lastY=e.clientY;
    el.setPointerCapture&&el.setPointerCapture(e.pointerId);});
   el.addEventListener('pointermove',function(e){if(!dragging)return;
-   yaw-=(e.clientX-lastX)*0.008;pitch=clamp(pitch+(e.clientY-lastY)*0.006,0.08,1.35);
+   var dx=e.clientX-lastX,dy2=e.clientY-lastY;
+   yaw-=dx*0.008;pitch=clamp(pitch+dy2*0.006,0.08,1.35);
+   yawVel=-dx*0.55;pitchVel=dy2*0.4; /* release glide */
    lastX=e.clientX;lastY=e.clientY;if(camMode==='orbit')camMode='broadcast';});
   el.addEventListener('pointerup',function(){dragging=false;});
   el.addEventListener('pointercancel',function(){dragging=false;});
@@ -10047,11 +10121,17 @@ function threeDBetaPage(user,t){
   if(!software&&enableSoftware())attachPointer(cv);});
  function resize(){
   var q=document.getElementById('d3Quality').value;
+  renderQuality=q;
   var dpr=software?Math.min(window.devicePixelRatio||1,1.25):
-   q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,isMobile?1.75:2.5):
-   Math.min(window.devicePixelRatio||1,isMobile?1.5:2);
+   q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,isMobile?2.5:3):
+   Math.min(window.devicePixelRatio||1,isMobile?2:2.5)*renderScale;
   var w=cv.clientWidth||960,h=cv.clientHeight||600;
   var nw=Math.round(w*dpr),nh=Math.round(h*dpr);
+  /* pixel budget: sharp where it shows, never a 4K backing store
+     eating the frame on a big monitor */
+  var maxPx=q==='high'?7500000:5200000;
+  if(nw*nh>maxPx){var ps=Math.sqrt(maxPx/(nw*nh));
+   nw=Math.round(nw*ps);nh=Math.round(nh*ps);}
   if(software&&nw>960){nh=Math.round(nh*960/nw);nw=960;}
   if(cv.width!==nw||cv.height!==nh){cv.width=nw;cv.height=nh;}
   if(gl)gl.viewport(0,0,cv.width,cv.height);return q;}
@@ -10133,6 +10213,7 @@ function threeDBetaPage(user,t){
    ctx2.fillText('UVC',ctr[0],ctr[1]);
    ctx2.restore();}
   softTris=[];softLines=[];}
+ var uploadBuf=null;
  function drawBatch(arr,mode,useTex,tex,mvp,eye,solidCol){
   if(!arr.length)return;
   if(software){
@@ -10152,7 +10233,11 @@ function threeDBetaPage(user,t){
      col:solid||[arr[ti+6],arr[ti+7],arr[ti+8]],alpha:arr[ti+9]});}
    return;}
   gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.DYNAMIC_DRAW);
+  if(!uploadBuf||uploadBuf.length<arr.length)
+   uploadBuf=new Float32Array(Math.ceil(arr.length*1.5));
+  uploadBuf.set(arr);
+  gl.bufferData(gl.ARRAY_BUFFER,uploadBuf.subarray(0,arr.length),
+   gl.DYNAMIC_DRAW);
   var stride=12*4;
   gl.enableVertexAttribArray(A.p);gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,stride,0);
   gl.enableVertexAttribArray(A.n);gl.vertexAttribPointer(A.n,3,gl.FLOAT,false,stride,12);
@@ -10166,14 +10251,28 @@ function threeDBetaPage(user,t){
    gl.uniform1i(U.tex,0);}
   gl.drawArrays(mode===1?gl.LINES:gl.TRIANGLES,0,arr.length/12);}
  var frameFailed=false,hitstopUntil=0,hitstopFor=-1,framesDrawn=0,lastDrawTs=0;
- var camYawS=null,camPitchS=null,camDistS=null,camTargetS=null;
+ var camYawS=null,camPitchS=null,camDistS=null,camTargetS=null,prevPoseCache={};
  function frame(ts){
   requestAnimationFrame(frame);
-  if(isMobile&&ts-lastDrawTs<32)return; /* 30fps cap: phone CPU */
+  /* adaptive pacing: phones that draw a frame in <9ms run full
+     60fps; heavier devices step to ~45 then 30 instead of
+     juddering. Measured on real frame-body cost, not vsync. */
+  var minGap=!isMobile?0:frameCostEma<9?0:frameCostEma<14?21:32;
+  if(ts-lastDrawTs<minGap)return;
   lastDrawTs=ts;
   if(gl&&gl.isContextLost&&gl.isContextLost()){
    if(!software&&enableSoftware())attachPointer(cv);return;}
-  try{frameBody(ts);framesDrawn++;}catch(e){
+  var costT0=performance.now();
+  try{frameBody(ts);framesDrawn++;
+   var cost=performance.now()-costT0;
+   frameCostEma=frameCostEma*0.85+cost*0.15;
+   if(renderQuality==='auto'&&!software&&framesDrawn>30&&
+      ts-lastScaleAdj>1200){
+    if(frameCostEma>19&&renderScale>0.7){
+     renderScale=Math.max(0.7,renderScale-0.12);lastScaleAdj=ts;}
+    else if(frameCostEma<10.5&&renderScale<1){
+     renderScale=Math.min(1,renderScale+0.06);lastScaleAdj=ts;}}
+  }catch(e){
    if(frameFailed)return;frameFailed=true;
    if(!software&&enableSoftware()){attachPointer(cv);frameFailed=false;}
    else showFallback();}}
@@ -10191,6 +10290,9 @@ function threeDBetaPage(user,t){
    if(prog>=1){if(idx<events.length-1)showEvent(idx+1);
     else{prog=1;setPlaying(false);}}}
   if(camMode==='orbit'&&!reduced)yaw+=dt*0.25;
+  if(!dragging&&!reduced&&(Math.abs(yawVel)>0.01||Math.abs(pitchVel)>0.01)){
+   yaw+=yawVel*dt;pitch=clamp(pitch+pitchVel*dt,0.08,1.35);
+   var decay=Math.exp(-dt*3.2);yawVel*=decay;pitchVel*=decay;}
   /* current exchange */
   var ev=idx>=0?events[idx]:null;
   var map=ev?actionFor(ev,idx):{side:null,act:'idle',react:'idle',state:'distance'};
@@ -10207,7 +10309,9 @@ function threeDBetaPage(user,t){
   var blendT=idx<0?1:clamp(prog/(bigShift?0.52:0.3),0,1);
   for(var side=0;side<2;side++){
    var curP=poseFor(side,ev,idx,prog,time);
-   var prevP=idx<0?curP:poseFor(side,prevEv,idx-1,1,time);
+   var pk=idx+':'+side;
+   var prevP=idx<0?curP:(prevPoseCache[pk]||
+    (prevPoseCache[pk]=poseFor(side,prevEv,idx-1,1,time)));
    poses.push(blendPose3(prevP,curP,blendT));}
   var impact=ev&&map.side!==null&&
    ['strike','power','counter','knockdown','wobble','finish'].indexOf(ev.kind)>=0?
