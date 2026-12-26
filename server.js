@@ -4374,7 +4374,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-3d-identity-sharp';
+const SITE_VERSION='2026-12-26-3d-studio-models';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7026,6 +7026,7 @@ function threeDLookOf(f){const L=(f&&f.look)||{};
  return{skin:L.skin||'#c98d64',hairStyle:L.hairStyle||'short',
   hairColor:L.hairColor||'#14141c',kit:L.kit||'#c8102e',
   gloves:L.gloves||'#111318',tattoo:L.tattoo||'none',
+  accent:(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542',
   build:normalizeBuild(f&&f.build),name:(f&&f.name)||'Fighter',
   division:(f&&f.division)||'',style:(f&&f.style)||'',
   height:(f&&f.height)||70,reach:(f&&f.reach)||70,
@@ -7213,7 +7214,7 @@ function threeDBetaPage(user,t){
   var F=[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]];
   for(var i=0;i<6;i++){var f=F[i];quad(P[f[0]],P[f[1]],P[f[2]],P[f[3]],shade(col,i===4?1.12:i===5?0.55:0.92),alpha);}}
  function cylBetween(a,b,r1,r2,col,seg,alpha){
-  seg=software?Math.min(seg||10,7):(seg||10);var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
+  seg=software?Math.min(seg||10,6):(seg||10);var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
   var x=norm(cross(up,axis)),z=norm(cross(axis,x));
   for(var i=0;i<seg;i++){var t0=i/seg*Math.PI*2,t1=(i+1)/seg*Math.PI*2;
    var d0=add(scl(x,Math.cos(t0)),scl(z,Math.sin(t0)));
@@ -7229,11 +7230,22 @@ function threeDBetaPage(user,t){
    tri(a,add(a,scl(e1,r1)),add(a,scl(e0,r1)),na,col,alpha);
    tri(b,add(b,scl(e0,r2)),add(b,scl(e1,r2)),nb,col,alpha);}}
  function sphere(c,r,col,sy,alpha){
-  var seg=software?8:14,rings=software?5:10;sy=sy||1;
+  var seg=software?7:14,rings=software?4:10;sy=sy||1;
   for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
    for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
     function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
      return{pos:[c[0]+d[0]*r,c[1]+d[1]*r*sy,c[2]+d[2]*r],n:norm([d[0],d[1]/sy,d[2]])};}
+    var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
+    tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
+ function ellipsoid(c,rx,ry,rz,col,yaw,alpha){
+  var seg=software?7:18,rings=software?4:12;var cy=Math.cos(yaw||0),sy2=Math.sin(yaw||0);
+  for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
+   for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
+    function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
+     var lx=d[0]*rx,lz=d[2]*rz;
+     return{pos:[c[0]+lx*cy+lz*sy2,c[1]+d[1]*ry,c[2]-lx*sy2+lz*cy],
+      n:norm([d[0]/Math.max(rx,0.01)*cy+d[2]/Math.max(rz,0.01)*sy2,d[1]/Math.max(ry,0.01),
+              -d[0]/Math.max(rx,0.01)*sy2+d[2]/Math.max(rz,0.01)*cy])};}
     var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
     tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
  /* ---------- textures (mat + banners, drawn live) ---------- */
@@ -7364,6 +7376,73 @@ function threeDBetaPage(user,t){
   g.fillText('UVC',w/2,h/2+10);
   g.fillStyle='#fff';g.font='800 44px Arial,sans-serif';
   g.fillText('FIGHT NIGHT',w/2,h/2+96);});
+ /* Chest tattoo decals: each Studio tattoo drawn as its own
+    transparent texture, curved over the chest in the render pass.
+    Software mode falls back to a dark ink panel. */
+ function tattooDraw(kind){
+  return function(g,w,h){
+   g.clearRect(0,0,w,h);g.translate(w/2,h/2);
+   var ink='#14141e',gold='#c9a227',red='#c8102e',grn='#1e7a4a';
+   g.fillStyle=ink;g.strokeStyle=ink;g.lineWidth=10;g.lineCap='round';
+   function poly(pts,col){g.fillStyle=col||ink;g.beginPath();
+    pts.forEach(function(q,i){i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);});
+    g.closePath();g.fill();}
+   if(kind==='wings'){for(var m=-1;m<=1;m+=2)for(var i=0;i<4;i++)
+     poly([[m*14,-30+i*22],[m*(150-i*18),-70+i*30],[m*30,6+i*22]],ink);}
+   else if(kind==='skull'){g.beginPath();g.arc(0,-28,72,0,7);g.fill();
+    g.fillRect(-42,28,84,58);g.fillStyle='#000';
+    g.beginPath();g.arc(-30,-30,17,0,7);g.arc(30,-30,17,0,7);g.fill();
+    poly([[0,-6],[-13,22],[13,22]],'#000');
+    g.strokeStyle='#000';g.lineWidth=6;
+    for(var tI=-2;tI<=2;tI++){g.beginPath();g.moveTo(tI*17,44);g.lineTo(tI*17,80);g.stroke();}}
+   else if(kind==='koi'){poly([[16,-96],[76,-30],[58,62],[0,104],[-52,48],[-34,-44]],'#c93a22');
+    g.beginPath();g.arc(22,-58,11,0,7);g.fillStyle='#fff';g.fill();
+    g.strokeStyle=grn;g.lineWidth=9;
+    g.beginPath();g.arc(-70,84,42,3.4,6);g.stroke();
+    g.beginPath();g.arc(72,92,36,3.4,6);g.stroke();}
+   else if(kind==='dragon'){poly([[-84,86],[-96,10],[-30,-64],[30,-30],[96,-78],[104,-6],[44,34],[64,92],[0,112],[-52,96]],grn);
+    g.beginPath();g.arc(58,-44,10,0,7);g.fillStyle=gold;g.fill();
+    poly([[76,-84],[104,-118],[96,-70]],gold);}
+   else if(kind==='tribal'){for(var m2=-1;m2<=1;m2+=2)
+     poly([[m2*16,-70],[m2*150,-96],[m2*104,-24],[m2*152,14],[m2*40,34],[m2*84,86],[m2*16,62]],ink);}
+   else if(kind==='barbed'){g.lineWidth=13;g.beginPath();
+    g.moveTo(-150,54);g.quadraticCurveTo(0,-84,150,54);g.stroke();
+    for(var bI=-3;bI<=3;bI++){var bx2=bI*44,by2=54-Math.cos(bI/3.4)*92;
+     g.lineWidth=8;g.beginPath();g.moveTo(bx2-16,by2-16);g.lineTo(bx2+16,by2+16);
+     g.moveTo(bx2+16,by2-16);g.lineTo(bx2-16,by2+16);g.stroke();}}
+   else if(kind==='crown'){poly([[-96,72],[-104,-52],[-48,6],[0,-92],[48,6],[104,-52],[96,72]],gold);
+    g.fillRect(-96,72,192,26);}
+   else if(kind==='lightning'){poly([[38,-118],[-58,22],[-6,22],[-38,118],[64,-34],[10,-34]],'#f5c542');}
+   else if(kind==='octagon'){g.lineWidth=17;g.beginPath();
+    for(var oI=0;oI<8;oI++){var oa=Math.PI/8+oI*Math.PI/4;
+     var ox=Math.cos(oa)*96,oy=Math.sin(oa)*96;oI?g.lineTo(ox,oy):g.moveTo(ox,oy);}
+    g.closePath();g.stroke();g.fillStyle=ink;g.textAlign='center';
+    g.font='900 52px Arial,sans-serif';g.fillText('UVC',0,18);}
+   else if(kind==='wolf'){poly([[-88,66],[-96,-78],[-42,-34],[0,-96],[42,-34],[96,-78],[88,66],[30,108],[0,80],[-30,108]],ink);
+    g.fillStyle=gold;g.beginPath();g.arc(-34,-18,9,0,7);g.arc(34,-18,9,0,7);g.fill();}
+   else if(kind==='snake'){g.strokeStyle=grn;g.lineWidth=30;g.beginPath();
+    g.moveTo(-104,92);g.quadraticCurveTo(110,66,-70,6);
+    g.quadraticCurveTo(40,-44,84,-92);g.stroke();
+    g.fillStyle=red;g.beginPath();g.arc(88,-96,13,0,7);g.fill();}
+   else if(kind==='rose'){g.fillStyle=red;g.beginPath();g.arc(0,-8,66,0,7);g.fill();
+    g.fillStyle='#7f1d1d';g.beginPath();g.arc(0,-8,40,0,7);g.fill();
+    g.fillStyle=gold;g.beginPath();g.arc(0,-8,17,0,7);g.fill();
+    g.strokeStyle=grn;g.lineWidth=11;g.beginPath();g.moveTo(0,54);g.lineTo(0,112);g.stroke();}
+   else if(kind==='flames'){[-96,-48,0,48,96].forEach(function(o,i){
+     poly([[o-26,104],[o,-58-Math.abs(o)*0.35],[o+26,104]],i%2?'#ff6a00':red);});
+    g.fillStyle=gold;g.fillRect(-122,96,244,18);}
+   else if(kind==='tiger'){poly([[-94,-66],[-40,-98],[40,-98],[94,-66],[80,72],[0,108],[-80,72]],'#ff7a1a');
+    g.strokeStyle=ink;g.lineWidth=11;
+    [-52,0,52].forEach(function(o){g.beginPath();g.moveTo(o,-92);g.lineTo(o*0.7,-40);g.stroke();});
+    g.fillStyle=ink;g.beginPath();g.arc(-34,-14,9,0,7);g.arc(34,-14,9,0,7);g.fill();}
+   else if(kind==='anchor'){g.fillRect(-9,-78,18,168);g.fillRect(-84,-34,168,18);
+    g.lineWidth=15;g.beginPath();g.arc(0,-96,26,0,7);g.stroke();
+    g.beginPath();g.arc(0,26,84,0.25,Math.PI-0.25);g.stroke();}
+   else{poly([[0,-96],[26,-26],[100,-26],[40,18],[62,92],[0,48],[-62,92],[-40,18],[-100,-26],[-26,-26]],ink);}};}
+ var tattooTex=[0,1].map(function(i){
+  var kind=String((DATA.looks[i]||{}).tattoo||'none');
+  if(kind==='none'||kind==='sleeve')return null;
+  return makeTex(512,512,tattooDraw(kind),[0.08,0.08,0.12]);});
  /* ---------- scene pieces ---------- */
  var R=4.6; /* octagon radius (center to vertex) */
  function octPoint(i,r,y){var a=Math.PI/8+i*Math.PI/4;
@@ -7488,74 +7567,200 @@ function threeDBetaPage(user,t){
     [ctr[0]+rx*1.1,6.85,ctr[2]+rz*1.1],[ctr[0]-rx*1.1,6.85,ctr[2]-rz*1.1]]);}}
  var matFan=[],bannerQuads=[],bannerTexIdx=[],screenQuads=[],cornerQuads=[];
  /* ---------- fighters ---------- */
- function buildFighter(look,pose){
-  /* pose: computed joint set in local space, facing +X */
+ var tattooQuads=[];
+ function buildFighter(look,pose,sideIdx){
+  /* Studio-true sculpted model (Jay Dec 26, video quality target):
+     every Fighter Studio choice renders on the 3D body — skin tone,
+     18 hair styles + color, kit scheme base+accent, glove color,
+     17 tattoos, Slim/Athletic/Chunky build, height, division.
+     Procedural anatomy (pecs/abs/lats/delts/quads/calves, face,
+     fingered MMA gloves, compression shorts) — no scanned model,
+     no real fighter likeness. */
   var skin=hex(look.skin),hair=hex(look.hairColor),kit=hex(look.kit),
-      gloves=hex(look.gloves);
-  var bulk=look.build==='Chunky'?1.28:look.build==='Slim'?0.82:1;
+      gloves=hex(look.gloves),accent=hex(look.accent||'#f5c542');
+  var skinD=shade(skin,0.82),skinL=shade(skin,1.09),ink=[0.07,0.07,0.11];
+  var bulk=look.build==='Chunky'?1.3:look.build==='Slim'?0.8:1;
+  var women=String(look.division||'').indexOf('Women')===0;
   var H=clamp((look.height||70)/70,0.86,1.14);
-  var P=pose;
-  var FS=1.16; /* fighters read bigger in frame (Jay: lost in flare) */
-  function T(p){ /* local -> world */
-   var c=Math.cos(P.yaw),s=Math.sin(P.yaw);
+  var P=pose,FS=1.16;
+  function T(p){var c=Math.cos(P.yaw),s=Math.sin(P.yaw);
    return[P.x+(p[0]*c+p[2]*s)*FS,p[1]*FS,P.z+(-p[0]*s+p[2]*c)*FS];}
-  function limb(a,b,r1,r2,col){cylBetween(T(a),T(b),r1*bulk*FS,r2*bulk*FS,col,10);}
+  function limb(a,b,r1,r2,col){cylBetween(T(a),T(b),r1*bulk*FS,r2*bulk*FS,col,14);}
+  function muscle(a,b,r1,rm,r2,col){
+   var m1=add(a,scl(sub(b,a),0.32)),m2=add(a,scl(sub(b,a),0.68));
+   limb(a,m1,r1,rm,col);limb(m1,m2,rm,rm*0.94,col);limb(m2,b,rm*0.94,r2,col);
+   ball(m1,rm*0.98,col,1);ball(m2,rm*0.92,col,1);}
   function ball(p,r,col,sy){sphere(T(p),r*FS,col,sy);}
+  function ell(p,rx,ry,rz,col){ellipsoid(T(p),rx*FS,ry*FS,rz*FS,col,-P.yaw);}
+  function bx(p,sx,sy,sz,col){var q=T(p);
+   box(q[0],q[1],q[2],sx*FS,sy*FS,sz*FS,col,-P.yaw);}
   var hip=P.hip,sho=P.sho,head=P.head;
-  /* legs: thigh + shin + foot, shorts over thigh top */
+  var pelvisC=scl(add(hip[0],hip[1]),0.5);
+  var waist=add(pelvisC,[P.lean,0.17*H,0]);
+  var chest=scl(add(sho[0],sho[1]),0.5);
+  var chestW=(women?0.185:0.215)*bulk,hipW=(women?0.225:0.20)*bulk;
+  /* ----- legs: quad/hamstring, knee, calf, shin, foot+toes ----- */
   for(var side=0;side<2;side++){
    var knee=P.knee[side],ankle=P.ankle[side];
-   limb(hip[side],knee,0.105,0.075,skin);
-   limb(knee,ankle,0.07,0.045,skin);
-   ball(knee,0.075*bulk,skin,1);
-   /* foot */
+   muscle(hip[side],knee,0.115,0.125,0.072,skin);
+   ell(add(hip[side],scl(sub(knee,hip[side]),0.3)),0.10*bulk,0.16,0.105*bulk,skinL);
+   ball(knee,0.068*bulk,skin,1);
+   ell(add(knee,[0.045,-0.01,0]),0.045,0.055,0.05*bulk,skinD); /* kneecap */
+   var calf=add(knee,scl(sub(ankle,knee),0.3));
+   muscle(knee,ankle,0.072,0.078,0.04,skin);
+   ell(add(calf,[-0.045,0.02,0]),0.07*bulk,0.11,0.07*bulk,skin); /* calf belly */
    var fdir=P.footDir[side];
-   limb(ankle,add(ankle,[fdir[0]*0.16,-0.03,fdir[2]*0.16]),0.045,0.035,skin);
-   /* ankle wrap in kit color */
-   limb(add(ankle,[0,0.05,0]),add(ankle,[0,0.12,0]),0.055,0.055,kit);}
-  /* shorts: pelvis block + leg sleeves */
-  var pelvisC=scl(add(hip[0],hip[1]),0.5);
-  var shortsC=T(add(pelvisC,[0,0.02,0]));
-  box(shortsC[0],shortsC[1],shortsC[2],0.34*bulk*FS,0.34*FS,0.46*bulk*FS,kit,-P.yaw);
+   var toe=add(ankle,[fdir[0]*0.17,-0.045,fdir[2]*0.17]);
+   limb(add(ankle,[0,-0.02,0]),toe,0.042,0.03,skin);
+   ell(add(ankle,[fdir[0]*0.07,-0.045,fdir[2]*0.07]),0.085,0.032,0.045*bulk,skin);
+   for(var ti=-1;ti<=1;ti++)
+    ball(add(toe,[fdir[0]*0.02,-0.01,ti*0.032]),0.021,skin,0.8);
+   /* ankle wrap: kit base + accent stripe */
+   limb(add(ankle,[0,0.045,0]),add(ankle,[0,0.115,0]),0.052,0.052,kit);
+   limb(add(ankle,[0,0.095,0]),add(ankle,[0,0.115,0]),0.054,0.054,accent);}
+  /* ----- compression shorts: pelvis, waistband, sleeves, panels ----- */
+  ell(add(pelvisC,[0,0.03,0]),0.175*bulk,0.19,hipW,kit);
+  ell(add(pelvisC,[P.lean*0.5,0.16*H,0]),0.155*bulk,0.075,hipW*0.94,shade(kit,0.72));
+  ell(add(pelvisC,[P.lean*0.5,0.205*H,0]),0.158*bulk,0.028,hipW*0.95,accent);
   for(side=0;side<2;side++){
-   var mid=add(hip[side],scl(sub(P.knee[side],hip[side]),0.45));
-   limb(add(hip[side],[0,0.06,0]),mid,0.135,0.115,kit);}
-  /* torso: tapered, leaning with pose; chest + abs shading */
-  var waist=add(pelvisC,[P.lean,0.16*H,0]);
-  var chest=scl(add(sho[0],sho[1]),0.5);
-  limb(waist,chest,0.19,0.215,skin);
-  ball(chest,0.21*bulk,skin,1.15);
-  ball(waist,0.165*bulk,skin,1);
-  /* tattoo mark on chest when the fighter has one */
-  if(look.tattoo&&look.tattoo!=='none'){
-   var tp=T(add(chest,[0.17*bulk,0.05,0]));
-   box(tp[0],tp[1],tp[2],0.05*FS,0.2*FS,0.24*FS,[0.08,0.08,0.12],-P.yaw);}
-  /* arms: upper + forearm + glove */
+   var mid=add(hip[side],scl(sub(P.knee[side],hip[side]),0.52));
+   muscle(add(hip[side],[0,0.07,0]),mid,0.14,0.135,0.118,kit);
+   var hem=add(hip[side],scl(sub(P.knee[side],hip[side]),0.47));
+   limb(hem,mid,0.122,0.12,accent); /* hem trim */
+   var out=side===0?1:-1;
+   var panel=add(hip[side],scl(sub(P.knee[side],hip[side]),0.26));
+   ell(add(panel,[0.01,0,out*0.105*bulk]),0.085,0.15,0.045,accent);} /* side panel */
+  ell(add(pelvisC,[0.155*bulk,0.02,0]),0.05,0.13,0.09*bulk,accent); /* front slash */
+  /* ----- torso: abs, obliques, pecs, lats, traps ----- */
+  muscle(waist,chest,0.165,0.185,0.20,skin);
+  ell(waist,0.15*bulk,0.14,0.165*bulk,skin);
+  ell(chest,0.185*bulk,0.20,chestW,skin);
+  for(var ab=0;ab<3;ab++)for(var as=-1;as<=1;as+=2)
+   ell(add(waist,[0.135*bulk,0.03+ab*0.085,as*0.062*bulk]),
+       0.045,0.042,0.058*bulk,ab%2?skin:skinL);
+  ell(add(waist,[0.02,0.1,0.155*bulk]),0.09,0.14,0.05,skinD);
+  ell(add(waist,[0.02,0.1,-0.155*bulk]),0.09,0.14,0.05,skinD);
+  for(var ps=-1;ps<=1;ps+=2){
+   ell(add(chest,[0.145*bulk,0.045,ps*0.095*bulk]),0.075,0.095,0.105*bulk,skinL); /* pec */
+   ell(add(chest,[-0.145*bulk,0.0,ps*0.11*bulk]),0.06,0.17,0.09*bulk,skinD);} /* lat */
+  ell(add(chest,[-0.03,0.17,0]),0.13*bulk,0.09,0.17*bulk,skin); /* traps */
+  if(women){ /* kit top + accent trim + straps */
+   ell(add(chest,[0.01,0.02,0]),0.20*bulk,0.15,chestW*1.02,kit);
+   ell(add(chest,[0.01,-0.115,0]),0.195*bulk,0.03,chestW*1.0,accent);
+   for(var st=-1;st<=1;st+=2)
+    limb(add(chest,[0.02,0.12,st*0.11*bulk]),add(chest,[-0.06,0.24,st*0.09*bulk]),
+         0.035,0.035,kit);}
+  /* ----- tattoo: textured decal curved over the chest front ----- */
+  var tat=String(look.tattoo||'none');
+  if(tat!=='none'&&tat!=='sleeve'){
+   var tc=add(chest,[0.205*bulk,0.0,0]);
+   for(var segI=0;segI<3;segI++){
+    var z0=-0.16+segI*0.107,z1=z0+0.107;
+    function surf(z,y){var bulge=0.205*bulk-
+      Math.pow(Math.abs(z)/0.22,2)*0.055-(y>0.1?0.02:0);
+     return T(add(chest,[bulge,y,z]));}
+    tattooQuads.push({side:sideIdx||0,q:[
+     surf(z0,-0.17),surf(z1,-0.17),surf(z1,0.17),surf(z0,0.17)],
+     u0:segI/3,u1:(segI+1)/3});}}
+  /* ----- arms: delts, biceps, forearm, fingered MMA glove ----- */
   for(side=0;side<2;side++){
    var el=P.elbow[side],wr=P.wrist[side];
-   limb(sho[side],el,0.082,0.062,skin);
-   limb(el,wr,0.058,0.045,skin);
-   ball(sho[side],0.095*bulk,skin,1);
-   ball(el,0.06*bulk,skin,1);
-   /* MMA glove: padded ball + wrist strap */
-   ball(add(wr,[0.03,0.01,0]),0.095,gloves,1.15);
-   limb(add(wr,[-0.07,0,0]),wr,0.052,0.052,shade(gloves,0.55));}
-  /* neck + head + face shading + hair */
-  limb(chest,head,0.07,0.06,skin);
-  ball(head,0.145,skin,1.18);
-  var jaw=add(head,[0.05,-0.09,0]);ball(jaw,0.095,shade(skin,0.94),0.9);
+   var sleeve=tat==='sleeve'&&side===0;
+   var armCol=sleeve?ink:skin,armColD=sleeve?shade(ink,1.5):skinD;
+   ell(sho[side],0.105*bulk,0.115,0.105*bulk,armCol); /* deltoid */
+   muscle(sho[side],el,0.085,0.088,0.058,armCol);
+   ell(add(sho[side],scl(sub(el,sho[side]),0.35)),0.075*bulk,0.11,0.075*bulk,
+       sleeve?armColD:skinL); /* bicep */
+   ball(el,0.055*bulk,armCol,1);
+   muscle(el,wr,0.062,0.066,0.042,armCol);
+   if(sleeve)for(var band=0;band<3;band++){
+    var bp=add(el,scl(sub(wr,el),0.25+band*0.25));
+    limb(bp,add(bp,scl(sub(wr,el),0.06)),0.058,0.058,accent);}
+   /* glove: wrist strap, knuckle pad, thumb, exposed fingers */
+   limb(add(wr,[-0.085,0.005,0]),add(wr,[-0.02,0.005,0]),0.055,0.058,
+        shade(gloves,0.55));
+   ell(add(wr,[0.035,0.015,0]),0.085,0.095,0.085,gloves);
+   ell(add(wr,[0.075,0.045,0]),0.06,0.055,0.082,shade(gloves,1.12)); /* knuckles */
+   ell(add(wr,[0.03,-0.045,side===0?-0.055:0.055]),0.045,0.06,0.04,gloves); /* thumb */
+   bx(add(wr,[0.02,0.085,0]),0.09,0.025,0.1,accent); /* glove stripe */
+   for(var fi=0;fi<4;fi++){
+    var fz=-0.048+fi*0.032;
+    limb(add(wr,[0.09,0.01,fz]),add(wr,[0.145,-0.035,fz]),0.016,0.013,skin);}}
+  /* ----- neck, head, face ----- */
+  muscle(add(chest,[0.01,0.14,0]),head,0.075,0.07,0.062,skin);
+  ell(head,0.125,0.155,0.115,skin); /* cranium */
+  ell(add(head,[0.045,-0.085,0]),0.095,0.085,0.09,skin); /* jaw */
+  ell(add(head,[0.095,-0.135,0]),0.05,0.04,0.05,skinD); /* chin */
+  for(var es=-1;es<=1;es+=2){
+   ell(add(head,[0.075,-0.02,es*0.082]),0.05,0.045,0.04,skinL); /* cheekbone */
+   ell(add(head,[-0.01,-0.01,es*0.115]),0.035,0.05,0.022,skinD); /* ear */
+   ball(add(head,[0.112,0.025,es*0.042]),0.016,[0.05,0.04,0.04],0.8); /* eye */
+   bx(add(head,[0.115,0.062,es*0.045]),0.03,0.016,0.055,shade(hair,0.8));} /* brow */
+  ell(add(head,[0.125,-0.025,0]),0.04,0.055,0.032,skinL); /* nose */
+  bx(add(head,[0.118,-0.095,0]),0.025,0.014,0.06,shade(skin,0.55)); /* mouth */
+  /* ----- hair: all 18 Studio styles, distinct geometry ----- */
   var hs=String(look.hairStyle||'short').toLowerCase();
-  if(hs.indexOf('mohawk')>=0){
-   var mc=T(add(head,[-0.01,0.17,0]));
-   box(mc[0],mc[1],mc[2],0.3*FS,0.22*FS,0.07*FS,hair,-P.yaw);}
-  else if(hs.indexOf('bald')<0&&hs.indexOf('buzz')<0){
-   var long=hs.indexOf('long')>=0||hs.indexOf('dread')>=0||hs.indexOf('braid')>=0||hs.indexOf('ponytail')>=0;
-   ball(add(head,[-0.035,0.055,0]),0.152,hair,long?1.35:1.12);
-   if(long)limb(add(head,[-0.13,0.02,0]),add(head,[-0.17,-0.42,0]),0.07,0.05,hair);
-   if(hs.indexOf('afro')>=0||hs.indexOf('curly')>=0)
-    ball(add(head,[-0.01,0.12,0]),0.19,hair,1.05);}
-  else if(hs.indexOf('buzz')>=0){
-   ball(add(head,[-0.02,0.045,0]),0.148,hair,1.14);}}
+  var hairD=shade(hair,0.7),hairL=shade(hair,1.25);
+  function cap(r,dy,back,sy){ell(add(head,[back,dy,0]),r,r*sy,r*0.96,hair);}
+  if(hs==='bald'){ell(add(head,[-0.01,0.1,0]),0.1,0.06,0.09,skinL);}
+  else if(hs==='buzz'){cap(0.128,0.035,-0.015,1.18);}
+  else if(hs==='fade'){cap(0.132,0.055,-0.02,1.15);
+   ell(add(head,[-0.02,-0.01,0.105]),0.1,0.09,0.03,hairD);
+   ell(add(head,[-0.02,-0.01,-0.105]),0.1,0.09,0.03,hairD);}
+  else if(hs==='mohawk'){cap(0.126,0.03,-0.015,1.16);
+   for(var mk=0;mk<5;mk++)
+    bx(add(head,[0.09-mk*0.05,0.19+Math.sin(mk/4*Math.PI)*0.05,0]),
+       0.055,0.17,0.035,mk%2?hair:hairL);}
+  else if(hs==='afro'||hs==='curly'){
+   var cr=hs==='afro'?0.085:0.058,nb=hs==='afro'?14:11;
+   for(var ci2=0;ci2<nb;ci2++){var ca=ci2/nb*Math.PI*2;
+    ball(add(head,[Math.cos(ca)*0.085-0.02,0.1+Math.sin(ci2*2.3)*0.045,
+                   Math.sin(ca)*0.09]),cr,ci2%3?hair:hairL,1);}
+   ball(add(head,[-0.02,0.16,0]),cr*1.15,hair,1);}
+  else if(hs==='spiky'){cap(0.13,0.05,-0.02,1.14);
+   for(var sk=0;sk<7;sk++){var sa2=-0.09+sk*0.03;
+    limb(add(head,[sa2,0.13,(sk%3-1)*0.05]),
+         add(head,[sa2*1.3,0.27,(sk%3-1)*0.07]),0.032,0.006,hair);}}
+  else if(hs==='slick'){ell(add(head,[-0.045,0.065,0]),0.135,0.13,0.12,hair);
+   for(var sl=0;sl<4;sl++)
+    limb(add(head,[0.08,0.13,-0.06+sl*0.04]),add(head,[-0.13,0.06,-0.06+sl*0.04]),
+         0.018,0.014,hairL);}
+  else if(hs==='cornrows'){cap(0.13,0.045,-0.02,1.16);
+   for(var cn=-2;cn<=2;cn++)
+    limb(add(head,[0.1,0.1,cn*0.042]),add(head,[-0.13,0.02,cn*0.05]),
+         0.02,0.018,cn%2?hairD:hairL);}
+  else if(hs==='waves'){cap(0.132,0.05,-0.02,1.15);
+   for(var wv=0;wv<4;wv++)
+    ell(add(head,[0.07-wv*0.05,0.155,0]),0.035,0.025,0.105,wv%2?hairL:hairD);}
+  else if(hs==='undercut'){cap(0.128,0.035,-0.015,1.16);
+   ell(add(head,[0.01,0.14,0]),0.12,0.075,0.11,hairL);}
+  else if(hs==='topknot'){cap(0.128,0.04,-0.015,1.16);
+   ball(add(head,[-0.02,0.21,0]),0.065,hair,1);
+   limb(add(head,[-0.02,0.15,0]),add(head,[-0.02,0.17,0]),0.045,0.045,accent);}
+  else if(hs==='ponytail'||hs==='braid'){cap(0.134,0.055,-0.025,1.16);
+   ball(add(head,[-0.12,0.1,0]),0.04,accent,1);
+   if(hs==='ponytail')muscle(add(head,[-0.13,0.09,0]),
+     add(head,[-0.2,-0.38,0]),0.055,0.05,0.028,hair);
+   else for(var br=0;br<6;br++)
+    ball(add(head,[-0.14-(br%2)*0.025,0.05-br*0.075,(br%2?0.025:-0.025)]),
+         0.045,br%2?hair:hairD,1);}
+  else if(hs==='dreads'){cap(0.134,0.055,-0.025,1.16);
+   for(var dr=0;dr<8;dr++){var da=dr/8*Math.PI*2;
+    var dx=Math.cos(da)*0.1-0.03,dz=Math.sin(da)*0.1;
+    if(dx>0.07)continue;
+    muscle(add(head,[dx,0.08,dz]),add(head,[dx*1.15,-0.3-(dr%3)*0.05,dz*1.15]),
+           0.026,0.024,0.018,hair);
+    ball(add(head,[dx*1.15,-0.3-(dr%3)*0.05,dz*1.15]),0.024,accent,1);}}
+  else if(hs==='long'||hs==='mullet'){cap(0.136,0.055,-0.03,1.18);
+   var drop=hs==='long'?-0.52:-0.34;
+   ell(add(head,[-0.13,-0.12,0]),0.07,0.3,0.115,hair);
+   ell(add(head,[-0.04,-0.14,0.115]),0.08,0.26,0.045,hair);
+   ell(add(head,[-0.04,-0.14,-0.115]),0.08,0.26,0.045,hair);
+   ell(add(head,[-0.12,drop+0.32,0]),0.06,0.1,0.1,hairD);}
+  else{cap(0.134,0.055,-0.025,1.16); /* textured crop */
+   for(var tc2=0;tc2<6;tc2++)
+    bx(add(head,[0.07-tc2*0.028,0.155,(tc2%3-1)*0.055]),
+       0.045,0.05,0.05,tc2%2?hair:hairL);}}
 
  /* ---------- fighter identity (Jay Dec 26: sharper, smoother,
     archetype + attribute true). Style sets the stance/movement
@@ -8211,8 +8416,9 @@ function threeDBetaPage(user,t){
   verts=[];alphaVerts=[];lines=[];sceneVerts=verts;
   buildArena(time,quality==='auto'?(window.innerWidth<700?'low':'high'):quality);
   buildOctagon();
-  buildFighter(DATA.looks[0],poses[0]);
-  buildFighter(DATA.looks[1],poses[1]);
+  tattooQuads.length=0;
+  buildFighter(DATA.looks[0],poses[0],0);
+  buildFighter(DATA.looks[1],poses[1],1);
   buildReferee(time,ev&&ev.kind==='finish');
   if(impact>0.04&&!reduced){
    var ip=[(poses[0].x+poses[1].x)/2,1.72,(poses[0].z+poses[1].z)/2];
@@ -8223,7 +8429,7 @@ function threeDBetaPage(user,t){
     line(ip,[ip[0]+Math.cos(ang)*rr2,ip[1]+Math.sin(ang)*rr2*0.8,
      ip[2]+Math.sin(ang*2)*0.08],big?[1,0.6,0.25]:[1,0.9,0.5],0.85*impact);}}
   /* textured geometry */
-  var matVerts=[],bannerVerts=[[],[],[]],screenVerts=[],cornerVerts=[[],[]];
+  var matVerts=[],bannerVerts=[[],[],[]],screenVerts=[],cornerVerts=[[],[]],tatVerts=[[],[]];
   var keep=verts;
   verts=matVerts;
   matFan.forEach(function(f){
@@ -8246,6 +8452,10 @@ function threeDBetaPage(user,t){
   verts=screenVerts;
   screenQuads.forEach(function(q){
    quad(q[0],q[1],q[2],q[3],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);});
+  tattooQuads.forEach(function(tq){
+   verts=tatVerts[tq.side];
+   quad(tq.q[0],tq.q[1],tq.q[2],tq.q[3],[1,1,1],1,
+        [[tq.u0,0],[tq.u1,0],[tq.u1,1],[tq.u0,1]]);});
   verts=keep;
   /* camera: smoothed follow, push-in on impact, tiny shake */
   if(camYawS===null){camYawS=yaw;camPitchS=pitch;camDistS=dist;}
@@ -8276,6 +8486,10 @@ function threeDBetaPage(user,t){
   drawBatch(cornerVerts[1],0,true,cornerTex[1],mvp,eye,hex(CORNERS[1].color||'#2ea6ff'));
   drawBatch(screenVerts,0,true,screenTex,mvp,eye);
   drawBatch(verts,0,false,null,mvp,eye);
+  if(gl)gl.depthMask(false);
+  drawBatch(tatVerts[0],0,true,tattooTex[0],mvp,eye,[0.08,0.08,0.12]);
+  drawBatch(tatVerts[1],0,true,tattooTex[1],mvp,eye,[0.08,0.08,0.12]);
+  if(gl)gl.depthMask(true);
   /* transparent last, no depth writes: cones/panels glow AROUND
      the fighters, never over them */
   if(gl)gl.depthMask(false);
