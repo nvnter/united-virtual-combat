@@ -4434,8 +4434,10 @@ function betLedger(f,label,delta){f.betLedger=[{label,delta,at:new Date().toISOS
    (all hit always profits) and caps at 10x (max payout 100 FXP
    on a max 10 stake). One miss = stake to the League.
    Draw/cancel on any pick = whole stack refunded.
-   Deselect/clear refunds in full while none of its fights have
-   wrapped. One stack per card per member. Plain game language. */
+   Deselect/clear refunds in full only BEFORE that card's
+   approach deadline (2 hours before first bell, Jay Dec 26):
+   refunds close at the deadline and the pick/stack stands.
+   One stack per card per member. Plain game language. */
 const STACK_MIN_PICKS=3,STACK_MAX_PICKS=9;
 const STACK_STAKES=[2,5,10],STACK_MIN_STAKE=2,STACK_MAX_STAKE=10;
 const STACK_MIN_MULT=1.5,STACK_MAX_MULT=10;
@@ -4460,6 +4462,19 @@ function stackBucket(card){db.predictionStacks=db.predictionStacks||{};const id=
 function stackDraftBucket(card){db.predictionStackDrafts=db.predictionStackDrafts||{};const id=cardInstanceId(card);db.predictionStackDrafts[id]=db.predictionStackDrafts[id]||{};return db.predictionStackDrafts[id];}
 function boutSideName(bt,side){const id=side==='a'?bt.aId:bt.bId;const f=id!=null?db.fighters.find(x=>x.id===id):null;return f?.name||(side==='a'?bt.aName:bt.bName)||'TBA';}
 function stackLegLocked(card,stack){return (stack?.legs||[]).some(leg=>{const bt=(card.bouts||[]).find(x=>scopedPredictKey(card,x.aId??(x.aWalkon!=null?9000+x.aWalkon:null),x.bId??(x.bWalkon!=null?9000+x.bWalkon:null))===leg.key);return bt&&bt.result;});}
+/* Prediction refunds close at the approach deadline (Jay, Dec 26):
+   deselecting a staked single, clearing a placed stack, or dropping
+   a stake down all refund escrow, so all three close when approaches
+   lock — 2 hours before that card's first bell (6:00 PM CT on a
+   normal Wed/Sat card). Per card: Saturday closing never closes
+   Wednesday. A card with no bell scheduled yet has no deadline, so
+   refunds stay open until it is scheduled and the deadline hits.
+   Draw/cancel settlement refunds and card-rebuild refunds are not
+   member refunds and still pay. New picks after the deadline are
+   unchanged — only money coming back out closes. */
+function cardApproachDeadline(card){const bell=card?.scheduledAt?Date.parse(card.scheduledAt):NaN;return Number.isFinite(bell)?bell-2*3600e3:null;}
+function predictionRefundsClosed(card,now=Date.now()){const d=cardApproachDeadline(card);return d!=null&&now>=d;}
+function predictionRefundDeadlineText(card){const d=cardApproachDeadline(card);return d!=null?fmtCT(d):'the approach deadline';}
 function refundStacksForInstance(instanceId){
  const bucket=(db.predictionStacks||{})[instanceId]||{};
  for(const[uid,st]of Object.entries(bucket)){if(!st||!(st.stake>0)||st.settled)continue;
@@ -5367,7 +5382,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-prediction-reset-gift';
+const SITE_VERSION='2026-12-26-refund-deadline';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7811,31 +7826,33 @@ function predictHtml(a,b,user,back,card){
     2 on Mason, HOLD ON) must still land at the affordable default
     instead of bouncing. The radio wins whenever it submits. */
  const stakeName='stake-'+key.replace(/[^a-z0-9]+/gi,'-');
- const stakePills=FXP_BET_STAKES.map(v=>`<label><input type="radio" name="${stakeName}" value="${v}" ${v===def?'checked':''} ${v>available?'disabled':''}><span>${v} FXP</span></label>`).join('');
+ const refundsClosed=predictionRefundsClosed(card);
+ const stakePills=FXP_BET_STAKES.map(v=>`<label><input type="radio" name="${stakeName}" value="${v}" ${v===def?'checked':''} ${v>available||(refundsClosed&&mine?.stake&&v<mine.stake)?'disabled':''}><span>${v} FXP</span></label>`).join('');
  const pickBtn=(pick,f,pct,staked)=>`<button type="submit" class="btn ${mine?.pick===pick?'red':'ghost'}" name="pick" value="${pick}" ${!me||available<1?'disabled':''}>${mine?.pick===pick?'✅ ':''}${esc(f.name)}<br><small>${pct}% · ${staked} FXP on them</small></button>`;
  const placedStack=me?stackBucket(card)[user.id]:null;
  const draftLegs=me?(stackDraftBucket(card)[user.id]?.legs||[]):[];
  const draftLeg=draftLegs.find(l=>l.key===key);
  const stackBtn=(pick,f)=>`<button type="submit" class="btn small ${draftLeg?.pick===pick?'red':'ghost'}" name="pick" value="${pick}" ${!me||placedStack?'disabled':''}>${draftLeg?.pick===pick?'✅ Stacked: ':'🧱 Stack '}${esc(f.name)}</button>`;
- return head+`<p class="sub-tight">Balance <b>${bal} FXP</b>${mine?mine.stake?` · your bet: <b>${mine.stake} FXP</b> on ${esc(mine.pick==='a'?a.name:b.name)} — change it, or deselect for a full refund`:` · your old free pick rides free — stake FXP to make it count, or deselect it`:me?'':' · create a fighter to bet'}</p>
+ return head+`<p class="sub-tight">Balance <b>${bal} FXP</b>${mine?mine.stake?refundsClosed?` · your bet: <b>${mine.stake} FXP</b> on ${esc(mine.pick==='a'?a.name:b.name)} — 🔒 refunds closed at the approach deadline (${esc(predictionRefundDeadlineText(card))}), your pick stands`:` · your bet: <b>${mine.stake} FXP</b> on ${esc(mine.pick==='a'?a.name:b.name)} — change it, or deselect for a full refund before the approach deadline (${esc(predictionRefundDeadlineText(card))})`:` · your old free pick rides free — stake FXP to make it count, or deselect it`:me?'':' · create a fighter to bet'}</p>
  <form method="post" action="/predict"><input type="hidden" name="key" value="${key}"><input type="hidden" name="back" value="${esc(back||'/card')}">${def?`<input type="hidden" name="stakeFallback" value="${def}">`:''}
  <div class="stake-pills" role="radiogroup" aria-label="FXP stake">${stakePills}</div>
  <div class="predict-btns">${pickBtn('a',a,pa,c.stakeA)}${pickBtn('b',b,100-pa,c.stakeB)}</div>
  ${available<1?'<p class="sub-tight">No FXP, no bet. Earn it: Showdown, practice, fights.</p>':''}</form>
- ${mine&&me?`<form method="post" action="/predict" style="margin-top:8px"><input type="hidden" name="key" value="${key}"><input type="hidden" name="back" value="${esc(back||'/card')}"><input type="hidden" name="pick" value="clear"><button type="submit" class="btn small ghost" name="pick" value="clear">↩️ Deselect pick${mine.stake?' — refund '+mine.stake+' FXP':''}</button></form>`:''}
+ ${mine&&me&&!(mine.stake&&refundsClosed)?`<form method="post" action="/predict" style="margin-top:8px"><input type="hidden" name="key" value="${key}"><input type="hidden" name="back" value="${esc(back||'/card')}"><input type="hidden" name="pick" value="clear"><button type="submit" class="btn small ghost" name="pick" value="clear">↩️ Deselect pick${mine.stake?' — refund '+mine.stake+' FXP':''}</button></form>`:''}
  ${me?`<div style="margin-top:8px"><div class="predict-btns">${['a','b'].map(side=>`<form method="post" action="/predict-stack"><input type="hidden" name="action" value="toggle"><input type="hidden" name="key" value="${key}"><input type="hidden" name="back" value="${esc(back||'/card')}"><input type="hidden" name="pick" value="${side}">${stackBtn(side,side==='a'?a:b)}</form>`).join('')}</div><p class="sub-tight">${placedStack?'Your stack is placed — clear it in the stack panel above to change picks.':draftLeg?'Tap the stacked name again to remove it from your stack.':'Optional: add this fight to a stacked prediction (3–9 fights, stake 2–10 FXP, every pick must hit — 1 loss defeats it, payout locks off public odds when you place it).'}</p></div>`:''}</div>`;}
 function stackPanelHtml(card,user,label){
  if(!card||!(card.bouts||[]).length)return'';
  const open=(card.bouts||[]).some(bt=>!bt.result);
- const head=`<div class="card gold"><h3>🧱 Stacked Predictions — ${esc(label)}</h3><p class="muted">Optional. Stack winners across <b>3–9 fights</b> on this card, stake <b>once</b> — <b>minimum 2, maximum 10 FXP</b> (2 / 5 / 10). <b>Every pick must hit — any 1 loss defeats the stack</b> and the stake goes to the League. Base return by picks: ${stackLadderText()}. Then <b>public odds adjust it</b>: favorites pay less than base, underdogs pay more, based on the favorite/underdog % on the card <b>when you submit — your payout locks there</b> (final multiplier between 1.5x and 10x). Draw/cancel on a pick refunds the stack. Singles still work on their own.</p>`;
+ const head=`<div class="card gold"><h3>🧱 Stacked Predictions — ${esc(label)}</h3><p class="muted">Optional. Stack winners across <b>3–9 fights</b> on this card, stake <b>once</b> — <b>minimum 2, maximum 10 FXP</b> (2 / 5 / 10). <b>Every pick must hit — any 1 loss defeats the stack</b> and the stake goes to the League. Base return by picks: ${stackLadderText()}. Then <b>public odds adjust it</b>: favorites pay less than base, underdogs pay more, based on the favorite/underdog % on the card <b>when you submit — your payout locks there</b> (final multiplier between 1.5x and 10x). Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline (${esc(predictionRefundDeadlineText(card))}) — refunds close at the deadline and the stack stands. Singles still work on their own.</p>`;
  if(!user)return head+'<p class="sub-tight"><a href="/login">Sign in</a> to stack predictions.</p></div>';
  const me=fighterOf(user);if(!me)return head+'<p class="sub-tight">Create a fighter first — stacks come out of your FXP balance.</p></div>';
  const placed=stackBucket(card)[user.id],draft=stackDraftBucket(card)[user.id]?.legs||[];
  const legList=legs=>legs.map(l=>`<span class="chip">✅ ${esc(l.pickName||'Pick')}${l.publicPct!=null?' · '+l.publicPct+'% public':''}</span>`).join(' ');
  if(placed&&!placed.settled){
-  const locked=stackLegLocked(card,placed);
+  const legLocked=stackLegLocked(card,placed),refundsClosed=predictionRefundsClosed(card);
+  const locked=legLocked||refundsClosed;
   return head+`<p><b>Your stack is placed:</b> ${placed.stake} FXP on ${placed.legs.length} picks · all hit pays <b>${placed.payout||stackRound2(placed.stake*(placed.multiplier||stackMultiplier(placed.legs.length)))} FXP</b> (${placed.multiplier||stackMultiplier(placed.legs.length)}x total${placed.baseMultiplier?' — base '+placed.baseMultiplier+'x adjusted by public odds at submit, locked':''}).</p><p>${legList(placed.legs)}</p>`
-  +(locked?'<p class="sub-tight">Locked — a fight in your stack has wrapped. It settles as the rest finish.</p>'
+  +(locked?'<p class="sub-tight">'+(legLocked?'Locked — a fight in your stack has wrapped. It settles as the rest finish.':'🔒 Refunds closed at the approach deadline ('+esc(predictionRefundDeadlineText(card))+') — your stack stands and settles as the fights finish.')+'</p>'
    :`<form method="post" action="/predict-stack"><input type="hidden" name="action" value="clear"><input type="hidden" name="instance" value="${esc(cardInstanceId(card))}"><input type="hidden" name="back" value="/card"><button type="submit" class="btn small ghost">↩️ Clear stack — refund ${placed.stake} FXP</button></form>`)+'</div>';}
  if(placed&&placed.settled)return head+`<p class="sub-tight">Your stack ${placed.outcome==='won'?'hit — paid '+placed.payout+' FXP 🎉':placed.outcome==='refunded'?'was refunded '+placed.stake+' FXP':'missed — '+placed.stake+' FXP to the League'}.</p></div>`;
  if(!open)return head+'<p class="sub-tight">Card wrapped — stacks open again next card.</p></div>';
@@ -13431,7 +13448,7 @@ const server=http.createServer(async(req,res)=>{
    <p class="muted">Quick answers: <a href="/faq">FAQ</a> · Everything else: <a href="/hub">UVC Hub</a> · Discord: <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">join the server</a></p></div>
    ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
-   <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick before its fight wraps for a full refund. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund while none of its fights have wrapped. One stack per card.</p>
+   <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
    <p><b>Look:</b> plain color names and swatches, no hex codes. 3D Fighter Studio preview: 7 skin tones, 18 hair styles, 6 facial-hair options, up to 4 pixel tattoos at once (chest, back, arms, forearms, shoulders, neck), 16 kit schemes, 15 glove colors. Drag to rotate; save to keep it. Tattoos sit on the body at their chosen placement on the card, in Studio and in 3D. Your fighter card shows both renders side by side — 2D pixel and 3D fighter, same saved look.</p>
    <p><b>Replay:</b> Action V8 is official viewing. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
@@ -13490,7 +13507,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card gold"><h3>▶️ What do I do first?</h3><p>Open <a href="/">Home</a>. Your <b>Next Move</b> is first. Train, talk, fight.</p></div>
    <div class="card"><h3>🗓️ When are cards?</h3><p><b>Wednesday Grind + Saturday Beef.</b> Approaches lock <b>6:00 PM CT</b>. First bell <b>8:00 PM CT</b>. Countdowns read hours:minutes:seconds. Future matchups: <b>Matchups TBD.</b></p></div>
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
-   <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect before the fight wraps for a full refund. <b>Stacked Predictions:</b> stack winners across 3–9 fights on one card, stake once (minimum 2, maximum 10 FXP), every pick must hit — base 3/3 pays 3x total, 4/4 pays 3.5x, 5/5 pays 4x, 6/6 pays 4.5x, 7/7 pays 5x, 8/8 pays 6x, 9/9 pays 7x, then public odds adjust it: favorites pay less, underdogs pay more, locked off the favorite/underdog % when you submit (1.5x floor, 10x cap). Any 1 loss defeats the stack and loses the stake to the League; draw/cancel refunds it. Deselect stacked picks before placing, or clear a placed stack for a full refund while none of its fights have wrapped.</p></div>
+   <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> stack winners across 3–9 fights on one card, stake once (minimum 2, maximum 10 FXP), every pick must hit — base 3/3 pays 3x total, 4/4 pays 3.5x, 5/5 pays 4x, 6/6 pays 4.5x, 7/7 pays 5x, 8/8 pays 6x, 9/9 pays 7x, then public odds adjust it: favorites pay less, underdogs pay more, locked off the favorite/underdog % when you submit (1.5x floor, 10x cap). Any 1 loss defeats the stack and loses the stake to the League; draw/cancel refunds it. Deselect stacked picks before placing, or clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands.</p></div>
    <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
    <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>Action V8</b>. Text broadcast is one tap away.</p></div>
    <div class="card"><h3>🥋 I am new. How do I become Pro?</h3>
@@ -14313,6 +14330,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     if(b.pick==='clear'){
      if(!old)return errPage(res,user,'No pick to deselect on that fight. No FXP charged.','/card');
      if(old.settled)return errPage(res,user,'That bet already settled. No FXP charged.','/card');
+     if(oldStake>0&&predictionRefundsClosed(found.card))
+      return errPage(res,user,'Refunds closed at the approach deadline ('+predictionRefundDeadlineText(found.card)+'). Your '+oldStake+' FXP pick stands — no FXP moved.','/card');
      delete db.predictions[betKey][user.id];
      if(oldStake>0){me.fxp=(me.fxp||0)+oldStake;betLedger(me,'Bet deselected — refund '+(found.bt.slot||'bout'),oldStake);}
      audit(user.email,'fxp bet deselected '+betKey+' refund '+oldStake+' balance '+me.fxp);
@@ -14322,6 +14341,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     if(stake>available)stake=[...FXP_BET_STAKES].reverse().find(v=>v<=available)||0;
     if(stake<1)
      return errPage(res,user,`Not enough FXP to bet: you have ${me.fxp||0}${oldStake?' plus your '+oldStake+' already staked here':''}. Earn it: Showdown, practice, fights. No FXP charged.`,'/card');
+    if(oldStake>0&&stake<oldStake&&predictionRefundsClosed(found.card))
+     return errPage(res,user,'Refunds closed at the approach deadline ('+predictionRefundDeadlineText(found.card)+') — your stake cannot drop below the '+oldStake+' FXP already on this fight. Keep it or raise it. No FXP moved.','/card');
     me.fxp=(me.fxp||0)+oldStake-stake;
     betLedger(me,'Bet '+(oldStake?'moved':'placed')+' — '+(found.bt.slot||'bout'),oldStake-stake);
     db.predictions[betKey][user.id]={pick:b.pick,stake,fighterId:me.id,at:new Date().toISOString(),settled:false};
@@ -14382,6 +14403,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     if(!card)return errPage(res,user,'That card is not open anymore.','/card');
     const placed=stackBucket(card)[user.id];
     if(placed&&!placed.settled){
+     if(predictionRefundsClosed(card))
+      return errPage(res,user,'Refunds closed at the approach deadline ('+predictionRefundDeadlineText(card)+'). Your stack stands — no FXP moved.','/card');
      if(stackLegLocked(card,placed))
       return errPage(res,user,'Stack locked — a fight in it has wrapped, so it cannot be cleared now.','/card');
      delete stackBucket(card)[user.id];
