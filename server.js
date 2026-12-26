@@ -3523,7 +3523,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-showdown-timing-emoji-votes';
+const SITE_VERSION='2026-12-25-showdown-page-timing';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6296,12 +6296,12 @@ const server=http.createServer(async(req,res)=>{
    <div class="grid"><div class="mini"><b>11:30 AM &amp; 6:00 PM CST</b><span>Live draft daily</span></div>
    <div class="mini"><b>3 fights · 1 vs 1</b><span>Never tag-team</span></div><div class="mini"><b>3 rounds · 10 turns</b><span>Per fighter, per round</span></div>
    <div class="mini"><b>10-9 / 10-8 / 10-7</b><span>Website bouts: 3 independent judges, Plan A striking/grappling, then aggressiveness, then control</span></div></div>
-   <ul class="rules"><li>Community drafts 3 fighters (3 minutes on the clock per pick), counter-picks answer division-matched.</li>
-   <li>Bet the card winner (win 2 of 3) for 2x. Fold between fights for half back.</li>
+   <ul class="rules"><li>Community drafts 3 fighters — <b>90 seconds on the clock per pick</b>, and a clear leader (5+ votes, up 3+) closes the pick early at 45 seconds. Vote with <code>!sd draft &lt;n&gt;</code>; a ✅ reaction from the bot means counted, tally posts when the pick locks. Counter-picks answer division-matched.</li>
+   <li>Betting opens in #showdown-draft for <b>1 minute</b>: bet the card winner (win 2 of 3) for 2x. Fold between fights (30-second window) for half back.</li>
    <li>Eye poke: warning first, point deduction second.</li>
    <li>Weekly FXP pays Mondays 5:00 AM CT. Spend it in the FXP Shop once you own/sign with a gym — it banks until then.</li></ul>
    <p><a class="btn big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord to play</a></p>
-   <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> <code>!sd fold</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
+   <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> (or <code>!sd bet 50 community</code>) <code>!sd fold</code> <code>!sd balance</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
 
 
   if(p==='/fight-week'){
