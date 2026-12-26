@@ -3905,7 +3905,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-action-v7-ground-untangled';
+const SITE_VERSION='2026-12-26-action-v8-archetype-loadouts-25';
 const MANUAL_UPDATED='December 26, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -4263,7 +4263,7 @@ const ARCHETYPE_MOVES={
   escape:['frames, hip-escapes and stands','scrambles free and resets in space']},
  'Kickboxing':{identity:'Point fighter with pop — range, volume, clean scoring',
   strike:['a crisp combination — jab, cross, hook','double jab, cross down the middle','jab, uppercut, hook, then out at an angle'],
-  kick:['switch kick to the body','inside leg kick, then the head kick look','teep up the middle, then a body kick','question-mark kick over the guard','a spinning back kick to the midsection','chopping calf kicks, one after another'],
+  kick:['switch kick to the body','inside leg kick, then the head kick look','teep up the middle, then a body kick','question-mark kick over the guard','a spinning back kick to the midsection','chopping calf kicks, one after another','a bladed side kick to the body','a spinning wheel kick over the guard'],
   clinch:['a knee up the middle, then shoves off to range','dirty boxing, then back to kicking distance'],
   counter:['checks the kick and answers with the cross','slips outside, spinning backfist on the exit'],
   takedown:['a caught-kick single leg, dump to the mat','double leg timed under the head kick'],
@@ -4291,7 +4291,7 @@ const ARCHETYPE_MOVES={
   strike:['a short hook, elbow behind it','dirty boxing in the pocket — uppercut, hook'],
   kick:['chopping calf kicks to close the distance','a body kick to crash into the clinch'],
   clinch:['dirty boxing — short uppercut, elbow over the top','over-under clinch, knees to the thigh and body','collar-tie knee, then an elbow on the break','a foot stomp against the fence, grinding','plum clinch knees, head pulled down into them'],
-  counter:['catches them reaching and ties up, knee inside','spinning back elbow on the break'],
+  counter:['catches them reaching and ties up, knee inside','spinning back elbow on the break','a 12-to-6 elbow over the top in the tie-up'],
   takedown:['body-lock takedown, dragging them down','a trip off the over-under clinch'],
   clinchTd:['inside trip off the collar tie','body-lock trip against the fence','outside trip, cage control all the way down'],
   sub:['a bulldog choke in the clinch scramble','a guillotine when they shoot into the tie-up'],
@@ -4343,7 +4343,7 @@ const ARCHETYPE_MOVES={
   strike:['a feint drawn out, then the cross over the top','jab to the body, cross over the top','a check hook as they step in'],
   kick:['a teep to stop the rush cold','inside leg kick, angle out','a head kick timed over the dropped hand'],
   clinch:['a short elbow on the break','collar-tie knee when they overcommit'],
-  counter:['counters over the top — check hook, cross behind it','slips the jab, spinning backfist behind it','pulls the cross and answers with the uppercut'],
+  counter:['counters over the top — check hook, cross behind it','slips the jab, spinning backfist behind it','pulls the cross and answers with the uppercut','a bladed side kick to stop the rush'],
   takedown:['a double leg timed under the overhand','ankle pick as they step in heavy'],
   clinchTd:['inside trip when they lean into the clinch','body-lock trip off the over-under'],
   sub:['a guillotine when they duck into the counter','an arm triangle from full mount'],
@@ -4353,8 +4353,8 @@ const ARCHETYPE_MOVES={
   pressure:['feints and draws them onto the counter','cuts off the cage with footwork, not volume'],
   escape:['frames, hip-escapes and stands','scrambles free and resets at range']},
  'Hybrid/Counter':{identity:'Well-rounded — every lane is open',
-  strike:['a crisp combination — jab, cross, hook','a feint, then the superman punch off it','jab to the body, cross over the top','a spinning back elbow in the pocket'],
-  kick:['switch kick to the body','question-mark kick over the guard','a spinning heel kick over the top','teep up the middle, then a body kick'],
+  strike:['a crisp combination — jab, cross, hook','a feint, then the superman punch off it','jab to the body, cross over the top','a spinning back elbow in the pocket','a flying knee off the feint'],
+  kick:['switch kick to the body','question-mark kick over the guard','a spinning wheel kick over the guard','teep up the middle, then a body kick','a bladed side kick, then the double leg look'],
   clinch:['dirty boxing — short uppercut, elbow over the top','Thai clinch knees, then out at an angle'],
   counter:['counters over the top — check hook, cross behind it','slips outside, body kick behind it'],
   takedown:['double leg off the feinted overhand','single leg, runs the pipe','ankle pick off the jab'],
@@ -4366,6 +4366,78 @@ const ARCHETYPE_MOVES={
   pressure:['walks them down, cutting off the cage','feints every lane — strike, kick, shot'],
   escape:['butterfly guard sweep — reverses to top','scrambles free and resets in space']}};
 const archMovesOf=f=>ARCHETYPE_MOVES[f&&f.style]||ARCHETYPE_MOVES['Hybrid/Counter'];
+/* ============================================================
+   MASTER PROMPT LOADOUTS (Jay Dec 26): the canonical 25-move
+   sprite set, categorized by archetype. Existing arena, UI,
+   base fighter assets and modular customization layers are
+   untouched — this table only maps each move to (a) its
+   archetype category, (b) the play-by-play trigger text the
+   engine already calls, and (c) the renderer animation key
+   that plays it on the SAME pixel fighter (saved skin / hair /
+   kit / gloves / tattoo / build slots ride every animation).
+   Universal basics are shared by every style; signature moves
+   belong to their category; Hybrid/Well-Rounded mixes across
+   categories by config. Mechanics untouched: calling +
+   animation only, never damage/judging/outcomes. */
+const MOVE_LOADOUT_25=[
+ {n:1,id:'idle-guard',name:'Orthodox Idle Guard Stance',cat:'universal',anim:'guard',trigger:'round / distance / reset'},
+ {n:2,id:'lead-jab',name:'Lead Jab',cat:'universal',anim:'jab',trigger:'jab'},
+ {n:3,id:'rear-cross',name:'Rear Cross',cat:'universal',anim:'cross',trigger:'cross'},
+ {n:4,id:'blocking-shell',name:'Blocking Guard / Defensive Shell',cat:'universal',anim:'shell',trigger:'defense / slips and blocks'},
+ {n:5,id:'hit-stun',name:'Hit Reaction / Stun Pose',cat:'universal',anim:'stun',trigger:'wobble / clean power shot'},
+ {n:6,id:'knockdown-mat',name:'Knockdown / Mat Pose',cat:'universal',anim:'down',trigger:'knockdown / finish'},
+ {n:7,id:'lead-hook',name:'Lead Hook',cat:'boxer',anim:'hook',trigger:'lead hook / hook'},
+ {n:8,id:'overhand-right',name:'Overhand Right',cat:'boxer',anim:'overhand',trigger:'overhand right'},
+ {n:9,id:'uppercut',name:'Uppercut',cat:'boxer',anim:'uppercut',trigger:'uppercut'},
+ {n:10,id:'calf-low-kick',name:'Calf / Low Leg Kick',cat:'kickboxer',anim:'calfkick',trigger:'calf kick / leg kick'},
+ {n:11,id:'body-roundhouse',name:'Body Roundhouse Kick',cat:'kickboxer',anim:'bodykick',trigger:'body kick'},
+ {n:12,id:'high-head-kick',name:'High Head Kick',cat:'kickboxer',anim:'headkick',trigger:'head kick'},
+ {n:13,id:'front-teep',name:'Front Teep / Push Kick',cat:'kickboxer',anim:'teep',trigger:'teep'},
+ {n:14,id:'horizontal-elbow',name:'Horizontal Elbow',cat:'kickboxer',anim:'elbow',trigger:'elbow'},
+ {n:15,id:'spinning-elbow',name:'12-to-6 / Spinning Elbow',cat:'kickboxer',anim:'spinelbow',trigger:'spinning back elbow / 12-to-6 elbow'},
+ {n:16,id:'thai-clinch-knee',name:'Thai Clinch Knee',cat:'kickboxer',anim:'thaiknee',trigger:'Thai clinch knees / plum clinch'},
+ {n:17,id:'side-kick',name:'Side Kick',cat:'karate',anim:'sidekick',trigger:'side kick'},
+ {n:18,id:'spinning-wheel-kick',name:'Spinning Wheel Kick',cat:'karate',anim:'spinwheel',trigger:'spinning wheel kick'},
+ {n:19,id:'spinning-backfist',name:'Spinning Backfist',cat:'karate',anim:'spinbackfist',trigger:'spinning backfist'},
+ {n:20,id:'flying-knee',name:'Flying Knee',cat:'karate',anim:'flyingknee',trigger:'flying knee'},
+ {n:21,id:'double-leg',name:'Double-Leg Takedown',cat:'wrestler',anim:'td-double',trigger:'double leg / blast double'},
+ {n:22,id:'single-leg',name:'Single-Leg Takedown',cat:'wrestler',anim:'td-single',trigger:'single leg / ankle pick'},
+ {n:23,id:'suplex-slam',name:'Suplex / Slam',cat:'wrestler',anim:'td-suplex',trigger:'suplex'},
+ {n:24,id:'ground-and-pound',name:'Ground-and-Pound',cat:'wrestler',anim:'hammer',trigger:'ground and pound / hammerfists'},
+ {n:25,id:'submission-hold',name:'Submission Hold',cat:'wrestler',anim:'submission',trigger:'armbar / guillotine / choke / submission'}];
+const LOADOUT_CATEGORIES={
+ universal:{label:'Universal Core (all archetypes)',moves:[1,2,3,4,5,6]},
+ boxer:{label:'Boxer / Pocket Striker',moves:[7,8,9]},
+ kickboxer:{label:'Kickboxer / Muay Thai',moves:[10,11,12,13,14,15,16]},
+ karate:{label:'Karate / Taekwondo / Unorthodox Striker',moves:[17,18,19,20]},
+ wrestler:{label:'Wrestler / Grappler / BJJ',moves:[21,22,23,24,25]},
+ /* Hybrid / Well-Rounded config: mixes signature moves across
+    every category on top of the universal core. */
+ hybrid:{label:'Hybrid / Well-Rounded MMA',moves:[7,11,13,15,19,20,21,24,25]}};
+/* UVC style -> loadout categories. Universal always included. */
+const STYLE_LOADOUTS={
+ 'Striking':['boxer'],
+ 'Kickboxing':['kickboxer','karate'],
+ 'Muay Thai':['kickboxer'],
+ 'Clinch':['kickboxer','boxer'],
+ 'Wrestling':['wrestler'],
+ 'BJJ':['wrestler'],
+ 'Sambo/Grappling':['wrestler','karate'],
+ 'Counter Fighting':['boxer','karate'],
+ 'Hybrid/Counter':['hybrid']};
+function loadoutForStyle(style){
+ const cats=['universal'].concat(STYLE_LOADOUTS[style]||STYLE_LOADOUTS['Hybrid/Counter']);
+ const nums=new Set();cats.forEach(c=>(LOADOUT_CATEGORIES[c]?.moves||[]).forEach(n=>nums.add(n)));
+ return{style:style||'Hybrid/Counter',categories:cats,
+  moves:MOVE_LOADOUT_25.filter(m=>nums.has(m.n))};}
+/* Compact payload for the Action renderer: animation keys this
+   fighter's loadout owns, so signature animations trigger by
+   style tag and universal basics always play. */
+function loadoutPayload(style){
+ const lo=loadoutForStyle(style);
+ return{style:lo.style,categories:lo.categories,
+  anims:lo.moves.map(m=>m.anim),moveIds:lo.moves.map(m=>m.id)};}
+
 const pickMove=(f,lane,fallback)=>{
  const list=(archMovesOf(f)[lane]||[]).concat(fallback||[]);
  return list.length?list[Math.floor(Math.random()*list.length)]:'';};
@@ -4800,7 +4872,7 @@ function simBout(me,opp,opts={}){
       ?['dirty boxing — short uppercut, elbow over the top','Thai clinch knees to the body','collar-tie knee, then an elbow on the break']
       :isKick?['chopping calf kicks','a thudding body kick','switch kick to the body','jab, cross, leg kick','teep up the middle, then a body kick','question-mark kick over the guard']
       :powerLanded?['a clean power combination — cross, hook, uppercut','jab, cross, hook to the body','overhand right behind the jab','superman punch off the feint','jab to the body, cross over the top']
-      :['a crisp combination — jab, cross, hook','double jab, cross down the middle','jab, cross, leg kick','lead hook, cross, body kick','jab, uppercut, hook'];
+      :['a crisp combination — jab, cross, hook','double jab, cross down the middle','jab, cross, leg kick','lead hook, cross, body kick','jab, uppercut, hook','a lead jab, then out at an angle','a rear cross down the pipe'];
     const what=pickMove(F[att],lane,generic);
     say(att,`${F[att].name} lands ${what} (${landed}/${volume} significant).`,powerLanded?'power':'strike');
    }else if(Math.random()<0.3){
@@ -6113,7 +6185,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
- </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V7 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
+ </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta V8 (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
 }
 
 /* ---------- Private beta fight tests (Control Room only) ----------
@@ -6185,7 +6257,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — no official Rep moves until Jay rolls it to real cards.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V7</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
@@ -6223,6 +6295,7 @@ function actionLookOf(f){const L=(f&&f.look)||{};
 function actionReplayBetaPage(user,t){
  const events=JSON.stringify(t.events||[]).replace(/</g,'\\u003c');
  const looks=JSON.stringify([actionLookOf(t.aSnapshot),actionLookOf(t.bSnapshot)]).replace(/</g,'\\u003c');
+ const loadouts=JSON.stringify([loadoutPayload((t.aSnapshot||{}).style),loadoutPayload((t.bSnapshot||{}).style)]).replace(/</g,'\\u003c');
  const aName=esc(t.aName),bName=esc(t.bName);
  const A=t.aSnapshot||{name:t.aName},B=t.bSnapshot||{name:t.bName};
  const tapeRow=(label,fn)=>[label,String(fn(A)??'—'),String(fn(B)??'—')];
@@ -6302,7 +6375,7 @@ function actionReplayBetaPage(user,t){
  <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>
  </div>
  <script>(function(){
- var events=${events},looks=${looks},meta=${meta};
+ var events=${events},looks=${looks},meta=${meta},loadouts=${loadouts};
  var cv=document.getElementById('actionStage'),ctx=cv.getContext('2d');
  var W=960,H=600,FLOOR=500;
  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -6386,6 +6459,10 @@ function actionReplayBetaPage(user,t){
   spinbackfist:'SPINNING BACKFIST',spinheel:'SPINNING HEEL KICK',
   spinbackkick:'SPINNING BACK KICK',backfist:'BACKFIST',
   footstomp:'FOOT STOMP',insidelegkick:'INSIDE LEG KICK',
+  sidekick:'SIDE KICK',spinwheel:'SPINNING WHEEL KICK',
+  spinelbow:'SPINNING ELBOW',twelve6:'12-TO-6 ELBOW',
+  shell:'DEFENSIVE SHELL',stun:'STUNNED',down:'KNOCKDOWN',
+  submission:'SUBMISSION HOLD',suplex:'SUPLEX',
   eyepoke:'👁️ EYE POKE'};
  function strikeTypeFor(e,i){
   if(!e||e.side==null)return null;
@@ -6397,10 +6474,13 @@ function actionReplayBetaPage(user,t){
   if(e.kind==='knockdown')return i%2?'overhand':'hook';
   if(e.kind==='wobble')return i%2?'uppercut':'cross';
   if(e.kind!=='strike'&&e.kind!=='power'&&e.kind!=='counter')return null;
+  if(/spinning wheel kick/.test(txt))return 'spinwheel';
+  if(/side kick/.test(txt))return 'sidekick';
+  if(/12-to-6/.test(txt))return 'twelve6';
+  if(/spinning back elbow/.test(txt))return 'spinelbow';
   if(/spinning backfist/.test(txt))return 'spinbackfist';
   if(/spinning heel kick/.test(txt))return 'spinheel';
   if(/spinning back kick/.test(txt))return 'spinbackkick';
-  if(/spinning back elbow/.test(txt))return 'elbow';
   if(/foot stomp/.test(txt))return 'footstomp';
   if(/inside leg kick/.test(txt))return 'insidelegkick';
   if(/head kick/.test(txt))return 'headkick';
@@ -6413,22 +6493,51 @@ function actionReplayBetaPage(user,t){
   if(/teep/.test(txt))return 'teep';
   if(/superman/.test(txt))return 'superman';
   if(/flying knee/.test(txt))return 'flyingknee';
+  if(/lead hook/.test(txt))return 'hook';
+  if(/overhand/.test(txt))return 'overhand';
+  if(/uppercut/.test(txt))return 'uppercut';
+  if(/elbow/.test(txt))return 'elbow';
   if(/dirty boxing/.test(txt))return 'dirtybox';
   if(/thai clinch knees|collar-tie knee/.test(txt))return 'thaiknee';
   if(/check hook/.test(txt))return 'checkhook';
   if(/jab to the body/.test(txt))return 'bodyjab';
   if(/hook to the body/.test(txt))return 'bodycross';
+  if(/double jab/.test(txt))return 'combo';
+  if(/lead jab|a jab, then|jab to close/.test(txt))return 'jab';
+  if(/rear cross|cross down the pipe/.test(txt))return 'cross';
   if(/power combination/.test(txt))return 'powercombo';
   if(/combination|jab, cross|double jab|lead hook/.test(txt))return 'combo';
   if(/counters over the top/.test(txt))return 'overhand';
   if(clinch)return i%2?'thaiknee':'elbow';
-  var pool=e.kind==='power'?['cross','hook','uppercut','overhand','headkick','bodykick','superman','bodycross']
-   :e.kind==='counter'?['checkhook','cross','hook','uppercut','overhand']
-   :['jab','cross','hook','bodyjab','calfkick','teep','switchkick','uppercut','questionmark','elbow'];
+  var pool=e.kind==='power'?['cross','hook','uppercut','overhand','headkick','bodykick','superman','bodycross','spinwheel','sidekick']
+   :e.kind==='counter'?['checkhook','cross','hook','uppercut','overhand','spinbackfist','sidekick']
+   :['jab','cross','hook','bodyjab','calfkick','teep','switchkick','uppercut','questionmark','elbow','sidekick','spinelbow'];
+  /* Master-prompt loadout gate: universal basics always play;
+     signature fallbacks only fire for styles that own them.
+     Text-called moves above already came from that style's
+     dictionary, so they are never gated. */
+  var owned=(loadouts[e.side]&&loadouts[e.side].anims)||[];
+  var gated=pool.filter(function(a){
+   return ['jab','cross'].indexOf(a)>=0||owned.indexOf(a)>=0||
+    ['bodyjab','bodycross','superman','checkhook','switchkick','questionmark'].indexOf(a)>=0;});
+  if(gated.length)pool=gated;
   return pool[(i*7+e.side*3)%pool.length];}
+ function moveLabelFor(e,i){
+  if(!e)return '';
+  var txt=(e.text||'').toLowerCase();
+  if(e.kind==='takedown'){var td=takedownTypeFor(e,i);
+   return td==='suplex'?'SUPLEX / SLAM':td==='single'?'SINGLE-LEG TAKEDOWN':
+    td==='trip'?'CLINCH TRIP':'DOUBLE-LEG TAKEDOWN';}
+  if(e.kind==='sub'||/submission|armbar|guillotine|choke|tap out/.test(txt)&&e.kind==='finish')
+   return /armbar/.test(txt)?'ARMBAR':/guillotine/.test(txt)?'GUILLOTINE CHOKE':'SUBMISSION HOLD';
+  if(e.kind==='defense')return 'DEFENSIVE SHELL';
+  if(e.kind==='wobble')return 'HIT REACTION / STUN';
+  if(e.kind==='knockdown')return 'KNOCKDOWN';
+  var st=strikeTypeFor(e,i);return st?(STRIKE_LABEL[st]||''):'';}
  function takedownTypeFor(e,i){
   if(!e||e.kind!=='takedown')return null;
   var txt=(e.text||'').toLowerCase();
+  if(/suplex|slam/.test(txt))return 'suplex';
   if(/double|blast/.test(txt))return 'double';
   if(/single|ankle pick/.test(txt))return 'single';
   if(/trip|body-lock/.test(txt))return 'trip';
@@ -6456,7 +6565,8 @@ function actionReplayBetaPage(user,t){
    return FLOOR-84;
   if(st==='legkick'||st==='calfkick'||st==='insidelegkick')return FLOOR-70;
   if(st==='footstomp')return FLOOR-24;
-  if(st==='bodykick'||st==='switchkick'||st==='teep'||st==='knee'||st==='thaiknee'||st==='bodyjab'||st==='bodycross')return FLOOR-160;
+  if(st==='bodykick'||st==='switchkick'||st==='teep'||st==='knee'||st==='thaiknee'||st==='bodyjab'||st==='bodycross'||st==='sidekick')return FLOOR-160;
+  if(st==='spinwheel')return FLOOR-232;
   return FLOOR-232;}
  function positionText(e){
   if(!e)return '';
@@ -6747,7 +6857,7 @@ function actionReplayBetaPage(user,t){
   var dir=side===0?1:-1;
   var p={x:side===0?310:650,y:FLOOR,dir:dir,lean:0,punch:0,kick:0,
    guard:1,down:0,ground:0,top:0,clinch:0,level:0,celebrate:0,hurt:0,
-   headSnap:0,groundStyle:0,strikeType:null,td:null,sprawl:0,eyeClutch:0};
+   headSnap:0,groundStyle:0,strikeType:null,td:null,sprawl:0,eyeClutch:0,shell:0,submission:0};
   if(!e)return p;
   var st=e.state||'distance',gap={distance:132,pocket:82,clinch:54,cage:56,
    scramble:72,corner:215}[st];
@@ -6768,12 +6878,12 @@ function actionReplayBetaPage(user,t){
   if(mine){
    if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
     var stp=p.strikeType;
-    if(['legkick','calfkick','bodykick','switchkick','headkick','questionmark','teep','knee','thaiknee','flyingknee','insidelegkick','spinheel','spinbackkick','footstomp'].indexOf(stp)>=0)
+    if(['legkick','calfkick','bodykick','switchkick','headkick','questionmark','teep','knee','thaiknee','flyingknee','insidelegkick','spinheel','spinbackkick','footstomp','sidekick','spinwheel'].indexOf(stp)>=0)
      p.kick=1;else p.punch=1;
     p.lean=stp==='uppercut'?0.16:stp==='overhand'?0.34:0.24;}
    if(e.kind==='takedown'){p.level=1;p.lean=0.55;p.x+=dir*30;
     p.td=takedownTypeFor(e,events.indexOf(e)+1);}
-   if(e.kind==='sub'){p.ground=1;p.top=1;p.clinch=1;}
+   if(e.kind==='sub'){p.ground=1;p.top=1;p.clinch=1;p.submission=1;}
    if(e.kind==='knockdown'){p.punch=1;p.lean=0.32;}
    if(e.kind==='finish'){p.celebrate=1;p.guard=0;}
    if(e.kind==='foul'){if(p.strikeType==='eyepoke'){p.punch=1;p.lean=0.2;}
@@ -6793,14 +6903,14 @@ function actionReplayBetaPage(user,t){
    if(e.kind==='advance'||e.kind==='control'){p.ground=1;p.top=0;}
    if(e.kind==='foul'&&/eye poke/.test(txt)){p.eyeClutch=1;p.hurt=0.7;
     p.lean=-0.24;p.x-=dir*14;p.headSnap=0.5;}
-   if(e.kind==='defense'){p.guard=1;p.lean=-0.1;}
+   if(e.kind==='defense'){p.guard=1;p.shell=1;p.lean=-0.1;}
   }
   return p;
  }
  function blendPose(a,b,t){
   var p={dir:b.dir};
   ['x','y','lean','punch','kick','guard','down','ground','top','clinch',
-   'level','celebrate','hurt','headSnap','sprawl','eyeClutch'].forEach(function(k){
+   'level','celebrate','hurt','headSnap','sprawl','eyeClutch','shell','submission'].forEach(function(k){
    p[k]=lerp(a[k]||0,b[k]||0,t);});
   p.groundStyle=b.groundStyle;p.strikeType=b.strikeType;p.td=b.td;return p;}
  function smooth(t){t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);}
@@ -7316,6 +7426,9 @@ function actionReplayBetaPage(user,t){
      joints art-directed like the pixel frame reference
      (load -> spring -> smear -> hit), no IK jut. */
   var hs=P.scale,crouch=p.level*42;
+  /* airborne flying knee + suplex lift raise the WHOLE body */
+  if(p.strikeType==='flyingknee'&&p.kick>0.4)y-=Math.sin(clamp(phase,0,1)*Math.PI)*46;
+  if(p.td==='suplex')y-=Math.sin(smooth(clamp(phase/0.72,0,1))*Math.PI)*30;
   var hipY=y-118*hs+crouch,shY=hipY-74*hs+p.lean*6;
   var hipX=x+p.lean*dir*14,shX=x+dir*(8+p.lean*34);
   var sway=p.hurt&&!reduced?Math.sin(now/125)*8*p.hurt:0;
@@ -7360,7 +7473,8 @@ function actionReplayBetaPage(user,t){
    var tAnkle,tKnee;
    if(kType==='legkick'||kType==='calfkick'||kType==='insidelegkick'){tAnkle={x:hipX+dir*118,y:y-(kType==='calfkick'?46:62)};}
    else if(kType==='footstomp'){tAnkle={x:hipX+dir*86,y:y-14};}
-   else if(kType==='headkick'||kType==='questionmark'||kType==='spinheel'){tAnkle={x:hipX+dir*116,y:shY-56};}
+   else if(kType==='headkick'||kType==='questionmark'||kType==='spinheel'||kType==='spinwheel'){tAnkle={x:hipX+dir*116,y:shY-56};}
+   else if(kType==='sidekick'){tAnkle={x:hipX+dir*138,y:hipY-22};}
    else if(kType==='teep'){tAnkle={x:hipX+dir*132,y:hipY-18};}
    else if(kType==='knee'||kType==='thaiknee'||kType==='flyingknee'){tAnkle={x:hipX+dir*60,y:hipY+8};}
    else{tAnkle={x:hipX+dir*124,y:hipY-4};}
@@ -7431,8 +7545,8 @@ function actionReplayBetaPage(user,t){
   joint(leadSh.x,leadSh.y,P.arm*0.8,L.skin);
   /* ---- arms: elbows tucked, gloves home at the chin ---- */
   var drop=p.hurt*22,bobG=reduced?0:Math.sin(now/210+side*2)*2.2;
-  var guardLead={x:headX+dir*34,y:headY+15+drop+bobG};
-  var guardRear={x:headX+dir*13,y:headY+21+drop-bobG};
+  var guardLead={x:headX+dir*(34-8*p.shell),y:headY+15+drop+bobG-7*p.shell};
+  var guardRear={x:headX+dir*(13-4*p.shell),y:headY+21+drop-bobG-8*p.shell};
   var leadElbow={x:shX+dir*17,y:shY+55};
   var rearElbow={x:shX-dir*5,y:shY+57};
   function elbowFor(sh,hand,tuck,dropY){
@@ -7509,7 +7623,8 @@ function actionReplayBetaPage(user,t){
     else if(sType==='overhand'||sType==='superman'){tx=shX+dir*124;ty=headY+16;arc=-50;}
     else if(sType==='bodyjab'){tx=shX+dir*112;ty=hipY-34;arc=18;}
     else if(sType==='bodycross'){tx=shX+dir*118;ty=hipY-30;arc=14;}
-    else if(sType==='elbow'){tx=shX+dir*96;ty=headY+12;arc=-18;}
+    else if(sType==='elbow'||sType==='spinelbow'){tx=shX+dir*96;ty=headY+12;arc=-34;}
+    else if(sType==='twelve6'){tx=shX+dir*92;ty=headY+18;arc=-58;}
     else if(sType==='eyepoke'){tx=shX+dir*116;ty=headY+8;}
     else{tx=shX+dir*120;ty=headY+12;}
    }
@@ -7526,7 +7641,7 @@ function actionReplayBetaPage(user,t){
     [-7,0,7].forEach(function(o){ctx.beginPath();
      ctx.moveTo(hx+dir*19,hy+o*0.6);
      ctx.lineTo(hx+dir*38,hy+o);ctx.stroke();});}
-   if(sType==='elbow'&&cExt>0.5)
+   if((sType==='elbow'||sType==='spinelbow'||sType==='twelve6')&&cExt>0.5)
     joint(hx-dir*15,hy+7,10,shade(L.skin,0.9));
    if(cExt>0.45&&p.punch>0.4){
     ctx.strokeStyle='rgba(255,255,255,0.38)';ctx.lineWidth=3.4;
@@ -7640,8 +7755,8 @@ function actionReplayBetaPage(user,t){
   if(e.kind==='knockdown')return who+' puts them DOWN — the arena is on its feet!';
   if(e.kind==='wobble')return who+' has them hurt — legs are not answering!';
   if(e.kind==='counter')return 'Counter window — '+who+' makes them pay for reaching.';
-  if(e.kind==='takedown')return who+' changes levels — wrestling is on the menu.';
-  if(e.kind==='sub')return 'Submission danger — '+who+' is hunting the finish.';
+  if(e.kind==='takedown')return who+' changes levels — '+(moveLabelFor(e,idx)||'takedown').toLowerCase()+' from the wrestler loadout.';
+  if(e.kind==='sub')return 'Submission danger — '+who+' is hunting the '+(moveLabelFor(e,idx)||'submission hold').toLowerCase()+'.';
   if(e.kind==='escape')return 'Scramble! Position flips in a blink.';
   if(e.kind==='advance')return who+' climbs the ladder — position is getting worse.';
   if(stp==='combo'||stp==='powercombo')
@@ -7661,7 +7776,7 @@ function actionReplayBetaPage(user,t){
    escape:'🌀 SCRAMBLE',advance:'⬆️ ADVANCE',defense:'🛡️ DEFENSE'}[e.kind];
    var stp=strikeTypeFor(e,idx);
    var tdTxt=e.kind==='takedown'
-    ?({double:'DOUBLE LEG',single:'SINGLE LEG',trip:'CLINCH TRIP'}[takedownTypeFor(e,idx)]||'TAKEDOWN'):null;
+    ?({double:'DOUBLE-LEG TAKEDOWN',single:'SINGLE-LEG TAKEDOWN',trip:'CLINCH TRIP',suplex:'SUPLEX / SLAM'}[takedownTypeFor(e,idx)]||'TAKEDOWN'):null;
   var pos=positionText(e);
   /* V7 captions stacked: meta row / position row / call text /
      play-by-play — each owns its line, nothing overlaps or
@@ -7669,6 +7784,8 @@ function actionReplayBetaPage(user,t){
   var metaBits=['<b>R'+e.round+' '+e.clockFmt+'</b>'];
   if(label)metaBits.push('<b>'+label+'</b>');
   if(tdTxt)metaBits.push('<b style="color:#ffd23f">'+tdTxt+'</b>');
+  var mvLbl=(!stp&&!tdTxt)?moveLabelFor(e,idx):'';
+  if(mvLbl)metaBits.push('<b style="color:#ffd23f">'+mvLbl+'</b>');
   if(stp)metaBits.push('<b style="color:#ffd23f">'+STRIKE_LABEL[stp]+
    ((stp==='combo'||stp==='powercombo')?' ('+comboSeqFor(e,idx).map(function(m){return STRIKE_LABEL[m]||m;}).join(' → ')+')':'')+'</b>');
   caption.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:.35rem .7rem;align-items:baseline">'+
@@ -9247,6 +9364,9 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid as each fight wraps from THAT card's unique viewers, topped up to the final tier when the card completes, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p>`)}
    ${ch('moves','3.5 · Archetype Move Dictionary',`<p><b>Every style fights like itself.</b> The fight engine calls real sequences exchange by exchange, and the sequence depends on the archetype throwing it — a Muay Thai fighter lives in the plum clinch, a BJJ fighter hunts triangles and omoplatas, a Sambo fighter attacks the legs, a Counter Fighting fighter waits and makes you pay for reaching. Same mechanics for everybody; the vocabulary is yours. Pick a style whose dictionary you want to hear called.</p>
    ${Object.entries(ARCHETYPE_MOVES).map(([style,m])=>`<p><b>${esc(style)} — ${esc(m.identity)}.</b> Hands: ${esc(m.strike.slice(0,2).join('; '))}. Kicks: ${esc(m.kick.slice(0,2).join('; '))}. Clinch: ${esc(m.clinch.slice(0,2).join('; '))}. Takedowns: ${esc(m.takedown.concat(m.clinchTd).slice(0,2).join('; '))}. Submissions: ${esc(m.sub.concat(m.subBottom).slice(0,2).join('; '))}.</p>`).join('')}
+   <p><b>🎬 The 25-move archetype loadouts.</b> Every fighter shares the Universal Core, then signature moves unlock by style category. The Action replay triggers the exact animation when play-by-play calls the move — same pixel fighter, same saved look and gear slots, every time.</p>
+   ${Object.entries(LOADOUT_CATEGORIES).map(([cat,c])=>`<p><b>${esc(c.label)}:</b> ${c.moves.map(n=>{const m=MOVE_LOADOUT_25.find(x=>x.n===n);return n+'. '+esc(m.name);}).join(' · ')}.</p>`).join('')}
+   <p><b>Style mapping:</b> Striking = Boxer · Kickboxing = Kickboxer + Karate · Muay Thai = Kickboxer · Clinch = Kickboxer + Boxer · Wrestling / BJJ = Wrestler · Sambo/Grappling = Wrestler + Karate · Counter Fighting = Boxer + Karate · Hybrid/Counter = Hybrid mix across every category.</p>
    <p><b>Striking words.</b> A <b>feint</b> sells a fake to draw a reaction. The <b>teep</b> is a front push kick that manages distance; <b>inside leg kicks</b> chop the inner thigh, <b>calf kicks</b> attack the base, a <b>switch kick</b> swaps stance to fire the rear leg faster, and a <b>question-mark kick</b> fakes low and comes over the guard. <b>Elbows</b> cut at close range, the <b>plum (Thai) clinch</b> pulls the head down into <b>knees</b>, a <b>flying knee</b> and <b>superman punch</b> sell out for one big shot, and spinning shots — <b>backfist, back elbow, back kick, heel/wheel kick</b> — are high-risk punctuation. <b>Dirty boxing</b> is punching inside the clinch; a <b>foot stomp</b> grinds in the tie-up. <b>Cutting off the cage</b> means herding somebody to the fence instead of chasing them; <b>octagon control</b> is owning where the fight happens.</p>
    <p><b>Grappling words.</b> <b>Single leg</b> and <b>double leg</b> takedowns attack one leg or both; <b>trips</b> (inside, outside, body-lock) and the <b>ankle pick</b> finish from the clinch or the jab, a <b>suplex</b> lifts and returns, and a <b>mat return</b> puts a standing fighter back down. The <b>sprawl</b> is the hips-back answer to a shot. On the mat: <b>guard</b> (closed, open, half, butterfly, inverted) is the bottom fighter's legs as a weapon, <b>guard passing</b> beats those legs to <b>side control</b>, <b>full mount</b> or <b>back mount</b> with hooks or a <b>body triangle</b>; a <b>crucifix</b> traps both arms for strikes, a <b>leg lace</b> ties the legs together, and <b>ground and pound</b> is striking from top control. A <b>sweep</b> (scissor, butterfly) reverses bottom to top, a <b>scramble</b> is the wild in-between, and <b>ground control</b> only scores in UVC when it is active — damage, advancement, submission danger.</p>
    <p><b>Submission words.</b> Chokes: <b>rear naked choke</b> from the back, <b>guillotine</b> and its front-headlock family (<b>anaconda, D’Arce, Japanese/Peruvian necktie, bulldog</b>), <b>arm triangle</b> and <b>north-south</b> from top, <b>triangle</b> and the rare <b>gogoplata</b> from guard, <b>Ezekiel</b> and <b>baseball choke</b> grips from mount/side, and the <b>von Flue</b> counter when somebody clings to a failed guillotine. Joints: <b>armbar</b> on the elbow, <b>kimura</b> and <b>Americana/keylock</b> on the shoulder, <b>omoplata</b> with the legs, and the leg-lock shelf — <b>heel hook, kneebar (rolling, too), toe hold</b> — mostly Sambo country. <b>Submission defense</b> is hand-fighting, posture and patience; <b>tap out</b> ends it the second you say so.</p>
