@@ -5382,7 +5382,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-full-octagon-movement-beta';
+const SITE_VERSION='2026-12-26-no-ref-beta';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8134,7 +8134,9 @@ function betaTestCardHtml(){
    painter-sorted) when Android Chrome cannot start WebGL — Jay's
    phone hit exactly that Dec 26, so 3D must never dead-end: eight-sided cage with
    chain-link panels, posts, corner pads and door, branded mat,
-   arena tiers + crowd, light truss, jumbotron, referee, and two
+   arena tiers + crowd, light truss, jumbotron, and two
+   (no referee in the cage — Jay Dec 26: "Remove ref. Makes it
+   way too clunky.")
    articulated 3D fighters built from each snapshot's saved look
    (skin/hair/kit/gloves/build/height). Playback maps the EXISTING
    sim events exchange by exchange — jab/cross/kick/knee/elbow from
@@ -9327,21 +9329,6 @@ function threeDBetaPage(user,t){
    elbow:[[-0.5,0.3,0.4],[-0.5,0.3,-0.4]],
    wrist:[[-0.2,0.18,0.5],[-0.2,0.18,-0.5]],
    lean:-0.4,footDir:[[1,0,0],[1,0,0]],lead:0,rear:1,hipY:0.18,shoY:0.24};}
- function buildReferee(time,close,mid){
-  var look={skin:'#d9a37e',hairStyle:'buzz',hairColor:'#22222c',
-   kit:'#15151f',gloves:'#15151f',tattoo:'none',build:'Athletic',height:70};
-  var pose=basePose(0,time,0,{});
-  if(mid){ /* circles at a respectful distance from wherever
-     the fight actually is, always facing the pair */
-   var off=close?1.5:2.5;
-   pose.x=mid[0]+off*0.62;pose.z=mid[1]+off*0.78;
-   var rr=Math.hypot(pose.x,pose.z);
-   if(rr>3.55){pose.x*=3.55/rr;pose.z*=3.55/rr;}
-   pose.yaw=Math.atan2(-(mid[1]-pose.z),mid[0]-pose.x);}
-  else{pose.x=close?0.9:2.6;pose.z=close?1.1:2.4;
-   pose.yaw=Math.PI*0.78;}
-  pose.wrist=[[0.3,1.25,0.16],[0.3,1.25,-0.16]];
-  buildFighter(look,pose);}
  /* ---------- GLB fighter (Jay Dec 26: uploaded model) ----------
     Source: Mint "MMA Fighter Character" GLB, CC0 1.0 Universal
     (commercial use + modification, no attribution required;
@@ -10231,8 +10218,7 @@ function threeDBetaPage(user,t){
   if(useGLB){buildGLBFighter(0,poses[0]);buildGLBFighter(1,poses[1]);}
   else{buildFighter(DATA.looks[0],poses[0],0);
    buildFighter(DATA.looks[1],poses[1],1);}
-  buildReferee(time,ev&&ev.kind==='finish',
-   [(poses[0].x+poses[1].x)/2,(poses[0].z+poses[1].z)/2]);
+  /* no referee (Jay Dec 26: clunky) — just the two fighters */
   if(impact>0.04&&!reduced){
    var ip=[(poses[0].x+poses[1].x)/2,1.72,(poses[0].z+poses[1].z)/2];
    var big=ev.kind==='knockdown'||ev.kind==='finish'||ev.kind==='power';
@@ -10435,7 +10421,7 @@ function actionReplayBetaPage(user,t,opts={}){
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🎬 OFFICIAL UVC REPLAY — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord</b></p>`}
  ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a></p>`
- :`<p style="text-align:center" class="muted">Control Room preview build — V8 quality beta (native-resolution stage, LED ribbon, chain-link fence, broadcast finish) plus full-octagon movement beta (the pair travels the whole cage: fence pressure, circling, escapes to center, sidesteps, backing up, feints) lives here only; the public replay stays on the old V8 until Jay approves promotion. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
+ :`<p style="text-align:center" class="muted">Control Room preview build — V8 quality beta (native-resolution stage, LED ribbon, chain-link fence, broadcast finish) plus full-octagon movement beta (the pair travels the whole cage: fence pressure, circling, escapes to center, sidesteps, backing up, feints, no referee in the cage) lives here only; the public replay stays on the old V8 until Jay approves promotion. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
   <div class="hud-side"><b>${aName}<br><small style="color:#f5c542">${esc(A.style||'')}</small></b> <span class="kd-lights" id="akd0">○○○</span>
@@ -12000,6 +11986,8 @@ function actionReplayBetaPage(user,t,opts={}){
   drawHead(L,headX,headY,dir,1.14*hs,p.hurt,now);
  }
  function drawReferee(now){
+  if(V8Q)return; /* no-ref beta (Jay Dec 26): beta cage has no
+   referee; public V8 keeps the wave-off until Jay approves */
   var e=cur();if(!e||e.kind!=='finish'||phase<0.55)return;
    var finX=V8Q&&CAGE_TRACK_V8[idx-1]?480+CAGE_TRACK_V8[idx-1].cx:480;
    var t=clamp((phase-0.55)/0.45,0,1),x=lerp(e.side===0?170:790,finX,t);
@@ -12274,7 +12262,9 @@ function actionReplayBetaPage(user,t,opts={}){
   }else{
    drawFighter(looks[0],standingPose(0,398,{lean:0.1}),now,0);
    drawFighter(looks[1],standingPose(1,562,{lean:0.1}),now,1);
-   /* referee between them, final instructions */
+   /* referee between them, final instructions — public only;
+      no-ref beta faceoff is just the two fighters */
+   if(!V8Q){
    ctx.fillStyle='rgba(0,0,0,0.45)';
    ctx.beginPath();ctx.ellipse(480,FLOOR+14,44,10,0,0,7);ctx.fill();
    bone(472,FLOOR-92,454,FLOOR-4,20,'#1c1c26');
@@ -12284,8 +12274,8 @@ function actionReplayBetaPage(user,t,opts={}){
    bone(460,FLOOR-152,402,FLOOR-176,15,'#c98d64');
    bone(500,FLOOR-152,558,FLOOR-176,15,'#c98d64');
    ctx.fillStyle='#c98d64';ctx.beginPath();ctx.arc(480,FLOOR-188,19,0,7);ctx.fill();
-   ctx.fillStyle='#14141c';ctx.beginPath();ctx.arc(480,FLOOR-194,19,Math.PI,0);ctx.fill();
-   banner('👀 FACEOFF — FINAL INSTRUCTIONS',168,28);
+   ctx.fillStyle='#14141c';ctx.beginPath();ctx.arc(480,FLOOR-194,19,Math.PI,0);ctx.fill();}
+   banner(V8Q?'👀 FACEOFF':'👀 FACEOFF — FINAL INSTRUCTIONS',168,28);
    banner('🎤 '+meta.stake[0]+' REP vs '+meta.stake[1]+' REP ON THE PROMO',FLOOR+52,20,'#9fd8ff');
   }
   drawParticles();}
@@ -12335,7 +12325,9 @@ function actionReplayBetaPage(user,t,opts={}){
    var wx=w===0?408:552,lx=w===0?668:292;
    drawFighter(looks[1-w],standingPose(1-w,lx,{hurt:0.7,guard:0,lean:-0.12}),now,1-w);
    drawFighter(looks[w],standingPose(w,wx,{celebrate:1,guard:0}),now,w);
-   /* referee raises the winner hand */
+   /* referee raises the winner hand — public only; no-ref beta
+      winner just celebrates */
+   if(!V8Q){
    var rx=wx+(w===0?-86:86);
    ctx.fillStyle='rgba(0,0,0,0.45)';
    ctx.beginPath();ctx.ellipse(rx,FLOOR+14,42,10,0,0,7);ctx.fill();
@@ -12346,7 +12338,7 @@ function actionReplayBetaPage(user,t,opts={}){
    bone(rx+(w===0?20:-20),FLOOR-152,wx+(w===0?-52:52),FLOOR-330,15,'#c98d64');
    bone(rx+(w===0?-20:20),FLOOR-152,rx+(w===0?-48:48),FLOOR-104,15,'#c98d64');
    ctx.fillStyle='#c98d64';ctx.beginPath();ctx.arc(rx,FLOOR-188,19,0,7);ctx.fill();
-   ctx.fillStyle='#14141c';ctx.beginPath();ctx.arc(rx,FLOOR-194,19,Math.PI,0);ctx.fill();
+   ctx.fillStyle='#14141c';ctx.beginPath();ctx.arc(rx,FLOOR-194,19,Math.PI,0);ctx.fill();}
    banner('🏆 '+looks[w].name.toUpperCase()+' WINS',164,34);
    banner(meta.methodLine.slice(0,52),208,19,'#ffffff');
   }
