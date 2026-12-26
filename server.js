@@ -4340,7 +4340,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-uvc-infinity';
+const SITE_VERSION='2026-12-26-manual-faq-current';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -10019,8 +10019,13 @@ const server=http.createServer(async(req,res)=>{
    const ch=(id,title,body)=>`<section class="card" id="${id}"><h2>${title}</h2>${body}</section>`;
    return send(res,200,layout('Game Manual',user,`<h1 class="page-title">📖 UVC Game Manual</h1>
    <p class="lead">One living manual. Every system, plain numbers. Updated ${MANUAL_UPDATED} · Version ${SITE_VERSION}. When a rule changes, this page changes — if Discord and this page disagree, this page wins.</p>
-   <div class="card gold"><h2>Chapters</h2><p>${[['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['moves','3.5 Move Dictionary'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['standings','5.5 Gym Season'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
+   <div class="card gold"><h2>Chapters</h2><p>${[['current','0 Current UVC'],['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['moves','3.5 Move Dictionary'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['standings','5.5 Gym Season'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
    <p class="muted">Quick answers: <a href="/faq">FAQ</a> · Everything else: <a href="/hub">UVC Hub</a> · Discord: <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">join the server</a></p></div>
+   ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
+   <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
+   <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet.</p>
+   <p><b>Look:</b> plain color names and swatches, no hex codes. 18 hair styles, 17 tattoos, 16 kit schemes, 15 glove colors. Card and V8 replay match.</p>
+   <p><b>Replay:</b> Action V8 is official viewing. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
    <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
@@ -10075,21 +10080,28 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,layout('FAQ',user,`<h1 class="page-title">❓ UVC FAQ</h1>
    <p class="lead">Quick answers. Full rules: <a href="/manual">📖 Manual</a>.</p>
    <section class="grid">
-   <div class="card gold"><h3>🎄 What happens after the Christmas Card?</h3><p>Done deal — see <a href="/archive">Archive</a> + <a href="/manual">Manual</a>.</p></div>
+   <div class="card gold"><h3>▶️ What do I do first?</h3><p>Open <a href="/">Home</a>. Your <b>Next Move</b> is first. Train, talk, fight.</p></div>
+   <div class="card"><h3>🗓️ When are cards?</h3><p><b>Wednesday Grind + Saturday Beef.</b> Approaches lock <b>6:00 PM CT</b>. First bell <b>8:00 PM CT</b>. Countdowns read hours:minutes:seconds. Future matchups: <b>Matchups TBD.</b></p></div>
+   <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet.</p></div>
+   <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
+   <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>Action V8</b>. Text broadcast is one tap away.</p></div>
    <div class="card"><h3>🥋 I am new. How do I become Pro?</h3>
    <p>Regional goes back to newcomers. Complete your Regional journey first: <b>${REGIONAL_JOURNEY_BOUTS} Regional walk-on bouts</b> and <b>${REGIONAL_JOURNEY_WINS} Regional win</b> (one Regional bout per day, resets 5:00 PM CT). Then apply to become Pro from your dashboard. Founder review approves the application, and you enter Pro as a free agent.</p></div>
    <div class="card"><h3>💰 How does Pro purse work?</h3>
-   <p>Pros earn <b>show money and win money</b> based on the purse for the upcoming card (standard Christmas/pro card: ${money(10000)} show / ${money(10000)} win, bonuses extra). Once signed to a gym, <b>${PRO_GYM_CUT}% of every purse goes to that gym's treasury</b> and the other 90% goes in your fighter's pocket. Bank your purse toward the ${money(75000)} gym-ownership gate.</p></div>
+   <p>Pros earn <b>show money and win money</b> based on the purse for the upcoming card (Saturday Beef standard: ${money(10000)} show / ${money(10000)} win, bonuses extra). Once signed to a gym, <b>${PRO_GYM_CUT}% of every purse goes to that gym's treasury</b> and the other 90% goes in your fighter's pocket. Bank your purse toward the ${money(75000)} gym-ownership gate.</p></div>
    <div class="card"><h3>🏟️ What does the gym treasury do?</h3>
    <p>Treasury upgrades equipment and facilities, builds gym reputation and star rating, and funds camp/sponsor support. A stronger gym trains and recruits better. Gym reputation is earned, never bought.</p></div>
    <div class="card"><h3>✍️ How long am I tied to a gym?</h3>
-   <p><b>${PRO_CONTRACT_FIGHTS} fights.</b> Sign with a gym and you are theirs for ${PRO_CONTRACT_FIGHTS} official Pro card fights — Wednesday Grind or Saturday Beef both burn one; Regional undercard and legacy smoke never do. At one card bout a week a deal runs about half a season. After fight ${PRO_CONTRACT_FIGHTS}, re-sign with that gym, sign somewhere else, or head back into the independent free-agent market. Gym owners are not tied down by a fighter contract — it is their gym.</p></div>
+   <p><b>${PRO_CONTRACT_FIGHTS} fights.</b> Sign with a gym and you are theirs for ${PRO_CONTRACT_FIGHTS} official Pro card fights — Wednesday Grind or Saturday Beef both burn one; Regional undercard and legacy smoke never do. After fight ${PRO_CONTRACT_FIGHTS}, re-sign with that gym, sign somewhere else, or head back into the independent free-agent market. Gym owners are not tied down by a fighter contract — it is their gym.</p></div>
    <div class="card"><h3>🏆 How do I own a gym?</h3>
    <p>Win a gifted-gym match, earn it in the invitational, or bank <b>${money(75000)}</b> in earned purse money (${money(50000)} founding stake into treasury + ${money(25000)} league founding fee) and apply.</p>
-   <p><b>🔑 Six template gyms are already built and on standby</b> — open shells only, no specialty baked in. The keys are the winner's: they submit <b>Name, Logo and Color</b> and <b>elect the gym's specialty/strength themselves</b> (Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning, Counter Fighting or Submission) on their dashboard, and the keys hand over on the spot: branded gym, facilities fitted to their election, $50,000 treasury. Owners can change specialty later anytime — nobody is forced into a category they did not choose.</p></div>
+   <p>Win keys, brand it yours, elect your specialty. $50,000 treasury.</p></div>
    <div class="card"><h3>⚔️ When do Sponsor Wars start?</h3>
    <p><b>One sponsor per club.</b> When partnerships are open, Sponsor Wars runs a <b>5-minute live market</b> at <a href="/sponsors">/sponsors</a> — probability lines per club, stock-chart style, driven by tendency, Fans, Rep and star rating. Watch them move; when the clock hits zero the partnerships <b>secure</b> one-to-one. 3-fight terms, $2,500 treasury camp support per card, camp boost for signed fighters. Nobody assigns a sponsor by hand.</p></div>
-   <div class="card"><h3>⭐ Rep &amp; Fans</h3><p>Done deal — see <a href="/archive">Archive</a> + <a href="/manual">Manual</a>.</p></div>
+   <div class="card"><h3>⭐ Rep &amp; Fans</h3><p>Rep is star power. Fans are audience money. Rankings are Elo. Rep sells the fight, it does not jump the list.</p></div>
+   <div class="card"><h3>🏋️ Training right now?</h3><p><b>2.5x for everyone through January 1, 2027.</b> First 3 sessions free daily. Extra sessions use Training Credits if energy allows.</p></div>
+   <div class="card"><h3>🎨 Where is my look?</h3><p>Fighter tab, Studio dropdown. Plain color names, swatches, hair, tattoos, kit schemes, gloves. No hex codes.</p></div>
+   <div class="card"><h3>🏅 Awards / wheel?</h3><p>Off for now. Earned balances and history stay.</p></div>
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–3: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])}. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
    <div class="card"><h3>🎲 What is FXP and what does it buy?</h3>
