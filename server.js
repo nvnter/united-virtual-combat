@@ -136,7 +136,7 @@ function weightHtml(f){
  const fmt=v=>(v>0?'+':'')+v;
  return `<div class="card" id="weight"><h3>⚖️ Weight — cut, bulk, change divisions</h3>
  <p><b>${f.weight} lb</b> walking weight · base ${f.baseWeight||f.weight} lb · ${esc(f.division)} ceiling <b>${limit} lb</b>${over?' · <b style="color:#ff5a2a">OVER — missed weight if you fight like this (half show money gone)</b>':' · inside the limit ✓'}</p>
- <p class="muted">Train <b>Weight Cut</b> or <b>Weight Bulk</b> from the training dropdown: one session = <b>${WEIGHT_LB_PER_SESSION} lb</b>. Every pound over base: <b>+${WEIGHT_STR_PER_LB} strength</b> (${STRENGTH_ATTRS.join(', ')}) and <b>-${WEIGHT_CARDIO_PER_LB} cardio</b> (${CARDIO_ATTRS.join(', ')}); every pound under flips it. Intense, capped at strength ±${WEIGHT_STR_CAP} / cardio ±${WEIGHT_CARDIO_CAP} — about 20 lb is the whole swing, and it is derived from where your weight IS, so yo-yo farming gains nothing.</p>
+ <p class="muted">One session = 2 lb. Over base: +strength, −cardio. Under: flips. Capped.</p>
  <p>Right now: <b>${m.delta===0?'at base weight — no modifier':(m.delta>0?m.delta+' lb over base':Math.abs(m.delta)+' lb under base')+' · strength '+fmt(m.strength)+' · cardio '+fmt(m.cardio)}</b> in every fight, spar and replay tale of the tape.</p>
  ${pend?`<p>⏳ <b>Division change queued:</b> ${esc(pend.from)} → <b>${esc(pend.target)}</b>, lands after Season ${pend.season} wraps (${esc(fmtCT(Date.parse(pend.wrapAt)))}) <b>if your weight is inside the ${esc(pend.target)} limit then</b> — currently ${weightQualifiesFor(f,pend.target)?'✅ on weight at '+f.weight+' lb':'⚠️ '+f.weight+' lb does not qualify yet'}. One change per season; miss the weight at the wrap and it expires.</p>`
  :info.season>=4?'<p class="muted">Season 4 is the Farewell — no division change left. Finish in '+esc(f.division)+'.</p>'
@@ -147,7 +147,7 @@ function maybeQueueWeightCardResetAnnouncement(){
  db.settings=db.settings||{};
  if(db.settings.weightCardResetAnnouncedAt)return false;
  db.settings.weightCardResetAnnouncedAt=new Date().toISOString();
- wire('⚖️ @Fighter WEIGHT CUT / BULK IS LIVE — pick Weight Cut or Weight Bulk in the training dropdown: one session moves you 2 lb. Every pound over your base weight is +0.35 strength and -0.30 cardio in the cage; every pound under flips it. Intense, capped around 20 lb, no yo-yo farming. Fight over your division ceiling (Men Fly 140 / Light 170 / Heavy 285; Women 130 / 160 / 250) and it is a missed weight. DIVISION CHANGES: one per season, queued on your dashboard, lands after the season wraps ONLY if your weight qualifies for the new class. And every card is its OWN card now: hype meter, live viewers, replay viewers, predictions/bets and viewer FXP all reset per card — who watched THAT card pays THAT card\'s fighters.');
+ wire('⚖️ @Fighter WEIGHT CUT / BULK LIVE — 2 lb a session. Dashboard training.');
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='weight-cut-bulk-card-resets';}
  audit('system','weight cut/bulk + per-card reset announcement queued @Fighter');saveDB();return true;}
@@ -168,7 +168,7 @@ const STYLES={'Hybrid/Counter':{boost:{'Counter Timing':8,Blocking:6,Combination
    gatekeepers and never move; new divisions append. Height/weight/
    reach are real frames inside their division, so size in the sim
    is honest — a Heavyweight Regional is a Heavyweight body. */
-const WALKONS=[{name:'Hank Keller',style:'BJJ',height:69,weight:155,reach:70},{name:'Rudy Pence',style:'Wrestling',height:70,weight:160,reach:71},{name:'Milo Tran',style:'Striking',height:68,weight:150,reach:68},{name:'Deshawn Cole',style:'Clinch',height:71,weight:165,reach:73},{name:'Ana Ruiz',style:'Kickboxing',height:66,weight:145,reach:66},{name:'Tess Malone',style:'Muay Thai',height:67,weight:150,reach:68},{name:'Nico Reyes',style:'Kickboxing',height:66,weight:132,reach:66},{name:'Marcus Vale',style:'Wrestling',height:74,weight:242,reach:78},{name:'Mia Santos',style:'BJJ',height:63,weight:122,reach:63},{name:'Dana Brooks',style:'Clinch',height:70,weight:205,reach:72}]
+const WALKONS=[{name:'Hank Keller',style:'BJJ',height:69,weight:155,reach:70},{name:'Rudy Pence',style:'Wrestling',height:70,weight:160,reach:71},{name:'Milo Tran',style:'Striking',height:68,weight:150,reach:68},{name:'Deshawn Cole',style:'Clinch',height:71,weight:165,reach:73},{name:'Ana Ruiz',style:'Kickboxing',height:66,weight:145,reach:66},{name:'Tess Malone',style:'Muay Thai',height:67,weight:150,reach:68},{name:'Nico Reyes',style:'Kickboxing',height:66,weight:132,reach:66},{name:'Marcus Vale',style:'Wrestling',height:74,weight:242,reach:78},{name:'Mia Santos',style:'BJJ',height:63,weight:122,reach:63},{name:'Dana Brooks',style:'Clinch',height:70,weight:205,reach:72},{name:'Leo Park',style:'Wrestling',height:66,weight:138,reach:67}]
  .map(w=>{const attrs=Object.fromEntries(ALL_ATTRS.map(a=>[a,24+Math.floor(Math.random()*12)]));return{...w,build:w.weight>=200?'Chunky':w.weight<=135?'Slim':'Athletic',attrs,ovr:ovrOf(attrs,w.style)};});
 const SPONSORS=[{name:'Apex Fuel',tendency:'Striking',boost:'Camp striking + exposure',icon:'🔥',color:'#ff6a00',ticker:'APEX'},
 {name:'IronWorks Recovery',tendency:'Conditioning',boost:'Recovery + camp conditioning',icon:'⚙️',color:'#9fb7c9',ticker:'IRON'},
@@ -456,7 +456,7 @@ function cardCornerMeta(bt,side){
 function maybeQueueSplitRecordsAnnouncement(){
  if(db.settings.splitRecordsCardsAnnouncedAt)return false;
  db.settings.splitRecordsCardsAnnouncedAt=new Date().toISOString();
- wire('🥊 @Fighter RECORDS SPLIT ON THE CARDS — every card now shows BOTH lines separate: Pro record and Regional record, both corners, no more mixed totals. From here on the Pro record only ever counts Pro fights, and Regional records are tracked for everybody — signed Regional fighters AND the walk-on gatekeepers carry a real Regional W-L-D. Check the Card tab before Saturday Beef: /card');
+ wire('🥊 @Fighter RECORDS SPLIT — Pro / Regional, both corners, every card.');
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='split-records-cards-walkons';}
  audit('system','split records cards/walkons announcement queued @Fighter');saveDB();return true;}
@@ -828,7 +828,7 @@ function lastOfficialFightAt(id){
 function pairCooldownUntil(aId,bId){
  let until=0;
  for(const c of db.callouts||[]){
-  if((c.kind||'callout')!=='callout'||c.legacyClosed||c.cardReset)continue; /* card-end reset: no cooldown, presser reopens fresh */
+  if((c.kind||'callout')!=='callout'||c.legacyClosed||c.cardReset||c.rematch50Reset)continue; /* card-end reset: no cooldown, presser reopens fresh */
   const pair=(c.fromId===aId&&c.toId===bId)||(c.fromId===bId&&c.toId===aId);
   if(!pair)continue;
   const resolved=Date.parse(c.settledAt||c.resolvedAt||0)||0;
@@ -891,7 +891,7 @@ function resetCalloutsOnCardEnd(card,kind,label){
   if(wasAccepted)accepted++;else open++;}
  const t=calloutTargetCard();
  const cleared=open+accepted;
- wire(`🎤 CALLOUT BOARD RESET — ${label} ended, so the board clears with the card: ${cleared} live callout${cleared===1?'':'s'} reset (${open} open, ${accepted} accepted-but-unbooked), ${refunded} Rep escrow refunded, no penalties, no cooldowns.${preserved?` ${preserved} accepted pair${preserved===1?'':'s'} already booked onto a future card stand${preserved===1?'s':''} and settle when that fight runs.`:''} The presser is OPEN fresh — callouts now target the NEXT card (${t.label}, first bell ${fmtCT(t.bellAt)}). Book the card first, then talk: /callouts`);
+ wire(`🎤 CALLOUT BOARD RESET — ${refunded} Rep refunded. Presser open for ${t.label}: /callouts`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='callout-reset-card-end';}
  audit('system',`callout reset on ${label} end: ${open} open + ${accepted} accepted cleared, ${refunded} Rep refunded, ${preserved} booked preserved`);
@@ -901,7 +901,7 @@ function maybeQueueCalloutResetAnnouncement(){
  if(db.settings.calloutResetAnnouncedAt)return false;
  db.settings.calloutResetAnnouncedAt=new Date().toISOString();
  const t=calloutTargetCard();
- wire(`🎤 CALLOUTS RESET WITH EVERY CARD — the loop is proper now. When a fight card ends, the callout board clears with it, same as hype, viewers and bets: open callouts expire with the escrow refunded, accepted-but-unbooked pairs expire with BOTH escrows refunded, no penalties and no cooldowns. An accepted pair already booked onto a future card stands and settles when that fight runs. Then the presser reopens fresh targeting the NEXT card (${t.label}, first bell ${fmtCT(t.bellAt)}) — post-fight smoke books the next card, every time. Stake it or sit down: /callouts`);
+ wire(`🎤 CALLOUTS RESET WITH EVERY CARD — escrow back, presser reopens fresh: /callouts`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='callout-reset-rule';}
  audit('system','callout reset on card end announcement queued @Fighter');saveDB();return true;}
@@ -909,7 +909,7 @@ function maybeQueueGymWarsAnnouncement(){
  db.settings=db.settings||{};
  if(db.settings.gymWarsFinalFourAnnouncedAt)return false;
  db.settings.gymWarsFinalFourAnnouncedAt=new Date().toISOString();
- wire(`🏆 GYM WARS FINAL FOUR — regular season first, then the playoffs. Every Saturday card builds the gym regular-season table across all 4 seasons (win 3 · draw 1 · finish +1 · main-event win +1 · title win +2 · smoke win +1). When the regular season wraps, the TOP 4 GYMS enter Gym Wars Final Four: semifinals #1 vs #4 and #2 vs #3, bronze + final the next Saturday, owner + signed fighter both fight. 👑 $250,000 to the Championship Gym ($150,000 treasury · $50,000 owner · $50,000 signed), $100,000 runner-up, $50,000 third. Every Saturday point matters now: /standings`);
+ wire(`🏆 GYM WARS FINAL FOUR — top 4 gyms, $250,000 Championship Gym. /standings`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='gym-wars-final-four';}
  audit('system','Gym Wars Final Four announcement queued @Fighter');saveDB();return true;}
@@ -925,7 +925,7 @@ function maybeQueueSubmissionSpecialtyAnnouncement(){
  db.settings=db.settings||{};
  if(db.settings.submissionSpecialtyAnnouncedAt)return false;
  db.settings.submissionSpecialtyAnnouncedAt=new Date().toISOString();
- wire(`🥋🔑 GYM OWNERS — SUBMISSION SPECIALTY IS IN. Steve asked if there was no submission training specialty; Jay said there absolutely should be, so now there is. Elect Submission as your gym specialty on your dashboard anytime: training bonus on Submissions, Submission Defense and Ground Escapes for you and your signed fighter, facilities follow the election. Grappling still covers the whole grappling group — Submission is the specialist lane. Keys are yours, pick your direction. 🏟️`);
+ wire(`🥋🔑 SUBMISSION SPECIALTY IS IN — elect it on your dashboard, owners.`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Gym Owner';ev.ping=true;ev.mention='@Gym Owner';ev.announcement='submission-specialty';}
  audit('system','submission specialty announcement queued @Gym Owner');saveDB();return true;}
@@ -964,7 +964,7 @@ function maybeGiftTrainingCreditConfusion(){
   gifted.push({handle,name:f.name});}
  if(gifted.length<targets.length){if(gifted.length)saveDB();return false;}
  db.settings.trainingCreditRenameGiftAt=new Date().toISOString();
- wire(`🎟️ @Fighter TRAINING CREDITS, CLEAR NOW — "Dev Credits" are renamed Training Credits, same thing with an honest name. Your first 3 daily sessions boost attributes FREE. A Training Credit buys ONE EXTRA attribute-boosting session past those 3, as long as your energy covers it. Credits refill free +1 every 6 hours, bank up to 10, or 6 FXP in the shop if you cannot wait. And because the old name confused people: ${gifted.map(g=>'@'+g.handle+' ('+g.name+')').join(' and ')} each get their 6 FXP back plus 2 free Training Credits — sorry for the confusion, gift is on the house. 🎁 Manual: /manual`);
+ wire(`🎟️ @Fighter TRAINING CREDITS — first 3 sessions free, credit = 1 extra.`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='training-credit-rename-gift';}
  audit('system','training credit rename + confusion gift announcement queued @Fighter');saveDB();return true;}
@@ -988,7 +988,7 @@ function maybeGiftEveryoneTrainingCredits(){
   f.trainingCreditEveryoneGift={credits:10,before,after:f.credits,at};
   gifted.push(f.name);}
  db.settings.trainingCreditEveryoneGiftAt=at;
- wire(`🎁 @Fighter 10 FREE TRAINING CREDITS FOR EVERYBODY — the old "Dev Credit" name confused people, so screw the audit: every active fighter just got +10 Training Credits on top of whatever you already had. The gift stacks OVER the normal bank cap of 10, so check your dashboard — nobody lost any to the cap, and the free +1 every 6 hours only tops you back up to 10, it never takes gift credits away. Your first 3 daily sessions boost attributes FREE. Each Training Credit buys ONE EXTRA attribute-boosting session past those 3, as long as your energy covers it. Go build. 🎟️ Manual: /manual`);
+ wire(`🎁 @Fighter +10 TRAINING CREDITS — everybody. 1 credit = 1 extra session.`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='training-credit-gift-everyone-10';}
  audit('system','training credit gift everyone +10: '+gifted.length+' active fighters gifted over cap ('+gifted.join(', ')+')');saveDB();return true;}
@@ -1001,7 +1001,7 @@ function maybeAnnounceTrainingCreditExtraSession(){
  db.settings=db.settings||{};
  if(db.settings.trainingCreditExtraSessionAnnouncedAt)return false;
  db.settings.trainingCreditExtraSessionAnnouncedAt=new Date().toISOString();
- wire(`🎟️ @Fighter CORRECTION — TRAINING CREDITS ARE EXTRA SESSIONS. Plain and simple: your first 3 training sessions every day boost your attributes FREE, no credit needed. A Training Credit buys you ONE MORE attribute-boosting session past those 3, as long as your energy covers it. Got 10 gifted credits and the energy? That is up to 10 extra sessions. No credit and your 3 are done? Training waits for tomorrow. Credits still refill free +1 every 6 hours, bank up to 10 (gift stacks over), or 6 FXP in the shop. Sorry for the confusing announcement — go build. 🏋️ Manual: /manual`);
+ wire(`🎟️ @Fighter TRAINING CREDITS = EXTRA SESSIONS. First 3 a day free.`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='training-credit-extra-session-correction';}
  audit('system','training credit extra-session correction announcement queued @Fighter');saveDB();return true;}
@@ -1032,7 +1032,7 @@ function ensureRealCallouts(){
    if(c.escrowMatched&&!c.escrowMatchedRefunded){
     addRep(to,c.escrowMatched,{legacyAmt:0});c.escrowMatchedRefunded=true;}
    c.status='expired';c.resolvedAt=new Date().toISOString();
-   c.detail='Void — Dylan Woods vs Tee Bonez is the protected money match and does not fight before Season 1 Week 6 (title week). All escrow refunded, no penalty. Call it at the Week 5 presser.';
+   c.detail='Void — that matchup is not available to book. All escrow refunded, no penalty.';
    changed=true;continue;}
   if(from.division===to.division&&!!from.pro===!!to.pro)continue;
   refundCalloutEscrow(c,'no-catchweight rule');
@@ -1087,7 +1087,7 @@ function calloutEligibility(me,target){
     is already having an accepted callout queued for that next card. */
  const targetCard=calloutTargetCard();
  if(protectedMoneyMatchBlocked(me,target,targetCard.overall))
-  return{ok:false,why:protectedMoneyMatchText()+' Call it at the Week 5 presser for the Week 6 title card.'};
+  return{ok:false,why:'That matchup is not available to book right now.'};
  for(const f of[me,target]){
   const queued=queuedNextCardCallouts().find(c=>c.fromId===f.id||c.toId===f.id);
   if(queued)return{ok:false,why:`${f.id===me.id?'You already have':target.name+' already has'} an accepted callout queued for ${queued.targetLabel||targetCard.label} (${queued.fromName} vs ${queued.toName}). One next-card fight at a time.`};}
@@ -1130,11 +1130,12 @@ function jayWalkonPlaceholder(overallWeek){
    submits or schedules a card. */
 /* No repeat pairings (Jay, Dec 26): the builder never re-books a
    pairing that already fought or is already booked on another
-   unrun card. The ONLY repeat allowed is an accepted presser
-   callout rematch — both fighters staked Rep on running it back,
-   and those seed first. Ranking, last outcome and accepted
-   callouts decide every following week; future matchups stay
-   TBD on purpose, earned not pre-written. */
+   unrun card. Rematches are HIGH-STAKES ONLY — 50+ Rep total on
+   the line, 25+ escrowed by EACH fighter on an accepted presser
+   callout — and only those seed. Anything under 50 total does
+   not repeat, builder, manual editor or callout. Ranking, last
+   outcome and accepted callouts decide every following week;
+   future matchups stay TBD on purpose, earned not pre-written. */
 function pairFoughtOrBooked(aId,bId){
  if((db.bouts||[]).some(x=>(x.fighterId===aId&&x.opponentId===bId)
   ||(x.fighterId===bId&&x.opponentId===aId)))return true;
@@ -1142,7 +1143,13 @@ function pairFoughtOrBooked(aId,bId){
   if((c?.bouts||[]).some(bt=>!bt.result&&((bt.aId===aId&&bt.bId===bId)
    ||(bt.aId===bId&&bt.bId===aId))))return true;
  return false;}
-const TBD_MATCHUPS_TEXT='Matchups TBD — earned, not pre-written: rankings, the last result, and accepted presser callouts decide who gets who. No repeat pairings unless both fighters stake Rep on a rematch callout.';
+const REMATCH_MIN_TOTAL_REP=50,REMATCH_MIN_EACH_REP=25;
+function pairFoughtBefore(aId,bId){return (db.bouts||[]).some(x=>(x.fighterId===aId&&x.opponentId===bId)||(x.fighterId===bId&&x.opponentId===aId));}
+function pairBookedOnCards(aId,bId,cards){return cards.some(c=>(c?.bouts||[]).some(bt=>!bt.result&&((bt.aId===aId&&bt.bId===bId)||(bt.aId===bId&&bt.bId===aId))));}
+function pairIsRematch(aId,bId){return pairFoughtOrBooked(aId,bId);}
+function pairIsRematchExcluding(aId,bId,excludeCard){return pairFoughtBefore(aId,bId)||pairBookedOnCards(aId,bId,[db.card,db.wednesdayCard,db.midweekCard].filter(c=>c&&c!==excludeCard));}
+function calloutIsHighStakesRematch(c){return !!c&&pairIsRematch(c.fromId,c.toId)&&(c.stake||0)*2>=REMATCH_MIN_TOTAL_REP;}
+const TBD_MATCHUPS_TEXT='Matchups TBD.'
 function cardSuggestion(){
  const info=leagueScheduleInfo();
  const active=db.fighters.filter(f=>!f.retired);
@@ -1169,7 +1176,7 @@ function cardSuggestion(){
    if(usable.length>=2)for(const pr of bestPairings(usable,(a,b)=>
     Math.abs((a.elo||1000)-(b.elo||1000))*2+(fought(a,b)||pairFoughtOrBooked(a.id,b.id)?100000:0)
     +(protectedMoneyMatchBlocked(a,b)?100000:0))){
-    if(protectedMoneyMatchBlocked(pr[0],pr[1]))leftover.push(pr[0],pr[1]);
+    if(protectedMoneyMatchBlocked(pr[0],pr[1])||pairFoughtOrBooked(pr[0].id,pr[1].id))leftover.push(pr[0],pr[1]);
     else pairs.push(pr);}}
   return{pairs,leftover};};
  const ownerPairs=pairGroup(owners),draftPairs=pairGroup(draftees),regPairs=pairGroup(regional);
@@ -1388,14 +1395,14 @@ function repTierHtml(f){const t=repTier(f),n=nextRepTier(f),rep=Math.max(0,f.rep
  <div class="bar big-bar"><i data-w="${pct}"></i></div>
  <p>${n?`<b>${n.min-rep} Rep</b> to <b>${esc(n.name)}</b> (${n.min} Rep): ${esc(n.unlocks)}.`:'Top tier reached.'}</p>
  <p class="muted">Now: <b>+${t.purseBonus}% purse bonus</b> on paid bouts · +${t.purseBonus}% Fans gain · ${t.sponsorPts} Sponsor Wars pts for your gym · press stake cap ${t.stakeCap} · poster ${money(t.merchPrice)} · ${esc(t.walkout)}${t.mainEvent?' · main-event eligible':''}${t.titleShot?' · title-shot eligible':''}.</p>
- <p><b>Perspective:</b> OVR/Elo is skill and ranking. Rep is <b>star power</b> — it never jumps you up the rankings, it sells the fight: card placement, purse %, merch price, sponsor eyes. Fans (${f.fans||0}, peak ${f.peakFans||f.fans||0}) are <b>audience money</b>: gate share, merch, PPV FXP draw and sponsor score. Legacy Rep <b>${f.legacyRep||rep}</b> is permanent (Hall of Fame track); current Rep is heat.</p>
- <p class="muted">Earn Rep: paid win +3 (+1 finish), loss +1 — but −1 for a main-event/title loss, callout stakes escrowed + matched (winner takes both, no Rep for posting/accepting), ducking a fair callout −1, press stake 1–${t.stakeCap} (win the room = double back), Media camp +1. <b>Soft decay:</b> no decay for 14 quiet days, then −1 Rep/week and Fans churn 2%/week down to a loyal core of half your peak. Fight, call out or do media to stay hot. Legacy Rep never decays.</p></div>`;}
-function repTiersTableHtml(){return `<section class="card" id="rep-tiers"><h2>⭐ Fighter Rep, Gym Rep &amp; Fans — how the money moves</h2>
- <p><b>The loop:</b> win → Elo ranking + Rep heat + Fans → bigger card spot, purse %, merch and sponsor value → gym treasury → upgrades (equipment, recovery, film, branding) → better training and scouting → win again.</p>
- <p class="muted"><b>Fighter Rep = star power, not skill.</b> Rankings are Elo only; Rep never jumps a ranking. Rep breaks card-placement ties (stake on the line first, then star power) and title-shot ties among top contenders, and pays purse bonus (gym 10% cut on the boosted total), Fans-gain bonus, merch poster price, walkout production, Sponsor Wars score and press-stake cap. <b>Gym Rep = brand trust, not facilities:</b> stars from wins, roster star power, fans, facilities/upgrades, sponsor and retention — it buys sponsor score, equipment discounts, deeper scouting, bigger signing-bonus caps and free-agent pull. <b>Fans = audience money, not vanity:</b> gate pool split by fans share, poster/merch demand, PPV viewer FXP draw, sponsor score, and Branding multiplies all of it.</p>
- <p class="muted"><b>Soft decay, no punishment spiral:</b> fighter Rep holds 14 quiet days, then −1/week; Fans churn 2%/week to a loyal core of 50% of peak; Legacy Rep is permanent. Gym stars cool if upkeep is missed, fighters leave, the sponsor term ends, or no roster fighter wins for 3+ weeks — upgrades slow the cooling.</p>
+ <p class="muted">Rep = star power. Fans = audience money. Legacy Rep is permanent.</p>
+ <p class="muted">Win +3 (+1 finish) · loss +1 · main/title loss −1. Full numbers: <a href="/manual">Manual</a>.</p></div>`;}
+function repTiersTableHtml(){return `<section class="card" id="rep-tiers"><h2>⭐ Rep &amp; Fans</h2>
+ <p class="muted">Win → Rep + Fans → bigger spot, bigger money.</p>
+ 
+ 
  ${REP_TIERS.map(t=>`<div class="slotrow"><span><b>${esc(t.name)}</b> <span class="muted">${t.min}+ Rep · ${esc(t.unlocks)}</span></span><b>+${t.purseBonus}% purse</b></div>`).join('')}
- <p class="muted">Earn: paid win +3 (+1 finish), loss +1 (−1 only for main-event/title losses), bracket/card Rep extra, callout stake escrowed + matched, winner takes both (no Rep for posting/accepting), duck a fair callout −1, press stake win = double back (lose = stake gone), Media camp +1. Card weight: Rep staked on the line first, then combined star power (Rep + Fans), then Elo.</p></section>`;}
+ <p class="muted">Full earn/decay numbers: <a href="/manual">Manual</a>.</p></section>`;}
 
 /* ---------- Gym upgrades: treasury spend, facility levels, boosts, upkeep ----------
    Four tracks, levels 0–3. Owner buys from gym treasury; weekly upkeep
@@ -1608,9 +1615,9 @@ function fxpShopHtml(f){
  const bal=f.fxp||0,access=gymScoutAccess({id:f.userId});
  const targets=db.fighters.filter(x=>!x.retired&&x.id!==f.id).sort((a,b)=>(b.elo||1000)-(a.elo||1000));
  return `<div class="card gold" id="fxp-shop"><h3>🎲 FXP Shop — Fighter Exposure, spendable</h3>
- ${access?'':'<p><b>🔒 Lock until Own/Signed</b> — the whole FXP Shop unlocks when you own a gym or sign with one. Your FXP keeps banking meanwhile.</p>'}<p>Balance <b>${bal} FXP</b> · Training credits ${f.credits||0} (first 3 sessions/day are FREE — each credit buys one EXTRA session past 3 if energy allows) · Banked training boosts ${f.fxpTrainingBoosts||0} · Sponsor attention banked ${f.sponsorAttention||0} pts. Earn FXP in Showdown, fights, practice, PPV viewers and events — spend it here. Rolls out with gym upgrades: fund facilities, boost training, scout deeper, push merch, get sponsor eyes on your gym.</p>
- ${f.trainingCreditEveryoneGift?`<p>🎁 <b>+10 Training Credits gifted:</b> every active fighter got 10 free on top (you went ${f.trainingCreditEveryoneGift.before} → ${f.trainingCreditEveryoneGift.after}). The gift stacks over the normal bank cap of 10 — the free +1/6h refill only tops up to 10 and never takes gift credits away. Your first 3 sessions a day are free — each credit buys one extra session past 3 if energy allows.</p>`:''}
- ${f.trainingCreditGift?`<p>🎁 <b>Training Credit gift:</b> sorry for the old "Dev Credit" confusion — ${f.trainingCreditGift.fxp} FXP back plus ${f.trainingCreditGift.credits} free Training Credits are on your fighter. Your first 3 sessions a day are free — each credit buys one extra session past 3 if energy allows.</p>`:''}
+ ${access?'':'<p><b>🔒 Lock until Own/Signed</b> — the whole FXP Shop unlocks when you own a gym or sign with one. Your FXP keeps banking meanwhile.</p>'}<p>Balance <b>${bal} FXP</b> · Credits ${f.credits||0} (1 = 1 extra session past your free 3) · Boosts ${f.fxpTrainingBoosts||0}</p>
+ ${f.trainingCreditEveryoneGift?`<p>🎁 <b>+10 Training Credits</b> on your fighter. 1 credit = 1 extra session.</p>`:''}
+ ${f.trainingCreditGift?`<p>🎁 <b>Training Credits added.</b> 1 credit = 1 extra session.</p>`:''}
  ${f.lastFxpPurchase?`<p>✅ Last purchase: <b>${esc(f.lastFxpPurchase.label)}</b> — ${esc(f.lastFxpPurchase.detail)} (${f.lastFxpPurchase.cost} FXP)</p>`:''}
  ${Object.entries(FXP_SHOP).map(([key,it])=>{const locked=!access;
   return `<div class="slotrow fxp-row"><span class="fxp-copy">${it.icon} <b>${esc(it.name)}</b> — ${it.cost} FXP${locked?' 🔒':''}<br><span class="muted">${esc(it.effect)}${locked?' <b>🔒 Lock until Own/Signed</b> — own a gym or sign with one to unlock.':''}</span></span>
@@ -2479,8 +2486,8 @@ function trainingMultiplierFor(f,now=Date.now()){
 function xmasTrainingHtml(f){
  if(!xmasTrainingActive())return'';
  return `<div class="card gold" id="christmas-training"><h3>🎄🥊 2.5X ATTRIBUTE TRAININGS THROUGH JANUARY 1ST! 🔥</h3>
- <p>🎁 The stockings had one more gift, and it is for <b>EVERYBODY</b>: <b>every fighter trains attributes at 2.5x through January 1, 2027</b> — Owner, signed, Independent, Regional, no unlock needed. Training sessions (free 3 + credit extras) <b>and</b> both sides of gym sparring. Phase caps still cap and fractional progress still banks. Weight Cut/Bulk stays 2 lb a session.</p>
- <p>✅ <b>Your 2.5x is ON</b> — every attribute session and sparring gain counts two and a half times until the event wraps. Go build.</p></div>`;}
+ <p><b>Everybody trains 2.5x</b> through January 1, 2027. Go build.</p>
+ </div>`;}
 /* Retro credit (Jay, Dec 25 night): the 2.5x originally rode the
    gym, so Jay's Independent Pro trained at 1x from the announcement
    until the everyone-fix. Credit his fighter the missed add-on
@@ -2981,7 +2988,7 @@ function protectedMoneyMatchBlocked(A,B,overallWeek){
  const overall=overallWeek||leagueScheduleInfo().overall;
  return overall<PROTECTED_MONEY_MATCH_UNTIL_OVERALL;}
 const protectedMoneyMatchText=()=>
- '💰 PROTECTED MONEY MATCH — Dylan Woods vs Tee Bonez does not fight before Season 1 Week 6. Titles are not set until the course runs its path: Weeks 1-4 regular, Week 5 contender/callout, Week 6 title week. They fight other Heavyweights meanwhile and the beef simmers.';
+ '💰 Dylan Woods vs Tee Bonez — Week 6. Not before.';
 function cardProtectedBout(card){
  return (card?.bouts||[]).filter(bt=>!bt.result).find(bt=>{
   const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);
@@ -2995,7 +3002,7 @@ function cardProtectedBout(card){
    catchweight (same gender/division), one bout per fighter,
    protected money match blocked before Week 6, Regional
    undercard first, Pro meat last, main event last. */
-const WALKON_DIVISIONS=["Men's Lightweight","Men's Lightweight","Men's Lightweight","Men's Lightweight","Women's Lightweight","Women's Lightweight","Men's Flyweight","Men's Heavyweight","Women's Flyweight","Women's Heavyweight"];
+const WALKON_DIVISIONS=["Men's Lightweight","Men's Lightweight","Men's Lightweight","Men's Lightweight","Women's Lightweight","Women's Lightweight","Men's Flyweight","Men's Heavyweight","Women's Flyweight","Women's Heavyweight","Men's Flyweight"];
 function manualPickResolve(token){
  const m=String(token||'').match(/^([fw]):(\d+)$/);if(!m)return null;
  if(m[1]==='w'){const w=WALKONS[+m[2]];if(!w)return null;
@@ -3003,7 +3010,7 @@ function manualPickResolve(token){
    division:WALKON_DIVISIONS[+m[2]]||"Men's Lightweight",pro:false};}
  const f=db.fighters.find(x=>x.id===+m[2]&&!x.retired);
  return f?{fighter:f,name:f.name,division:f.division,pro:!!f.pro}:null;}
-function buildManualBouts(rows,day,overallWeek){
+function buildManualBouts(rows,day,overallWeek,opts={}){
  const used=new Set(),reg=[],pro=[];
  for(const[aTok,bTok]of rows){
   if(!aTok&&!bTok)continue;
@@ -3049,6 +3056,10 @@ function buildManualBouts(rows,day,overallWeek){
    return{error:`One official card bout per fighter per week — ${used.has(fa.id)?fa.name:fb.name} is already on this manual card. Nothing changed.`};
   if(protectedMoneyMatchBlocked(fa,fb,overallWeek))
    return{error:protectedMoneyMatchText()+' Nothing changed.'};
+  if(!opts.allowRepeat&&pairIsRematchExcluding(fa.id,fb.id,day==='wednesday'?db.wednesdayCard:db.card)){
+   const hs=(db.callouts||[]).find(c=>(c.kind||'callout')==='callout'&&c.status==='accepted'&&c.escrowMatched&&!c.settledAt
+    &&((c.fromId===fa.id&&c.toId===fb.id)||(c.fromId===fb.id&&c.toId===fa.id))&&(c.stake||0)*2>=REMATCH_MIN_TOTAL_REP);
+   if(!hs)return{error:`Rematches are high-stakes only — ${fa.name} vs ${fb.name} already fought or is already booked, so it repeats ONLY with ${REMATCH_MIN_TOTAL_REP}+ Rep total on the line (${REMATCH_MIN_EACH_REP}+ escrowed by each on an accepted presser callout). Nothing changed.`};}
   used.add(fa.id);used.add(fb.id);
   const heat=pairHeat(fa.id,fb.id);
   const level=(!fa.pro&&!fb.pro)?'regional':'pro';
@@ -3107,7 +3118,7 @@ function manualCardEditorHtml(day,card){
  const rows=cur.length?cur:((day==='saturday'&&leagueScheduleInfo().overall<6)?(revisedSaturdayRows()||cur):cur);
  while(rows.length<12)rows.push(['','']);
  return `<details style="margin-top:.7rem"><summary><b>✏️ Manual card editor — hand-pick every bout</b></summary>
- <p class="muted">Regional undercard first (walk-ons open when no Regional fighters are signed yet), Pro meat last, main event last. No catchweight, one bout per fighter, and <b>Dylan Woods vs Tee Bonez is protected — no fight before Season 1 Week 6</b> (titles are not set until the course runs its path). A Pro left off the card can take a <b>Catch-Up Bout vs a same-division Regional walk-on</b> — stated Pro purse, Pro record/Elo build, contract fight burns. Saving unschedules the card; <b>Submit stays your final approve</b>.</p>
+ <p class="muted">Regional undercard first (walk-ons open when no Regional fighters are signed yet), Pro meat last, main event last. No catchweight, one bout per fighter, and <b>Dylan Woods vs Tee Bonez is protected — no fight before Season 1 Week 6</b> (titles are not set until the course runs its path). A Pro left off the card can take a <b>Catch-Up Bout vs a same-division Regional walk-on</b> — stated Pro purse, Pro record/Elo build, contract fight burns. Rematches are <b>high-stakes only (50+ Rep total, 25+ each)</b> — the editor refuses a repeat pairing without an accepted 50+ callout behind it. Saving unschedules the card; <b>Submit stays your final approve</b>.</p>
  <form method="post" action="/admin/card-manual" class="form">
  <input type="hidden" name="day" value="${day}">
  ${rows.slice(0,12).map((r,i)=>`<label>Bout ${i+1}<span style="display:flex;gap:8px;flex-wrap:wrap"><select name="a${i}" style="flex:1 1 200px">${opts(r[0])}</select><select name="b${i}" style="flex:1 1 200px">${opts(r[1])}</select></span></label>`).join('')}
@@ -3124,7 +3135,7 @@ function maybeApplyRevisedSaturdayCard(){
  if(info.overall>1)return false;
  if(db.card&&(db.card.bouts||[]).some(bt=>bt.result))return false;
  const rows=revisedSaturdayRows();if(!rows)return false;
- const built=buildManualBouts(rows,'saturday',1);
+ const built=buildManualBouts(rows,'saturday',1,{allowRepeat:true});
  if(built.error)return false;
  const prev=db.card||{};
  db.card={status:'built',kind:'saturday',day:'saturday',season:1,week:1,
@@ -3136,7 +3147,7 @@ function maybeApplyRevisedSaturdayCard(){
  resetCardEngagement(db.card,'saturday');
  db.settings.revisedSatProtectMoneyMatchAt=new Date().toISOString();
  const lines=built.bouts.map(bt=>bt.slot+': '+bt.aName+' vs '+bt.bName).join(' · ');
- wire(`🔥 SATURDAY BEEF REVISED — Season 1 Week 1 card is hand-set to protect the money match. ${lines}. 💰 Dylan Woods vs Tee Bonez does NOT fight before Season 1 Week 6 — no belt on the line yet, titles are not set until the course runs its path (Weeks 1-4 regular, Week 5 contender/callout, Week 6 title week). They fight other Heavyweights Saturday and the beef simmers. Regional undercard opens, Pro meat last. Approaches lock 6:00 PM CT, first bell 8:00 PM CT Sat Dec 26 once submitted.`);
+ wire(`🔥 SATURDAY BEEF REVISED — Season 1 Week 1 card is hand-set. ${lines}. Regional undercard opens, Pro meat last. Approaches lock 6:00 PM CT, first bell 8:00 PM CT Sat Dec 26 once submitted.`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='revised-sat-protect-money-match';}
  saveDB();return true;}
@@ -3179,7 +3190,7 @@ function maybeAddMcBethSaturdayCatchUp(){
  db.settings.mcBethSatCatchUpAt=card.mcBethCatchUpAddedAt;
  const bell=card.scheduledAt?fmtCT(Date.parse(card.scheduledAt)):'Sat Dec 26, 8:00 PM CT';
  const lock=card.scheduledAt?fmtCT(Date.parse(card.scheduledAt)-2*3600e3):'Sat Dec 26, 6:00 PM CT';
- wire(`🥊 CARD UPDATE — Chad "MFM" McBeth is ON Saturday Beef. He was the odd Lightweight out and nobody sits a fight short: Catch-Up Bout vs Regional walk-on ${w.name} (${mc.division}, no catchweight) right after the Regional undercard. Stated Saturday Pro purse — $10,000 show / $10,000 win + bonuses — Pro record and Elo/rank build like any Pro bout, one contract fight burns, and ${w.name}'s Regional record tracks too. Schedule UNCHANGED: approaches lock ${lock}, first bell ${bell}, fight by fight, money match still protected. Bets open on the Card tab: /card`);
+ wire(`🥊 CARD UPDATE — Chad "MFM" McBeth is ON Saturday Beef. He was the odd Lightweight out and nobody sits a fight short: Catch-Up Bout vs Regional walk-on ${w.name} (${mc.division}, no catchweight) right after the Regional undercard. Stated Saturday Pro purse — $10,000 show / $10,000 win + bonuses — Pro record and Elo/rank build like any Pro bout, one contract fight burns, and ${w.name}'s Regional record tracks too. Schedule UNCHANGED: approaches lock ${lock}, first bell ${bell}, fight by fight. Bets open on the Card tab: /card`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='mcbeth-saturday-catchup';}
  audit('system','McBeth Saturday catch-up bout added vs '+w.name+' (schedule preserved)');
@@ -3238,7 +3249,7 @@ function maybeAddMasonDevonSaturdayLonelyPros(){
  const bell=card.scheduledAt?fmtCT(Date.parse(card.scheduledAt)):'Sat Dec 26, 8:00 PM CT';
  const lock=card.scheduledAt?fmtCT(Date.parse(card.scheduledAt)-2*3600e3):'Sat Dec 26, 6:00 PM CT';
  const lines=added.map(x=>x.f.name+' ('+x.f.division+') vs Regional walk-on '+x.w.name+' ('+x.f.division+')').join(' · ');
- wire(`🧭 CARD UPDATE — Mason Jaxon and Devon are ON Saturday Beef as Lonely Pros. Nobody signed sits a fight short: ${lines}. Same gender, same weight class, NO catchweight. Stated Saturday Pro purse — $10,000 show / $10,000 win + bonuses — Pro record and Elo/rank build like any Pro bout, one contract fight burns each, and the walk-ons' Regional records track too. Schedule UNCHANGED: approaches lock ${lock}, first bell ${bell}, fight by fight, money match still protected. Bets open on the Card tab: /card`);
+ wire(`🧭 CARD UPDATE — Mason Jaxon and Devon are ON Saturday Beef as Lonely Pros. Nobody signed sits a fight short: ${lines}. Same gender, same weight class, NO catchweight. Stated Saturday Pro purse — $10,000 show / $10,000 win + bonuses — Pro record and Elo/rank build like any Pro bout, one contract fight burns each, and the walk-ons' Regional records track too. Schedule UNCHANGED: approaches lock ${lock}, first bell ${bell}, fight by fight. Bets open on the Card tab: /card`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='mason-devon-lonely-pros';}
  audit('system','Mason/Devon Saturday lonely-Pro bouts added: '+lines+' (schedule preserved)');
@@ -3277,7 +3288,7 @@ function maybeRestoreSaturdayCardWeek1(){
  if(!mc||!ma||!dv)return false;
  const rows=[['w:0','w:1'],['f:'+mc.id,'w:2'],['f:'+ma.id,'w:7'],['f:'+dv.id,'w:3'],
   ...revisedSaturdayRows().slice(1)];
- const built=buildManualBouts(rows,'saturday',1);
+ const built=buildManualBouts(rows,'saturday',1,{allowRepeat:true});
  if(built.error){console.error('saturday restore',built.error);return false;}
  built.bouts.forEach((bt,i)=>{
   if(i===1)bt.slot='Catch-Up Bout — Lonely Pro vs Regional';
@@ -3333,15 +3344,15 @@ function maybeBookWednesdayGrindWeek1(){
  const existing=db.wednesdayCard;
  if(existing&&(existing.bouts||[]).length)return false;
  const byName=n=>db.fighters.find(f=>!f.retired&&f.name===n&&f.pro&&!f.auctionPool);
- const pairs=[['Tee Bonez',null],['Bobby Bangers','Spider Webb'],
-  ['Devon','Jay Spacely'],['James Carpenter','Chad "MFM" McBeth'],
-  ['David Pearcy','Alex Coggins'],['Steve Schaefer','Donovan James'],
-  ['Dylan Woods','Mason Jaxon']];
+ const pairs=[['Steve Schaefer',null,'w:6'],['Donovan James',null,'w:10'],
+  ['Tee Bonez',null,'w:7'],['Bobby Bangers','Spider Webb'],
+  ['Alex Coggins','James Carpenter'],['David Pearcy','Devon'],
+  ['Chad "MFM" McBeth','Jay Spacely'],['Dylan Woods','Mason Jaxon']];
  const rows=[['w:4','w:5']]; /* Ana Ruiz vs Tess Malone, Regional undercard */
- for(const[aName,bName]of pairs){
+ for(const[aName,bName,walkon]of pairs){
   const A=byName(aName),B=bName?byName(bName):null;
   if(!A||(bName&&!B))return false;
-  rows.push(bName?['f:'+A.id,'f:'+B.id]:['f:'+A.id,'w:7']);}
+  rows.push(bName?['f:'+A.id,'f:'+B.id]:['f:'+A.id,walkon]);}
  const built=buildManualBouts(rows,'wednesday',1);
  if(built.error){console.error('wednesday booking',built.error);return false;}
  const card={status:'built',kind:'wednesday',day:'wednesday',season:1,week:1,
@@ -3359,7 +3370,7 @@ function maybeBookWednesdayGrindWeek1(){
    &&((x.fromId===bt.aId&&x.toId===bt.bId)||(x.fromId===bt.bId&&x.toId===bt.aId)));
   if(c){bt.callout=true;bt.calloutId=c.id;bt.repOnLine=(c.stake||0)*2;
    bt.focus='callout';c.bookedFor='wednesday-card';c.cardSlot=bt.slot;seeded++;}}
- const slotNames=['Regional Undercard','Lonely Pro vs Regional','Pro Opening Bout','Undercard','Featured Bout','Callout Bout','Co-Main Event','Main Event'];
+ const slotNames=['Regional Undercard','Lonely Pro vs Regional','Lonely Pro vs Regional','Lonely Pro vs Regional','Pro Opening Bout','Undercard','Featured Bout','Co-Main Event','Main Event'];
  card.bouts.forEach((bt,i)=>{if(slotNames[i])bt.slot=slotNames[i];relabelBoutPlacement(bt);});
  resetCardEngagement(card,'wednesday');
  scheduleCard(card,wednesdayBellAt(1));
@@ -3367,12 +3378,79 @@ function maybeBookWednesdayGrindWeek1(){
  db.settings.wednesdayGrindWeek1BookedAt=new Date().toISOString();
  const lines=card.bouts.map(bt=>bt.slot+': '+bt.aName+' vs '+bt.bName
   +(bt.repOnLine?' ('+bt.repOnLine+' Rep on the line)':'')).join(' · ');
- wire(`⚙️ WEDNESDAY GRIND BOOKED — Season 1 Week 1, Wed Dec 30: approaches lock 6:00 PM CT, first bell 8:00 PM CT, submitted + auto-runs fight by fight. ${lines}. Accepted presser callouts seeded first — a rematch only repeats when both fighters staked Rep on it; every other pairing is fresh, nobody signed sits a fight short, NO catchweight. Wednesday terms: $5k show / $5k win, signed fighters burn one contract fight. 📋 Every week after this stays TBD on purpose — matchups are earned, not pre-written: rankings, the last result, and accepted presser callouts decide who gets who. Set approaches + promo stakes before the lock: /card`);
+ wire(`⚙️ WEDNESDAY GRIND BOOKED — Wed Dec 30, lock 6 PM CT, bell 8 PM CT. ${lines}. $5k/$5k: /card`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='wednesday-grind-week1-booked';}
  audit('system','Wednesday Grind Week 1 booked+scheduled ('+card.bouts.length+' bouts, '+seeded+' accepted callouts seeded): '+lines);
  saveDB();return true;}
 
+
+/* Rematches high-stakes only (Jay, Dec 26): 50+ Rep total on the
+   line, 25+ each, or the pairing does not repeat. One-time boot
+   enforcement: low-stakes rematch callouts already on the books
+   expire with BOTH escrows refunded (no penalty, no cooldown),
+   and the prescheduled Wednesday Grind shifts to fresh pairings
+   (Steve/Donovan and David/Alex were repeats under 50). Saturday
+   card, bets, hype and viewers are untouched. Dylan-Mason is a
+   fresh pairing and stands. Idempotent via settings flag. */
+function maybeEnforceRematch50(){
+ db.settings=db.settings||{};
+ if(db.settings.rematch50EnforcedAt)return false;
+ let refunded=0,expired=0;
+ for(const c of db.callouts||[]){
+  if((c.kind||'callout')!=='callout')continue;
+  if(c.status!=='open'&&c.status!=='accepted')continue;
+  if(!c.escrowFrom&&!c.escrowMatched)continue;
+  if((c.stake||0)*2>=REMATCH_MIN_TOTAL_REP)continue;
+  if(!pairIsRematchExcluding(c.fromId,c.toId,db.wednesdayCard))continue;
+  const wasAccepted=c.status==='accepted';
+  refundCalloutEscrow(c,'rematch 50+ rule');
+  if(wasAccepted)refundMatchedCalloutEscrow(c,'rematch 50+ rule');
+  refunded+=(c.escrowFrom||0)+(wasAccepted?(c.escrowMatched||0):0);expired++;
+  c.status='expired';c.resolvedAt=new Date().toISOString();c.rematch50Reset=true;
+  c.bookedFor=null;c.cardSlot=null;
+  c.detail=`Closed under the high-stakes rematch rule: rematches need ${REMATCH_MIN_TOTAL_REP}+ Rep total on the line (${REMATCH_MIN_EACH_REP}+ each). This was ${(c.stake||0)*2} total, so escrow refunded in full, no penalty, no cooldown. Run it back at 25+ each when the smoke is worth it.`;}
+ let shifted=false,lines='';
+ const wed=db.wednesdayCard;
+ if(wed&&wed.overallWeek===1&&!(wed.bouts||[]).some(bt=>bt.result)){
+  const byName=n=>db.fighters.find(f=>!f.retired&&f.name===n&&f.pro&&!f.auctionPool);
+  const lightOptions=[
+   [['Alex Coggins','James Carpenter'],['David Pearcy','Devon'],['Chad "MFM" McBeth','Jay Spacely']],
+   [['Alex Coggins','Devon'],['David Pearcy','James Carpenter'],['Chad "MFM" McBeth','Jay Spacely']],
+   [['Alex Coggins','Jay Spacely'],['David Pearcy','Chad "MFM" McBeth'],['Devon','James Carpenter']],
+   [['Alex Coggins','James Carpenter'],['David Pearcy','Jay Spacely'],['Chad "MFM" McBeth','Devon']]];
+  for(const light of lightOptions){
+   const pairs=[['Steve Schaefer',null,'w:6'],['Donovan James',null,'w:10'],
+    ['Tee Bonez',null,'w:7'],['Bobby Bangers','Spider Webb'],
+    ...light,['Dylan Woods','Mason Jaxon']];
+   const rows=[['w:4','w:5']];let ok=true;
+   for(const[aName,bName,walkon]of pairs){
+    const A=byName(aName),B=bName?byName(bName):null;
+    if(!A||(bName&&!B)){ok=false;break;}
+    rows.push(bName?['f:'+A.id,'f:'+B.id]:['f:'+A.id,walkon]);}
+   if(!ok)continue;
+   const built=buildManualBouts(rows,'wednesday',1);
+   if(built.error)continue;
+   for(const bt of built.bouts){
+    if(!bt.aId||!bt.bId)continue;
+    const c=(db.callouts||[]).find(x=>(x.kind||'callout')==='callout'
+     &&x.status==='accepted'&&x.escrowMatched&&!x.settledAt
+     &&((x.fromId===bt.aId&&x.toId===bt.bId)||(x.fromId===bt.bId&&x.toId===bt.aId)));
+    if(c){bt.callout=true;bt.calloutId=c.id;bt.repOnLine=(c.stake||0)*2;
+     bt.focus='callout';c.bookedFor='wednesday-card';c.cardSlot=bt.slot;}}
+   const slotNames=['Regional Undercard','Lonely Pro vs Regional','Lonely Pro vs Regional','Lonely Pro vs Regional','Pro Opening Bout','Undercard','Featured Bout','Co-Main Event','Main Event'];
+   built.bouts.forEach((bt,i)=>{if(slotNames[i])bt.slot=slotNames[i];relabelBoutPlacement(bt);});
+   wed.bouts=built.bouts;wed.rematch50ShiftedAt=new Date().toISOString();
+   wed.noRepeatPairings=true;wed.rematchMinTotalRep=REMATCH_MIN_TOTAL_REP;
+   lines=built.bouts.map(bt=>bt.slot+': '+bt.aName+' vs '+bt.bName
+    +(bt.repOnLine?' ('+bt.repOnLine+' Rep on the line)':'')).join(' · ');
+   shifted=true;break;}}
+ db.settings.rematch50EnforcedAt=new Date().toISOString();
+ wire(`🔁 @Fighter REMATCHES = 50+ REP. 25+ each or no repeat.${expired?' '+expired+' low-stakes callout'+(expired===1?'':'s')+' closed, '+refunded+' Rep refunded.':''}${shifted?' Wednesday shifted fresh: '+lines+'.':''} /callouts`);
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='rematches-50-rep';}
+ audit('system','rematch 50+ enforced: '+expired+' callouts expired, '+refunded+' Rep refunded, wednesday shifted='+shifted);
+ saveDB();return true;}
 
 /* ---------- Viewer FXP loop (Jay, Dec 25) ----------
    Every card: viewers pay BOTH fighters FXP win or lose — 1 under
@@ -3744,7 +3822,7 @@ function maybeQueueActionV8OfficialAnnouncement(){
  db.settings=db.settings||{};
  if(db.settings.actionV8OfficialAnnouncedAt)return false;
  db.settings.actionV8OfficialAnnouncedAt=new Date().toISOString();
- wire(`🎬 ACTION V8 IS THE OFFICIAL UVC VIEWING EXPERIENCE — every replay, every card, from tonight's Saturday Beef on. Walkouts under your gym + sponsor banners, tale of the tape, faceoff, premium pixel fighters in Slim / Athletic / Chunky builds, archetype move loadouts called exchange by exchange, crowd factor, result ceremony and the octagon interview. 🎤 PROMO STAKING IS REAL: set your Rep stake (0/1/2/3/5, default 2) and your post-fight callout on your dashboard BEFORE approaches lock — win and you take the mic and gain your stake, lose and there's no promo and you drop it. Future visual builds stay in the Control Room until Jay approves them. Watch: /card`);
+ wire(`🎬 ACTION V8 IS OFFICIAL — every replay, every card. Watch: /card`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='action-v8-official';}
  audit('system','Action V8 official + promo staking announcement queued @Fighter');saveDB();return true;}
@@ -3752,7 +3830,7 @@ function maybeQueueDopamineDeclutterAnnouncement(){
  db.settings=db.settings||{};
  if(db.settings.dopamineDeclutterAnnouncedAt)return false;
  db.settings.dopamineDeclutterAnnouncedAt=new Date().toISOString();
- wire(`⚡ @Fighter THE SITE GOT FASTER TO PLAY — reorganized + decluttered everywhere. Your DAILY QUEST strip now rides the top of every page: practice/spar, train 3, talk your talk, Showdown — tap a pill, land exactly where the reward is, watch the ring fill. Home leads with your next move, the Hub is big one-tap tiles, your dashboard jumps straight to Train / Spar / Approach / Shop / History / Studio, and long logs fold away until you want them. Nothing was removed — every system is still here, just fewer taps between you and the dopamine. Go run your quests: /dashboard`);
+ wire(`⚡ @Fighter SITE CLEANED UP — daily quests up top, one tap to everything.`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='dopamine-declutter';}
  audit('system','dopamine declutter announcement queued @Fighter');saveDB();return true;}
@@ -3853,7 +3931,7 @@ function runNextCardFight(card,opts={}){
   awardGymSeasonPoints(A,W,r,bt,pairHeat(A.id,null,A.name,W.name));
   bt.promo=settlePromoStake(A,W,r,fightKey);bt.promoStake=bt.promo.stake;bt.promoCallout=bt.promo.callout;
   bt.result=announceFightResult(A,W,r,kind,{level:'pro',recordClass:'pro',proRegional:true});
-  wire(`🧭 CATCH-UP BOUT — ${A.name} was the odd ${A.division} Pro out, so instead of sitting a fight short he fought Regional walk-on ${W.name} in-division. Stated Pro purse paid (${money(Math.max(0,purse))} incl. bonuses, before gym cut), Pro record/Elo build like any Pro bout, one contract fight burned. ${W.name} stays a gatekeeper — Regional record now ${bt.bRegionalRecord}.`);
+  wire(`🧭 CATCH-UP — ${A.name} vs ${W.name}. Pro purse ${money(Math.max(0,purse))}.`);
   A.energyUpdatedAt=Date.now();
   {const views=viewershipCounts(card).unique;
    const vr=awardViewerFxp({cardKey:cardViewerKey(card,kind),
@@ -3878,8 +3956,8 @@ function runNextCardFight(card,opts={}){
     const info=leagueScheduleInfo();
     db.settings.season=info.season;db.settings.week=info.overall;
     assessAllGymUpkeep('card complete, week rollover');
-    wire(`🏁 SATURDAY BEEF COMPLETE — Season ${card.season||info.season} Week ${card.week||info.week} is in the books. Viewer FXP settled (${vSettle.views} unique viewers across Card/Bracket/Replays, both fighters paid win or lose) and viewership reset to zero for the upcoming card. Replays on the Card tab, standings at /standings, Wednesday Grind bell ${fmtCT(nextWednesdayCardBell())}.`);}
-   else wire(`🏁 WEDNESDAY GRIND COMPLETE — Season ${card.season||leagueScheduleInfo().season} Week ${card.week||leagueScheduleInfo().week}: Regional undercard + Draftee meat done, contract fights burned for signed Pros. Viewer FXP settled (${vSettle.views} unique viewers) and viewership reset. Saturday Beef bell ${fmtCT(nextSaturdayBell())} — owners, you are up.`);}
+    wire(`🏁 SATURDAY BEEF COMPLETE — Season ${card.season||info.season} Week ${card.week||info.week} done. Viewer FXP paid (${vSettle.views} viewers). Replays: /card · Wed bell ${fmtCT(nextWednesdayCardBell())}.`);}
+   else wire(`🏁 WEDNESDAY GRIND COMPLETE — Season ${card.season||leagueScheduleInfo().season} Week ${card.week||leagueScheduleInfo().week}done. Viewer FXP paid (${vSettle.views} viewers). Sat bell ${fmtCT(nextSaturdayBell())}.`);}
   else{card.status='live';
    const nx=card.bouts.find(x=>!x.result);
    wire(`⏭️ NEXT UP — ${nx.slot}: ${db.fighters.find(f=>f.id===nx.aId)?.name||nx.aName||'TBA'} vs ${db.fighters.find(f=>f.id===nx.bId)?.name||nx.bName||'TBA'}. Watch the replay, next bell announced soon.`);}
@@ -3887,9 +3965,9 @@ function runNextCardFight(card,opts={}){
  const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
  if(!A||!B){bt.result='Cancelled — fighter unavailable';return bt;}
  if(protectedMoneyMatchBlocked(A,B,card.overallWeek)){
-  bt.result='Cancelled — protected money match. Dylan Woods vs Tee Bonez does not fight before Season 1 Week 6.';
+  bt.result='Cancelled — matchup not available.';
   bt.cancelled=true;bt.at=new Date().toISOString();card.nextFightAt=null;
-  wire(`💰 BOUT CANCELLED — ${bt.slot}: ${protectedMoneyMatchText()} Rebuild the card with them vs other Heavyweights.`);
+  wire(`🥊 BOUT CANCELLED — ${bt.slot}. Card rebuilds.`);
   return bt;}
  annotateBoutDivision(bt,A,B);
  const kind=opts.kind||card.kind||'saturday';
@@ -3948,7 +4026,7 @@ function runNextCardFight(card,opts={}){
  awardGymSeasonPoints(A,B,r,bt,heat);
  bt.result=announceFightResult(A,B,r,kind,{level:bt.level||(regional?'regional':'pro'),recordClass:regional?'amateur':'pro',proRegional});
  if(proRegional){const proF=A.pro?A:B,regF=A.pro?B:A;
-  wire(`🧭 LONELY PRO — ${proF.name} had no other ${proF.division} Pro to compete with this card, so the lowest-ranked Pro fought Regional ${regF.name} in-division. Purse awards paid as stated (${money(Math.max(0,proF===A?purseA:purseB))} to ${proF.name}, ${money(Math.max(0,regF===A?purseA:purseB))} to ${regF.name} incl. bonuses), Elo/rank build like any Pro bout. No presser callout of a Regional — the guaranteed Rep/Fans presser statement is the privilege.`);}
+  wire(`🧭 LONELY PRO — ${proF.name} vs Regional ${regF.name}. Stated purse paid.`);}
  for(const F of[A,B]){F.energyUpdatedAt=Date.now();
   /* A Regional stepping up vs a lonely Pro stays Regional — only
      Pros already Pro get free-agent bookkeeping here. */
@@ -3979,9 +4057,9 @@ function runNextCardFight(card,opts={}){
    const info=leagueScheduleInfo();
    db.settings.season=info.season;db.settings.week=info.overall;
    assessAllGymUpkeep('card complete, week rollover');
-   wire(`🏁 SATURDAY BEEF COMPLETE — Season ${card.season||info.season} Week ${card.week||info.week} is in the books. Viewer FXP settled (${vSettle.views} unique viewers across Card/Bracket/Replays, both fighters paid win or lose) and viewership reset to zero for the upcoming card. Replays on the Card tab, standings at /standings, Wednesday Grind bell ${fmtCT(nextWednesdayCardBell())}.`);}
-  else if(kind==='wednesday')wire(`🏁 WEDNESDAY GRIND COMPLETE — Season ${card.season||leagueScheduleInfo().season} Week ${card.week||leagueScheduleInfo().week}: Regional undercard + Draftee meat done, contract fights burned for signed Pros. Viewer FXP settled (${vSettle.views} unique viewers) and viewership reset. Saturday Beef bell ${fmtCT(nextSaturdayBell())} — owners, you are up.`);
-  else wire(`🏁 MIDWEEK SMOKE COMPLETE — Rep stakes settled, no contract fights burned. Viewer FXP settled (${vSettle.views} unique viewers) and viewership reset for the next card. Saturday is still our day.`);}
+   wire(`🏁 SATURDAY BEEF COMPLETE — Season ${card.season||info.season} Week ${card.week||info.week} done. Viewer FXP paid (${vSettle.views} viewers). Replays: /card · Wed bell ${fmtCT(nextWednesdayCardBell())}.`);}
+  else if(kind==='wednesday')wire(`🏁 WEDNESDAY GRIND COMPLETE — Season ${card.season||leagueScheduleInfo().season} Week ${card.week||leagueScheduleInfo().week}done. Viewer FXP paid (${vSettle.views} viewers). Sat bell ${fmtCT(nextSaturdayBell())}.`);
+  else wire(`🏁 MIDWEEK SMOKE COMPLETE — stakes settled, viewer FXP paid (${vSettle.views} viewers).`);}
  else{card.status='live';
   const nx=card.bouts.find(x=>!x.result);
   wire(`⏭️ NEXT UP — ${nx.slot}: ${db.fighters.find(f=>f.id===nx.aId)?.name||nx.aName||'TBA'} vs ${db.fighters.find(f=>f.id===nx.bId)?.name||nx.bName||'TBA'}. Watch the replay, next bell announced soon.`);}
@@ -4030,6 +4108,7 @@ function ensureMidweekCalloutCard(){
   const A=db.fighters.find(f=>f.id===c.fromId),B=db.fighters.find(f=>f.id===c.toId);
   if(!A||!B||A.retired||B.retired)continue;
   if(!sameDivision(A,B)||!!A.pro!==!!B.pro)continue; /* no catchweight, no Pro-vs-Regional callouts */
+  if(pairIsRematch(A.id,B.id)&&(c.stake||0)*2<REMATCH_MIN_TOTAL_REP)continue; /* rematches 50+ total only */
   const bt={aId:A.id,bId:B.id,result:null,callout:true,level:A.pro?'pro':'regional',
    slot:'Midweek Smoke',repOnLine:(c.stake||0)*2};
   annotateBoutDivision(bt,A,B);
@@ -4056,7 +4135,7 @@ function maybeQueuePresserCalloutsAnnouncement(){
  if(db.settings.presserCalloutsAnnouncedAt)return false;
  db.settings.presserCalloutsAnnouncedAt=new Date().toISOString();
  const t=calloutTargetCard();
- wire(`🎤 PRESSER RULE — book the card first, THEN talk. Callouts now target the NEXT card (${t.label}, first bell ${fmtCT(t.bellAt)}) and can never jump a card that is already booked. Booked this week? You can still call somebody out at the presser — the fight books next card, Rep stake in escrow, match it to accept, winner takes both. Decline a fair one and lose 1 Rep; booking is no excuse now. Accepted pairs seed first when that next card is built. Jay fights as an independent Pro, no gym yet. Stake it or sit down: /callouts`);
+ wire(`🎤 PRESSER — card books first, then talk. Next: ${t.label}: /callouts`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='presser-next-card-callouts';}
  saveDB();return true;}
@@ -4064,14 +4143,14 @@ function maybeQueueWedSatAnnouncement(){
  if(db.settings.wedSatCardsAnnouncedAt)return false;
  db.settings.wedSatCardsAnnouncedAt=new Date().toISOString();
  const info=leagueScheduleInfo();
- wire(`🥊 WEDNESDAY + SATURDAY — the vision is locked. Regional undercard on EVERY card, Pro fights are the meat. ⚙️ Wednesday Grind: Draftee vs Draftee, $5k show / $5k win, burns one contract fight — the grind. 🔥 Saturday Beef: Owner vs Owner, $10k / $10k — the beef simmers all week. One official card bout per fighter per week, approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights. Season 1 Week 1: Saturday Beef ${fmtCT(saturdayBellAt(1))}, Wednesday Grind ${fmtCT(wednesdayBellAt(1))}. Presser callouts target the next unbooked card. NO catchweight — same gender/division only; the lowest-ranked Pro left without a Pro opponent fights a same-division Regional for stated purse and rank, and takes the guaranteed Rep/Fans presser win instead of calling a Regional out. Full loop: /schedule`);
+ wire(`🥊 WED GRIND + SAT BEEF — lock 6 PM CT, bell 8 PM CT. /schedule`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='wed-sat-cards';}
  saveDB();return true;}
 function maybeQueueNoCatchweightAnnouncement(){
  if(db.settings.noCatchweightAnnouncedAt)return false;
  db.settings.noCatchweightAnnouncedAt=new Date().toISOString();
- wire(`🚫 NO CATCHWEIGHT — divisions never cross again. Every bout is same gender, same division. The lowest-ranked Pro left with no other Pro in their gender/division still competes: vs a same-division Regional fighter, purse awards paid as stated (Wed $5k/$5k, Sat $10k/$10k + bonuses), Elo and rank build like any Pro bout. That Pro cannot call out a Regional at the presser — nobody can. Their one privilege: talk smack at the presser about having nobody to compete with this card and the Rep win with the Fans is GUARANTEED. Heel or face, steadfast. /schedule has the loop.`);
+ wire(`🚫 NO CATCHWEIGHT — same gender, same division. Ever.`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='no-catchweight-lonely-pro';}
  saveDB();return true;}
@@ -4082,30 +4161,29 @@ function schedulePageHtml(user){
   const season=Math.ceil(overall/6),week=((overall-1)%6)+1;
   const sat=saturdayBellAt(overall),wed=wednesdayBellAt(overall);
   const now=overall===info.overall&&!info.week0;
-  rows.push(`<div class="slotrow"><span>${now?'▶ ':''}Season ${season} · Week ${week} — ${SEASON_WEEK_TYPES[week-1]}<br><span class="muted">${SEASON_PHASES[season-1]} · 🔥 Sat Beef lock ${fmtCT(sat-2*3600e3)} · ⚙️ Wed Grind lock ${fmtCT(wed-2*3600e3)}${overall>1?'<br>📋 '+TBD_MATCHUPS_TEXT:''}</span></span><b>Sat ${fmtCT(sat)}<br>Wed ${fmtCT(wed)}</b></div>`);}
+  rows.push(`<div class="slotrow"><span>${now?'▶ ':''}Season ${season} · Week ${week} — ${SEASON_WEEK_TYPES[week-1]}<br><span class="muted">${SEASON_PHASES[season-1]} · 🔥 Sat Beef lock ${fmtCT(sat-2*3600e3)} · ⚙️ Wed Grind lock ${fmtCT(wed-2*3600e3)}${overall>1?'<br>📋 '+TBD_MATCHUPS_TEXT:''}</span></span><b>🔥 ${fmtCT(sat)}<br>⚙️ ${fmtCT(wed)}</b></div>`);}
  const target=calloutTargetCard();
  return `<h1 class="page-title">🗓️ League Schedule</h1>
- <p class="lead"><b>4 seasons × 6 weeks. 24 fight weeks, 48 cards, one 6-month career.</b> Christmas was Week 0. The clock starts <b>Season 1 Week 1, Sat Dec 26</b>.</p>
+ <p class="lead"><b>4 seasons × 6 weeks. 48 cards. One career.</b></p>
  <div class="card gold"><h2>${info.week0?'🎄 Week 0 done — Season 1 Week 1 next':'▶ '+esc(info.label)}</h2>
- <p>🔥 Next Saturday Beef bell: <b>${fmtCT(nextSaturdayBell())}</b> · ⚙️ next Wednesday Grind bell: <b>${fmtCT(nextWednesdayCardBell())}</b> · approaches lock 2 hours before each bell. Presser callouts target the next unbooked card (<b>${esc(target.label)}</b>) — book the card first, then talk.</p></div>
+ <p>🔥 Sat Beef <b>${fmtCT(nextSaturdayBell())}</b> · ⚙️ Wed Grind <b>${fmtCT(nextWednesdayCardBell())}</b> · lock 6 PM CT, bell 8 PM CT.</p></div>
  <section class="grid">
- <div class="card"><h3>🔁 The season loop</h3><p>Every season is one career phase: <b>Season 1 The Climb, Season 2 The Peak, Season 3 The Craft, Season 4 The Farewell</b>. Each runs 6 fight weeks: <b>Weeks 1–4</b> regular, <b>Week 5</b> contender/callout, <b>Week 6</b> title week. Fight week runs <b>Saturday Beef → Wednesday Grind → next Saturday</b>. The <b>gym regular season</b> builds points across all 4 seasons; then the <b>top 4 gyms</b> enter the playoffs — <b>Gym Wars Final Four</b> — and the Championship Gym takes <b>$250,000</b>.</p></div>
- <div class="card"><h3>🥊 Every card shape</h3><p><b>Regional undercard on every card</b> — newcomers open the show, Amateur record, no purse. <b>Pro fights are the meat</b> — Undercard, Co-Main, Main Event last. Approaches lock <b>6:00 PM CT</b>, first bell <b>8:00 PM CT</b> both nights. <b>One official card bout per fighter per week</b> — nobody fights Wednesday AND Saturday.</p></div>
- <div class="card"><h3>⚙️ Wednesday Grind</h3><p><b>Draftee vs Draftee focus.</b> Signed fighters grind: <b>$5,000 show / $5,000 win</b>, half-size bonuses, and it <b>burns one contract fight</b>. A 3-fight contract at one bout a week runs about half a season — then re-sign or hit the market. Owners rest and scout; the beef simmers.</p></div>
- <div class="card"><h3>🔥 Saturday Beef</h3><p><b>Owner vs Owner focus.</b> Keys vs keys pride for <b>$10,000 show / $10,000 win</b> and full bonuses. Owners have no contract to burn. Independent Pros fill the meat when a group is short; Draftees only fill Saturday if Owners cannot fill the card.</p></div>
- <div class="card"><h3>📝 Contracts, plain</h3><p><b>3 fights, 10% gym cut.</b> Only official Pro card bouts burn a fight — Wednesday or Saturday. Regional undercard, legacy callout smoke and Gym Wars Final Four never burn one. Presser callouts seeded onto a Wed/Sat card are official, so they burn like any card fight.</p></div>
- <div class="card"><h3>🚫 No catchweight. Ever.</h3><p>Same gender, same division — callouts too. Odd Pro out? The <b>lowest-ranked Pro with no Pro opponent</b> still fights: same-division Regional, <b>stated purse</b> (Wed $5k/$5k · Sat $10k/$10k), rank builds. Pro record for the Pro, Amateur for the Regional.</p><p class="sub-tight">Nobody calls out a Regional at the presser. That Pro's perk: smack about having nobody to compete with = <b>guaranteed Rep win</b> with the Fans.</p></div>
- <div class="card"><h3>💰 The money match simmers</h3><p><b>Dylan Woods vs Tee Bonez: not before Week 6.</b> No belt yet — titles run their path first. They fight other Heavyweights, the beef builds, Week 5 presser can call it for the title card.</p></div>
- <div class="card"><h3>🏆 Top 4 = title path</h3><p>Weeks 1–4 regular · <b>Week 5 contender</b> · <b>Week 6 title card</b>, #1 vs top contender. Rankings protected: beat up the ladder, jump big (+34). Farm down, barely move (+10). <a href="/titles">Titles →</a></p></div>
- <div class="card"><h3>📋 Every week after this one: TBD</h3><p><b>Matchups are earned, not pre-written.</b> Each following Wed/Sat card stays <b>TBD</b> until the previous card wraps — then <b>rankings, the last result, and accepted presser callouts</b> decide who gets who. Accepted callouts seed first. <b>No repeat pairings</b> — the builder never re-books a fight that already happened or is already booked, unless both fighters stake Rep on an accepted rematch callout. Nobody signed sits a fight short: odd division out still fights a same-division Regional. Week 5 contender and Week 6 title matchups come off the live top-4 ladder, not a bracket written in advance.</p></div>
- <div class="card"><h3>🎤 Presser callouts</h3><p><b>Book the card first, then the presser.</b> Callouts target the <b>next unbooked Wed/Sat card</b> and can never jump a booked one. Stake Rep in escrow, they match it to accept, the pair seeds first when that card is built, <b>winner takes both stakes</b>. <b>When a card ends the callout board resets with it</b> (escrow refunded, no penalty/cooldown) and the presser reopens fresh for the next card; pairs already booked onto a future card stand. Legacy Wednesday smoke already booked stands.</p></div>
- <div class="card"><h3>📺 Submitted cards auto-run</h3><p>Admin builds each card and <b>submits it — that is the final approve</b>. From there it runs itself: 5-minute warning, first bell on time, <b>one fight at a time, 2 minutes between fights</b>, result only after each fight wraps.</p></div>
- <div class="card"><h3>🏟️ Gym structure</h3><p><b>Max 2 fighters per gym</b> for now — Owner + one signed fighter. Tight rosters, no talent stacking, every signing matters. <b>No abolishing a gym, no walking out, no member transfers:</b> 3-fight contracts run, then re-sign or market. Founder-approved admin trades are the only exception. Retire/remake = next generation starts <b>Regional</b> and earns Pro through the journey.</p></div>
- <div class="card"><h3>⚖️ Weight &amp; divisions</h3><p>Cut or bulk 2 lb a training session — strength and cardio trade per pound, intense and capped. <b>One division change per season, after the season wraps</b>, only if your weight qualifies for the new class. Queue it on your dashboard and make the weight by the wrap.</p></div>
- <div class="card"><h3>🎓 Careers</h3><p>6 months, 48 cards, then retirement and a next-generation fighter on the same Discord. Gym ownership survives retirement. <b>Attribute caps pace the seasons</b> — Climb cap style max −24, Peak −12, Craft −5, Farewell full cap. Flyweight and Women's founding spots are still open — that is how divisions even out.</p></div>
+ <div class="card"><h3>🔁 The season loop</h3><p>Climb → Peak → Craft → Farewell. Weeks 1–4 regular · Week 5 contender · Week 6 title.</p></div>
+ <div class="card"><h3>🥊 Every card shape</h3><p>Regional undercard opens. <b>Pros are the meat.</b> Lock 6 PM CT · bell 8 PM CT.</p></div>
+ <div class="card"><h3>⚙️ Wednesday Grind</h3><p>Draftees grind. <b>$5k / $5k.</b> Burns a contract fight.</p></div>
+ <div class="card"><h3>🔥 Saturday Beef</h3><p>Owners beef. <b>$10k / $10k.</b> Full bonuses.</p></div>
+ <div class="card"><h3>📝 Contracts, plain</h3><p><b>3 fights · 10% gym cut.</b> Only Pro card bouts burn one.</p></div>
+ <div class="card"><h3>🚫 No catchweight. Ever.</h3><p>Same gender. Same division.</p></div>
+ <div class="card"><h3>🏆 Top 4 = title path</h3><p>Week 5 contender · Week 6 title. <a href="/titles">Titles →</a></p></div>
+ <div class="card"><h3>📋 Every week after this one: TBD</h3><p>Matchups TBD. Rematches: <b>50+ Rep</b> on the line or no repeat.</p></div>
+ <div class="card"><h3>🎤 Presser callouts</h3><p>Card books first. Then talk. Stake Rep, winner takes both.</p></div>
+ <div class="card"><h3>📺 Submitted cards auto-run</h3><p>Submitted = final. One fight at a time, 2 minutes apart.</p></div>
+ <div class="card"><h3>🏟️ Gym structure</h3><p><b>Max 2 per gym.</b> Owner + one signed. Contracts run, then re-sign or market.</p></div>
+ <div class="card"><h3>⚖️ Weight &amp; divisions</h3><p>Cut/bulk 2 lb a session. One division change per season, after the wrap.</p></div>
+ <div class="card"><h3>🎓 Careers</h3><p>6 months. Retire, remake next-gen, run it back.</p></div>
  </section>
  <div class="card"><h2>📅 All 24 fight weeks — Wed + Sat</h2>${rows.join('')}
- <p class="muted">Every card: Regional undercard first, Pro meat last, approaches lock 6:00 PM CT, first bell 8:00 PM CT.</p></div>`;}
+ </div>`;}
 function weakGroup(f){return Object.keys(ATTRS).sort((a,b)=>attrAvg(f,a)-attrAvg(f,b))[0];}
 function scoutHtml(f,user){
  const bouts=db.bouts.filter(b=>b.fighterId===f.id).slice(0,5);
@@ -4132,7 +4210,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-saturday-card-restored-first';
+const SITE_VERSION='2026-12-26-member-parity-private-strategy';
 const MANUAL_UPDATED='December 26, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6265,14 +6343,14 @@ function archivePageHtml(user,url){
   ${all.length>100?'<p class="muted">Showing the latest 100. Fighter profiles carry full fight history.</p>':''}</section>`;
  }
  return `<h1 class="page-title">🗄️ Archive</h1>
- <p class="lead">Past cards and every result, in one place — so the Card tab stays the next card only and nav stays clean on phone and desktop. Christmas history: <a href="/bracket">Christmas Card</a> · <a href="/auction">Silent Auction results</a>.</p>
+ <p class="lead">Past cards. Every result. Replays.</p>
  <div style="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0">${tab('cards','🃏 Past Cards')}${tab('results','🥊 All Results')}</div>
  ${body}`;}
 function maybeQueueArchiveRankingsAnnouncement(){
  db.settings=db.settings||{};
  if(db.settings.archiveRankingsAnnouncedAt)return false;
  db.settings.archiveRankingsAnnouncedAt=new Date().toISOString();
- wire(`🗄️ ARCHIVE + RANKING PROTECTION — past cards and every result now live in their own section at /archive (Past Cards + All Results, replays included). The Card tab is the NEXT card only, and the Hub is grouped clean for phone and desktop. Rankings are protected slightly so title matches stay major: beat somebody above you and Elo jumps big (up to +34), farm somebody far below and it barely moves (+10), lose to somebody above you and the drop is small (-8), lose to somebody below you and it costs. Top 4 in each division is the title path — Week 5 contender/callout, Week 6 title card, #1 vs the top contender. Earn the big fight.`);
+ wire(`🗄️ ARCHIVE LIVE — past cards + results: /archive`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='archive-rankings-title-path';}
  saveDB();return true;}
@@ -8583,14 +8661,14 @@ function sparRecentHtml(gym,limit=5){
 function sparringHtml(f){
  const access=gymSparAccess(f);
  if(!access)return `<div class="card" id="gym-sparring"><h3>🥊 Gym sparring — 🔒 Own/Signed</h3>
-  <p class="muted">Once you are a <b>signed Pro or a gym Owner</b>, daily practice turns into <b>gym sparring</b> with your own gym members: up to ${SPAR_SESSIONS_PER_DAY} sessions a day (daily practice + 2 extra), watchable gym-only replays, small banked gains, no record on the line. Until then, solo daily practice it is.</p></div>`;
+  <p class="muted">Signed/Owner? Practice = gym sparring. Up to ${SPAR_SESSIONS_PER_DAY} sessions a day.</p></div>`;
  const used=sparUsedToday(f),left=SPAR_SESSIONS_PER_DAY-used;
  const practiced=f.lastPracticeDay===chicagoDay();
  const head=`<div class="card gold" id="gym-sparring"><h3>🥊 Gym sparring — daily practice at ${esc(access.gym.name)}</h3>
-  <p>Your daily practice is sparring now, ${access.role==='owner'?'Owner':'signed Pro'}. <b>${used} / ${SPAR_SESSIONS_PER_DAY} sessions today</b> (resets 5:00 AM CT) — the first session counts as daily practice (streak + 2 FXP${practiced?', already banked today':''}), then 2 extra sessions. Each costs <b>${SPAR_ENERGY_COST} energy</b> and banks small progress: <b>${SPAR_GAIN} × your phase gain rate${xmasTrainingActive()?' × 🎄 2.5 Christmas bonus':''}</b> toward the attribute you pick, partner banks <b>${SPAR_PARTNER_GAIN} × rate${xmasTrainingActive()?' × 2.5':''}</b> toward their lowest core skill. Every session is a <b>watchable replay for your gym only</b>. Controlled rounds — divisions can mix in the room, and <b>nothing official moves</b>: no record, Elo, purse, Rep, Fans or contract burn.</p>
+  <p>Sparring today: ${used} / ${SPAR_SESSIONS_PER_DAY} sessions · resets 5:00 AM CT.</p>
   ${f.lastSpar?`<p>✅ Last session: vs <b>${esc(f.lastSpar.partner)}</b> — ${sparGainText(f.lastSpar.gain)}${f.lastSpar.practiceCredit?' · daily practice banked (streak + 2 FXP)':''}. <a href="/spar/${f.lastSpar.sessionId}">▶ Watch it</a></p>`:''}
   ${f.lastSparPartner?`<p class="muted">🤝 Teammate session: <b>${esc(f.lastSparPartner.partner)}</b> sparred with you${f.lastSparPartner.gain?' — you banked '+sparGainText(f.lastSparPartner.gain):''}. <a href="/spar/${f.lastSparPartner.sessionId}">▶ Watch it</a></p>`:''}`;
- if(!access.partners.length)return head+`<p><b>No sparring partner in the room yet.</b> You are the only member of ${esc(access.gym.name)} right now — solo daily practice still counts (button below) until a signed fighter joins your gym. Then practice becomes sparring automatically.</p>
+ if(!access.partners.length)return head+`<p>No partner yet — solo practice counts.</p>
   <h4>Recent gym sessions</h4>${sparRecentHtml(access.gym)}</div>`;
  return head+`<form method="post" action="/spar" class="form">
   <label>Sparring partner (your gym only)<select name="partnerId" required>${access.partners.map(x=>`<option value="${x.id}">${esc(x.name)} · ${esc(x.division)} · ${esc(x.style)} · OVR ${x.ovr} · ${esc(proStatusLabel(x))}</option>`).join('')}</select></label>
@@ -8600,14 +8678,14 @@ function sparringHtml(f){
 function sparringGymCardHtml(user){
  const me=fighterOf(user),access=me?gymSparAccess(me):null;
  if(!access)return `<div class="card" id="sparring"><h2>🥊 Gym sparring</h2>
-  <p class="muted">🔒 <b>Signed Pros and gym Owners spar.</b> Their daily practice becomes gym sparring with their own members — up to ${SPAR_SESSIONS_PER_DAY} sessions a day, watchable replays for that gym only, small banked gains, no record. Sign with a gym or own one to get in the room.</p></div>`;
+  <p class="muted">🔒 Sign with a gym to spar.</p></div>`;
  return `<div class="card gold" id="sparring"><h2>🥊 Gym sparring — ${esc(access.gym.name)}</h2>
-  <p>Daily practice is sparring for signed Pros and Owners: <b>${sparUsedToday(me)} / ${SPAR_SESSIONS_PER_DAY} sessions today</b>, ${SPAR_ENERGY_COST} energy each, first one banks your practice streak + 2 FXP. Start a session and pick your attribute on your <a href="/dashboard#gym-sparring">dashboard</a>. Replays below are <b>gym-only</b> — nobody outside ${esc(access.gym.name)} can open them, and no record ever moves.</p>
+  <p>Sparring: ${used} / ${SPAR_SESSIONS_PER_DAY} today · ${SPAR_ENERGY_COST} energy each.</p>
   ${sparRecentHtml(access.gym,8)}</div>`;}
 function maybeQueueGymSparringAnnouncement(){
  if(db.settings.gymSparringAnnouncedAt)return false;
  db.settings.gymSparringAnnouncedAt=new Date().toISOString();
- wire(`🥊 @Fighter GYM SPARRING IS LIVE — signed Pros and gym Owners, your daily practice just became sparring with your own gym members! Up to ${SPAR_SESSIONS_PER_DAY} sessions a day (first one banks your practice streak + 2 FXP, then 2 extra), ${SPAR_ENERGY_COST} energy a session, small banked gains for both fighters, and every session is a watchable replay for YOUR GYM ONLY. Controlled rounds, divisions can mix in the room — no record, Elo, purse or contract burn. Dashboard -> Gym sparring. Get in the room!`);
+ wire(`🥊 @Fighter GYM SPARRING LIVE — signed/Owners, practice = sparring. Dashboard.`);
  const ev=db.discordEvents[db.discordEvents.length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='gym-sparring-daily-practice';}
  saveDB();return true;}
@@ -8915,23 +8993,18 @@ function standingsPageHtml(user){
   <span class="muted">${stars(r.stars)} · Owner ${esc(r.team.owner?.name||'—')} · Signed ${esc(r.team.signed?.name||'—')} · ⭐ ${r.rep} Rep · 👥 ${r.fans} Fans</span></span>
   <b>${r.season.points} pts<br><span class="muted">${r.season.wins}W-${r.season.losses}L-${r.season.draws}D · ${r.season.finishes} fin</span></b></div>`).join('')
   :empty('🏟️','No pro gyms yet','Standings light up when the first gym keys hand over. Saturday wins build the table.');
- const admin=user?.isAdmin?`<div class="card gold"><h2>👑 Tournament control</h2>
-  <p class="muted">Seed when the regular season wraps (end of Season 4, before careers close). Semis one Saturday, bronze + final the next. Fight by fight, never run-all.</p>
-  ${!t||t.status==='complete'?`<form method="post" action="/admin/gym-tournament-seed" onsubmit="return confirm('Seed Gym Wars Final Four from the regular-season standings?')"><button class="btn">🏆 Seed Final Four</button></form>`
-   :`<form method="post" action="/admin/gym-tournament-run-next"><button class="btn red">▶ Run ONE Gym Wars bout</button></form>
-     <form method="post" action="/admin/gym-tournament-reset" onsubmit="return confirm('Reset Gym Wars Final Four? Recorded bouts and paid prizes stay recorded.')" style="margin-top:.5rem"><button class="btn small ghost">Reset playoffs</button></form>`}
-  </div>`:'';
+ const admin=''; /* tournament control lives in the Control Room */
  const bracket=t?`<h2 class="page-title">🏆 Gym Wars Final Four — Season ${t.season} playoffs</h2>
   <p class="lead">Status: <b>${esc(t.status)}</b> · seeded ${new Date(t.seededAt).toLocaleDateString('en-US',{timeZone:TZ})}. Owner + signed fighter both fight. Semis Saturday, bronze + final next Saturday.</p>
   <section class="grid">${t.semis.map(gymTieHtml).join('')}${gymTieHtml(t.bronze)}${gymTieHtml(t.final)}</section>
   ${t.placements?`<div class="card gold"><h3>💰 Prizes paid</h3>${t.placements.map(pl=>`<div class="slotrow"><span>#${pl.place} ${esc(pl.gymName)} · ${esc(pl.fighters.join(' + '))}</span><b>${money(pl.total)}</b></div>`).join('')}</div>`:''}`
-  :`<div class="card"><h2>🏆 Gym Wars Final Four</h2><p>The playoffs. Not seeded yet — when the regular season wraps at the end of Season 4, the <b>top 4 gyms</b> on this table enter: semifinals one Saturday (#1 vs #4, #2 vs #3), bronze + final the next Saturday. <b>$250,000 to the Championship Gym.</b></p></div>`;
+  :`<div class="card"><h2>🏆 Gym Wars Final Four</h2><p>Top 4 enter when the regular season wraps. <b>$250,000 Championship Gym.</b></p></div>`;
  return `<h1 class="page-title">🏟️ Gym Standings — Regular Season</h1>
- <p class="lead">Saturday is our day. This is the <b>regular-season table</b>: every Saturday card builds it across all 4 seasons of the 6-month career — points do not reset between seasons. <b>Win 3 · draw 1 · finish +1 · main-event win +1 · title win +2 · smoke (accepted callout) win +1.</b> Rep, Fans and Gym Rep never buy points — tiebreakers only, after points, wins and finishes. When the regular season wraps, the <b>top 4 gyms</b> enter the playoffs: <b>🏆 Gym Wars Final Four</b>, <b>$250,000 to the Championship Gym</b>.</p>
+ <p class="lead">Win 3 · draw 1 · finish +1 · main win +1 · title win +2 · smoke win +1. <b>Top 4 → Gym Wars Final Four.</b></p>
  <div class="card gold"><h2>💰 Gym Wars Final Four prize money</h2>${prizeRows}
- <p class="muted">Split 60/20/20: 60% gym treasury (upgrades, upkeep, recruiting), 20% owner, 20% signed fighter. No extra gym cut on prize money. Playoff bouts also pay standard $10,000 show / $10,000 win.</p></div>
+ <p class="muted">Split 60/20/20 — treasury / owner / signed.</p></div>
  <div class="card"><h2>📊 Regular-season table</h2>${table}
- <p class="muted">Gold line = playoff cut. Early gyms are owner + 1 signed fighter — both fight in Gym Wars: owner vs owner, signed vs signed.</p></div>
+ <p class="muted">Gold line = playoff cut.</p></div>
  ${bracket}${admin}`;}
 
 /* ---------- bot sync API + earned roles ---------- */
@@ -8942,14 +9015,14 @@ function rolesFor(f,u){
      Retired owner keeps owner roles + gym role (ownership survives). */
   const roles=['Fighter','Retired / Legacy'];
   if(f.founding)roles.push('Founding Class');
-  if(u&&isAdminUser(u))roles.push('Admin/Founder');
+  if(u&&isAdminUser(u))roles.push('Admin/Founder','Commissioner');
   if(isOwner)roles.push('Gym Owner','Head Coach');
   const gymRole=gymRoleName(gymMembershipFor(f));
   if(gymRole)roles.push(gymRole);
   return [...new Set(roles)];}
  const roles=['Fighter',f.division,phaseOf(f)];
  if(f.founding)roles.push('Founding Class');
- if(u&&isAdminUser(u))roles.push('Admin/Founder');
+ if(u&&isAdminUser(u))roles.push('Admin/Founder','Commissioner');
  if(f.pro)roles.push('Pro Fighter');
  else{roles.push('Regional Fighter');if(f.gymId===1)roles.push('Local Gym Independent');}
  if(f.gymEarned)roles.push('Invitational Semifinalist');
@@ -9122,11 +9195,11 @@ const server=http.createServer(async(req,res)=>{
    <p class="lead">Draft. Bet. Compete. Earn FXP.</p>
    <div class="grid"><div class="mini"><b>11:30 AM &amp; 6:00 PM CST</b><span>Live draft daily</span></div>
    <div class="mini"><b>3 fights · 1 vs 1</b><span>Never tag-team</span></div><div class="mini"><b>3 rounds · 10 turns</b><span>Per fighter, per round</span></div>
-   <div class="mini"><b>10-9 / 10-8 / 10-7</b><span>Website bouts: 3 independent judges, Plan A striking/grappling, then aggressiveness, then control</span></div></div>
-   <ul class="rules"><li>Community drafts 3 fighters — <b>90 seconds on the clock per pick</b>, and a clear leader (5+ votes, up 3+) closes the pick early at 45 seconds. Board is the top 9 by OVR — <b>tap the 1️⃣-9️⃣ number reaction on the pick post to vote</b> (tap a different number to move your vote), or use <code>!sd draft &lt;n&gt;</code>; tally posts when the pick locks. Counter-picks answer division-matched.</li>
+   <div class="mini"><b>10-9 / 10-8 / 10-7</b><span>3 judges, no 10-10</span></div></div>
+   <ul class="rules"><li>Draft 3 fighters. <b>90s a pick</b> — tap 1️⃣-9️⃣ to vote.</li>
    <li>Betting opens in #showdown-draft for <b>1 minute</b>: bet the card winner (win 2 of 3) for 2x. Fold between fights (30-second window) for half back.</li>
    <li>Eye poke: warning first, point deduction second.</li>
-   <li>Weekly FXP pays Mondays 5:00 AM CT. Spend it in the FXP Shop once you own/sign with a gym — it banks until then.</li></ul>
+   <li>Weekly FXP pays Mondays 5:00 AM CT.</li></ul>
    <p><a class="btn big" href="${DISCORD_INVITE}" target="_blank" rel="noopener">Join Discord to play</a></p>
    <p class="muted">Commands: <code>!sd draft &lt;n&gt;</code> <code>!sd bet community 50</code> (or <code>!sd bet 50 community</code>) <code>!sd fold</code> <code>!sd balance</code> <code>!sd next</code> <code>!sd leaders</code></p></div>`));
 
@@ -9259,11 +9332,11 @@ const server=http.createServer(async(req,res)=>{
    })();
    </script>`;
    return send(res,200,layout('Sponsor Wars',user,`<h1 class="page-title">⚔️📈 Sponsor Wars</h1>
-   <p class="lead">Six founding sponsors. <b>One sponsor per club.</b> Open partnerships secure through a <b>5-minute live market</b> — probability lines, stock-chart style, driven by tendency, Fans, Rep and stars. No manual assignment, ever.</p>
+   <p class="lead">Six sponsors. <b>One per club.</b> 5-minute live market.</p>
    ${style}${banner}
    <div class="sp-tape" aria-label="Sponsor market ticker"><div class="sp-tape-inner">${tickerItems}<span class="sp-tick-sep">◆</span>${tickerItems}</div></div>
    <section class="grid">${secs}</section>
-   <div class="card"><h3>📖 How the market works</h3><p>Every line is a club's live probability to secure that sponsor. The score underneath is real: specialty/tendency match, roster Fans (Branding multiplies), Rep heat and tiers, Gym Rep stars, wins and banked Sponsor Spotlight attention. Early in the five minutes the market is noisy; as the clock dies the noise dies with it and the lines converge on the true score. At zero, partnerships secure <b>one-to-one</b> — the best overall pairing wins, so no club holds two sponsors and no sponsor holds two clubs. Terms run <b>3 fights</b> at <b>$2,500 treasury camp support per card</b> plus the camp boost; when a term ends, that club and sponsor re-enter the next market.</p></div>
+   <div class="card"><h3>📖 How it works</h3><p>Lines = live odds. Clock hits zero, partnerships secure. 3-fight terms.</p></div>
    ${client}`));
   }
   if(p==='/bracket'){
@@ -9273,13 +9346,7 @@ const server=http.createServer(async(req,res)=>{
     if(br.status==='complete')try{topUpChristmasViewerFxp();}catch(e){console.error('christmas viewer topup',e.message);}}
    /* No bracket = no bucket to count into; never inflate another card. */
    saveDB();
-   const adminHtml=user?.isAdmin?`<div class="card gold"><h3>👑 Admin/Founder only — Jay runs the bracket</h3>
-   <p class="muted">Seed/build: admin substitution override first (Jay gave his spot to David Pearcy vs Bobby Bangers — 13 signed, Jay out, David in, field 12, 6 matches), else dynamic even/odd — even signed total puts Jay IN, odd total sits Jay out so the field stays even. Right now: ${sum.totalSigned} signed, ${sum.fighterCount} on the card, ${sum.matchCount} matches, ${sum.gymCount} gyms. 🔥 accepted callouts booked together FIRST, then live Elo rankings + weight class for pairings. Placement order: higher total callout Rep on the line = higher placement (main event last), ranking breaks Rep ties. Re-seed before first result if more fighters join. Run ONE match at a time live: announce next fight, run it, replay, then the next. No run-all — engagement dies if rounds dump at once. Christmas Fri Dec 25, approaches lock 11:15 AM CT, first bell 12:30 PM EST / 11:30 AM CT.</p>
-   <form method="post" action="/admin/bracket-build" class="inline"><button class="btn small">${br?'Re-seed bracket':'Seed / build bracket'}</button></form>
-   ${substitutionFormHtml()}
-   ${br&&nextBracketMatch(br)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next (5-min countdown)</button></form>
-   <form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(br).slot)}</button></form>`:''}
-   ${br?.status==='complete'?'<p>✅ Christmas Card complete. Winners gifted gyms — '+(br.winnerCount||br.gymCount||'')+' winners, '+(br.gymCount||'')+' gyms.'+(br.proTransitionAt?' All participants are Pro; losers are in the silent auction pool.':'')+'</p>':''}${br?.status==='complete'&&!br.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition (all Pro, losers to silent auction)</button></form>':''}</div>`:'';
+   const adminHtml=''; /* bracket control lives in the Control Room */
    if(!br)return send(res,200,layout('Christmas Card — '+sum.winnerCount+' Winners, '+sum.gymCount+' Gyms',user,`<div class="card hero-card"><p class="eyebrow">${sum.totalSigned} signed · ${sum.fighterCount} on the card · ranking seeds · weight class where possible</p><h1 class="christmas-headline">🎄 Christmas Card<br>${sum.winnerCount} Winners · ${sum.gymCount} Gyms</h1><p class="christmas-sub">${sum.substitution?'🔁 David Pearcy in Jay\'s spot. ':sum.jayIn?'🥊 Jay is in. ':''}Win, take the keys. 🔑</p>
    <p><b>${christmasCountdown()}</b></p>
    <p class="lead">One night, fight by fight Christmas Day. ${jayCardText(sum)}. 🔥 Accepted callouts seed first, that smoke is booked together, then ranking by Elo + weight class. Placement: higher total callout Rep on the line = higher on the card, main event last; ranking breaks Rep ties. Weight classes kept where possible; open weight only where unavoidable.</p>
@@ -9297,7 +9364,7 @@ const server=http.createServer(async(req,res)=>{
    ${(()=>{const nx=nextBracketMatch(br),last=lastBracketMatch(br);
      const nm=m=>m?[db.fighters.find(f=>f.id===m.aId)?.name||m.aName,db.fighters.find(f=>f.id===m.bId)?.name||m.bName].join(' vs '):'';
      return pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
-      nextAt:br.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/bracket-announce-next',
+      nextAt:br.nextFightAt,admin:false,announceAction:'/admin/bracket-announce-next',
       runAction:'/admin/bracket-run-next',runLabel:nx?.slot,doneText:'Christmas Card complete — '+sum.winnerCount+' winners, '+sum.gymCount+' gyms gifted.'});})()}
    ${adminHtml}
    <h2 class="christmas-headline">🎄 Christmas Card<br>${sum.winnerCount} Winners · ${sum.gymCount} Gyms</h2>${bracketTreeHtml(br,false,user)}`));
@@ -9321,25 +9388,25 @@ const server=http.createServer(async(req,res)=>{
      if(lg&&lg.name!==wg.name){gymScore[lg.name]=gymScore[lg.name]||{w:0,l:0,pts:0};gymScore[lg.name].l++;}}
    const gymHtml=Object.keys(gymScore).length?`<div class="card"><h3>🏟️ Gym vs Gym — this card</h3>${Object.entries(gymScore).sort((a,b)=>b[1].pts-a[1].pts).map(([n,v])=>`<div class="slotrow"><span>${esc(n)}</span><b>${v.w}W-${v.l}L · ${v.pts} pts</b></div>`).join('')}<p class="muted">Win 3 pts, finish +1. Winning gym draws sponsor heat.</p></div>`:'';
    let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId)||(bt.bWalkon!=null?{id:9000+bt.bWalkon,name:bt.bName,walkon:true}:null);if(a&&b&&!b.walkon)annotateBoutDivision(bt,a,b);
-     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional — stated purse, rank builds':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card',card)}</div>`;}).join('')
+     return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card',card)}</div>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    const schedInfo=leagueScheduleInfo();
    return send(res,200,layout('Fight Card',user,`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1 class="card-headline">🔥 Sat Beef<br>⚙️ Wed Grind</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
    <p class="lead">Regional undercard opens. <b>Pros are the meat.</b> Records split <b>Pro / Regional</b>, both corners.</p>
    <div class="quick-actions"><a class="btn" href="/dashboard#training">🏋️ Train now</a><a class="btn ghost" href="/callouts">🎤 Callouts</a><a class="btn ghost" href="/schedule">🗓️ Schedule</a></div>
    <p><b>👀 ${liveViewers} live · ${cardCounts.unique} unique</b> · Viewer FXP tier: <b>${cardCounts.unique>=100?'10 FXP':cardCounts.unique>=25?'5 FXP':'1 FXP'}</b>${cardCounts.unique<100?' · '+(cardCounts.unique>=25?100-cardCounts.unique:25-cardCounts.unique)+' more viewers to the next tier':''}</p>
-   <p class="sub-tight">Every card is its own card. Hype, bets and viewers reset each card — FXP pays both fighters from THIS card's viewers, win or lose.</p>${hypeHtml(scopedReactKey(card),liveViewers,card)}${reactHtml(scopedReactKey(card),user,'/card')}<p class="sub-tight">Submitted = final. Auto-runs <b>one fight at a time</b>, 2 minutes apart. Lock your approach by <b>6 PM CT</b>.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
+   <p class="sub-tight">Hype, bets, viewers reset every card. Viewers pay both fighters FXP.</p>${hypeHtml(scopedReactKey(card),liveViewers,card)}${reactHtml(scopedReactKey(card),user,'/card')}<p class="sub-tight">Submitted = final. Fight by fight. Lock <b>6 PM CT</b>.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
      const nm=bt=>bt?[db.fighters.find(f=>f.id===bt.aId)?.name||bt.aName||'TBA',db.fighters.find(f=>f.id===bt.bId)?.name||bt.bName||'TBA'].join(' vs '):'';
      return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
-      nextAt:card.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/card-announce-next',
+      nextAt:card.nextFightAt,admin:false,announceAction:'/admin/card-announce-next',
       runAction:'/admin/card-run-next',runLabel:nx?.slot,doneText:'Card complete. Every replay is above.'}):'';})()}
    <h2 class="card-headline">🔥 Saturday Beef — TONIGHT, submitted</h2><p class="sub-tight">Owners, signed fighters and independents settle it. $10k show / $10k win.</p>${cardHtml}${gymHtml}
    ${(()=>{const wc=db.wednesdayCard;if(!wc||!(wc.bouts||[]).length)return `<div class="card"><h3>⚙️ WEDNESDAY GRIND — draftees eat</h3><p class="muted">Next bell <b>${fmtCT(nextWednesdayCardBell())}</b> · Regional undercard, then Draftee vs Draftee · $5k/$5k · burns a contract fight.</p></div>`;
-     return `<details class="card"><summary><b>⚙️ WEDNESDAY GRIND — prescheduled Wed Dec 30 (tap to preview)</b></summary><p class="muted">Prescheduled only — tonight's Saturday card above stays as-is until it completes. Season ${wc.season||leagueScheduleInfo().season} Week ${wc.week||leagueScheduleInfo().week} · ${esc(wc.status)}${wc.scheduledAt?' · bell '+esc(fmtCT(Date.parse(wc.scheduledAt))):''} · $5k/$5k · burns a contract fight.</p>`
+     return `<details class="card"><summary><b>⚙️ WEDNESDAY GRIND — prescheduled Wed Dec 30 (tap to preview)</b></summary><p class="muted">Prescheduled — Saturday runs first. Season ${wc.season||leagueScheduleInfo().season} Week ${wc.week||leagueScheduleInfo().week} · ${esc(wc.status)}${wc.scheduledAt?' · bell '+esc(fmtCT(Date.parse(wc.scheduledAt))):''} · $5k/$5k · burns a contract fight.</p>`
      +wc.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId)||(bt.bWalkon!=null?{id:9000+bt.bWalkon,name:bt.bName,walkon:true}:null);if(a&&b&&!b.walkon)annotateBoutDivision(bt,a,b);return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card',wc)}</div>`;}).join('')
      +hypeHtml(scopedReactKey(wc),Object.values(wc.viewership?.unique||{}).filter(t=>Date.now()-t<120000).length,wc)
      +reactHtml(scopedReactKey(wc),user,'/card')+'</details>';})()}
-<div class="card"><h3>🗄️ Past cards &amp; results</h3><p class="muted">Finished cards live in the Archive. This tab is the next card only.</p><p><a class="btn" href="/archive">Open Archive</a> <a class="btn ghost" href="/archive?view=results">All Results</a></p></div></div>`));
+<div class="card"><h3>🗄️ Past cards &amp; results</h3><p class="muted">Finished cards → Archive.</p><p><a class="btn" href="/archive">Open Archive</a> <a class="btn ghost" href="/archive?view=results">All Results</a></p></div></div>`));
   }
 
   if(p==='/callouts'&&req.method==='GET'){
@@ -9368,25 +9435,25 @@ const server=http.createServer(async(req,res)=>{
    const presserTarget=calloutTargetCard();
    const lonely=me?lonelyProInfo(me):null;
    const stakeCap=me?Math.min(repTier(me).stakeCap,me.reputation||0):0;
-   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1><div class="card gold"><h2>🎤 PRESSER — book the card, then talk</h2><p><b>Next card: ${esc(presserTarget.label)} · bell ${esc(fmtCT(presserTarget.bellAt))}.</b>${presserTarget.bookedLabel?' The '+esc(presserTarget.bookedLabel)+' card is booked — no jumping it.':''}</p><p class="sub-tight">Same gender, same division, same level. No catchweight. Stake Rep in escrow, they match it, <b>winner takes both</b>. Booked this week? Still call somebody out — it books next card. Duck a fair one: <b>−1 Rep</b>. Board resets when a card ends, escrow back.</p></div><p class="lead">Callouts that mean something. Christmas accepted callouts, legacy Wednesday smoke and press stakes already on the books stand exactly as they are.</p>
+   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1><div class="card gold"><h2>🎤 PRESSER — book the card, then talk</h2><p><b>Next card: ${esc(presserTarget.label)} · bell ${esc(fmtCT(presserTarget.bellAt))}.</b>${presserTarget.bookedLabel?' The '+esc(presserTarget.bookedLabel)+' card is booked — no jumping it.':''}</p><p class="sub-tight">Same gender · same division · same level. Stake Rep — <b>winner takes both</b>. Rematches: <b>50+ Rep</b> or no repeat. Duck a fair one: <b>−1 Rep</b>.</p></div><p class="lead">Talk. Stake it. Book it.</p>
    ${me?(openMine?`<div class="card"><h3>📣 Your open callout</h3><p><b>${esc(openMine.fromName)}</b> vs <b>${esc(openMine.toName)}</b> · ⭐ ${openMine.stake||0} Rep in escrow · ${esc(CALLOUT_REASONS[openMine.reason]||openMine.reason||'')} · expires ${openMine.expiresAt?esc(new Date(openMine.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT'):'soon'}. One at a time — it resolves on accept, decline or expiry.</p></div>`
      :`<form method="post" action="/callouts" class="card form"><h3>🎤 Presser: call out a fighter for ${esc(presserTarget.label)}</h3>${bookedMine?`<p class="muted">🥊 You are ${esc(bookedMine)} — that card is locked. This callout targets the <b>next card</b> and cannot jump it.</p>`:''}
    <p class="muted">You: ${esc(me.division)} · rank #${divisionRank(me)||'—'} · Rep ${me.reputation||0}. Only fair targets can be called — booked fighters are fair game for the next card. The list says why when somebody is out.</p>
    <label>Fighter<select name="toId">${eligible.map(({f,check})=>`<option value="${f.id}"${check.ok?'':' disabled'}>${esc(f.name)} · ${esc(f.division)} · rank #${divisionRank(f)||'—'} · Rep ${f.reputation||0} · ${f.wins}-${f.losses}-${f.draws}${check.ok?'':' — '+esc(check.why)}</option>`).join('')}</select></label>
    <label>Reason<select name="reason" required><option value="">Pick why this fight has to happen</option>${Object.entries(CALLOUT_REASONS).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
-   <label>Stake Rep in escrow (1-${stakeCap}, cap by your ${esc(repTier(me).name)} tier and your Rep; they must match it)<input type="number" name="stake" min="1" max="${stakeCap}" value="1" required></label>
+   <label>Stake Rep in escrow (fresh pairing 1-${stakeCap} by tier; <b>rematch = high-stakes only, 25+ each / 50+ total</b>, tier cap waived, both must have the Rep)<input type="number" name="stake" min="1" max="${Math.max(stakeCap,me.reputation||0)}" value="1" required></label>
    <label>Message<input name="message" maxlength="180" placeholder="You and me. Next card."></label>
-   <p class="muted">Stake leaves your Rep now and sits in escrow. Declined or expired: it comes back. Accepted: they match it, the pair queues for ${esc(presserTarget.label)} and seeds first when that card is built, winner takes both, draw refunds both.</p>
+   <p class="muted">Escrowed now. Declined/expired: back to you. Accepted: matched, winner takes both.</p>
    <button class="btn"${eligible.some(x=>x.check.ok)&&stakeCap>=1?'':' disabled'}>Post presser callout — escrow my stake</button></form>`)
      :'<div class="card"><p>Sign in and create a fighter to call someone out.</p></div>'}
-   ${me?`<form method="post" action="/callouts/press" class="card form"><h3>🎤 Press conference trash talk — ${lonely?'🧭 LONELY PRO: guaranteed Rep/Fans win':'Rep gamble'}</h3>
-   ${lonely?`<p><b>You are the lowest-ranked ${esc(lonely.division)} Pro with nobody in your gender/division to compete with this card.</b> You cannot call out a Regional fighter — instead, say it steadfast at the presser, heel or face, and the <b>Rep win with the Fans is guaranteed</b>: stake comes back double, Fans on top, no gamble. Once per day.</p>`:''}
+   ${me?`<form method="post" action="/callouts/press" class="card form"><h3>🎤 Press conference trash talk${lonely?'':' — Rep gamble'}</h3>
+   ${lonely?`<p>No Pro to call out this card? Talk to the room.</p>`:''}
    <label>Target<select name="toId">${lonely?`<option value="">The whole ${esc(lonely.division)} division — nobody to compete with</option>`:''}${db.fighters.filter(f=>!f.retired&&f.id!==me.id&&(!lonely||f.pro)).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}${f.pro?' · Pro':' · Regional'} · Rep ${f.reputation||0} · Fans ${f.fans||0}</option>`).join('')}</select></label>
-   <label>Stake Rep (1-${repTier(me).stakeCap} at ${esc(repTier(me).name)} tier, you have ${me.reputation||0}${lonely?' — guaranteed back double':''})<input type="number" name="stake" min="1" max="${repTier(me).stakeCap}" value="2"></label>
+   <label>Stake Rep (1-${repTier(me).stakeCap} at ${esc(repTier(me).name)} tier, you have ${me.reputation||0}${lonely?' — stake back double':''})<input type="number" name="stake" min="1" max="${repTier(me).stakeCap}" value="2"></label>
    <label>Line<input name="message" maxlength="180" placeholder="${lonely?'Nobody in this division can compete with me this card. Say it with your chest.':'He folds in round two.'}"></label>
-   <p class="muted">${lonely?'Guaranteed: +stake Rep net and +Fans, win the room every time. This is the lonely-Pro privilege — it replaces any presser callout of a Regional.':'Trash talk is separate from a callout: win the room, +double stake Rep and Fans. Lose the room, stake gone.'} Once per day.</p><button class="btn red">${lonely?'Say it steadfast — guaranteed win':'Talk trash'}</button></form>`:''}
+   <p class="muted">${lonely?'+stake Rep net and +Fans.':'Trash talk is separate from a callout: win the room, +double stake Rep and Fans. Lose the room, stake gone.'} Once per day.</p><button class="btn red">${lonely?'Say it with your chest':'Talk trash'}</button></form>`:''}
    ${me?repTierHtml(me):''}${repTiersTableHtml()}
-   <details class="fold"><summary>📜 Callout log (${feed.length}) — tap to open</summary><p class="lead">Every callout, press-conference Rep stake, accept, decline and expiry — logged as it happens, League Wire included.</p>
+   <details class="fold"><summary>📜 Callout log (${feed.length}) — tap to open</summary>
    <section class="grid">${list||empty('📣','No callouts yet','First real callout starts the first rivalry.')}</section></details>`));
   }
   if(p==='/callouts'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
@@ -9397,10 +9464,15 @@ const server=http.createServer(async(req,res)=>{
    const reason=String(b.reason||'').trim();
    const reasonWhy=validateCalloutReason(me,target,reason);
    if(reasonWhy)return errPage(res,user,reasonWhy,'/callouts');
-   const stakeCap=Math.min(repTier(me).stakeCap,me.reputation||0,target.reputation||0);
+   const rematch=pairIsRematch(me.id,target.id);
+   const stakeCap=rematch?Math.min(me.reputation||0,target.reputation||0)
+    :Math.min(repTier(me).stakeCap,me.reputation||0,target.reputation||0);
    const stake=Math.floor(+b.stake||0);
    if(stake<1)return errPage(res,user,'Stake at least 1 Rep — callouts without skin in the game are just spam.','/callouts');
-   if(stake>stakeCap)return errPage(res,user,`Stake too big: max ${stakeCap} Rep here (your tier cap ${repTier(me).stakeCap}, your Rep ${me.reputation||0}, ${target.name} must be able to match with ${target.reputation||0} Rep).`,'/callouts');
+   if(rematch&&stake<REMATCH_MIN_EACH_REP)return errPage(res,user,`Rematches are high-stakes only — you and ${target.name} already fought or are already booked, so running it back takes ${REMATCH_MIN_TOTAL_REP}+ Rep total on the line: stake ${REMATCH_MIN_EACH_REP}+ Rep and ${target.name} matches it. Under that, the pairing does not repeat.`,'/callouts');
+   if(stake>stakeCap)return errPage(res,user,rematch
+    ?`High-stakes rematch stake too big: max ${stakeCap} Rep here (your Rep ${me.reputation||0}, ${target.name} must be able to match with ${target.reputation||0} Rep; tier cap is waived for 50+ rematches).`
+    :`Stake too big: max ${stakeCap} Rep here (your tier cap ${repTier(me).stakeCap}, your Rep ${me.reputation||0}, ${target.name} must be able to match with ${target.reputation||0} Rep).`,'/callouts');
    addRep(me,-stake,{activity:false});touchActivity(me); /* escrow: no Rep, no Fans for posting */
    const message=String(b.message||'You and me. Next card.').slice(0,180);
    const tc=check.targetCard||calloutTargetCard();
@@ -9480,9 +9552,9 @@ const server=http.createServer(async(req,res)=>{
      ||`Nobody in ${lonely.division} can compete with me this card. I said what I said.`;
     const toName=target?target.name:lonely.division+' division';
     logCallout({direct:true,kind:'press',fromId:me.id,toId:target?target.id:null,
-     fromName:me.name,toName,message:line,status:'won the room — guaranteed',stake,
-     detail:`Lonely Pro privilege: lowest-ranked ${lonely.division} Pro with no Pro opponent this card. Guaranteed Rep win with the Fans — +${repWin-deducted} Rep net, +${stake*25} Fans. No Regional called out.`});
-    wire(`🎤 PRESS CONFERENCE — ${me.name} stood on it: "${line}" Nobody in ${lonely.division} to compete with this card, and the Fans felt it. GUARANTEED Rep win: +${repWin-deducted} Rep net, +${stake*25} Fans. Heel or face, steadfast.`);
+     fromName:me.name,toName,message:line,status:'won the room',stake,
+     detail:`Room won. +${repWin-deducted} Rep net, +${stake*25} Fans.`});
+    wire(`🎤 PRESS CONFERENCE — ${me.name} stood on it: "${line}" Room won. +${repWin-deducted} Rep net, +${stake*25} Fans.`);
     await saveCritical();return redirect(res,'/callouts');}
    addRep(me,-stake,{activity:false});
    const chance=0.45+Math.min(.2,((me.fans||0)-(target.fans||0))/2000)+Math.min(.1,(me.reputation-(target.reputation||0))/100);
@@ -9527,7 +9599,7 @@ const server=http.createServer(async(req,res)=>{
      ['🏆 League','/league','The season loop']])}
    <section class="grid">
    <a class="card" href="${DISCORD_INVITE}" target="_blank" rel="noopener"><h3>💬 Discord</h3><p class="muted">Showdown + community</p></a>
-   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder only</p></a>':''}
+   ${user?.isAdmin?'<a class="card gold" href="/admin"><h3>👑 Control Room</h3><p class="muted">Admin/Founder · Commissioner only</p></a>':''}
    ${user?`<div class="card"><h3>👤 Account</h3><p class="muted">${me?esc(me.name)+' · ':''}@${esc(user.discord||user.name||'')}</p><p><a class="btn small" href="/dashboard">My Fighter</a></p><form method="post" action="/logout"><button class="btn small ghost">Log out</button></form></div>`
         :'<div class="card"><h3>👤 Account</h3><p class="muted">One Discord, one fighter.</p><p><a class="btn small" href="/login">Log in</a> <a class="btn small" href="/signup">Join Free</a></p></div>'}
    </section>`));}
@@ -9547,11 +9619,11 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Phase caps pace the 4 seasons — nobody maxes early.</b> Attribute cap = your style max minus the phase offset: <b>The Climb (Season 1) −24, The Peak (Season 2) −12, The Craft (Season 3) −5, The Farewell (Season 4) full cap</b> (a 94-cap style trains to 70, then 82, then 89, then 94). <b>Gain rates bend with age:</b> Climb 75%, Peak 100% (prime — best gains), Craft 80% technique / 45% Conditioning, Farewell 55% / 30%. Fractional gains bank as progress toward the next point, so a slow phase still moves every session. Attributes already above a phase cap are grandfathered, never rolled back — they just wait for the next season's cap. Founding careers clock from Season 1 Week 1 (Sat Dec 26, 2026); later signings start their own Climb.</p>
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> in the training dropdown and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy</b> is the only limiter: training costs energy, it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level). No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
-   ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title week. Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Christmas Card, Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, $5,000 show / $5,000 win, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, $10,000 / $10,000, full bonuses, owners have no contract to burn. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Book the card first, then the presser:</b> callouts target the <b>next unbooked Wed/Sat card</b> and can never jump a card that is already booked. Accepted pairs seed first when that card is built and burn a contract fight like any official Pro card bout. <b>Every following week stays TBD on purpose — matchups are earned, not pre-written: rankings, the last result, and accepted presser callouts decide who gets who, and no pairing repeats unless both fighters stake Rep on an accepted rematch callout.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes vs a same-division Regional</b>: stated purse awards paid (Wed $5,000/$5,000, Sat $10,000/$10,000, bonuses included), Elo/rank build like any Pro bout, Pro record for the Pro and Amateur record for the Regional, who stays Regional. No same-division Regional available means no bout — never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card through no fault of their own (odd division, protected-match reshuffle) can be added vs a same-division Regional walk-on for the stated Pro purse — Pro record/Elo build, one contract fight burns like any official Pro card bout, the walk-on's Regional record tracks, and the submitted schedule does not move. First use: Chad "MFM" McBeth added to Season 1 Week 1 Saturday Beef vs Milo Tran. Same card: Mason Jaxon (Men's Heavyweight) and Devon (Men's Lightweight) booked as Lonely Pros vs same-gender, same-weight Regional walk-ons — nobody signed sits a fight short. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
+   ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title week. Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Christmas Card, Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, $5,000 show / $5,000 win, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, $10,000 / $10,000, full bonuses, owners have no contract to burn. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Book the card first, then the presser:</b> callouts target the <b>next unbooked Wed/Sat card</b> and can never jump a card that is already booked. Accepted pairs seed first when that card is built and burn a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes vs a same-division Regional</b>: stated purse awards paid (Wed $5,000/$5,000, Sat $10,000/$10,000, bonuses included), Elo/rank build like any Pro bout, Pro record for the Pro and Amateur record for the Regional, who stays Regional. No same-division Regional available means no bout — never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on — stated purse, one contract fight burns. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Predict winners and drop crowd reactions on the Card tab; hype and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
-   <p><b>Rankings protected slightly — title matches stay major.</b> Elo moves by opponent strength: beat somebody ranked above you and it jumps big (<b>up to +34</b>, finish +2 more inside that cap); farm somebody far below and it barely moves (<b>+10 floor</b>), so nobody climbs picking on the bottom; lose to somebody above you and the drop is small (<b>−8 floor</b>); lose to somebody below you and it costs (<b>to −26</b>). Equal Elo is about <b>+24 / −18</b>; a draw nudges toward the underdog. <b>Top 4 in each division is the title path:</b> Weeks 1–4 regular, <b>Week 5 contender/callout</b> (title-path callouts run through the top 4 above you), <b>Week 6 title card</b> — #1 vs the top contender, Rep breaking only near ties (within 25 Elo). <b>💰 Protected money match:</b> Dylan Woods vs Tee Bonez cannot book before Season 1 Week 6 — callouts, card builder and manual editor all block it — because titles are not set until the course runs its path. Admin can hand-set any Wed/Sat card bout by bout in the Control Room manual editor; Submit remains the final approve. Projected Week 6 title matches show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
+   <p><b>Rankings protected slightly — title matches stay major.</b> Elo moves by opponent strength: beat somebody ranked above you and it jumps big (<b>up to +34</b>, finish +2 more inside that cap); farm somebody far below and it barely moves (<b>+10 floor</b>), so nobody climbs picking on the bottom; lose to somebody above you and the drop is small (<b>−8 floor</b>); lose to somebody below you and it costs (<b>to −26</b>). Equal Elo is about <b>+24 / −18</b>; a draw nudges toward the underdog. <b>Top 4 in each division is the title path:</b> Weeks 1–4 regular, <b>Week 5 contender/callout</b> (title-path callouts run through the top 4 above you), <b>Week 6 title card</b> — #1 vs the top contender, Rep breaking only near ties (within 25 Elo). Admin can hand-set any Wed/Sat card bout by bout in the Control Room manual editor; Submit remains the final approve. Projected Week 6 title matches show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
    <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid as each fight wraps from THAT card's unique viewers, topped up to the final tier when the card completes, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p><p><b>🎬 Action V8 is the official viewing experience</b> for every replay and card: walkouts under gym + sponsor banners, tale of the tape, faceoff, premium pixel fighters (Slim / Athletic / Chunky), archetype move loadouts, crowd factor, result ceremony and octagon interview. The text broadcast with scorecards stays one tap away on every replay. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) and your post-fight callout on your dashboard. Win and you take the mic and gain your stake in Rep; lose and there is no promo and you drop your stake; draw and nobody moves. Real Rep, every official card bout.</p>`)}
    ${ch('moves','3.5 · Archetype Move Dictionary',`<p><b>Every style fights like itself.</b> The fight engine calls real sequences exchange by exchange, and the sequence depends on the archetype throwing it — a Muay Thai fighter lives in the plum clinch, a BJJ fighter hunts triangles and omoplatas, a Sambo fighter attacks the legs, a Counter Fighting fighter waits and makes you pay for reaching. Same mechanics for everybody; the vocabulary is yours. Pick a style whose dictionary you want to hear called.</p>
    ${Object.entries(ARCHETYPE_MOVES).map(([style,m])=>`<p><b>${esc(style)} — ${esc(m.identity)}.</b> Hands: ${esc(m.strike.slice(0,2).join('; '))}. Kicks: ${esc(m.kick.slice(0,2).join('; '))}. Clinch: ${esc(m.clinch.slice(0,2).join('; '))}. Takedowns: ${esc(m.takedown.concat(m.clinchTd).slice(0,2).join('; '))}. Submissions: ${esc(m.sub.concat(m.subBottom).slice(0,2).join('; '))}.</p>`).join('')}
@@ -9565,7 +9637,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fight-night words.</b> <b>Walkout music/gear</b>, the <b>cage announcer</b>, <b>weigh-in</b> (miss and it costs show money — see Daily Grind), the <b>fight card</b> and its <b>main card / main event</b>, <b>matchmaker</b> booking, <b>open workouts</b>, <b>press conference</b> trash talk and <b>call outs</b>, the <b>cutman</b> working between rounds, <b>post-fight interview</b> promo stakes, and <b>Fight Night bonuses</b> for the standout performances. Our pay-per-view is viewer FXP: the crowd watching pays both fighters.</p>
    <p><b>Rules words, UVC edition.</b> Unified Rules judging (Plan A/B/C, 10-9/10-8/10-7, never 10-10) is in Fight Night. <b>Rankings</b> are Elo; a <b>title contender</b> earns it through the top-4 path and a Week 5 <b>title eliminator</b> feel; a <b>title defense</b> only exists once a belt is won in Week 6 — interim belts and champion clauses are not UVC systems, belts stay vacant until somebody takes one. A <b>doctor stoppage</b> is a TKO, a <b>decision</b> is the judges, a <b>no contest</b> is not in our engine — fouls warn, then deduct. <b>Fish hooks</b> and eye pokes are fouls, never moves. <b>Free agents</b> sign where they fit; contracts run 3 fights. Divisions are UVC's own: <b>Flyweight, Lightweight, Heavyweight — men and women</b>, ceilings in Daily Grind, and <b>no catchweight, ever</b>: same gender, same division, or the division change waits for the season wrap. Nobody wears a gi in the cage; fight camp is your training week, and pound-for-pound talk is for the Discord.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, purse bonus, poster price, sponsor score.</p>
-   <p><b>Presser callouts only:</b> book the card first, then talk. Callouts target the <b>next card</b> and can never jump a card that is already booked — booked this week is no excuse to duck, because the fight books next week. 1 open callout per fighter, <b>same gender, same division, same level only — no catchweight, and a Pro can never call out a Regional fighter at the presser</b> (Regional vs Regional and Pro vs Pro only), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. No Rep for posting or accepting — farming is dead. Accepting matches the stake and queues the pair for that next card, seeded first when it is built; <b>winner takes both stakes</b>, draw refunds both. Declining a fair callout costs 1 Rep. Unanswered callouts expire in 48 hours with escrow refunded. <b>Callouts reset when a fight card ends</b> — same as hype, viewers and bets, every card its own card: open callouts expire (escrow back), accepted-but-unbooked pairs expire (both escrows back), no penalty and no cooldown, and the presser reopens fresh targeting the next card. An accepted pair already booked onto a future card stands and settles when that fight runs. Cooldown: 48 hours same pair after a decline or a 48-hour expiry — a post-fight rematch callout at the presser is always on. Legacy Wednesday smoke already booked stands. Press-conference trash talk is separate: stake Rep once a day, double or gone — <b>except the lonely Pro</b>: the lowest-ranked Pro with no other Pro in their gender/division to compete with this card cannot call out a Regional, but their presser smack about exactly that is a <b>guaranteed Rep win with the Fans</b> (stake back double, Fans on top), heel or face, steadfast. That privilege is theirs alone. Jay fights as an <b>independent Pro, no gym yet</b>.</p>
+   <p><b>Presser callouts only:</b> book the card first, then talk. Callouts target the <b>next card</b> and can never jump a card that is already booked — booked this week is no excuse to duck, because the fight books next week. 1 open callout per fighter, <b>same gender, same division, same level only — no catchweight, and a Pro can never call out a Regional fighter at the presser</b> (Regional vs Regional and Pro vs Pro only), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. <b>Rematches are high-stakes only:</b> a pairing that already fought (or is already booked) repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> (tier stake cap waived for the rematch, both must actually have the Rep). Under 50 total, builder, manual editor and callouts all refuse the repeat. No Rep for posting or accepting — farming is dead. Accepting matches the stake and queues the pair for that next card, seeded first when it is built; <b>winner takes both stakes</b>, draw refunds both. Declining a fair callout costs 1 Rep. Unanswered callouts expire in 48 hours with escrow refunded. <b>Callouts reset when a fight card ends</b> — same as hype, viewers and bets, every card its own card: open callouts expire (escrow back), accepted-but-unbooked pairs expire (both escrows back), no penalty and no cooldown, and the presser reopens fresh targeting the next card. An accepted pair already booked onto a future card stands and settles when that fight runs. Cooldown: 48 hours same pair after a decline or a 48-hour expiry — a post-fight rematch callout at the presser is always on. Legacy Wednesday smoke already booked stands. Press-conference trash talk is separate: stake Rep once a day, double or gone.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning, Counter Fighting or Submission. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
@@ -9591,10 +9663,9 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/faq'){
    const sum=christmasCardSummary();
    return send(res,200,layout('FAQ',user,`<h1 class="page-title">❓ UVC FAQ</h1>
-   <p class="lead">Quick answers. Full rules: <a href="/manual">📖 Game Manual</a>. Regional is the newcomer journey. Pro is show/win money, gyms, and ${PRO_CONTRACT_FIGHTS}-fight contracts.</p>
+   <p class="lead">Quick answers. Full rules: <a href="/manual">📖 Manual</a>.</p>
    <section class="grid">
-   <div class="card gold"><h3>🎄 What happens after the Christmas Card?</h3>
-   <p>All ${sum.fighterCount} Christmas Card participants become <b>professional fighters</b> when the card completes. The ${sum.winnerCount} winners are gifted gyms of their own to brand. The ${sum.loserCount} losers enter a <b>12-hour silent auction</b> — no free agency. <b>Official owners first:</b> each winner must claim their keys (Name, Logo, Color + elect Specialty) before bidding — pending winners cannot bid. <b>First official gym to bid the ${money(AUCTION_MAX)} maximum instantly claims that fighter</b> off the board, signed on the spot, no bid war. <b>One fighter at a time</b> per owner. Lower bids from gym treasury (${money(AUCTION_MIN)} min, ${money(AUCTION_STEP)} steps, escrow held) keep amounts sealed; <b>if your bid is beaten your escrow returns immediately</b> and you can bid again, a $5,000 max secures the fighter outright, and the leaders left standing settle when the 12-hour window wraps (reset + resumed 12:30 PM CT / 1:30 PM ET Dec 25, closes 12:30 AM CT Dec 26; ties: earliest bid, then higher Rep). One fighter per gym, gym owners never in the pool, unbid fighters auto-assign at the ${money(AUCTION_MIN)} minimum, and the winning amount is the fighter's signing bonus. Bid at <a href="/auction">Silent Auction</a>.</p></div>
+   <div class="card gold"><h3>🎄 What happens after the Christmas Card?</h3><p>Done deal — see <a href="/archive">Archive</a> + <a href="/manual">Manual</a>.</p></div>
    <div class="card"><h3>🥋 I am new. How do I become Pro?</h3>
    <p>Regional goes back to newcomers. Complete your Regional journey first: <b>${REGIONAL_JOURNEY_BOUTS} Regional walk-on bouts</b> and <b>${REGIONAL_JOURNEY_WINS} Regional win</b> (one Regional bout per day, resets 5:00 PM CT). Then apply to become Pro from your dashboard. Founder review approves the application, and you enter Pro as a free agent.</p></div>
    <div class="card"><h3>💰 How does Pro purse work?</h3>
@@ -9608,9 +9679,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>🔑 Six template gyms are already built and on standby</b> — open shells only, no specialty baked in. The keys are the winner's: they submit <b>Name, Logo and Color</b> and <b>elect the gym's specialty/strength themselves</b> (Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning, Counter Fighting or Submission) on their dashboard, and the keys hand over on the spot: branded gym, facilities fitted to their election, $50,000 treasury. Owners can change specialty later anytime — nobody is forced into a category they did not choose.</p></div>
    <div class="card"><h3>⚔️ When do Sponsor Wars start?</h3>
    <p><b>One sponsor per club.</b> When partnerships are open, Sponsor Wars runs a <b>5-minute live market</b> at <a href="/sponsors">/sponsors</a> — probability lines per club, stock-chart style, driven by tendency, Fans, Rep and star rating. Watch them move; when the clock hits zero the partnerships <b>secure</b> one-to-one. 3-fight terms, $2,500 treasury camp support per card, camp boost for signed fighters. Nobody assigns a sponsor by hand.</p></div>
-   <div class="card"><h3>⭐ Fighter Rep, Gym Rep &amp; Fans — perspective</h3>
-   <p><b>Skill</b> is OVR + Elo ranking. <b>Fighter Rep is star power</b>: it never moves your ranking, it sells the fight — card placement (stake first, then star power), main-event eligibility at Contender (20 Rep), title-shot tiebreaks among top contenders at Star (35), purse bonus up to +30% at Legend (100), poster price $500–$1,800 by tier, walkout production, sponsor score and press-stake cap. Earn it from wins (+3, +1 finish), callout stakes you take, press stakes and media; ducking a fair callout −1, main-event/title loss −1, other paid losses +1 for showing. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> Hall of Fame track.</p>
-   <p><b>Gym Rep is brand trust</b> (0.5–5 stars): wins, roster Rep/Fans, facilities, upgrades, treasury, sponsor and retention build it; missed upkeep, departures, sponsor term ending and 3+ winless weeks cool it (upgrades slow cooling). Brand pays sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger free-agency signing caps and free-agent pull. <b>Fans are audience money</b>: gate pool split by fans share, merch demand, PPV FXP draw and sponsor score (Branding multiplies it). Fans churn 2%/week when you go quiet, down to a loyal core of half your peak. Full table on <a href="/callouts#rep-tiers">Callouts</a> and <a href="/rankings">Rankings</a>.</p></div>
+   <div class="card"><h3>⭐ Rep &amp; Fans</h3><p>Done deal — see <a href="/archive">Archive</a> + <a href="/manual">Manual</a>.</p></div>
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–3: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])}. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
    <div class="card"><h3>🎲 What is FXP and what does it buy?</h3>
@@ -9628,7 +9697,7 @@ const server=http.createServer(async(req,res)=>{
    db.gyms.forEach(g=>{ensureGymUpgrades(g);assessGymUpkeep(g,'gyms check');recomputeGymRep(g);});
    const scoutAccess=gymScoutAccess(user),viewerFighter=fighterOf(user);
    const freeAgents=db.fighters.filter(f=>isProFreeAgent(f));
-   return send(res,200,layout('Gyms',user,`<h1 class="page-title">🏟️ Gyms</h1><p class="lead">Christmas winners are gifted gyms to brand; every other gym is earned. Signed Pros send ${PRO_GYM_CUT}% of every purse to the gym treasury for equipment, facilities and reputation — and are tied to that gym for ${PRO_CONTRACT_FIGHTS} fights, then re-sign or return to the independent market.</p>
+   return send(res,200,layout('Gyms',user,`<h1 class="page-title">🏟️ Gyms</h1><p class="lead">Max 2 per gym. Owner + one signed. 10% of purse to treasury.</p>
    <section class="grid">${db.gyms.map(g=>{const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
     return `<div class="card gym" style="border-top:4px solid ${esc(g.color||'#f5c542')}"><h3>${g.logoUrl?`<img src="${esc(g.logoUrl)}" alt="${esc(g.name)} logo" style="width:34px;height:34px;object-fit:contain;vertical-align:-9px;border-radius:8px"> `:esc(g.logo||'🏟️')+' '}${esc(g.name)}</h3><p class="stars">${stars(g.reputation)}</p>${g.templateName?`<p class="muted">🔑 Keys handed over from ${esc(g.templateName)}</p>`:''}
     <p>${g.local?'Regional home base for newcomers completing their journey before applying to become Pro. Pro free agents also base here until signed.':`Specialty: <b>${esc(g.specialty)}</b> · Treasury ${money(g.treasury)} · ${PRO_GYM_CUT}% of signed fighters purse money lands here`}</p>
@@ -9663,9 +9732,7 @@ const server=http.createServer(async(req,res)=>{
    const sections=(divFilter?[divFilter]:DIVISIONS).map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d&&inLevel(f)).sort(eloSort);
     const proj=level==='pro'?projectedTitleMatch(d):null;
     return `<div class="card"><h3>${d}</h3>${proj?`<p class="muted">🏆 <b>Week 6 title match today:</b> #1 <b>${esc(proj.top.name)}</b> vs <b>${esc(proj.contender.name)}</b> — top ${TITLE_PATH_SIZE} is the title path, Week 5 is contender/callout week.</p>`:''}${list.length?list.map((f,i)=>`<div class="slotrow"><span>#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a>${level==='pro'&&i<TITLE_PATH_SIZE?' <span class="chip gold">🏆 Title path</span>':''} <span class="muted">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b>${recFor(f)} · Elo ${f.elo||1000}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
-   const lead=level==='pro'?'Professional fighters only, ranked by Elo. Rankings are protected slightly so title matches stay major: beat somebody above you, Elo jumps big (up to +34); farm somebody far below, it barely moves (+10); lose to somebody above you, small drop (-8); lose to somebody below you, it costs (to -26). Top 4 is the title path — Week 5 contender/callout, Week 6 title card. No champion off a ranking — belts stay vacant until a title fight is won.'
-    :level==='amateur'?'Amateur / Regional fighters only, ranked by Elo. Amateur record counts Regional fights only — the Christmas Card is Pro and never touches this record.'
-    :'Every fighter, both records side by side. Rankings are Elo only; Rep and Fans sell the fight, they never jump a ranking.';
+   const lead=level==='pro'?'Pros only. Elo ranks. Top 4 = title path.':level==='amateur'?'Regional only. Elo ranks.':'Everybody. Both records, side by side.';
    return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1>
    <div style="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0">${tab('pro','🥊 Pro Rankings')}${tab('amateur','🥋 Amateur Rankings')}${tab('all','📋 All Fighters')}</div>
    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px">${divChip(null)}${DIVISIONS.map(divChip).join('')}</div>
@@ -9758,8 +9825,8 @@ const server=http.createServer(async(req,res)=>{
     <p class="muted"><b>Title path (top ${TITLE_PATH_SIZE}):</b> ${path.map((f,i)=>'#'+(i+1)+' '+esc(f.name)).join(' · ')}${list.length>TITLE_PATH_SIZE?' · outside looking in: '+list.slice(TITLE_PATH_SIZE).map(f=>esc(f.name)).join(' · '):''}</p>`
     :top?`<p>#1 contender: <a href="/fighter/${top.id}"><b>${esc(top.name)}</b></a> <span class="muted">Pro ${proRecordOf(top)} · Elo ${top.elo||1000} — one more Pro in the division makes a title match.</span></p>`
     :'<p class="muted">No Pro fighters in this division yet.</p>'}
-    <p class="muted">Rankings are protected slightly: Elo moves by opponent strength — beat up the ladder for a big jump, farming down barely moves you, losing up the ladder drops you small. Among top contenders within 25 Elo, Rep breaks the title-shot tie — star power picks the challenger, it does not jump the queue. Week 5 contender/callout, Week 6 title card.</p></div>`;}).join('');
-   return send(res,200,layout('Titles',user,`<h1 class="page-title">🏆 Titles</h1><p class="lead">Six belts, all vacant. Nobody is champion off a ranking — the belt is won in a title fight. <a href="/rankings?level=pro">Pro Rankings</a> · <a href="/rankings?level=amateur">Amateur Rankings</a></p><section class="grid">${secs}</section>`));
+    </div>`;}).join('');
+   return send(res,200,layout('Titles',user,`<h1 class="page-title">🏆 Titles</h1><p class="lead">Six belts. All vacant. Win it in the cage. <a href="/rankings?level=pro">Pro Rankings</a> · <a href="/rankings?level=amateur">Amateur Rankings</a></p><section class="grid">${secs}</section>`));
   }
 
   if(p==='/auction'){
@@ -9808,24 +9875,19 @@ const server=http.createServer(async(req,res)=>{
     const mine=myBids.find(b=>b.fighterId===f.id);
     const asg=(a.assignments||[]).find(x=>x.fighterId===f.id);
     const lockedElsewhere=!!myOwnerId&&myBids.length>0&&!mine;
-    const showForm=a.status==='open'&&!paused&&!asg&&!lockedElsewhere&&(canBid||(user?.isAdmin&&!myOwnerId));
+    const showForm=a.status==='open'&&!paused&&!asg&&!lockedElsewhere&&canBid;
     return `<div class="card"><h3><a href="/fighter/${f.id}">${esc(f.name)}</a>${asg?' <span class="muted">— OFF THE BOARD</span>':''}</h3>
     <p class="muted">${esc(f.division)} · ${esc(f.style)} · ${f.wins}-${f.losses}-${f.draws} · OVR ${f.ovr} · Elo ${f.elo||1000} · Rep ${f.reputation||0} · Fans ${f.fans||0}</p>
     <p>${asg?`✅ <b>Claimed by ${esc(asg.gymName||asg.ownerName)}</b> · <b>${money(asg.amount)}</b>${asg.instant?' instant max claim, signed':''}`:esc(proStatusLabel(f))}</p>
     ${showForm?`<form method="post" action="/auction/bid" class="form">
      <input type="hidden" name="fighterId" value="${f.id}">
-     ${user?.isAdmin&&!myOwnerId?`<label>Bid for official gym owner<select name="ownerFighterId">${owners.map(o=>{const g=auctionOfficialGym(o.id);const done=auctionAssignmentForOwner(o.id);const busy=a.bids.find(b=>b.ownerFighterId===o.id&&b.fighterId!==f.id&&b.status==='sealed');return `<option value="${o.id}"${!g||done||busy?' disabled':''}>${esc(o.name)}${g?' · '+esc(g.name):' · 🔑 keys pending — cannot bid'}${done?' · already claimed '+esc(done.fighterName):busy?' · 🎯 one fighter at a time — active bid on '+esc(db.fighters.find(x=>x.id===busy.fighterId)?.name||'another fighter'):''}</option>`;}).join('')}</select></label>`:''}
      <label>Bid (treasury escrow)<select name="amount">${amounts.map(v=>`<option value="${v}"${mine&&mine.amount===v?' selected':''}>${money(v)}${v>=AUCTION_MAX?' — 💥 INSTANT CLAIM, off the board':''}</option>`).join('')}</select></label>
      <button class="btn" style="width:100%;min-height:52px">${mine?'Raise bid (leading at '+money(mine.amount)+') — '+money(AUCTION_MAX)+' claims instantly':'Place bid — one fighter at a time · '+money(AUCTION_MAX)+' claims instantly'}</button></form>`:lockedElsewhere&&a.status==='open'&&!paused&&!asg?`<p class="muted">🎯 Locked out for now — your one active bid is on <b>${esc(db.fighters.find(x=>x.id===myBids[0].fighterId)?.name||'your fighter')}</b>. Beaten = escrow back immediately, then you can bid here.</p>`:''}
     </div>`;}).join('');
    const ownersHtml=owners.map(o=>{const g=auctionOfficialGym(o.id);
     const asg=(a.assignments||[]).find(x=>x.ownerFighterId===o.id);
     return `<div class="slotrow"><span><b>${esc(g?g.name:o.name)}</b> <span class="muted">owner ${esc(o.name)} · Rep ${o.reputation||0}${g?' · ✅ official owner · treasury '+money(g.treasury):' · 🔑 keys pending — cannot bid until Name, Logo, Color + Specialty claimed'}</span></span><b>${asg?esc(asg.fighterName)+' '+money(asg.amount)+(asg.instant?' 💥':''):g?(paused?'⏸️ official · bids paused':'bidding open'):'🔑 pending keys'}</b></div>`;}).join('');
-   const adminHtml=user?.isAdmin?`<div class="card"><h3>🛠️ Admin — all bids (${a.bids.length})</h3>
-    ${a.bids.length?a.bids.map(b=>`<div class="slotrow"><span>${esc(db.fighters.find(f=>f.id===b.ownerFighterId)?.name||'Owner')} → ${esc(db.fighters.find(f=>f.id===b.fighterId)?.name||'Fighter')} <span class="muted">${esc(b.status)}${b.auto?' · auto':''}${b.refundReason?' · '+esc(b.refundReason):''} · escrow ${b.escrowFunded?'funded':'unfunded'} · ${esc(new Date(b.at).toLocaleString('en-US',{timeZone:TZ}))} CT</span></span><b>${money(b.amount)}</b></div>`).join(''):'<p class="muted">No bids yet.</p>'}
-    ${a.status==='open'&&paused?'<form method="post" action="/auction/resume" onsubmit="return confirm(\'Reset ALL bids, refund escrow, and resume auction for a fresh 12 hours?\')"><button class="btn" style="width:100%;min-height:56px">▶️ Reset bids + resume auction (12 hours)</button></form>':''}
-    ${a.status==='open'&&!paused?'<form method="post" action="/auction/pause" onsubmit="return confirm(\'Pause auction bids? Resume resets all bids and refunds escrow.\')"><button class="btn ghost" style="width:100%;min-height:52px">⏸️ Pause auction bids</button></form>':''}
-    ${a.status==='open'?'<form method="post" action="/auction/close" onsubmit="return confirm(\'Close the silent auction early and reveal results?\')"><button class="btn red" style="width:100%;min-height:52px">🔨 Close auction early</button></form>':''}</div>`:'';
+   const adminHtml=''; /* all-bids + pause/resume/close live in the Control Room */
    return send(res,200,layout('Silent Auction',user,`<h1 class="page-title">🔨 Silent Auction</h1>
    <p class="lead">${paused?'⏸️ <b>Bids paused — reset + resume '+auctionResumeText()+'.</b> All previous bids wiped, escrow refunded, fresh 12 hours. Winners claim/customize their gyms first (Name · Logo · Color · Specialty). Official owners only, '+money(AUCTION_MIN)+' minimum, first '+money(AUCTION_MAX)+' max wins outright.':'Christmas Card losers, official owners only, first '+money(AUCTION_MAX)+' max bid claims instantly. One fighter at a time — beaten escrow back immediately, leaders settle at close. One fighter per gym. No free agency.'}</p>
    ${gymClaimStepsHtml(me)}${statusHtml}${rules}
@@ -9873,10 +9935,9 @@ const server=http.createServer(async(req,res)=>{
    const offers=db.offers.slice().reverse().map(o=>{const f=db.fighters.find(x=>x.id===o.fighterId),g=db.gyms.find(x=>x.id===o.gymId);
      return `<div class="card"><b>${esc(g?.name||'Gym')}</b> offered <b>${esc(f?.name||'Fighter')}</b> <span class="muted">${esc(o.status)} · ${o.fights||PRO_CONTRACT_FIGHTS}-fight contract · gym cut ${PRO_GYM_CUT}% of purse to treasury · signing ${money(o.signing||0)}${g&&!g.local?' · gym brand '+stars(gymBrand(g).stars)+' · free-agent pull '+gymBrand(g).attraction:''}</span>
      ${me&&o.fighterId===me.id&&o.status==='open'?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:52px">✅ Accept offer</button></form><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0" onsubmit="return confirm('Decline this offer? Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:52px">Decline offer</button></form></div>`:''}</div>`;}).join('');
-   return send(res,200,layout('Free Agency',user,`<h1 class="page-title">🤝 Free Agency</h1><p class="lead">The independent market for unsigned Pros outside the Christmas silent auction. Christmas Card losers never land here — they go through the 12-hour sealed auction at /auction. Every deal is <b>${PRO_CONTRACT_FIGHTS} fights</b>: show/win purse on the card, <b>${PRO_GYM_CUT}% to the gym treasury</b>, 90% to the fighter. After fight ${PRO_CONTRACT_FIGHTS}, re-sign or head back to free agency. Regional newcomers finish their journey and apply Pro before they can sign.</p>
-   ${(myGym||user?.isAdmin)?`<form method="post" action="/free-agency/offer" class="card form"><h3>Make offer ${myGym?'('+esc(myGym.name)+')':'(admin)'}</h3>
+   return send(res,200,layout('Free Agency',user,`<h1 class="page-title">🤝 Free Agency</h1><p class="lead">Unsigned Pros. <b>${PRO_CONTRACT_FIGHTS} fights · ${PRO_GYM_CUT}% gym cut.</b></p>
+   ${myGym?`<form method="post" action="/free-agency/offer" class="card form"><h3>Make offer (${esc(myGym.name)})</h3>
    <label>Pro free agent<select name="fighterId">${freeAgents.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)} · ${f.wins}-${f.losses}-${f.draws}</option>`).join('')}</select></label>${freeAgents.length?'':'<p class="muted">No Pro free agents available to offer right now.</p>'}
-   ${user?.isAdmin&&!myGym?`<label>Gym<select name="gymId">${db.gyms.filter(g=>!g.local).map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>`:''}
    <p><b>Terms are fixed:</b> ${PRO_CONTRACT_FIGHTS} fights · ${PRO_GYM_CUT}% of purse to gym treasury · show/win purse per card.</p>
    <label>Signing bonus $ ${myGym?'(brand cap '+money(gymBrand(myGym).signingCap)+' at '+stars(gymBrand(myGym).stars)+' — Gym Rep raises it)':''}<input name="signing" type="number" value="0" min="0"></label>
    <button class="btn" ${freeAgents.length?'':'disabled'}>Send ${PRO_CONTRACT_FIGHTS}-fight offer</button></form>`:'<div class="card"><p class="muted">Gym owners and admin make offers to Pro free agents. Fighters accept/decline here. Regional newcomers: complete your journey and apply Pro from your dashboard first.</p></div>'}
@@ -9930,17 +9991,17 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/league'){
    return send(res,200,layout('League',user,`<h1 class="page-title">👑 The League</h1>
    <div class="card"><h3>🗓️ 4 Seasons × 6 Weeks — ${esc(leagueScheduleInfo().label)}</h3>
-   <p>Christmas was <b>Week 0</b>. Season 1 Week 1: <b>Sat Dec 26, 2026</b>, lock 6:00 PM CT, bell 8:00 PM CT. Weeks 1–4 regular, Week 5 contender/callout, Week 6 title week — then the next season. Regional undercard every card, Pro meat: Wednesday Draftee grind, Saturday Owner beef. Presser callouts target the next unbooked card.</p>
+   <p>Lock 6 PM CT · bell 8 PM CT · Wed + Sat.</p>
    <p><a class="btn small" href="/schedule">Full schedule — all 24 fight weeks, Wed + Sat</a></p>
    <p class="muted">Careers 6 months = 4 seasons. No injuries, no random suspensions, fatigue only.</p></div>
    <section class="grid">
-   <div class="card"><h3>🏟️ Inaugural Invitational</h3><p>Same gender, same division brackets — no catchweight — ahead of the pro draft. Purse <b>$20,000 show / $20,000 win</b>. Top 4 of each bracket earn a gym to brand; declining passes to the next fighter.</p></div>
+   <div class="card"><h3>🏟️ Inaugural Invitational</h3><p>$20k / $20k. Top 4 earn a gym.</p></div>
    <div class="card"><h3>📝 Pro Draft Auction</h3><p><b>2 points per open roster spot</b>, +1 bid increments, up to 2 protections. Roster cap <b>2 per gym</b> — owner + one signed fighter.</p>
    ${db.draftLots.length?db.draftLots.slice(-8).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>`).join(''):'<p class="muted">No lots open yet. Draft follows gym establishment.</p>'}</div>
-   <div class="card"><h3>🤝 Founding Sponsors</h3><p>Six sponsors, one per club — never assigned by members. Open partnerships secure through the 5-minute live market at <a href="/sponsors">/sponsors</a>. Pros only, through gym association, three-fight terms. Camp-first boosts, never bought wins.</p>
+   <div class="card"><h3>🤝 Founding Sponsors</h3><p>One per club. <a href="/sponsors">Sponsor Wars →</a></p>
    ${SPONSORS.map(s=>`<div class="slotrow"><span><b>${s.name}</b> · ${s.tendency}</span><span class="muted">${s.boost}</span></div>`).join('')}</div>
-   <div class="card gold"><h3>⬆️ Regional → Pro</h3><p>All ${christmasCardSummary().fighterCount} Christmas Card participants turn Pro at completion: winners gifted gyms, losers into the 12-hour silent auction. Regional returns to newcomers — ${REGIONAL_JOURNEY_BOUTS} Regional bouts and ${REGIONAL_JOURNEY_WINS} win, then apply to become Pro. Signed Pros earn show/win purse, ${PRO_GYM_CUT}% to gym treasury, ${PRO_CONTRACT_FIGHTS}-fight contracts, then re-sign or free agency. <a href="/faq">FAQ →</a></p></div>
-   <div class="card"><h3>🔁 Career &amp; Retirement</h3><p>6-month careers: The Climb → The Peak → The Craft → The Farewell. Retire early or at the end, legacy preserved, then remake a next-generation fighter on the same Discord. Gym ownership is protected across remake unless delegated to a successor coach.</p></div>
+   <div class="card gold"><h3>⬆️ Regional → Pro</h3><p>${REGIONAL_JOURNEY_BOUTS} Regional bouts + ${REGIONAL_JOURNEY_WINS} win → apply Pro.</p></div>
+   <div class="card"><h3>🔁 Career &amp; Retirement</h3><p>6 months. Retire, remake next-gen.</p></div>
    </section><section class="card"><h2>🗄️ Past Cards &amp; Results</h2><p class="muted">Every finished card and result lives in the Archive, replays included.</p><p><a class="btn" href="/archive">Open Archive</a> <a class="btn ghost" href="/archive?view=results">All Results</a></p></section>
    <section class="card"><h2>📣 League Wire</h2>${wireFeed(10)}</section>`));
   }
@@ -10207,7 +10268,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    </div>
    ${xmasTrainingHtml(f)}
    <form method="post" action="/train" class="card" id="training"><h3>🏋️ TRAIN — ${trainLeft} free session${trainLeft===1?'':'s'} left today${trainLeft<=0&&f.credits>0?' · 🎟️ '+f.credits+' credit extra ready':''}${trainingMultiplierFor(f)>1?' · 🎄 2.5X ON':''}</h3>
-   <p class="sub-tight">Pick it, build it. <b>⭐ Core skills count triple toward OVR.</b> Bonuses stack: gym specialty, camp, sponsor${gymUpgradeLevel(gym,'equipment')>=2?', equipment':''} +1 each. Costs ${gymUpgradeLevel(gym,'equipment')>=3?8:gymUpgradeLevel(gym,'equipment')>=1?10:12} energy. <b>First 3 sessions today are FREE.</b> Past those, <b>1 Training Credit = 1 extra session</b> (you have ${f.credits||0}) as long as your energy covers it. <b>${esc(phaseCapText(f))}</b>, gains at ${Math.round(phaseInfoOf(f).rate*100)}%${phaseInfoOf(f).condRate!==phaseInfoOf(f).rate?' (Conditioning '+Math.round(phaseInfoOf(f).condRate*100)+'%)':''}, progress banks.${trainingMultiplierFor(f)>1?' 🎄 <b>2.5x Christmas bonus is ON</b> thru Jan 1.':xmasTrainingActive()?' 🎄 2.5x thru Jan 1 for EVERYBODY.':''}</p>
+   <p class="sub-tight">⭐ Core skills count triple toward OVR. First 3 sessions free.</p>
    ${f.lastTraining?.weightAfter!=null?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b> ${f.lastTraining.weightBefore} → <b>${f.lastTraining.weightAfter} lb</b> · strength ${(f.lastTraining.strengthMod>0?'+':'')+f.lastTraining.strengthMod} · cardio ${(f.lastTraining.cardioMod>0?'+':'')+f.lastTraining.cardioMod} in the cage${f.lastTraining.ovrAfter!=null?' · OVR <b>'+f.lastTraining.ovrBefore+' → '+f.lastTraining.ovrAfter+'</b>':''}.</p>`:f.lastTraining?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b>${f.lastTraining.core?' ⭐ core (triple OVR weight)':''} ${f.lastTraining.gain?'+'+f.lastTraining.gain+' → '+f.lastTraining.value+'/'+attrCapOf(f)+(f.lastTraining.fxpBoost?' (incl. FXP training boost)':'')+(f.lastTraining.mult>1?' · 🎄 2.5x Christmas bonus applied':''):f.lastTraining.progress!=null?'progress banked '+Math.round(f.lastTraining.progress*100)+'% toward +1 ('+esc(f.lastTraining.phase||'')+' gain rate) — next session crosses it':'(progress banked)'}${f.lastTraining.extraSession?' · 🎟️ credit extra session':''}${f.lastTraining.ovrAfter!=null?` · OVR <b>${f.lastTraining.ovrBefore} → ${f.lastTraining.ovrAfter}</b> (raw ${Number(f.lastTraining.ovrRawBefore).toFixed(2)} → ${Number(f.lastTraining.ovrRawAfter).toFixed(2)}${f.lastTraining.ovrNext?', '+f.lastTraining.ovrPct+'% to '+f.lastTraining.ovrNext+' OVR, ~'+f.lastTraining.corePtsToNext+' core pts to go':', maxed'})`:''}.</p>`:''}
    <label>Attribute to train<select name="attribute" required><optgroup label="⚖️ Weight (2 lb a session — strength/cardio per pound)"><option value="__cut">⚖️ Weight Cut −${WEIGHT_LB_PER_SESSION} lb — now ${f.weight} lb · cardio +, strength −</option><option value="__bulk">⚖️ Weight Bulk +${WEIGHT_LB_PER_SESSION} lb — now ${f.weight} lb · strength +, cardio −</option></optgroup>${Object.entries(ATTRS).map(([g,list])=>`<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${f.attrs[a]>=attrCapOf(f)?'disabled':''}>${ovrWeightOf(a,f.style)===3?'⭐ ':''}${esc(a)} — ${f.attrs[a]}/${attrCapOf(f)}${weightModFor(f,a)?' ('+(weightModFor(f,a)>0?'+':'')+weightModFor(f,a)+' weight)':''}${ovrWeightOf(a,f.style)===3?' · core x3 OVR':ovrWeightOf(a,f.style)===1.5?' · support x1.5 OVR':''}${f.attrs[a]>=attrCapOf(f)?' (at '+phaseInfoOf(f).name+' cap)':''}</option>`).join('')}</optgroup>`).join('')}</select></label>
    <button class="btn" ${trainLeft<=0&&!(f.credits>0)?'disabled':''}>${trainLeft>0?'🏋️ Train it (free session)':f.credits>0?'🎟️ Train extra session (1 credit)':'✓ Training done — resets tomorrow'}</button></form>
@@ -10217,7 +10278,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <label>Grappling<select name="grappling">${['Avoid','Opportunistic','Wrestle-heavy'].map(o=>`<option ${f.approach?.grappling===o?'selected':''}>${o}</option>`).join('')}</select></label>
    <label>🎤 Promo stake — Rep on your post-fight mic (set BEFORE the match)<select name="promoStake">${[0,1,2,3,5].map(v=>`<option value="${v}"${promoStakeOf(f)===v?' selected':''}>${v} Rep${v===2?' (default)':''}</option>`).join('')}</select></label>
    <label>🎤 Callout if you win (octagon interview)<input name="promoCallout" maxlength="60" value="${esc(f.promoCallout||'')}" placeholder="e.g. Dylan Woods — you're next"></label>
-   <p class="muted">🎤 Win: you take the mic in the result ceremony and <b>gain your stake in Rep</b>. Lose: no promo, you <b>drop your stake</b>. Draw: nobody moves. Locks with approaches, 2 hours before first bell.</p>
+   <p class="muted">🎤 Win: mic + stake. Lose: no promo, stake gone. Draw: nobody moves.</p>
    <button class="btn small ghost" ${christmasApproachLocked()?'disabled':''}>${christmasApproachLocked()?'🔒 Approaches locked':'Save approach + promo stake (locks 6 PM CT fight night)'}</button></form>
    <form method="post" action="/camp" class="card"><h3>⛺ Camp focus (weekly)</h3>
    <label>Focus<select name="campFocus">${CAMP_FOCI.map(o=>`<option ${f.campFocus===o?'selected':''}>${o}</option>`).join('')}</select></label>
@@ -10507,7 +10568,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   if(p==='/admin'){
    if(!user.isAdmin)return send(res,403,layout('Control Room',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    const active=db.fighters.filter(f=>!f.retired);
-   return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1>
+   return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1><p class="lead">Admin/Founder · Commissioner. Everywhere else, your account plays like every member's.</p>
    <div class="statgrid"><div class="mini"><b>${db.users.length}</b><span>Accounts</span></div><div class="mini"><b>${active.length}</b><span>Active fighters</span></div>
    <div class="mini"><b>${db.gyms.length-1}/8</b><span>Pro gyms</span></div><div class="mini"><b>${db.bouts.length}</b><span>Bouts</span></div>
    <div class="mini"><b>${dbKind()}</b><span>Database</span></div><div class="mini"><b>S${db.settings.season} W${db.settings.week}</b><span>Season/week</span></div></div>
@@ -10554,7 +10615,18 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${substitutionFormHtml()}
    ${db.bracket&&nextBracketMatch(db.bracket)?`<form method="post" action="/admin/bracket-announce-next" class="inline"><button class="btn small ghost">📣 Announce next</button></form><form method="post" action="/admin/bracket-run-next" class="inline"><button class="btn small red">▶ Run ONE fight: ${esc(nextBracketMatch(db.bracket).slot)}</button></form>`:''}
    ${db.bracket?.status==='complete'&&!db.bracket.proTransitionAt?'<form method="post" action="/admin/christmas-pro-transition" class="inline"><button class="btn small red">⬆️ Run Pro transition</button></form>':''}</div>
-   <div class="card"><h3>🏆 Gym Regular Season / Gym Wars Final Four</h3><p class="muted">Wednesday + Saturday points build the regular-season table all 6 months. When it wraps, seed the top 4 into the Gym Wars Final Four playoffs; semis one Saturday, bronze + final next. Prizes $250k Championship Gym / $100k / $50k split 60% treasury / 20% owner / 20% signed.</p><p><a class="btn small" href="/standings">Open standings</a></p>${!db.gymTournament||db.gymTournament.status==='complete'?'<form method="post" action="/admin/gym-tournament-seed" class="inline"><button class="btn small">Seed Final Four</button></form>':'<form method="post" action="/admin/gym-tournament-run-next" class="inline"><button class="btn small red">▶ Run ONE Gym Wars bout</button></form>'}</div>
+   <div class="card"><h3>🏆 Gym Regular Season / Gym Wars Final Four</h3><p class="muted">Wednesday + Saturday points build the regular-season table all 6 months. When it wraps, seed the top 4 into the Gym Wars Final Four playoffs; semis one Saturday, bronze + final next. Prizes $250k Championship Gym / $100k / $50k split 60% treasury / 20% owner / 20% signed.</p><p><a class="btn small" href="/standings">Open standings</a></p>${!db.gymTournament||db.gymTournament.status==='complete'?'<form method="post" action="/admin/gym-tournament-seed" class="inline"><button class="btn small">Seed Final Four</button></form>':'<form method="post" action="/admin/gym-tournament-run-next" class="inline"><button class="btn small red">▶ Run ONE Gym Wars bout</button></form> <form method="post" action="/admin/gym-tournament-reset" class="inline" onsubmit="return confirm(\'Reset Gym Wars Final Four? Recorded bouts and paid prizes stay recorded.\')"><button class="btn small ghost">Reset playoffs</button></form>'}</div>
+   <div class="card"><h3>🛠️ Commissioner tools</h3><p class="muted">Member pages play the same for your account — league tools live here only.</p>
+   <p class="muted"><b>Auction bids (${(db.auction?.bids||[]).length}):</b> ${(db.auction?.bids||[]).map(b=>esc(db.fighters.find(x=>x.id===b.ownerFighterId)?.name||'Owner')+' → '+esc(db.fighters.find(x=>x.id===b.fighterId)?.name||'Fighter')+' '+money(b.amount)+' ('+esc(b.status)+')').join(' · ')||'none'}</p>
+   <form method="post" action="/free-agency/offer" class="form"><h3>Free-agency offer (for a gym)</h3>
+   <label>Gym<select name="gymId">${db.gyms.filter(g=>!g.local).map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>
+   <label>Fighter<select name="fighterId">${active.filter(f=>f.freeAgent||!hasActiveContract(f)).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}${f.pro?' · PRO':''}</option>`).join('')}</select></label>
+   <p class="muted">Terms fixed: ${PRO_CONTRACT_FIGHTS} fights · ${PRO_GYM_CUT}% gym cut.</p>
+   <label>Signing bonus $<input name="signing" type="number" value="0" min="0"></label>
+   <button class="btn small">Send offer</button></form>
+   ${db.auction?.status==='open'&&db.auction?.bidsPaused?'<form method="post" action="/auction/resume" class="inline" onsubmit="return confirm(\'Reset ALL bids, refund escrow, and resume auction for a fresh 12 hours?\')"><button class="btn small">▶️ Reset bids + resume auction</button></form>':''}
+   ${db.auction?.status==='open'&&!db.auction?.bidsPaused?'<form method="post" action="/auction/pause" class="inline" onsubmit="return confirm(\'Pause auction bids? Resume resets all bids and refunds escrow.\')"><button class="btn small ghost">⏸️ Pause auction bids</button></form>':''}
+   ${db.auction?.status==='open'?'<form method="post" action="/auction/close" class="inline" onsubmit="return confirm(\'Close the silent auction early and reveal results?\')"><button class="btn small red">🔨 Close auction early</button></form>':''}</div>
    ${betaTestCardHtml()}
    ${revise1010CardHtml()}
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
@@ -10730,7 +10802,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       pruneCardEngagement(cardObj?.cardInstanceId);resetCardEngagement(manual,kind);
       if(day==='wednesday')db.wednesdayCard=manual;else db.card=manual;
       const lines=built.bouts.map(bt=>bt.slot+': '+bt.aName+' vs '+bt.bName).join(' · ');
-      wire(`✏️ ${dayName.toUpperCase()} HAND-SET — Season ${info.season} Week ${info.week}: ${lines}. Regional undercard first, Pro meat last, main event last. 💰 Dylan Woods vs Tee Bonez protected — no fight before Season 1 Week 6. Not submitted yet — Submit is the final approve.`);
+      wire(`✏️ ${dayName.toUpperCase()} HAND-SET — Season ${info.season} Week ${info.week}: ${lines}. Regional undercard first, Pro meat last, main event last. Not submitted yet — Submit is the final approve.`);
       audit(user.email,day+' card manual edit ('+built.bouts.length+' bouts)');}
     if(p==='/admin/card-build'){ensureRealCallouts();ensureMidweekCalloutCard();
       const info=leagueScheduleInfo();
@@ -10777,7 +10849,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
            ||(c.fromId===b.fighter.id&&c.toId===a.fighter.id))?100000:0)
          +(protectedMoneyMatchBlocked(a.fighter,b.fighter,info.overall)?100000:0);
         for(const[x,y]of bestPairings(seeded,pairCost)){
-         if(protectedMoneyMatchBlocked(x.fighter,y.fighter,info.overall))
+         if(protectedMoneyMatchBlocked(x.fighter,y.fighter,info.overall)
+          ||pairIsRematchExcluding(x.fighter.id,y.fighter.id,cardObj))
           leftovers.push(x.fighter,y.fighter);
          else pairs.push([x.fighter,y.fighter]);}}
        return{pairs,leftovers};};
@@ -10791,6 +10864,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        if(!A||!B||A.retired||B.retired||A.auctionPool||B.auctionPool)continue;
        if(!sameDivision(A,B)||!!A.pro!==!!B.pro)continue;
        if(protectedMoneyMatchBlocked(A,B,info.overall))continue;
+       if(pairIsRematch(A.id,B.id)&&(c.stake||0)*2<REMATCH_MIN_TOTAL_REP)continue; /* rematch under 50 total never seeds */
        if(booked.has(A.id)||booked.has(B.id))continue;
        calloutPairs.push(boutFromPair(A,B,A.pro?'pro':'regional','callout',
         {callout:true,calloutId:c.id,repOnLine:(c.stake||0)*2}));}
@@ -10875,7 +10949,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       pruneCardEngagement(cardObj?.cardInstanceId);resetCardEngagement(built,kind);
       if(day==='wednesday')db.wednesdayCard=built;else db.card=built;
       const lonelyCount=pairs.filter(pr=>pr.proRegional).length;
-      wire(`🥊 ${dayName} card built — Season ${info.season} Week ${info.week} (${info.type}): ${regPairs.length} Regional undercard bout${regPairs.length===1?'':'s'} + ${proPairs.length} Pro bout${proPairs.length===1?'':'s'} (${day==='wednesday'?'Draftee focus, $5k/$5k, contract fight':'Owner focus, $10k/$10k'})${calloutPairs.length?`, ${calloutPairs.length} presser callout${calloutPairs.length===1?'':'s'} seeded first`:''}${lonelyCount?`, ${lonelyCount} lonely Pro vs same-division Regional (stated purse, rank builds)`:''}. NO catchweight — same gender/division only.${unmatchedLonely.length?' Lowest-ranked Pro with no same-division Regional available: '+unmatchedLonely.map(f=>f.name+' ('+f.division+')').join(' · ')+' — guaranteed presser Rep/Fans statement instead.':''} One official card bout per fighter this week. Submit to schedule the auto-run — then the presser opens for the next card.`);
+      wire(`🥊 ${dayName} card built — Season ${info.season} Week ${info.week}. Submit to schedule it.`);
       audit(user.email,day+' card build');}
     if(p==='/admin/card-submit'){
       if(cardProtectedBout(cardObj))
@@ -10900,7 +10974,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       cardObj.season=info.season;cardObj.week=info.week;cardObj.overallWeek=info.overall;
       const lines=cardObj.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),bb=db.fighters.find(f=>f.id===bt.bId);
        return bt.slot+': '+(a?.name||bt.aName||'TBA')+' vs '+(bb?.name||bt.bName||'TBA')+(bt.proRegional?' (lonely Pro vs Regional, '+esc(a?.division||'')+')':'');}).join(' · ');
-      wire(`🗓️ ${dayName.toUpperCase()} SUBMITTED + SCHEDULED — Season ${info.season} Week ${info.week} (${info.type}). ${lines}. Approaches lock ${fmtCT(startsAt-2*3600e3)}, first bell ${fmtCT(startsAt)}. ${cardFocusText(day)} Auto-run fight by fight, 2 minutes between fights. Final approve done.`);
+      wire(`🗓️ ${dayName.toUpperCase()} SUBMITTED + SCHEDULED — Season ${info.season} Week ${info.week} (${info.type}). ${lines}. Approaches lock ${fmtCT(startsAt-2*3600e3)}, first bell ${fmtCT(startsAt)}. ${cardFocusText(day)} Fight by fight.`);
       const f0=db.fighters.find(f=>f.id===cardObj.bouts[0]?.aId);
       if(f0)discordEvent('major_fight',f0,`🗓️ ${dayName} Season ${info.season} Week ${info.week} scheduled — first bell ${fmtCT(startsAt)}. ${lines}`.slice(0,280),[]);
       audit(user.email,day+' card submit+schedule '+new Date(startsAt).toISOString());}
@@ -11005,6 +11079,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
