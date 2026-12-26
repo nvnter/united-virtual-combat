@@ -3243,6 +3243,74 @@ function maybeAddMasonDevonSaturdayLonelyPros(){
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='mason-devon-lonely-pros';}
  audit('system','Mason/Devon Saturday lonely-Pro bouts added: '+lines+' (schedule preserved)');
  saveDB();return true;}
+
+/* URGENT restore (Jay, Dec 26): Saturday Beef is the submitted
+   card TONIGHT — 9 bouts, bets/hype/viewers/schedule stay as-is
+   until it completes. Wednesday is prescheduled only and must
+   never replace or bury it. If Saturday is missing/incomplete
+   before the bell (no results), rebuild the exact submitted 9
+   and reattach its engagement bucket; if it is intact, touch
+   nothing except a missing schedule. Idempotent. */
+const SATURDAY_WEEK1_EXPECTED=[
+ ['Hank Keller','Rudy Pence'],['Chad "MFM" McBeth','Milo Tran'],
+ ['Mason Jaxon','Marcus Vale'],['Devon','Deshawn Cole'],
+ ['Steve Schaefer','Donovan James'],['Alex Coggins','David Pearcy'],
+ ['James Carpenter','Jay Spacely'],['Dylan Woods','Bobby Bangers'],
+ ['Tee Bonez','Spider Webb']];
+function maybeRestoreSaturdayCardWeek1(){
+ if(leagueScheduleInfo().overall>1)return false;
+ const prev=db.card||{};
+ if(prev.status==='complete'||(prev.bouts||[]).some(bt=>bt.result))return false;
+ const have=(prev.bouts||[]).map(bt=>[bt.aName,bt.bName]);
+ const intact=have.length===9&&SATURDAY_WEEK1_EXPECTED.every((e,i)=>have[i]&&have[i][0]===e[0]&&have[i][1]===e[1]);
+ if(intact){
+  let fixed=false;
+  if(!prev.scheduledAt){prev.scheduledAt=new Date(saturdayBellAt(1)).toISOString();fixed=true;}
+  if(prev.status!=='scheduled'&&prev.status!=='live'){prev.status='scheduled';fixed=true;}
+  if(prev.autoRun!==true){prev.autoRun=true;fixed=true;}
+  if(!prev.nextFightAt){prev.nextFightAt=prev.scheduledAt;fixed=true;}
+  ensureCardInstance(prev,'saturday');
+  if(fixed)saveDB();
+  return fixed;}
+ const byName=n=>db.fighters.find(f=>!f.retired&&f.name===n);
+ const mc=byName('Chad "MFM" McBeth'),ma=byName('Mason Jaxon'),dv=byName('Devon');
+ if(!mc||!ma||!dv)return false;
+ const rows=[['w:0','w:1'],['f:'+mc.id,'w:2'],['f:'+ma.id,'w:7'],['f:'+dv.id,'w:3'],
+  ...revisedSaturdayRows().slice(1)];
+ const built=buildManualBouts(rows,'saturday',1);
+ if(built.error){console.error('saturday restore',built.error);return false;}
+ built.bouts.forEach((bt,i)=>{
+  if(i===1)bt.slot='Catch-Up Bout — Lonely Pro vs Regional';
+  if(i===2||i===3)bt.slot='Lonely Pro vs Regional';});
+ /* Reattach engagement: keep prev instance/viewership if present;
+    else find the orphan prediction bucket matching Saturday pairs. */
+ let inst=prev.cardInstanceId||null;
+ if(!inst){
+  const pairKeys=new Set(built.bouts.filter(bt=>bt.aId&&bt.bId)
+   .flatMap(bt=>['f:'+bt.aId+'v'+bt.bId,'f:'+bt.bId+'v'+bt.aId]));
+  const others=new Set([db.wednesdayCard?.cardInstanceId,db.midweekCard?.cardInstanceId].filter(Boolean));
+  const score={};
+  for(const k of Object.keys(db.predictions||{})){
+   const m=k.match(/^c:([^:]+):(f:\d+v\d+)$/);
+   if(m&&pairKeys.has(m[2])&&!others.has(m[1]))
+    score[m[1]]=(score[m[1]]||0)+Object.keys(db.predictions[k]||{}).length;}
+  inst=Object.entries(score).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;}
+ const bell=prev.scheduledAt||new Date(saturdayBellAt(1)).toISOString();
+ db.card={...prev,status:'scheduled',kind:'saturday',day:'saturday',season:1,week:1,
+  overallWeek:1,bouts:built.bouts,manual:true,manualRevised:true,noCatchweight:true,
+  autoRun:true,scheduledAt:bell,nextFightAt:prev.nextFightAt||bell,
+  announceAt:prev.announceAt||new Date(Date.parse(bell)-5*60000).toISOString(),
+  submittedAt:prev.submittedAt||new Date().toISOString(),
+  submittedBy:prev.submittedBy||'Jay (submitted card restored Dec 26)',
+  restoredAt:new Date().toISOString()};
+ if(inst){db.card.cardInstanceId=inst;db.card.viewerCardKey=prev.viewerCardKey||inst;}
+ ensureCardInstance(db.card,'saturday');
+ wire('🔥 SATURDAY BEEF IS BACK ON TOP — tonight\'s submitted 9-bout card, approaches lock 6:00 PM CT, first bell 8:00 PM CT, fight by fight. Bets, hype and viewers stay exactly as they were until the card completes. Wednesday Grind is prescheduled below it — it does not replace tonight. /card');
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='saturday-card-restored';}
+ audit('system','Saturday Week 1 card restored: 9 bouts, engagement instance '+(inst||'new')+', schedule '+bell);
+ saveDB();return true;}
+
 /* Wednesday Grind BOOKED (Jay, Dec 26): Season 1 Week 1 Wed
    Dec 30, lock 6 PM CT, bell 8 PM CT, submitted + scheduled.
    Current callouts first: the three ACCEPTED presser callouts
@@ -4064,7 +4132,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-card-placement-labels-owner-signed-independent';
+const SITE_VERSION='2026-12-26-saturday-card-restored-first';
 const MANUAL_UPDATED='December 26, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -9236,6 +9304,7 @@ const server=http.createServer(async(req,res)=>{
   }
 
   if(p==='/card'){
+   try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore card',e.message);}
    const card=db.card||{status:'forming',bouts:[]};db.card=card;ensureCardInstance(card,'saturday');
    const vk=viewerKeyFor(req,user);
    /* Viewers count toward the specific card they are watching:
@@ -9264,12 +9333,13 @@ const server=http.createServer(async(req,res)=>{
      return (card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,
       nextAt:card.nextFightAt,admin:!!user?.isAdmin,announceAction:'/admin/card-announce-next',
       runAction:'/admin/card-run-next',runLabel:nx?.slot,doneText:'Card complete. Every replay is above.'}):'';})()}
+   <h2 class="card-headline">🔥 Saturday Beef — TONIGHT, submitted</h2><p class="sub-tight">Owners, signed fighters and independents settle it. $10k show / $10k win.</p>${cardHtml}${gymHtml}
    ${(()=>{const wc=db.wednesdayCard;if(!wc||!(wc.bouts||[]).length)return `<div class="card"><h3>⚙️ WEDNESDAY GRIND — draftees eat</h3><p class="muted">Next bell <b>${fmtCT(nextWednesdayCardBell())}</b> · Regional undercard, then Draftee vs Draftee · $5k/$5k · burns a contract fight.</p></div>`;
-     return `<div class="card"><h3>⚙️ WEDNESDAY GRIND — draftees eat</h3><p class="muted">Season ${wc.season||leagueScheduleInfo().season} Week ${wc.week||leagueScheduleInfo().week} · ${esc(wc.status)}${wc.scheduledAt?' · bell '+esc(fmtCT(Date.parse(wc.scheduledAt))):''} · $5k/$5k · burns a contract fight.</p>`
+     return `<details class="card"><summary><b>⚙️ WEDNESDAY GRIND — prescheduled Wed Dec 30 (tap to preview)</b></summary><p class="muted">Prescheduled only — tonight's Saturday card above stays as-is until it completes. Season ${wc.season||leagueScheduleInfo().season} Week ${wc.week||leagueScheduleInfo().week} · ${esc(wc.status)}${wc.scheduledAt?' · bell '+esc(fmtCT(Date.parse(wc.scheduledAt))):''} · $5k/$5k · burns a contract fight.</p>`
      +wc.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId)||(bt.bWalkon!=null?{id:9000+bt.bWalkon,name:bt.bName,walkon:true}:null);if(a&&b&&!b.walkon)annotateBoutDivision(bt,a,b);return `<div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${bt.result?`<span class="muted">${esc(bt.result)}</span>${bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}">▶ Watch replay</a>`:''}`:'<span class="muted">upcoming</span>'+predictHtml(a,b,user,'/card',wc)}</div>`;}).join('')
      +hypeHtml(scopedReactKey(wc),Object.values(wc.viewership?.unique||{}).filter(t=>Date.now()-t<120000).length,wc)
-     +reactHtml(scopedReactKey(wc),user,'/card')+'</div>';})()}
-   <h2 class="card-headline">🔥 Saturday Beef</h2><p class="sub-tight">Owners, signed fighters and independents settle it. $10k show / $10k win.</p>${cardHtml}${gymHtml}<div class="card"><h3>🗄️ Past cards &amp; results</h3><p class="muted">Finished cards live in the Archive. This tab is the next card only.</p><p><a class="btn" href="/archive">Open Archive</a> <a class="btn ghost" href="/archive?view=results">All Results</a></p></div></div>`));
+     +reactHtml(scopedReactKey(wc),user,'/card')+'</details>';})()}
+<div class="card"><h3>🗄️ Past cards &amp; results</h3><p class="muted">Finished cards live in the Archive. This tab is the next card only.</p><p><a class="btn" href="/archive">Open Archive</a> <a class="btn ghost" href="/archive?view=results">All Results</a></p></div></div>`));
   }
 
   if(p==='/callouts'&&req.method==='GET'){
@@ -10935,6 +11005,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
