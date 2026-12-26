@@ -5076,7 +5076,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-coach-roster-status';
+const SITE_VERSION='2026-12-26-mason-front-desk';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7221,6 +7221,72 @@ function upcomingCardPayload(){
   details:override.details||'Card forming — Admin/Founder builds it from rankings and callouts.'},
   matches:[],nextOrder:null,bye:null,at:new Date().toISOString()};}
 
+/* ---------- Mason front desk payload (Discord, Dec 26) ----------
+   One verified read for the Discord front desk: fighters, rankings,
+   titles, gyms, recent results, schedule, history counts. Mason
+   never invents a record — if this payload is down he says so and
+   hands over the official page instead. Read-only; no writes. */
+const SITE_URL='https://united-virtual-combat.onrender.com';
+function frontdeskPayload(){
+ const fighters=db.fighters.filter(f=>!f.retired).map(f=>({...poolEntry(f),
+  pro:!!f.pro,rank:divisionRank(f),elo:f.elo||1000,rep:f.reputation||0,
+  fans:f.fans||0,url:SITE_URL+'/fighter/'+f.id}));
+ const byId=id=>fighters.find(f=>f.id===id)||null;
+ const rankList=(division,pro)=>db.fighters
+  .filter(f=>!f.retired&&f.division===division&&!!f.pro===pro).sort(eloSort)
+  .map((f,i)=>({rank:i+1,id:f.id,name:f.name,ovr:f.ovr,elo:f.elo||1000,
+   record:pro?proRecordOf(f):amateurRecordOf(f),style:f.style,gym:gymOf(f).name,
+   url:SITE_URL+'/fighter/'+f.id}));
+ const rankings=DIVISIONS.map(division=>({division,
+  pro:rankList(division,true),amateur:rankList(division,false)}));
+ const titles=DIVISIONS.map(division=>{
+  const list=proDivisionList(division);const top=list[0]||null;
+  const contender=top?titleContender(list,top):null;
+  const brief=f=>f?{id:f.id,name:f.name,ovr:f.ovr,elo:f.elo||1000,
+   proRecord:proRecordOf(f),url:SITE_URL+'/fighter/'+f.id}:null;
+  return{division,champion:null,vacant:true,top:brief(top),
+   contender:brief(contender),path:list.slice(0,TITLE_PATH_SIZE).map(brief)};});
+ const gyms=db.gyms.map(g=>{
+  const members=g.local?[]:gymMembersOf(g);
+  const owner=g.local?null:db.fighters.find(f=>f.id===g.ownerFighterId&&!f.retired)||null;
+  const signed=members.filter(f=>!owner||f.id!==owner.id);
+  return{id:g.id,name:g.name,logo:g.logo||'🏟️',local:!!g.local,
+   specialty:g.local?null:(g.specialty||null),
+   owner:owner?owner.name:null,signed:signed.map(f=>f.name),
+   roster:members.map(f=>f.name),
+   spotsOpen:g.local?null:Math.max(0,2-members.length),
+   sponsor:g.sponsor||null,url:SITE_URL+'/gyms'};});
+ const seen=new Set();const results=[];
+ for(const b of [...(db.bouts||[])].sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))){
+  const key=b.fightKey||('id-'+b.id);if(seen.has(key))continue;seen.add(key);
+  results.push({id:b.id,at:b.at||null,summary:b.summary||null,
+   fighter:b.fighterName||null,opponent:b.opponentName||null,
+   method:b.method||null,division:b.division||null,
+   kind:b.kind||b.level||null,url:SITE_URL+'/replay/'+b.id});
+  if(results.length>=10)break;}
+ const info=leagueScheduleInfo();
+ const cardBrief=(card,kind,label,bellAt)=>({kind,label,
+  status:card?.status||'forming',bouts:(card?.bouts||[]).length,
+  bellAt:new Date(bellAt).toISOString(),
+  lockAt:new Date(bellAt-2*3600e3).toISOString(),url:SITE_URL+'/card'});
+ return{ok:true,at:new Date().toISOString(),site:SITE_URL,
+  links:{home:SITE_URL+'/',card:SITE_URL+'/card',rankings:SITE_URL+'/rankings',
+   titles:SITE_URL+'/titles',gyms:SITE_URL+'/gyms',manual:SITE_URL+'/manual',
+   faq:SITE_URL+'/faq',join:SITE_URL+'/auth/discord',
+   createFighter:SITE_URL+'/create-fighter',archive:SITE_URL+'/archive',
+   schedule:SITE_URL+'/schedule',standings:SITE_URL+'/standings',
+   showdown:SITE_URL+'/showdown',dashboard:SITE_URL+'/dashboard',
+   league:SITE_URL+'/league'},
+  counts:fighterCounts(),fighters,rankings,titles,gyms,results,
+  schedule:{label:info.label,season:info.season,week:info.week,
+   phase:info.phase,type:info.type,
+   saturday:cardBrief(db.card,'saturday','Saturday Beef',nextSaturdayBell()),
+   wednesday:cardBrief(db.wednesdayCard,'wednesday','Wednesday Grind',nextWednesdayCardBell()),
+   showdown:'Showdown live draft daily 11:30 AM and 6:00 PM CT in Discord'},
+  history:{bouts:seen.size,cardsArchived:(db.cardArchive||[]).length,
+   founding:db.fighters.filter(f=>f.founding).length,
+   pastChampions:[],url:SITE_URL+'/archive'}};
+}
 function bracketPreview(){
  const plan=bracketPlan();
  const mk=(slot,round,a,b,heat,cardLabel)=>({slot,round,cardLabel:cardLabel||null,
@@ -12317,6 +12383,8 @@ const server=http.createServer(async(req,res)=>{
      return json(res,200,{poolMode:'active-fighters-only',fighters:db.fighters.filter(f=>!f.retired).map(poolEntry).filter(f=>f.status==='active'),at:new Date().toISOString()});
    if(p==='/api/bot/card'&&req.method==='GET')
      return json(res,200,upcomingCardPayload());
+   if(p==='/api/bot/frontdesk'&&req.method==='GET')
+     return json(res,200,frontdeskPayload());
    if(p==='/api/bot/roles'&&req.method==='GET'){
      /* Light 5-minute reverify: canonical payload + hash/ETag. Bot
         sends If-None-Match; unchanged desired state = 304, bot
@@ -12905,7 +12973,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet.</p>
    <p><b>Look:</b> plain color names and swatches, no hex codes. 3D Fighter Studio preview: 7 skin tones, 18 hair styles, 6 facial-hair options, up to 4 pixel tattoos at once (chest, back, arms, forearms, shoulders, neck), 16 kit schemes, 15 glove colors. Drag to rotate; save to keep it. Tattoos sit on the body at their chosen placement on the card, in Studio and in 3D. Your fighter card shows both renders side by side — 2D pixel and 3D fighter, same saved look.</p>
-   <p><b>Replay:</b> Action V8 is official viewing. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay.</p>`)}
+   <p><b>Replay:</b> Action V8 is official viewing. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
    <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
