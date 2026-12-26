@@ -5382,7 +5382,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-movement-beta';
+const SITE_VERSION='2026-12-26-full-octagon-movement-beta';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8111,7 +8111,7 @@ function runBetaTest(aToken,bToken,actor,opts={}){
 function betaTestCardHtml(){
  const list=db.betaTests||[];
  return `<div class="card gold"><h3>${BETA_TEST_LABEL} — fight preview</h3>
- <p class="muted"><b>Future visual builds live here for Jay's approval</b> — V8 is already the official replay everywhere else. Preview the full broadcast fight experience before tomorrow rolls. <b>Movement beta (unpublished):</b> fighters sidestep, circle out, back up and feint in both the 3D beta and the Action beta V8 — public V8 unchanged until Jay approves. Pick any two fighters or Regional walk-ons and sim it here. <b>Private:</b> never shared public, no League Wire, no Discord post — only you can open these replays. <b>Quarantined:</b> records, Elo, purse, Rep, Fans, FXP and energy do not move; the sim runs on clones at full energy.</p>
+ <p class="muted"><b>Future visual builds live here for Jay's approval</b> — V8 is already the official replay everywhere else. Preview the full broadcast fight experience before tomorrow rolls. <b>Full-octagon movement beta (unpublished):</b> fighters travel the whole cage — pressure walks them to the fence, they circle along it, escape back to center, sidestep, back up and feint — in both the 3D beta and the Action beta V8 — public V8 unchanged until Jay approves. Pick any two fighters or Regional walk-ons and sim it here. <b>Private:</b> never shared public, no League Wire, no Discord post — only you can open these replays. <b>Quarantined:</b> records, Elo, purse, Rep, Fans, FXP and energy do not move; the sim runs on clones at full energy.</p>
  <form method="post" action="/admin/beta-test" class="form">
  <label>Fighter A<select name="a">${betaPickOptions()}</select></label>
  <label>Fighter B<select name="b">${betaPickOptions()}</select></label>
@@ -8228,7 +8228,7 @@ function threeDBetaPage(user,t){
  <p class="eyebrow">🧊 PROJECT UVC 3D EVOLUTION · MILESTONE 1–5 PROTOTYPE</p>
  <h1>${aName} vs ${bName}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — 3D preview · Jay only · never shared public until Jay approves · V8 stays official</b></p>
- <p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in 3D.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Movement beta:</b> sidesteps, circle-outs, backing up and feints — unpublished until Jay approves.</p>
+ <p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in 3D.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — unpublished until Jay approves.</p>
  <div style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
   <canvas id="uvc3d" style="width:100%;aspect-ratio:16/10;display:block;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters"></canvas>
   <canvas id="uvc3dSoft" hidden style="width:100%;aspect-ratio:16/10;display:none;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters (software renderer)"></canvas>
@@ -9327,11 +9327,19 @@ function threeDBetaPage(user,t){
    elbow:[[-0.5,0.3,0.4],[-0.5,0.3,-0.4]],
    wrist:[[-0.2,0.18,0.5],[-0.2,0.18,-0.5]],
    lean:-0.4,footDir:[[1,0,0],[1,0,0]],lead:0,rear:1,hipY:0.18,shoY:0.24};}
- function buildReferee(time,close){
+ function buildReferee(time,close,mid){
   var look={skin:'#d9a37e',hairStyle:'buzz',hairColor:'#22222c',
    kit:'#15151f',gloves:'#15151f',tattoo:'none',build:'Athletic',height:70};
   var pose=basePose(0,time,0,{});
-  pose.x=close?0.9:2.6;pose.z=close?1.1:2.4;pose.yaw=Math.PI*0.78;
+  if(mid){ /* circles at a respectful distance from wherever
+     the fight actually is, always facing the pair */
+   var off=close?1.5:2.5;
+   pose.x=mid[0]+off*0.62;pose.z=mid[1]+off*0.78;
+   var rr=Math.hypot(pose.x,pose.z);
+   if(rr>3.55){pose.x*=3.55/rr;pose.z*=3.55/rr;}
+   pose.yaw=Math.atan2(-(mid[1]-pose.z),mid[0]-pose.x);}
+  else{pose.x=close?0.9:2.6;pose.z=close?1.1:2.4;
+   pose.yaw=Math.PI*0.78;}
   pose.wrist=[[0.3,1.25,0.16],[0.3,1.25,-0.16]];
   buildFighter(look,pose);}
  /* ---------- GLB fighter (Jay Dec 26: uploaded model) ----------
@@ -9757,6 +9765,83 @@ function threeDBetaPage(user,t){
     records never see it. 3D is Control Room only, so nothing here
     can reach members until Jay approves promotion. Same rules as
     the V8 beta movement so both previews read the same fight. */
+ /* ---------- full-octagon movement (Jay Dec 26, UNPUBLISHED) ----------
+    Not rock-em sock-em: the pair owns a position inside the cage
+    and travels it. A deterministic track (pair center + facing
+    axis) is derived from the exchanges the sim already called:
+    pressure walks the defender to the fence, defense circles
+    along it, escapes fight back to center, takedowns drive
+    through, ground stays where it landed, rounds reset to the
+    middle. Every exchange drifts/rotates a little, so nobody
+    ever stands on one spot trading. Visual only — engine,
+    judging and records never see it. 3D is Control Room only. */
+ function cageHash(i){var x=Math.sin(i*127.1+311.7)*43758.5453;
+  return x-Math.floor(x);}
+ var CAGE_TRACK=(function(){
+  var out=[],cx=0,cz=0,ang=0.35;
+  var foot=((PROFS[0].lateral||1)+(PROFS[1].lateral||1))/2;
+  for(var i=0;i<events.length;i++){
+   var ev=events[i]||{},kind=ev.kind||'',state=ev.state||'distance';
+   var u=[Math.cos(ang),Math.sin(ang)],v=[-u[1],u[0]];
+   var sgn=ev.side===1?-1:1; /* actor push direction along axis */
+   var h=cageHash(i+1),h2=cageHash(i+101);
+   var turn=(h<0.5?-1:1)*(0.10+0.22*h2)*foot; /* baseline circling */
+   var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+   if(kind==='round'||kind==='reset'||state==='corner'){
+    cx*=0.12;cz*=0.12;ang+=turn*2.4;} /* back to the middle */
+   else if(ground){
+    ang+=(state==='scramble'?turn*1.6:turn*0.25);
+    cx+=v[0]*0.05*(h-0.5);cz+=v[1]*0.05*(h-0.5);} /* stays put */
+   else if(kind==='pressure'){
+    cx+=u[0]*sgn*0.85;cz+=u[1]*sgn*0.85;ang+=turn*0.7;}
+   else if(kind==='defense'){
+    ang+=turn*2.6;cx+=v[0]*(h<0.5?-1:1)*0.34*foot;
+    cz+=v[1]*(h<0.5?-1:1)*0.34*foot;cx*=0.86;cz*=0.86;}
+   else if(kind==='escape'){
+    cx*=0.42;cz*=0.42;ang+=turn*3.0;}
+   else if(kind==='takedown'){
+    cx+=u[0]*sgn*0.72;cz+=u[1]*sgn*0.72;ang+=turn*0.5;}
+   else if(state==='clinch'||state==='cage'){
+    cx+=u[0]*sgn*0.55;cz+=u[1]*sgn*0.55;ang+=turn*0.8;}
+   else if(kind==='knockdown'||kind==='wobble'){
+    cx+=u[0]*sgn*0.5;cz+=u[1]*sgn*0.5;ang+=turn;}
+   else if(kind==='strike'||kind==='power'||kind==='counter'){
+    cx+=u[0]*sgn*0.34;cz+=u[1]*sgn*0.34;
+    cx+=v[0]*(h-0.5)*0.3*foot;cz+=v[1]*(h-0.5)*0.3*foot;
+    ang+=turn*1.3;}
+   else{ /* control/foul/idle beats: keep circling, never frozen */
+    ang+=turn*1.8;cx+=v[0]*(h-0.5)*0.36*foot;
+    cz+=v[1]*(h-0.5)*0.36*foot;}
+   /* fence: center stops so the back fighter meets the chain-link,
+      then pressure slides the pair ALONG the fence instead */
+   var maxR=(state==='clinch'||state==='cage')?3.0:ground?2.9:2.35;
+   var r=Math.hypot(cx,cz);
+   if(r>maxR){cx*=maxR/r;cz*=maxR/r;
+    if(kind==='pressure'||state==='cage')ang+=turn*2.2;}
+   out.push({cx:cx,cz:cz,ang:ang});}
+  return out;})();
+ function cageTrackAt(idx,prog){
+  if(idx<0||!CAGE_TRACK.length)return{cx:0,cz:0,ang:0.35};
+  var cur=CAGE_TRACK[Math.min(idx,CAGE_TRACK.length-1)];
+  var prev=idx>0?CAGE_TRACK[idx-1]:{cx:0,cz:0,ang:0.35};
+  var t=smooth01(clamp(prog,0,1));
+  var da=cur.ang-prev.ang;
+  while(da>Math.PI)da-=Math.PI*2;
+  while(da<-Math.PI)da+=Math.PI*2;
+  return{cx:lerp(prev.cx,cur.cx,t),cz:lerp(prev.cz,cur.cz,t),
+   ang:prev.ang+da*t};}
+ function cageZone(idx){
+  if(idx<0||!CAGE_TRACK[idx])return'';
+  var t=CAGE_TRACK[idx],r=Math.hypot(t.cx,t.cz);
+  return r>2.05?'FENCE':r>0.95?'OPEN MAT':'CENTER';}
+ function applyCage(pose,idx,prog){
+  if(idx<0)return pose; /* faceoff stays center */
+  var tr=cageTrackAt(idx,prog);
+  var ux=Math.cos(tr.ang),uz=Math.sin(tr.ang);
+  var wx=tr.cx+ux*pose.x-uz*pose.z;
+  var wz=tr.cz+uz*pose.x+ux*pose.z;
+  pose.x=wx;pose.z=wz;pose.yaw-=tr.ang;
+  return pose;}
  function movementFor(ev,idx,side){
   if(!ev)return null;
   var state=ev.state||'distance';
@@ -9849,11 +9934,11 @@ function threeDBetaPage(user,t){
   var isActor=map.side===side,isReact=map.side!==null&&map.side!==side;
   var action=isActor?map.act:isReact?map.react:'idle';
   if(action==='down'||(ev&&ev.kind==='finish'&&isReact))
-   return downPose(side,prog);
+   return applyCage(downPose(side,prog),evIdx,prog);
   if(ground){
    var topSide=map.side!==null?map.side:0;
    var gAct=action==='sub'?'sub':ev&&ev.kind==='escape'?'escape':'groundstrike';
-   return groundPose(side,side===topSide,gAct,prog,time,P);}
+   return applyCage(groundPose(side,side===topSide,gAct,prog,time,P),evIdx,prog);}
   var p=basePose(side,time,gap,{crouch:action==='takedown'?0.1:0,
    prof:P,fatigue:fatigueOf(side,ev,evIdx),
    advance:P.pressure*(state==='distance'?1:0.4),
@@ -9867,7 +9952,7 @@ function threeDBetaPage(user,t){
   else if(action!=='idle'&&action!=='sub')
    p=applyAction(p,action,prog,side,P,reactScale);
   p=applyMovement(p,movementFor(ev,evIdx,side),prog,side,P,evIdx);
-  return p;}
+  return applyCage(p,evIdx,prog);}
  function blendPose3(a,b,t){
   if(!a||t>=1)return b;
   t=smooth01(t);
@@ -9902,6 +9987,7 @@ function threeDBetaPage(user,t){
   var mvTags=[];
   [0,1].forEach(function(sd){var mv=movementFor(ev,idx,sd);
    if(mv)mvTags.push(DATA.names[sd]+': '+movementLabel(mv));});
+  var zone=cageZone(idx);if(zone)mvTags.push('📍 '+zone);
   caption.textContent=(ev.text||'')+
    (mvTags.length?'  ['+mvTags.join(' · ')+']':'');
   clockEl.textContent='R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase()+
@@ -10090,7 +10176,7 @@ function threeDBetaPage(user,t){
    gl.uniform1i(U.tex,0);}
   gl.drawArrays(mode===1?gl.LINES:gl.TRIANGLES,0,arr.length/12);}
  var frameFailed=false,hitstopUntil=0,hitstopFor=-1,framesDrawn=0,lastDrawTs=0;
- var camYawS=null,camPitchS=null,camDistS=null;
+ var camYawS=null,camPitchS=null,camDistS=null,camTargetS=null;
  function frame(ts){
   requestAnimationFrame(frame);
   if(isMobile&&ts-lastDrawTs<32)return; /* 30fps cap: phone CPU */
@@ -10145,7 +10231,8 @@ function threeDBetaPage(user,t){
   if(useGLB){buildGLBFighter(0,poses[0]);buildGLBFighter(1,poses[1]);}
   else{buildFighter(DATA.looks[0],poses[0],0);
    buildFighter(DATA.looks[1],poses[1],1);}
-  buildReferee(time,ev&&ev.kind==='finish');
+  buildReferee(time,ev&&ev.kind==='finish',
+   [(poses[0].x+poses[1].x)/2,(poses[0].z+poses[1].z)/2]);
   if(impact>0.04&&!reduced){
    var ip=[(poses[0].x+poses[1].x)/2,1.72,(poses[0].z+poses[1].z)/2];
    var big=ev.kind==='knockdown'||ev.kind==='finish'||ev.kind==='power';
@@ -10194,12 +10281,25 @@ function threeDBetaPage(user,t){
   while(dyaw<-Math.PI)dyaw+=Math.PI*2;
   var wantPitch=ground&&camMode==='broadcast'?Math.max(pitch,0.52):pitch;
   camYawS+=dyaw*k;camPitchS+=(wantPitch-camPitchS)*k;
-  camDistS+=((dist-push)-camDistS)*(1-Math.exp(-dt*9));
-  var shake=reduced?0:impact*impact*0.035;
-  var target=[Math.sin(time*47)*shake,(ground?0.55:1.0)+Math.cos(time*53)*shake*0.7,0];
-  var eye=[Math.sin(camYawS)*Math.cos(camPitchS)*camDistS,
-           Math.sin(camPitchS)*camDistS+0.6,
-           Math.cos(camYawS)*Math.cos(camPitchS)*camDistS];
+   var midX=(poses[0].x+poses[1].x)/2,midZ=(poses[0].z+poses[1].z)/2;
+   var midR=Math.hypot(midX,midZ);
+   var widen=camMode==='broadcast'?clamp(midR*0.24,0,0.95):0;
+   camDistS+=((dist-push+widen)-camDistS)*(1-Math.exp(-dt*9));
+   var shake=reduced?0:impact*impact*0.035;
+   /* broadcast/close/orbit pan with the fight around the whole
+      octagon; wide/top hold the full cage in frame */
+   var follow=(camMode==='wide'||camMode==='top')?0:1;
+   var wantT=[midX*follow,ground?0.55:1.0,midZ*follow];
+   if(!camTargetS)camTargetS=wantT.slice();
+   var tk=1-Math.exp(-dt*4.5);
+   camTargetS[0]+=(wantT[0]-camTargetS[0])*tk;
+   camTargetS[1]+=(wantT[1]-camTargetS[1])*tk;
+   camTargetS[2]+=(wantT[2]-camTargetS[2])*tk;
+   var target=[camTargetS[0]+Math.sin(time*47)*shake,
+    camTargetS[1]+Math.cos(time*53)*shake*0.7,camTargetS[2]];
+   var eye=[target[0]+Math.sin(camYawS)*Math.cos(camPitchS)*camDistS,
+            Math.sin(camPitchS)*camDistS+0.6,
+            target[2]+Math.cos(camYawS)*Math.cos(camPitchS)*camDistS];
   var asp=cv.width/Math.max(1,cv.height);
   var mvp=mul(persp(0.82,asp,0.1,80),lookAt(eye,target,[0,1,0]));
   if(gl){
@@ -10335,7 +10435,7 @@ function actionReplayBetaPage(user,t,opts={}){
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🎬 OFFICIAL UVC REPLAY — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord</b></p>`}
  ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a></p>`
- :`<p style="text-align:center" class="muted">Control Room preview build — V8 quality beta (native-resolution stage, LED ribbon, chain-link fence, broadcast finish) plus movement beta (sidesteps, circle-outs, backing up, feints) lives here only; the public replay stays on the old V8 until Jay approves promotion. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
+ :`<p style="text-align:center" class="muted">Control Room preview build — V8 quality beta (native-resolution stage, LED ribbon, chain-link fence, broadcast finish) plus full-octagon movement beta (the pair travels the whole cage: fence pressure, circling, escapes to center, sidesteps, backing up, feints) lives here only; the public replay stays on the old V8 until Jay approves promotion. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
   <div class="hud-side"><b>${aName}<br><small style="color:#f5c542">${esc(A.style||'')}</small></b> <span class="kd-lights" id="akd0">○○○</span>
@@ -10890,6 +10990,39 @@ function actionReplayBetaPage(user,t,opts={}){
     beta so both previews read the same fight. In 2D side view a
     sidestep is depth: toward camera = lower + a hair bigger,
     away = higher + a hair smaller, feet shuffling either way. */
+ /* Full-octagon movement (Jay Dec 26, UNPUBLISHED): the pair
+    travels the whole cage in the beta preview — pressure to the
+    fence, circling along it, escapes to center, depth changes as
+    they cross the mat. Deterministic from the sim events; gated
+    on V8Q everywhere it is read, so public V8 never moves. */
+ function cageHashV8(i){var x=Math.sin(i*127.1+311.7)*43758.5453;
+  return x-Math.floor(x);}
+ var CAGE_TRACK_V8=(function(){
+  var out=[],cx=0,cy=0;
+  for(var i=0;i<events.length;i++){
+   var ev=events[i]||{},kind=ev.kind||'',state=ev.state||'distance';
+   var sgn=ev.side===1?-1:1,h=cageHashV8(i+1),h2=cageHashV8(i+101);
+   var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+   if(kind==='round'||kind==='reset'||state==='corner'){cx*=0.1;cy*=0.1;}
+   else if(ground){cx+=(h-0.5)*6;cy+=(h2-0.5)*4;}
+   else if(kind==='pressure'){cx+=sgn*52;cy+=(h-0.5)*14;}
+   else if(kind==='defense'){cx*=0.84;cy+=(h<0.5?-1:1)*(16+14*h2);}
+   else if(kind==='escape'){cx*=0.42;cy+=(h<0.5?-1:1)*18;}
+   else if(kind==='takedown'){cx+=sgn*42;}
+   else if(state==='clinch'||state==='cage'){cx+=sgn*34;cy+=(h-0.5)*10;}
+   else if(kind==='knockdown'||kind==='wobble'){cx+=sgn*34;}
+   else if(kind==='strike'||kind==='power'||kind==='counter'){
+    cx+=sgn*21;cy+=(h-0.5)*17;}
+   else{cx+=(h-0.5)*30;cy+=(h2-0.5)*18;}
+   var maxX=(state==='clinch'||state==='cage')?238:212;
+   if(cx>maxX||cx<-maxX){cx=clamp(cx,-maxX,maxX);
+    if(kind==='pressure'||state==='cage')cy+=(h<0.5?-1:1)*17;}
+   cy=clamp(cy,-36,28);
+   out.push({cx:cx,cy:cy,scale:1+cy*0.0032});}
+  return out;})();
+ function cageZoneV8(i){
+  var t=CAGE_TRACK_V8[i];if(!t)return'';
+  return Math.abs(t.cx)>158?'FENCE':Math.abs(t.cx)>72?'OPEN MAT':'CENTER';}
  function movementKindFor(e,i,side){
   if(!e)return null;
   var state=e.state||'distance';
@@ -10995,7 +11128,15 @@ function actionReplayBetaPage(user,t,opts={}){
      p.mvScale=1-0.03*amt;p.step=amt;p.lean-=0.04*amt;}
     else if(mv==='backup'){
      p.mvX=-dir*32*amt;p.step=amt;p.shell=Math.max(p.shell,0.6*amt);
-     p.lean-=0.06*amt;}}}
+     p.lean-=0.06*amt;}}
+   /* full-octagon travel: pair center + depth from the track.
+      Cage/corner states already pin to their spot; everything
+      else rides the track, ground included (it stays where the
+      takedown landed). Blend between exchanges does the walking. */
+   var trk=CAGE_TRACK_V8[events.indexOf(e)];
+   if(trk&&st!=='cage'&&st!=='corner'){
+    p.x=clamp(p.x+trk.cx,p.ground?170:138,p.ground?790:822);
+    p.mvY+=trk.cy;p.mvScale*=trk.scale;}}
   return p;
  }
  function blendPose(a,b,t){
@@ -11860,7 +12001,8 @@ function actionReplayBetaPage(user,t,opts={}){
  }
  function drawReferee(now){
   var e=cur();if(!e||e.kind!=='finish'||phase<0.55)return;
-  var t=clamp((phase-0.55)/0.45,0,1),x=lerp(e.side===0?170:790,480,t);
+   var finX=V8Q&&CAGE_TRACK_V8[idx-1]?480+CAGE_TRACK_V8[idx-1].cx:480;
+   var t=clamp((phase-0.55)/0.45,0,1),x=lerp(e.side===0?170:790,finX,t);
   var wave=reduced?0:Math.sin(now/110)*16;
   ctx.fillStyle='rgba(0,0,0,0.45)';
   ctx.beginPath();ctx.ellipse(x,FLOOR+14,44,10,0,0,7);ctx.fill();
@@ -11930,8 +12072,12 @@ function actionReplayBetaPage(user,t,opts={}){
   if(ground)return{x:480,y:428,z:1.18};
   if(e.state==='clinch'||e.state==='cage')return{x:480,y:368,z:1.16};
   if(e.state==='pocket'||e.kind==='power'||e.kind==='wobble')return{x:480,y:362,z:1.13};
-  if(e.state==='corner')return{x:480,y:340,z:0.97};
-  return{x:480,y:346,z:1.04};}
+   if(e.state==='corner')return{x:480,y:340,z:0.97};
+   var base={x:480,y:346,z:1.04};
+   if(V8Q){var trk=CAGE_TRACK_V8[idx-1];
+    if(trk){base.x=480+trk.cx*0.42;
+     base.z=1.04-Math.abs(trk.cx)/212*0.05;}}
+   return base;}
  function paintHud(){
   var e=cur();
   document.getElementById('aClock').textContent=e?('R'+e.round+' '+e.clockFmt):'R1 5:00';
@@ -11995,6 +12141,7 @@ function actionReplayBetaPage(user,t,opts={}){
   if(V8Q){var mvTags=[];
    [0,1].forEach(function(sd){var mv=movementKindFor(e,idx,sd);
     if(mv)mvTags.push(looks[sd].name+': '+movementLabelV8(mv));});
+   var zone=cageZoneV8(idx-1);if(zone)mvTags.push('📍 '+zone);
    if(mvTags.length)metaBits.push('<b style="color:#9fd8ff">'+mvTags.join(' · ')+'</b>');}
   if(mvLbl)metaBits.push('<b style="color:#ffd23f">'+mvLbl+'</b>');
   if(stp)metaBits.push('<b style="color:#ffd23f">'+STRIKE_LABEL[stp]+
