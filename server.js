@@ -2612,33 +2612,96 @@ const ovrRing=f=>`<div class="ovr-ring" style="--p:${f.ovr||43}"><div><b>${f.ovr
 const empty=(icon,title,sub,cta='')=>`<div class="empty"><div class="bigicon">${icon}</div><h3>${title}</h3><p class="muted">${sub}</p>${cta}</div>`;
 const wireFeed=(n=6)=>db.wire.slice(0,n).map(w=>`<p class="wire"><span>${esc(w.text)}</span><time>${new Date(w.at).toLocaleDateString()}</time></p>`).join('')||empty('📣','No announcements yet','The League Wire lights up when fighters sign.');
 
-/* pixel fighter SVG (server cards) — canvas version in /app.js for studio */
+/* pixel fighter SVG (server cards) — REVAMP Dec 26 (Jay screenshot:
+   blocky Minecraft man, square head, tube arms/legs, no stance).
+   Human proportions on one skeleton: head ~1/7 height with jaw,
+   neck + traps, tapered torso tucked into shorts, arms bent in a
+   real guard (lead glove cheek, rear glove chin, elbows to ribs),
+   bladed stance — lead foot forward, rear foot back, knees bent.
+   Slim / Athletic / Chunky are real body types (mass in shoulders,
+   chest, waist, hips, thighs, calves, arms, neck), scaled by
+   division and gender (women: narrower shoulders, wider hips, kit
+   top). MMA gloves: compact, fingerless, gold UVC strap. Chest
+   tattoo sits on the FRONT of the chest. */
 function pixelSVG(f,size=150){
  const L=f.look||{skin:LOOK.skin[1],hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'};
- const px=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
- let hair='';const hc=L.hairColor;
- if(L.hairStyle==='afro')hair=px(18,0,20,10,hc)+px(16,4,24,6,hc);
- else if(L.hairStyle==='mohawk')hair=px(25,0,6,12,hc);
- else if(L.hairStyle==='ponytail')hair=px(20,2,16,6,hc)+px(36,4,5,20,hc);
- else if(L.hairStyle==='dreads')hair=px(19,1,18,7,hc)+px(17,6,4,18,hc)+px(35,6,4,18,hc);
- else if(L.hairStyle==='braid')hair=px(20,2,16,6,hc)+px(37,6,4,24,hc);
- else if(L.hairStyle==='slick')hair=px(20,2,16,5,hc)+px(20,2,4,10,hc);
- else if(L.hairStyle!=='bald')hair=px(20,2,16,7,hc);
- let tat='';const ink='#22242e';
- if(L.tattoo==='wings')tat=px(19,23,7,2,ink)+px(30,23,7,2,ink)+px(20,25,6,2,ink)+px(30,25,6,2,ink)+px(26,24,4,7,ink);
- else if(L.tattoo==='skull')tat=px(24,23,8,6,ink)+px(25,25,2,2,'#fff')+px(29,25,2,2,'#fff')+px(26,29,4,2,ink);
- else if(L.tattoo==='koi')tat=px(25,23,4,8,'#b03a2e')+px(23,25,8,2,'#b03a2e')+px(26,31,3,3,ink);
- else if(L.tattoo==='tribal')tat=px(19,24,18,2,ink)+px(21,26,14,2,ink)+px(24,28,8,2,ink);
- else if(L.tattoo==='barbed')tat=px(19,25,18,1,ink)+px(21,23,2,5,ink)+px(27,23,2,5,ink)+px(33,23,2,5,ink);
- const build=normalizeBuild(f.build)==='Chunky'?3:normalizeBuild(f.build)==='Slim'?-2:0;
- return `<svg viewBox="0 0 56 76" width="${size}" class="pixel" shape-rendering="crispEdges" role="img" aria-label="${esc(f.name||'fighter')} pixel fighter">
- <ellipse cx="28" cy="72" rx="18" ry="3" fill="rgba(0,0,0,.45)"/>${hair}
- ${px(19,6,18,15,L.skin)}${px(23,13,3,3,'#101016')}${px(30,13,3,3,'#101016')}${px(25,17,6,2,'#7a3b2e')}${px(19,20,18,2,'rgba(0,0,0,.18)')}
- ${px(18-build,20,20+build*2,17,L.skin)}${tat}
- ${px(10-build,21,7,15,L.skin)}${px(39+build,21,7,15,L.skin)}
- ${px(7-build,14,9,8,L.gloves)}${px(40+build,14,9,8,L.gloves)}${px(5-build,15,2,5,L.skin)}${px(49+build,15,2,5,L.skin)}${px(7-build,20,9,2,'#f5c542')}${px(40+build,20,9,2,'#f5c542')}<text x="${8-build}" y="19" font-size="3.2" font-weight="900" fill="#fff">UVC</text><text x="${41+build}" y="19" font-size="3.2" font-weight="900" fill="#fff">UVC</text>
- ${px(17-build,34,22+build*2,14,L.kit)}${px(17-build,34,22+build*2,3,'#f5c542')}${px(26,37,4,11,'rgba(0,0,0,.25)')}<text x="21" y="44" font-size="4" font-weight="900" fill="#fff">UVC</text>
- ${px(18,48,9,19,L.skin)}${px(29,48,9,19,L.skin)}${px(16,67,11,4,'#15151d')}${px(29,67,11,4,'#15151d')}</svg>`;
+ const build=normalizeBuild(f.build);
+ const women=String(f.division||'').startsWith('Women');
+ const P={Slim:{sh:15,chest:13,waist:9,hip:11,thigh:6.5,calf:4.6,arm:4.2,neck:4,belly:0},
+  Athletic:{sh:18,chest:16,waist:11,hip:13,thigh:8,calf:5.6,arm:5.2,neck:5,belly:0},
+  Chunky:{sh:21,chest:19,waist:15,hip:16,thigh:9.5,calf:6.6,arm:6.2,neck:6,belly:4}}[build];
+ if(women){P.sh-=2;P.hip+=2;P.waist-=1;}
+ const divScale=/Heavyweight/.test(f.division||'')?1.05:/Flyweight/.test(f.division||'')?0.93:1;
+ const cx=40,skin=L.skin,hc=L.hairColor,ink='#22242e',out='#101016';
+ const r=n=>Math.round(n*10)/10;
+ const poly=(pts,c,extra='')=>`<polygon points="${pts.map(q=>r(q[0])+','+r(q[1])).join(' ')}" fill="${c}" stroke="${out}" stroke-width="1.1" stroke-linejoin="round" ${extra}/>`;
+ const limb=(x1,y1,x2,y2,w,c)=>{const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy)||1,px=-dy/len*w/2,py=dx/len*w/2;
+  return poly([[x1+px,y1+py],[x2+px*0.78,y2+py*0.78],[x2-px*0.78,y2-py*0.78],[x1-px,y1-py]],c);};
+ const rect=(x,y,w,h,c)=>`<rect x="${r(x)}" y="${r(y)}" width="${r(w)}" height="${r(h)}" fill="${c}"/>`;
+ /* legs first (behind shorts): bladed stance, knees bent */
+ const leadHip=[cx-P.hip*0.55,63],leadKnee=[cx-12,78],leadAnk=[cx-14,93];
+ const rearHip=[cx+P.hip*0.55,63],rearKnee=[cx+12,77],rearAnk=[cx+16,91];
+ let legs=limb(...rearHip,...rearKnee,P.thigh,skin)+limb(...rearKnee,...rearAnk,P.calf,skin)
+  +limb(...leadHip,...leadKnee,P.thigh,skin)+limb(...leadKnee,...leadAnk,P.calf,skin)
+  +`<circle cx="${leadKnee[0]}" cy="${leadKnee[1]}" r="${r(P.calf*0.52)}" fill="${skin}" stroke="${out}"/>`
+  +`<circle cx="${rearKnee[0]}" cy="${rearKnee[1]}" r="${r(P.calf*0.52)}" fill="${skin}" stroke="${out}"/>`
+  /* bare feet, toes pointing out of the stance */
+  +poly([[leadAnk[0]-3,92],[leadAnk[0]+3,92],[leadAnk[0]+2,96],[leadAnk[0]-7,96],[leadAnk[0]-8,94]],skin)
+  +poly([[rearAnk[0]-3,90],[rearAnk[0]+3,90],[rearAnk[0]+8,94],[rearAnk[0]+7,96],[rearAnk[0]-2,96]],skin)
+  +rect(leadAnk[0]-3,89,6,3,L.kit)+rect(rearAnk[0]-3,87,6,3,L.kit);
+ /* torso: shoulders -> chest -> waist, tucked under waistband */
+ const torso=poly([[cx-P.sh,27],[cx+P.sh,27],[cx+P.chest,37],[cx+P.waist+P.belly*0.5,47],[cx+P.waist,54],[cx-P.waist,54],[cx-P.waist-P.belly*0.5,47],[cx-P.chest,37]],skin)
+  +poly([[cx+2,28],[cx+P.sh,27],[cx+P.chest,37],[cx+P.waist,54],[cx+2,54]],'rgba(0,0,0,.16)','stroke="none"')
+  +(women?poly([[cx-P.chest+1,31],[cx+P.chest-1,31],[cx+P.waist+2,43],[cx-P.waist-2,43]],L.kit)
+    :`<path d="M${cx-P.chest+3} 36 Q${cx} 40 ${cx+P.chest-3} 36" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>`
+     +rect(cx-0.6,36,1.2,14,'rgba(0,0,0,.28)')
+     +(P.belly?`<ellipse cx="${cx}" cy="47" rx="${P.waist-1}" ry="5" fill="rgba(0,0,0,.10)"/>`
+       :rect(cx-P.waist+3,43,(P.waist-3)*2,1.1,'rgba(0,0,0,.25)')+rect(cx-P.waist+3,47,(P.waist-3)*2,1.1,'rgba(0,0,0,.25)')));
+ /* chest tattoo, FRONT and center */
+ let tat='';const ty=women?27.5:31;
+ if(L.tattoo==='wings')tat=poly([[cx-1,ty+2],[cx-11,ty],[cx-9,ty+4],[cx-12,ty+5],[cx-3,ty+6]],ink)+poly([[cx+1,ty+2],[cx+11,ty],[cx+9,ty+4],[cx+12,ty+5],[cx+3,ty+6]],ink)+rect(cx-1.5,ty+1,3,8,ink);
+ else if(L.tattoo==='skull')tat=poly([[cx-4,ty],[cx+4,ty],[cx+4,ty+6],[cx+2,ty+9],[cx-2,ty+9],[cx-4,ty+6]],ink)+rect(cx-3,ty+3,2.2,2.2,'#fff')+rect(cx+0.8,ty+3,2.2,2.2,'#fff');
+ else if(L.tattoo==='koi')tat=poly([[cx,ty],[cx+4,ty+4],[cx+2,ty+10],[cx-2,ty+8],[cx-4,ty+3]],'#b03a2e')+rect(cx-1,ty+3,2,2,ink);
+ else if(L.tattoo==='tribal')tat=poly([[cx-10,ty+2],[cx+10,ty+2],[cx+6,ty+5],[cx-6,ty+5]],ink)+poly([[cx-7,ty+6],[cx+7,ty+6],[cx,ty+10]],ink);
+ else if(L.tattoo==='barbed')tat=rect(cx-10,ty+4,20,1.2,ink)+[-8,-3,2,7].map(x=>rect(cx+x,ty+1,1.4,7,ink)).join('');
+ /* shorts OVER the lower torso — body tucked in, gold UVC waistband */
+ const shorts=poly([[cx-P.hip,50],[cx+P.hip,50],[cx+P.hip+1,66],[cx+3,66],[cx,60],[cx-3,66],[cx-P.hip-1,66]],L.kit)
+  +rect(cx-P.hip,50,P.hip*2,4.5,'#f5c542')
+  +`<text x="${cx}" y="53.6" font-size="3.6" font-weight="900" text-anchor="middle" fill="#111">UVC</text>`
+  +rect(cx-P.hip-0.5,63.5,4,2.5,'rgba(255,255,255,.85)')+rect(cx+P.hip-3.5,63.5,4,2.5,'rgba(255,255,255,.85)')
+  +poly([[cx+2,55],[cx+P.hip,55],[cx+P.hip+1,66],[cx+3,66],[cx,60]],'rgba(0,0,0,.22)','stroke="none"');
+ /* arms in guard: elbows tucked to ribs, gloves at cheek/chin */
+ const glove=(gx,gy,flip)=>poly([[gx-5,gy-4],[gx+5,gy-4],[gx+6,gy+2],[gx+3,gy+5],[gx-3,gy+5],[gx-6,gy+2]],L.gloves)
+  +[-3.4,-1.2,1.2,3.4].map(o=>rect(gx+o-0.9,gy-6.4,1.8,3,skin)).join('')
+  +rect(gx-5,gy+3.4,10,2.6,'#f5c542')
+  +`<text x="${gx}" y="${gy+1.6}" font-size="3.4" font-weight="900" text-anchor="middle" fill="#fff">UVC</text>`;
+ const leadSh=[cx-P.sh+2,29],leadEl=[cx-P.sh-2,45],leadGl=[cx-13,25];
+ const rearSh=[cx+P.sh-2,29],rearEl=[cx+P.sh+2,45],rearGl=[cx+13,27];
+ const arms=limb(...rearSh,...rearEl,P.arm,skin)+limb(...rearEl,rearGl[0],rearGl[1]+4,P.arm*0.85,skin)
+  +limb(...leadSh,...leadEl,P.arm,skin)+limb(...leadEl,leadGl[0],leadGl[1]+4,P.arm*0.85,skin)
+  +`<circle cx="${leadSh[0]}" cy="${leadSh[1]}" r="${r(P.arm*0.72)}" fill="${skin}" stroke="${out}"/>`
+  +`<circle cx="${rearSh[0]}" cy="${rearSh[1]}" r="${r(P.arm*0.72)}" fill="${skin}" stroke="${out}"/>`;
+ /* head: jaw, ears, brow, nose, mouthguard — not a square */
+ const head=rect(cx-P.neck,20,P.neck*2,7,skin)
+  +poly([[cx-P.sh+3,28],[cx-P.neck,21],[cx+P.neck,21],[cx+P.sh-3,28]],skin)
+  +rect(cx-8.6,13,2.4,4.5,skin)+rect(cx+6.2,13,2.4,4.5,skin)
+  +poly([[cx-7,7],[cx+7,7],[cx+7,16],[cx+4.5,21.5],[cx-4.5,21.5],[cx-7,16]],skin)
+  +poly([[cx+1,8],[cx+7,7],[cx+7,16],[cx+4.5,21.5],[cx+1,21.5]],'rgba(0,0,0,.13)','stroke="none"')
+  +rect(cx-5.6,12.6,4,1.3,out)+rect(cx+1.6,12.6,4,1.3,out)
+  +rect(cx-5,14.4,2.6,2.2,out)+rect(cx+2.4,14.4,2.6,2.2,out)
+  +poly([[cx,14.8],[cx+1.6,17.6],[cx-1.2,17.6]],'rgba(0,0,0,.30)','stroke="none"')
+  +rect(cx-2.8,19,5.6,2,'#fff')+rect(cx-2.8,19,5.6,0.8,'#c8102e');
+ let hair='';
+ if(L.hairStyle==='afro')hair=poly([[cx-9,10],[cx-8,2],[cx,0],[cx+8,2],[cx+9,10],[cx+6,7],[cx-6,7]],hc);
+ else if(L.hairStyle==='mohawk')hair=poly([[cx-2.5,8],[cx-1.5,0],[cx+2,0],[cx+2.5,8]],hc);
+ else if(L.hairStyle==='ponytail')hair=poly([[cx-7,9],[cx-6,4],[cx+6,4],[cx+7,9],[cx+4,6.5],[cx-4,6.5]],hc)+poly([[cx+6,5],[cx+10,7],[cx+9,24],[cx+6,20]],hc);
+ else if(L.hairStyle==='dreads')hair=poly([[cx-8,9],[cx-7,3],[cx+7,3],[cx+8,9],[cx+5,6],[cx-5,6]],hc)+[-8.5,-5.5,4.5,7.5].map(x=>rect(cx+x,7,2.6,15,hc)).join('');
+ else if(L.hairStyle==='braid')hair=poly([[cx-7,9],[cx-6,4],[cx+6,4],[cx+7,9],[cx+4,6.5],[cx-4,6.5]],hc)+poly([[cx+6,6],[cx+9.5,8],[cx+8,28],[cx+5.5,24]],hc);
+ else if(L.hairStyle==='slick')hair=poly([[cx-7,9],[cx-6,4.5],[cx+7,4.5],[cx+7,8],[cx-4,6.5]],hc);
+ else if(L.hairStyle!=='bald')hair=poly([[cx-7,9.5],[cx-6.5,4],[cx+6.5,4],[cx+7,9.5],[cx+4,6.8],[cx-4,6.8]],hc);
+ return `<svg viewBox="0 0 80 104" width="${size}" class="pixel" shape-rendering="crispEdges" role="img" aria-label="${esc(f.name||'fighter')} ${build} pixel fighter in fighting stance">
+ <ellipse cx="40" cy="99" rx="24" ry="3.4" fill="rgba(0,0,0,.45)"/>
+ <g transform="translate(40 52) scale(${divScale} 1) translate(-40 -52)">${legs}${torso}${tat}${shorts}${arms}${head}${hair}${glove(...leadGl,-1)}${glove(...rearGl,1)}</g></svg>`;
 }
 
 function foundingSlotsLeft(){return Math.max(0,30-db.fighters.filter(f=>f.founding).length);}
@@ -3611,6 +3674,14 @@ function maybeQueueDopamineDeclutterAnnouncement(){
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='dopamine-declutter';}
  audit('system','dopamine declutter announcement queued @Fighter');saveDB();return true;}
+function maybeQueuePixelCardAnnouncement(){
+ db.settings=db.settings||{};
+ if(db.settings.pixelCardRevampAnnouncedAt)return false;
+ db.settings.pixelCardRevampAnnouncedAt=new Date().toISOString();
+ wire(`🥊 @Fighter NEW FIGHTER LOOK — the blocky card man is GONE. Your fighter card now stands in a real guard stance with human proportions: Slim, Athletic and Chunky bodies, MMA gloves, chest tattoo up front, body tucked into the shorts. Check yourself out: /dashboard`);
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='pixel-card-revamp';}
+ audit('system','pixel card revamp announcement queued @Fighter');saveDB();return true;}
 function runNextCardFight(card,opts={}){
  const bt=(card.bouts||[]).find(x=>!x.result);if(!bt)return null;
  const kind0=opts.kind||card.kind||'saturday';
@@ -3978,7 +4049,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-dopamine-declutter';
+const SITE_VERSION='2026-12-26-pixel-card-revamp';
 const MANUAL_UPDATED='December 26, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -4206,7 +4277,8 @@ code{white-space:normal;overflow-wrap:anywhere}
 /* ===== Dopamine declutter (Dec 26): fewer taps, instant feedback.
    Sticky glass header, quest strip, tactile buttons, tile Hub,
    folded logs, animated bars. Every feature kept; clutter folded. */
-header{position:sticky;top:0;z-index:40;backdrop-filter:blur(14px);background:rgba(7,7,12,.82);border-bottom:1px solid rgba(245,197,66,.18)}
+.site-head{position:sticky;top:0;z-index:40;background:#07070c;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+header{background:#07070c;border-bottom:1px solid rgba(245,197,66,.18)}
 .card{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
 a.card:hover,.card.feature:hover{transform:translateY(-3px);border-color:rgba(245,197,66,.55);box-shadow:0 14px 34px rgba(0,0,0,.45)}
 .btn{position:relative;overflow:hidden;transition:transform .12s ease,filter .12s ease,box-shadow .12s ease;-webkit-tap-highlight-color:transparent}
@@ -4216,7 +4288,7 @@ a.card:hover,.card.feature:hover{transform:translateY(-3px);border-color:rgba(24
 .btn:disabled{opacity:.55;box-shadow:none}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #f5c542;outline-offset:2px}
 .bar i{transition:width .9s cubic-bezier(.2,.9,.25,1)}
-.quest-strip{position:sticky;top:64px;z-index:39;display:flex;gap:.5rem;align-items:center;overflow-x:auto;scrollbar-width:none;padding:.55rem .85rem;background:linear-gradient(90deg,rgba(245,197,66,.14),rgba(255,90,42,.10));border-bottom:1px solid rgba(245,197,66,.30)}
+.quest-strip{display:flex;gap:.5rem;align-items:center;overflow-x:auto;scrollbar-width:none;padding:.55rem .85rem;background:linear-gradient(90deg,#241b07,#1c0f08);border-bottom:1px solid rgba(245,197,66,.30)}
 .quest-strip::-webkit-scrollbar{display:none}
 .quest-ring{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:.78rem;color:#111;background:conic-gradient(#f5c542 var(--q,0%),rgba(255,255,255,.16) 0)}
 .quest-ring i{width:34px;height:34px;border-radius:50%;background:#111318;color:#f5c542;display:grid;place-items:center;font-style:normal}
@@ -4244,7 +4316,7 @@ details.fold[open]>summary:after{content:'▴'}
 .footer-compact{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;align-items:center;justify-content:space-between}
 .footer-compact nav{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
 .footer-compact a{min-height:44px;display:inline-flex;align-items:center}
-@media(max-width:899px){.quest-strip{top:58px;padding:.5rem .6rem}.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:899px){.quest-strip{padding:.5rem .6rem}.grid{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:900px){.grid{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}}
 @media(prefers-reduced-motion:reduce){.card,.btn,.quest-pill,.bar i{transition:none}.quest-pill.next{animation:none}a.card:hover,.card.feature:hover{transform:none}}
 </style>`;
@@ -4286,8 +4358,8 @@ function layout(title,user,body){
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css">${MOBILE_CSS}<script defer src="/app.js"></script></head><body>
 <div class="arena-glow"></div>
 <div class="topstrip"><span>Founding class open</span><span>Showdown 11:30 AM &amp; 6 PM CT</span><span>🥊 Wed Grind + Sat Beef · lock 6 PM CT · bell 8 PM CT</span></div>
-<header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
-<nav class="topnav" aria-label="Primary">${nav}</nav></header>${questStripHtml(user)}
+<div class="site-head"><header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
+<nav class="topnav" aria-label="Primary">${nav}</nav></header>${questStripHtml(user)}</div>
 <div id="update-banner" hidden style="background:#f5c542;color:#111;padding:.7rem;text-align:center;font-weight:700">🔄 UVC updated. <button onclick="location.reload()">Check again / Refresh</button></div>${auctionPaused()?`<div class="auction-paused-banner" role="alert">⏸️ AUCTION PAUSED — resets + resumes 12:30 PM CT / 1:30 PM ET, all previous bids wiped + escrow refunded, then fresh 12 hours. Winners: <a href="/dashboard#claim-gym">claim &amp; customize your gym here</a> (Name · Logo · Color · Specialty). Pending keys: ${auctionPendingOwners().map(o=>esc(o.name)).join(' · ')||'none — all official'}</div>`:''}<main>${body}</main><script>window.UVC_VERSION=''+SITE_VERSION+'';</script>
 <footer><div class="footer-compact"><div><b>United Virtual Combat</b> <span class="muted">One fighter. One Discord. Earn your gym.</span></div><nav aria-label="Footer"><a href="/dashboard#training">🏋️ Train</a><a href="/card">🔥 Card</a><a href="/callouts">🎤 Callouts</a><a href="/hub">🏟️ Hub</a><a href="/manual">📖 Manual</a><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">💬 Discord</a></nav><p class="muted" style="margin:0">Practice 5 AM · Showdown 11:30 AM &amp; 6 PM · Wed/Sat lock 6, bell 8 PM CT</p></div></footer>
 <nav class="bottomnav" aria-label="Primary">
@@ -10962,6 +11034,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueTieredWheelAnnouncement();}catch(e){console.error('tiered wheel announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueTieredWheelAnnouncement();}catch(e){console.error('tiered wheel announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
