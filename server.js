@@ -3905,8 +3905,8 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-action-v6-sports-cheer-crowd';
-const MANUAL_UPDATED='December 25, 2026';
+const SITE_VERSION='2026-12-26-archetype-move-dictionary';
+const MANUAL_UPDATED='December 26, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
    /style.css). Root cause of the wonky screenshot: grid items default to
@@ -4229,6 +4229,156 @@ const ARCH={
  'Counter Fighting':{strike:1.05,kick:0.75,clinch:0.45,takedown:0.4,counter:2.4,pressure:0.8,sub:0.5,topStrike:0.8},
  'Hybrid/Counter':  {strike:1.05,kick:0.75,clinch:0.7,takedown:0.85,counter:1.5,pressure:0.9,sub:0.9,topStrike:1.0}};
 const archOf=f=>ARCH[f.style]||ARCH['Hybrid/Counter'];
+/* ---- Archetype move dictionary (Jay, Dec 26) ----
+   Term families pulled from the Hayabusa MMA dictionary Jay
+   linked (basic terms, submissions, striking, grappling/ground,
+   fighter archetypes, events/culture, rules/judging, weight
+   classes, slang) — the Leagues section is excluded on purpose,
+   UVC is its own league. Every line below is UVC's own wording:
+   standard move names are the sport's shared vocabulary, the
+   play-by-play phrasing is ours. Each UVC style fights like its
+   dictionary archetype: Striking = knockout artist, Kickboxing
+   = point fighter with pop, Muay Thai = pressure fighter,
+   Clinch = brawler in a phone booth, Wrestling = grappler,
+   BJJ = submission specialist, Sambo/Grappling = catch-wrestling
+   grappler, Counter Fighting = counter striker, Hybrid/Counter
+   = well-rounded. Gatekeeper/journeyman/veteran are career
+   roles, not styles: walk-on gatekeepers test newcomers, and
+   veterans carry the legacy track. Mechanics are untouched —
+   this table only decides WHAT gets called, never damage,
+   judging or outcomes. */
+const ARCHETYPE_MOVES={
+ 'Striking':{identity:'Knockout artist — hands first, finish hunting',
+  strike:['a clean power combination — cross, hook, uppercut','overhand right behind the jab','jab to the body, cross over the top','a feint, then the cross down the pipe','hook to the body, hook to the head'],
+  kick:['a thudding body kick behind the jab','chopping calf kicks to slow the base','jab, cross, leg kick'],
+  clinch:['dirty boxing — short uppercut, elbow over the top','collar-tie knee, then an elbow on the break','a short elbow in the phone booth'],
+  counter:['counters over the top — check hook, cross behind it','pulls the jab and answers with the overhand right'],
+  takedown:['a surprise double leg off the feint','single leg, runs the pipe'],
+  clinchTd:['body-lock trip off the collar tie','inside trip when they lean in'],
+  sub:['a guillotine snap-down off the shot','an arm triangle squeeze from mount'],
+  subBottom:['a guillotine threat from closed guard','an armbar threat off the back'],
+  ground:['ground and pound — hammerfists from top control','short elbows from full mount'],
+  defense:['rolls under and pivots out','pulls back, shots whistle past','parries and circles off the fence'],
+  pressure:['walks them down behind the jab, cutting off the cage','backs them to the fence — octagon control with intent'],
+  escape:['frames, hip-escapes and stands','scrambles free and resets in space']},
+ 'Kickboxing':{identity:'Point fighter with pop — range, volume, clean scoring',
+  strike:['a crisp combination — jab, cross, hook','double jab, cross down the middle','jab, uppercut, hook, then out at an angle'],
+  kick:['switch kick to the body','inside leg kick, then the head kick look','teep up the middle, then a body kick','question-mark kick over the guard','a spinning back kick to the midsection','chopping calf kicks, one after another'],
+  clinch:['a knee up the middle, then shoves off to range','dirty boxing, then back to kicking distance'],
+  counter:['checks the kick and answers with the cross','slips outside, spinning backfist on the exit'],
+  takedown:['a caught-kick single leg, dump to the mat','double leg timed under the head kick'],
+  clinchTd:['inside trip off the over-under clinch','body-lock trip against the fence'],
+  sub:['a triangle choke threat from guard','a guillotine when they duck into range'],
+  subBottom:['a triangle choke threat from closed guard','an armbar threat when they posture up'],
+  ground:['ground and pound — short elbows from top control','hammerfists, then back to the feet by choice'],
+  defense:['checks the kick and answers with position','teeps the rush off and circles out','slips and blocks, already angling away'],
+  pressure:['feints the teep and walks them to the fence','kicks the lead leg and cuts off the cage'],
+  escape:['butterfly guard hooks, elevates and stands','scrambles free and resets at range']},
+ 'Muay Thai':{identity:'Pressure fighter — eight limbs, forward always',
+  strike:['jab, cross, elbow over the top','a feint low, elbow high','hook to the body, cross behind it'],
+  kick:['a thudding body kick, shin across the ribs','switch kick to the body','inside leg kick to turn the stance','a head kick behind the jab','teep to the face to reset the range'],
+  clinch:['Thai clinch knees to the body','plum clinch — double collar tie, knees up the middle','collar-tie knee, then an elbow on the break','a foot stomp in the clinch, then the knee'],
+  counter:['catches the kick, sweeps the standing leg','steps in with the elbow as they reach'],
+  takedown:['a clinch trip off the plum clinch','single leg off the caught body kick'],
+  clinchTd:['inside trip from the plum clinch','body-lock trip, knee on the way down'],
+  sub:['a guillotine squeeze in the clinch','an arm triangle from full mount'],
+  subBottom:['a triangle choke threat from closed guard','a kimura threat to sweep from half guard'],
+  ground:['ground and pound — elbows from full mount','hammerfists from side control'],
+  defense:['checks the kick, answers with the body kick','frames in the clinch and turns them to the fence'],
+  pressure:['marches forward behind the teep, cutting off the cage','backs them up — knees waiting at the fence'],
+  escape:['frames in the clinch, hip-escapes and stands','scrambles free and comes straight back in']},
+ 'Clinch':{identity:'Brawler in a phone booth — ties up and grinds',
+  strike:['a short hook, elbow behind it','dirty boxing in the pocket — uppercut, hook'],
+  kick:['chopping calf kicks to close the distance','a body kick to crash into the clinch'],
+  clinch:['dirty boxing — short uppercut, elbow over the top','over-under clinch, knees to the thigh and body','collar-tie knee, then an elbow on the break','a foot stomp against the fence, grinding','plum clinch knees, head pulled down into them'],
+  counter:['catches them reaching and ties up, knee inside','spinning back elbow on the break'],
+  takedown:['body-lock takedown, dragging them down','a trip off the over-under clinch'],
+  clinchTd:['inside trip off the collar tie','body-lock trip against the fence','outside trip, cage control all the way down'],
+  sub:['a bulldog choke in the clinch scramble','a guillotine when they shoot into the tie-up'],
+  subBottom:['a kimura threat from half guard','a guillotine threat from closed guard'],
+  ground:['ground and pound — short elbows from side control','hammerfists, chest heavy, smothering top control'],
+  defense:['frames and pummels inside for the underhook','turns them into the fence and takes the clinch back'],
+  pressure:['walks them down and pins them to the fence — cage control','cuts off the cage, no room to breathe'],
+  escape:['pummels free, hip-escapes and stands','scrambles out and ties straight back up']},
+ 'Wrestling':{identity:'Grappler — takedowns, rides and ground and pound',
+  strike:['an overhand right to set up the shot','jab, cross, level change underneath'],
+  kick:['a calf kick, then straight into the shot','teep to push them to the fence'],
+  clinch:['over-under clinch, head position winning','dirty boxing against the fence, then the trip'],
+  counter:['sprawls heavy, crossface in, spins to the back','catches the kick and runs them to the fence'],
+  takedown:['double leg through the hips','blast double against the fence','single leg, runs the pipe','ankle pick off the jab','a suplex lift and return to the mat'],
+  clinchTd:['body-lock trip','inside trip off the collar tie','mat return — lifts them off their feet and puts them back down'],
+  sub:['an arm triangle squeeze from side control','a keylock — Americana pressure from full mount','a north-south choke, shoulder heavy','a rear naked choke, body triangle locked'],
+  subBottom:['a kimura threat to sweep from half guard','a guillotine threat off the shot'],
+  ground:['ground and pound — hammerfists from top control','crucifix control, short elbows raining down','ground and pound from full mount'],
+  defense:['sprawls heavy, crossface in — stuffs the shot','whizzers hard and circles off the fence'],
+  pressure:['walks them to the fence — octagon control, shot coming','cuts off the cage behind feinted level changes'],
+  escape:['builds a base, stands, mat return denied','scrambles free and re-shoots immediately']},
+ 'BJJ':{identity:'Submission specialist — the ground is home',
+  strike:['a feint, then the jab to close distance','jab, cross, drop under for the clinch'],
+  kick:['a teep to manage distance, then the entry','inside leg kick, then ties up'],
+  clinch:['over-under clinch, dragging it to the mat','a collar tie, pulling guard by choice'],
+  counter:['sprawls into a front headlock, choke hunting','catches the kick and sweeps to top'],
+  takedown:['single leg, runs the pipe, settles in guard','a trip straight into side control','double leg, passing guard on the way down'],
+  clinchTd:['inside trip, landing in half guard','body-lock trip, guard pass chained behind it'],
+  sub:['a rear naked choke, hooks in and squeezing','a triangle choke locked from guard','an armbar, hips under the elbow','a kimura grip, cranking the shoulder','a D’Arce choke threaded under the neck','an anaconda choke rolled through','an omoplata, shoulder trapped by the legs','a von Flue choke when they cling to a guillotine'],
+  subBottom:['a triangle choke threat from closed guard','an armbar threat off the back','an omoplata threat, sweeping to top','a gogoplata threat, shin across the throat','a kimura threat from half guard'],
+  ground:['guard passing to full mount, elbows behind it','back mount — body triangle, hand fighting the choke','side control pressure, hunting the arm triangle'],
+  defense:['frames and keeps guard, submission defense sharp','inverts under the pass and recovers guard'],
+  pressure:['walks them down, clinch or guard — either is fine','cuts off the cage, forcing the grappling exchange'],
+  escape:['butterfly guard sweep — reverses to top','scissor sweep, straight into top control','hip-escapes to guard and threatens the triangle']},
+ 'Sambo/Grappling':{identity:'Catch-wrestling grappler — throws and leg locks',
+  strike:['an overhand right behind the jab','a feint, cross, clinch entry'],
+  kick:['chopping calf kicks, then the entry','a body kick to crash into the tie-up'],
+  clinch:['over-under clinch, head and arm control','dirty boxing, then the throw look'],
+  counter:['catches the kick, leg lace and dump','sprawls into the front headlock, necktie hunting'],
+  takedown:['a suplex lift and return to the mat','double leg through the hips','single leg, runs the pipe','a body-lock throw off the clinch'],
+  clinchTd:['inside trip off the collar tie','body-lock trip, landing heavy in side control','outside trip against the fence'],
+  sub:['a heel hook, knee line trapped','a kneebar, leg straightened out','a toe hold, twisting the foot','a Japanese necktie from the front headlock','a Peruvian necktie, leg over the back','an armbar rolled through from top'],
+  subBottom:['a heel hook threat, rolling under','a rolling kneebar threat from guard','a toe hold threat in the scramble','a triangle choke threat from closed guard'],
+  ground:['ground and pound — hammerfists from side control','leg lace control, passing to full mount','crucifix control, short elbows'],
+  defense:['sprawls heavy and threatens the necktie','whizzers and turns them to the fence'],
+  pressure:['walks them down behind feints, cutting off the cage','backs them to the fence, throw or trip coming'],
+  escape:['scrambles free, leg entanglement threatened','builds a base and stands, mat return denied']},
+ 'Counter Fighting':{identity:'Counter striker — timing beats volume',
+  strike:['a feint drawn out, then the cross over the top','jab to the body, cross over the top','a check hook as they step in'],
+  kick:['a teep to stop the rush cold','inside leg kick, angle out','a head kick timed over the dropped hand'],
+  clinch:['a short elbow on the break','collar-tie knee when they overcommit'],
+  counter:['counters over the top — check hook, cross behind it','slips the jab, spinning backfist behind it','pulls the cross and answers with the uppercut'],
+  takedown:['a double leg timed under the overhand','ankle pick as they step in heavy'],
+  clinchTd:['inside trip when they lean into the clinch','body-lock trip off the over-under'],
+  sub:['a guillotine when they duck into the counter','an arm triangle from full mount'],
+  subBottom:['a triangle choke threat from closed guard','a guillotine threat off the shot'],
+  ground:['ground and pound — short elbows from top control','hammerfists, then disengages to range'],
+  defense:['slips and blocks, already countering','rolls under and pivots out','parries and circles off the fence'],
+  pressure:['feints and draws them onto the counter','cuts off the cage with footwork, not volume'],
+  escape:['frames, hip-escapes and stands','scrambles free and resets at range']},
+ 'Hybrid/Counter':{identity:'Well-rounded — every lane is open',
+  strike:['a crisp combination — jab, cross, hook','a feint, then the superman punch off it','jab to the body, cross over the top','a spinning back elbow in the pocket'],
+  kick:['switch kick to the body','question-mark kick over the guard','a spinning heel kick over the top','teep up the middle, then a body kick'],
+  clinch:['dirty boxing — short uppercut, elbow over the top','Thai clinch knees, then out at an angle'],
+  counter:['counters over the top — check hook, cross behind it','slips outside, body kick behind it'],
+  takedown:['double leg off the feinted overhand','single leg, runs the pipe','ankle pick off the jab'],
+  clinchTd:['inside trip off the collar tie','body-lock trip against the fence'],
+  sub:['a D’Arce choke in the scramble','an anaconda choke rolled through','a rear naked choke, body triangle locked','a baseball choke grip from side control'],
+  subBottom:['a triangle choke threat from closed guard','a kimura threat from half guard','an armbar threat when they posture up'],
+  ground:['ground and pound — hammerfists from top control','guard passing to full mount, elbows behind it'],
+  defense:['rolls under and pivots out','checks the kick and answers with position','frames and pummels inside'],
+  pressure:['walks them down, cutting off the cage','feints every lane — strike, kick, shot'],
+  escape:['butterfly guard sweep — reverses to top','scrambles free and resets in space']}};
+const archMovesOf=f=>ARCHETYPE_MOVES[f&&f.style]||ARCHETYPE_MOVES['Hybrid/Counter'];
+const pickMove=(f,lane,fallback)=>{
+ const list=(archMovesOf(f)[lane]||[]).concat(fallback||[]);
+ return list.length?list[Math.floor(Math.random()*list.length)]:'';};
+/* Position decides which submissions are even on the menu;
+   archetype decides which ones this fighter actually hunts. */
+function subNameFor(f,state,bottom){
+ const byPos=bottom?archMovesOf(f).subBottom
+  :state==='back'?['a rear naked choke, hooks in and squeezing','a rear naked choke, body triangle locked']
+  :state==='mount'?['an arm triangle squeeze from full mount','an Ezekiel choke, forearm across the throat','a keylock — Americana pressure from full mount']
+  :archMovesOf(f).sub;
+ const list=(byPos||[]).concat(bottom?[]:archMovesOf(f).sub||[]);
+ const raw=list[Math.floor(Math.random()*list.length)]||'a submission';
+ return raw.replace(/^an? /,'');}
 /* Approach strongly bends tendencies, stamina cost and risk. */
 function approachMods(f,corner){
  const ap={...(f.approach||{}),...(corner||{})};
@@ -4641,20 +4791,24 @@ function simBout(me,opp,opts={}){
    if(landed>=2||powerLanded>=1){
     /* V6 fight calling: name the actual sequence, not just
        "combination" — the replay animates and captions it. */
-    const seqs=opts2.clinch
+    /* Archetype move dictionary: the sequence called is the
+       sequence THIS style throws (Muay Thai knees, Kickboxing
+       switch kicks, Counter Fighting check hooks...). Generic
+       V6 sequences stay in the pool as the shared vocabulary. */
+    const lane=opts2.clinch?'clinch':isKick?'kick':'strike';
+    const generic=opts2.clinch
       ?['dirty boxing — short uppercut, elbow over the top','Thai clinch knees to the body','collar-tie knee, then an elbow on the break']
       :isKick?['chopping calf kicks','a thudding body kick','switch kick to the body','jab, cross, leg kick','teep up the middle, then a body kick','question-mark kick over the guard']
       :powerLanded?['a clean power combination — cross, hook, uppercut','jab, cross, hook to the body','overhand right behind the jab','superman punch off the feint','jab to the body, cross over the top']
       :['a crisp combination — jab, cross, hook','double jab, cross down the middle','jab, cross, leg kick','lead hook, cross, body kick','jab, uppercut, hook'];
-    const what=seqs[Math.floor(Math.random()*seqs.length)];
+    const what=pickMove(F[att],lane,generic);
     say(att,`${F[att].name} lands ${what} (${landed}/${volume} significant).`,powerLanded?'power':'strike');
    }else if(Math.random()<0.3){
-    const defs=['slips and blocks','rolls under and pivots out','pulls back, shots whistle past','checks the kick and answers with position','parries and circles off the fence'];
-    say(def,`${F[def].name} ${defs[Math.floor(Math.random()*defs.length)]} — ${F[att].name}'s shots find air.`,'defense');
+    say(def,`${F[def].name} ${pickMove(F[def],'defense',['slips and blocks','rolls under and pivots out','pulls back, shots whistle past','checks the kick and answers with position','parries and circles off the fence'])} — ${F[att].name}'s shots find air.`,'defense');
    }
    // Counter window for counter archetypes / patient approach
    if(!finish&&landed===0&&Math.random()<0.34*archOf(F[def]).counter*mods[def].counter){
-    say(def,`${F[def].name} counters over the top — check hook, cross behind it!`,'counter');
+    say(def,`${F[def].name} ${pickMove(F[def],'counter',['counters over the top — check hook, cross behind it'])}!`,'counter');
     strikeExchangeCounter(def,att);
    }
    return{landed,powerLanded};
@@ -4678,8 +4832,10 @@ function simBout(me,opp,opts={}){
    if(Math.random()<p){
     crit[att].takedowns++;crit[att].grappling+=2.0;crit[att].impact+=0.5;
     topSide=att;state=Math.random()<0.3?'guard':'top';
-    const tdName=fromClinch?['outside trip from the clinch','body-lock trip','inside trip off the collar tie'][Math.floor(Math.random()*3)]
-      :['double leg through the hips','single leg, runs the pipe','ankle pick off the jab','blast double against the fence'][Math.floor(Math.random()*4)];
+    const tdName=pickMove(F[att],fromClinch?'clinchTd':'takedown',
+      fromClinch?['outside trip from the clinch','body-lock trip','inside trip off the collar tie']
+      :['double leg through the hips','single leg, runs the pipe','ankle pick off the jab','blast double against the fence'])
+      .replace(/^an? /,'');
     say(att,`${F[att].name} hits the ${tdName} — ${state==='guard'?'into guard':'settles on top'}.`,'takedown');
     return true;
    }
@@ -4711,7 +4867,7 @@ function simBout(me,opp,opts={}){
     const p=clampN(logistic((eff(att,'Top Control')-eff(def,'Ground Escapes'))/11),0.12,0.85);
     if(Math.random()<p){state=state==='guard'?'top':(Math.random()<0.55?'mount':'back');
      crit[att].advances++;crit[att].grappling+=1.25;crit[att].dominanceSec+=5;
-     say(att,`${F[att].name} advances to ${state==='back'?'back control — hooks in':state} — heavy pressure.`,'advance');}
+     say(att,`${F[att].name} advances to ${state==='back'?'back mount — hooks in, body triangle hunting':state==='mount'?'full mount':'side control, guard passed'} — heavy pressure, ground control scoring.`,'advance');}
     else say(def,`${F[def].name} frames and keeps ${F[att].name} from advancing.`,'defense');
    }else if(action==='groundStrike'){
     const shots=2+Math.floor(Math.random()*4);let landed=0;
@@ -4721,18 +4877,18 @@ function simBout(me,opp,opts={}){
       crit[att].impact+=dmg;crit[att].damage+=dmg*0.85;rt[def].head+=dmg*2.3;}}
     crit[att].striking+=landed*0.5;crit[att].aggression+=0.9;crit[att].groundStrikes+=landed;
     if(landed)crit[att].dominanceSec+=landed;
-    if(landed)say(att,`${F[att].name} postures up — ${Math.random()<0.5?'hammerfists':'short elbows'} rain down, ${landed} heavy ground strikes land.`,'power');
+    if(landed)say(att,`${F[att].name} postures up — ${pickMove(F[att],'ground',['ground and pound — hammerfists from top control','short elbows from full mount'])}, ${landed} heavy ground strikes land.`,'power');
     if(rt[def].head>95&&Math.random()<0.16){finish={winner:att===0?'me':'opp',method:'TKO',round,clock:Math.round(clock),
      text:`Unanswered ground strikes — referee stops it. TKO for ${F[att].name}!`};say(att,finish.text,'finish');}
    }else if(action==='sub'){
     crit[att].subAtt++;crit[att].aggression+=0.8;
     const threat=clampN(logistic((eff(att,'Submissions')*1.2-eff(def,'Submission Defense')*1.15+(state==='back'?9:state==='mount'?5:0)-7)/10),0.03,0.7);
     if(Math.random()<threat*0.30){crit[att].subThreats++;crit[att].grappling+=4.2;crit[att].damage+=2.4;crit[att].impact+=2.2;
-     const subName=state==='back'?'rear naked choke':state==='mount'?'arm triangle':['armbar','triangle choke','kimura'][Math.floor(Math.random()*3)];
+     const subName=subNameFor(F[att],state,false);
      finish={winner:att===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
-      text:`${F[att].name} locks in the ${subName} — ${F[def].name} taps! Submission!`};say(att,finish.text,'finish');}
+      text:`${F[att].name} locks in the ${subName} — ${F[def].name} taps out! Submission!`};say(att,finish.text,'finish');}
     else if(Math.random()<threat){crit[att].subThreats++;crit[att].grappling+=2.6;crit[att].damage+=1.3;crit[att].impact+=1.2;
-     say(att,`Deep ${state==='back'?'rear naked choke':state==='mount'?'arm triangle':'guillotine'} threat from ${F[att].name} — ${F[def].name} barely survives!`,'sub');state='scramble';}
+     say(att,`Deep submission threat — ${subNameFor(F[att],state,false)} from ${F[att].name}, ${F[def].name} barely survives!`,'sub');state='scramble';}
     else say(def,`${F[def].name} defends the submission and improves position.`,'defense');
    }else{
     crit[att].grappling+=0.35;
@@ -4744,17 +4900,17 @@ function simBout(me,opp,opts={}){
     const bt=clampN(logistic((eff(def,'Submissions')*1.15-eff(att,'Submission Defense')*1.1-6)/10),0.03,0.65);
     if(Math.random()<bt*0.18){crit[def].subThreats++;crit[def].grappling+=4;crit[def].damage+=2.2;crit[def].impact+=2;
      finish={winner:def===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
-      text:`${F[def].name} catches the ${Math.random()<0.5?'triangle choke':'armbar'} from the bottom — tap! Submission!`};say(def,finish.text,'finish');return;}
+      text:`${F[def].name} catches the ${subNameFor(F[def],state,true)} from the bottom — tap out! Submission!`};say(def,finish.text,'finish');return;}
     if(Math.random()<bt){crit[def].subThreats++;crit[def].grappling+=2.4;crit[def].impact+=1.1;crit[def].activeControlSec+=10;
-     say(def,`Submission threat from the bottom — ${F[def].name} nearly finishes the ${Math.random()<0.5?'triangle':'kimura'}!`,'sub');state='scramble';topSide=null;return;}
+     say(def,`Submission threat from the bottom — ${F[def].name} nearly finishes the ${subNameFor(F[def],state,true)}!`,'sub');state='scramble';topSide=null;return;}
     say(att,`${F[att].name} stays heavy and shuts down the guard game.`,'control');
    }
    // Bottom escape / standup / scramble
    const escP=clampN(logistic((eff(def,'Ground Escapes')+eff(def,'Explosiveness')*0.35-eff(att,'Top Control')*1.1+(state==='guard'?5:state==='mount'||state==='back'?-7:0))/11),0.05,0.75);
    if(Math.random()<escP){
     crit[def].grappling+=1.1;crit[def].defense+=0.8;spend(def,1.6); /* escape claws back some, never all, of the takedown */
-    if(Math.random()<0.3){state='scramble';say(def,`Scramble! ${F[def].name} explodes out and they reset in space.`,'escape');state='distance';topSide=null;}
-    else{say(def,`${F[def].name} works back to their feet.`,'escape');state='clinch';topSide=null;}
+    if(Math.random()<0.3){state='scramble';say(def,`Scramble! ${F[def].name} ${pickMove(F[def],'escape',['explodes out and they reset in space'])}.`,'escape');state='distance';topSide=null;}
+    else{say(def,`${F[def].name} ${pickMove(F[def],'escape',['works back to their feet'])}.`,'escape');state='clinch';topSide=null;}
    }
   }
   function clinchPhase(){
@@ -4808,14 +4964,14 @@ function simBout(me,opp,opts={}){
     if(!finish&&Math.random()<0.22)state='pocket';
    }else if(action==='clinch'){
     state='clinch';crit[att].aggression+=0.7;
-    say(att,`${F[att].name} closes distance and ties up in the clinch.`,'clinch');
+    say(att,`${F[att].name} closes distance and ties up — ${archMovesOf(F[att]).identity.split(' — ')[0].toLowerCase()} clinch work coming.`,'clinch');
    }else if(action==='takedown'){
     say(att,`${F[att].name} shoots for the takedown!`,'takedown');
     takedown(att,def,false);
    }else{
     state='cage';crit[att].cageSec+=9;crit[att].aggression+=1.1*mods[att].aggression;
     crit[att].dominanceSec+=3;
-    say(att,`${F[att].name} walks ${F[def].name} down, cutting off the cage.`,'pressure');
+    say(att,`${F[att].name} ${pickMove(F[att],'pressure',['walks '+F[def].name+' down, cutting off the cage'])}.`,'pressure');
     if(Math.random()<0.55)strikeExchange(att,def,{});
    }
    // Doctor / corner stoppage: rare, only with severe accumulated damage
@@ -4841,6 +4997,9 @@ function simBout(me,opp,opts={}){
   say(null,finish?`Finish in round ${round} at ${clockFmt(finish.clock)}.`:
    `End of round ${round}. Judges' cards stay sealed — scorecards reveal at the final bell.`,'round');
   if(!finish&&round<3){
+   const gassed=[0,1].filter(i=>rt[i].stamina<38);
+   if(gassed.length)ev(round,300,'corner',gassed[0],
+    `Cutman and corner work fast — ${gassed.map(i=>F[i].name).join(' and ')} breathing heavy, cardio becoming the story.`,'corner');
    // Corner adjustments: trailing fighter's corner changes the plan
    for(const i of[0,1]){
     rt[i].stamina=clampN(rt[i].stamina+16+(A(F[i],'Recovery')-35)*0.18,5,100);
@@ -6058,7 +6217,7 @@ function actionLookOf(f){const L=(f&&f.look)||{};
  return{skin:L.skin||'#c98d64',hairStyle:L.hairStyle||'short',
   hairColor:L.hairColor||'#14141c',kit:L.kit||'#c8102e',
   gloves:L.gloves||'#111318',tattoo:L.tattoo||'none',
-  build:normalizeBuild(f&&f.build),division:(f&&f.division)||'',
+  build:normalizeBuild(f&&f.build),division:(f&&f.division)||'',style:(f&&f.style)||'',
   height:(f&&f.height)||null,weight:(f&&f.weight)||null,
   name:(f&&f.name)||'Fighter'};}
 function actionReplayBetaPage(user,t){
@@ -6101,11 +6260,11 @@ function actionReplayBetaPage(user,t){
    tapeRow('Weight',f=>f.weight?f.weight+' lb':'—'),
    tapeRow('Gym',f=>f.gymId?gymOf(f).name:'Independent')]
  }).replace(/</g,'\\u003c');
- return layout('Action replay beta V6',user,`<div class="card hero-card">
- <p class="eyebrow">🎬 ACTION REPLAY — BETA V6</p>
+ return layout('Action replay beta V6 — archetype move dictionary',user,`<div class="card hero-card">
+ <p class="eyebrow">🎬 ACTION REPLAY — BETA V6 · ARCHETYPE MOVE DICTIONARY</p>
  <h1>${aName} vs ${bName}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — visual fight preview · never shared public · no record, purse, Rep, wire or Discord</b></p>
- <p style="text-align:center" class="muted">V6: bodies tucked into the shorts at the waist, smaller fingerless UVC-branded MMA gloves (not boxing gloves), thicker legs and bigger heads, and a real move list called exchange by exchange — jab-cross-hook, body work, calf kicks, switch kicks, question-mark kicks, superman punches, dirty boxing, Thai knees, single/double legs, trips, ankle picks, hammerfists, ground elbows and named submissions. Slim / Athletic / Chunky builds in every weight class and gender, equal walkouts under gym + sponsor banners, tale of the tape, faceoff, crowd factor, result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
+ <p style="text-align:center" class="muted">V6: bodies tucked into the shorts at the waist, smaller fingerless UVC-branded MMA gloves (not boxing gloves), thicker legs and bigger heads, and an archetype move dictionary called exchange by exchange — every style throws its own sequences: Muay Thai plum-clinch knees, Kickboxing switch/head kicks, Wrestling blast doubles and mat returns, BJJ triangles/omoplatas/D’Arce chokes, Sambo heel hooks and kneebars, Counter Fighting check hooks, plus feints, cage cutting, ground and pound and named submissions everywhere. Slim / Athletic / Chunky builds in every weight class and gender, equal walkouts under gym + sponsor banners, tale of the tape, faceoff, crowd factor, result ceremony and octagon interview. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner talks and gains, loser gets no promo and loses. Result stays hidden until the ceremony or the spoiler.</p>
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
   <div class="hud-side"><b>${aName}</b> <span class="kd-lights" id="akd0">○○○</span>
@@ -6224,6 +6383,9 @@ function actionReplayBetaPage(user,t){
   calfkick:'CALF KICK',switchkick:'SWITCH KICK',questionmark:'QUESTION-MARK KICK',
   superman:'SUPERMAN PUNCH',flyingknee:'FLYING KNEE',dirtybox:'DIRTY BOXING',
   thaiknee:'THAI CLINCH KNEE',checkhook:'CHECK HOOK',
+  spinbackfist:'SPINNING BACKFIST',spinheel:'SPINNING HEEL KICK',
+  spinbackkick:'SPINNING BACK KICK',backfist:'BACKFIST',
+  footstomp:'FOOT STOMP',insidelegkick:'INSIDE LEG KICK',
   eyepoke:'👁️ EYE POKE'};
  function strikeTypeFor(e,i){
   if(!e||e.side==null)return null;
@@ -6235,6 +6397,14 @@ function actionReplayBetaPage(user,t){
   if(e.kind==='knockdown')return i%2?'overhand':'hook';
   if(e.kind==='wobble')return i%2?'uppercut':'cross';
   if(e.kind!=='strike'&&e.kind!=='power'&&e.kind!=='counter')return null;
+  if(/spinning backfist/.test(txt))return 'spinbackfist';
+  if(/spinning heel kick/.test(txt))return 'spinheel';
+  if(/spinning back kick/.test(txt))return 'spinbackkick';
+  if(/spinning back elbow/.test(txt))return 'elbow';
+  if(/foot stomp/.test(txt))return 'footstomp';
+  if(/inside leg kick/.test(txt))return 'insidelegkick';
+  if(/head kick/.test(txt))return 'headkick';
+  if(/plum clinch|thai clinch knees|collar-tie knee/.test(txt))return 'thaiknee';
   if(/question-mark/.test(txt))return 'questionmark';
   if(/switch kick/.test(txt))return 'switchkick';
   if(/calf kick/.test(txt))return 'calfkick';
@@ -6284,7 +6454,8 @@ function actionReplayBetaPage(user,t){
   var st=strikeTypeFor(e,idx);
   if(e&&(e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back'))
    return FLOOR-84;
-  if(st==='legkick'||st==='calfkick')return FLOOR-70;
+  if(st==='legkick'||st==='calfkick'||st==='insidelegkick')return FLOOR-70;
+  if(st==='footstomp')return FLOOR-24;
   if(st==='bodykick'||st==='switchkick'||st==='teep'||st==='knee'||st==='thaiknee'||st==='bodyjab'||st==='bodycross')return FLOOR-160;
   return FLOOR-232;}
  function positionText(e){
@@ -6292,10 +6463,10 @@ function actionReplayBetaPage(user,t){
   var a=looks[0].name,b=looks[1].name,top=e.side===1?b:a,bot=e.side===1?a:b;
   if(e.state==='clinch')return '🤼 CLINCH — collar tie, head position matters';
   if(e.state==='cage')return '🧱 CAGE PIN — back on the fence, grinding';
-  if(e.state==='mount')return '⬆️ MOUNT — '+top+' on top, raining down';
-  if(e.state==='back')return '🐍 BACK CONTROL — '+top+' has the hooks in';
-  if(e.state==='guard')return '🛡️ GUARD — '+bot+' guard, '+top+' working inside';
-  if(e.state==='top')return '⬆️ TOP CONTROL — '+top+' heavy on top';
+  if(e.state==='mount')return '⬆️ FULL MOUNT — '+top+' on top, ground and pound territory';
+  if(e.state==='back')return '🐍 BACK MOUNT — '+top+' has the hooks in, choke hunting';
+  if(e.state==='guard')return '🛡️ GUARD — '+bot+' working submissions/sweeps, '+top+' guard passing';
+  if(e.state==='top')return '⬆️ TOP CONTROL — '+top+' heavy, side control pressure';
   if(e.state==='scramble')return '🌀 SCRAMBLE — nobody owns the position';
   if(e.state==='pocket')return '🥊 IN THE POCKET — phone-booth range';
   return '';}
@@ -6597,7 +6768,7 @@ function actionReplayBetaPage(user,t){
   if(mine){
    if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
     var stp=p.strikeType;
-    if(['legkick','calfkick','bodykick','switchkick','headkick','questionmark','teep','knee','thaiknee','flyingknee'].indexOf(stp)>=0)
+    if(['legkick','calfkick','bodykick','switchkick','headkick','questionmark','teep','knee','thaiknee','flyingknee','insidelegkick','spinheel','spinbackkick','footstomp'].indexOf(stp)>=0)
      p.kick=1;else p.punch=1;
     p.lean=stp==='uppercut'?0.16:stp==='overhand'?0.34:0.24;}
    if(e.kind==='takedown'){p.level=1;p.lean=0.55;p.x+=dir*30;
@@ -7049,8 +7220,9 @@ function actionReplayBetaPage(user,t){
    var chKnee={x:hipX+dir*54,y:hipY-36*hs};
    var chAnkle={x:hipX+dir*24,y:hipY+18};
    var tAnkle,tKnee;
-   if(kType==='legkick'||kType==='calfkick'){tAnkle={x:hipX+dir*118,y:y-(kType==='calfkick'?46:62)};}
-   else if(kType==='headkick'||kType==='questionmark'){tAnkle={x:hipX+dir*116,y:shY-56};}
+   if(kType==='legkick'||kType==='calfkick'||kType==='insidelegkick'){tAnkle={x:hipX+dir*118,y:y-(kType==='calfkick'?46:62)};}
+   else if(kType==='footstomp'){tAnkle={x:hipX+dir*86,y:y-14};}
+   else if(kType==='headkick'||kType==='questionmark'||kType==='spinheel'){tAnkle={x:hipX+dir*116,y:shY-56};}
    else if(kType==='teep'){tAnkle={x:hipX+dir*132,y:hipY-18};}
    else if(kType==='knee'||kType==='thaiknee'||kType==='flyingknee'){tAnkle={x:hipX+dir*60,y:hipY+8};}
    else{tAnkle={x:hipX+dir*124,y:hipY-4};}
@@ -7314,9 +7486,19 @@ function actionReplayBetaPage(user,t){
    document.getElementById('akd'+s).textContent=
     '●'.repeat(Math.min(3,h.kd||0))+'○'.repeat(Math.max(0,3-(h.kd||0)));});
   paintCrowd();}
+ var STYLE_IDENTITY={'Striking':'knockout artist','Kickboxing':'point fighter with pop',
+  'Muay Thai':'pressure fighter','Clinch':'phone-booth brawler','Wrestling':'grappler',
+  'BJJ':'submission specialist','Sambo/Grappling':'catch-wrestling grappler',
+  'Counter Fighting':'counter striker','Hybrid/Counter':'well-rounded'};
  function callFor(e,stp){
   if(!e||e.side==null)return '';
   var who=looks[e.side].name,txt=(e.text||'').toLowerCase();
+  var ident=STYLE_IDENTITY[looks[e.side].style]||'';
+  if(e.kind==='finish')return 'Cage announcer will make it official — '+who+' just authored a finish. That is fight IQ and violence in the same breath.';
+  if(e.kind==='pressure')return who+' is cutting off the cage — octagon control, nowhere to run.';
+  if(e.kind==='clinch')return 'Into the clinch — this is where the '+(ident||'grinder')+' wants to live.';
+  if(e.kind==='control')return who+' is smothering from top — ground control, crowd wants action.';
+  if(e.kind==='defense')return 'Beautiful defense — that is the submission defense / head movement chapter, live.';
   if(e.kind==='knockdown')return who+' puts them DOWN — the arena is on its feet!';
   if(e.kind==='wobble')return who+' has them hurt — legs are not answering!';
   if(e.kind==='counter')return 'Counter window — '+who+' makes them pay for reaching.';
@@ -8901,7 +9083,7 @@ const server=http.createServer(async(req,res)=>{
    const ch=(id,title,body)=>`<section class="card" id="${id}"><h2>${title}</h2>${body}</section>`;
    return send(res,200,layout('Game Manual',user,`<h1 class="page-title">📖 UVC Game Manual</h1>
    <p class="lead">One living manual. Every system, plain numbers. Updated ${MANUAL_UPDATED} · Version ${SITE_VERSION}. When a rule changes, this page changes — if Discord and this page disagree, this page wins.</p>
-   <div class="card gold"><h2>Chapters</h2><p>${[['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['standings','5.5 Gym Season'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
+   <div class="card gold"><h2>Chapters</h2><p>${[['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['moves','3.5 Move Dictionary'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['standings','5.5 Gym Season'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
    <p class="muted">Quick answers: <a href="/faq">FAQ</a> · Everything else: <a href="/hub">UVC Hub</a> · Discord: <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">join the server</a></p></div>
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
@@ -8917,6 +9099,14 @@ const server=http.createServer(async(req,res)=>{
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Rankings protected slightly — title matches stay major.</b> Elo moves by opponent strength: beat somebody ranked above you and it jumps big (<b>up to +34</b>, finish +2 more inside that cap); farm somebody far below and it barely moves (<b>+10 floor</b>), so nobody climbs picking on the bottom; lose to somebody above you and the drop is small (<b>−8 floor</b>); lose to somebody below you and it costs (<b>to −26</b>). Equal Elo is about <b>+24 / −18</b>; a draw nudges toward the underdog. <b>Top 4 in each division is the title path:</b> Weeks 1–4 regular, <b>Week 5 contender/callout</b> (title-path callouts run through the top 4 above you), <b>Week 6 title card</b> — #1 vs the top contender, Rep breaking only near ties (within 25 Elo). <b>💰 Protected money match:</b> Dylan Woods vs Tee Bonez cannot book before Season 1 Week 6 — callouts, card builder and manual editor all block it — because titles are not set until the course runs its path. Admin can hand-set any Wed/Sat card bout by bout in the Control Room manual editor; Submit remains the final approve. Projected Week 6 title matches show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
    <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid as each fight wraps from THAT card's unique viewers, topped up to the final tier when the card completes, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p>`)}
+   ${ch('moves','3.5 · Archetype Move Dictionary',`<p><b>Every style fights like itself.</b> The fight engine calls real sequences exchange by exchange, and the sequence depends on the archetype throwing it — a Muay Thai fighter lives in the plum clinch, a BJJ fighter hunts triangles and omoplatas, a Sambo fighter attacks the legs, a Counter Fighting fighter waits and makes you pay for reaching. Same mechanics for everybody; the vocabulary is yours. Pick a style whose dictionary you want to hear called.</p>
+   ${Object.entries(ARCHETYPE_MOVES).map(([style,m])=>`<p><b>${esc(style)} — ${esc(m.identity)}.</b> Hands: ${esc(m.strike.slice(0,2).join('; '))}. Kicks: ${esc(m.kick.slice(0,2).join('; '))}. Clinch: ${esc(m.clinch.slice(0,2).join('; '))}. Takedowns: ${esc(m.takedown.concat(m.clinchTd).slice(0,2).join('; '))}. Submissions: ${esc(m.sub.concat(m.subBottom).slice(0,2).join('; '))}.</p>`).join('')}
+   <p><b>Striking words.</b> A <b>feint</b> sells a fake to draw a reaction. The <b>teep</b> is a front push kick that manages distance; <b>inside leg kicks</b> chop the inner thigh, <b>calf kicks</b> attack the base, a <b>switch kick</b> swaps stance to fire the rear leg faster, and a <b>question-mark kick</b> fakes low and comes over the guard. <b>Elbows</b> cut at close range, the <b>plum (Thai) clinch</b> pulls the head down into <b>knees</b>, a <b>flying knee</b> and <b>superman punch</b> sell out for one big shot, and spinning shots — <b>backfist, back elbow, back kick, heel/wheel kick</b> — are high-risk punctuation. <b>Dirty boxing</b> is punching inside the clinch; a <b>foot stomp</b> grinds in the tie-up. <b>Cutting off the cage</b> means herding somebody to the fence instead of chasing them; <b>octagon control</b> is owning where the fight happens.</p>
+   <p><b>Grappling words.</b> <b>Single leg</b> and <b>double leg</b> takedowns attack one leg or both; <b>trips</b> (inside, outside, body-lock) and the <b>ankle pick</b> finish from the clinch or the jab, a <b>suplex</b> lifts and returns, and a <b>mat return</b> puts a standing fighter back down. The <b>sprawl</b> is the hips-back answer to a shot. On the mat: <b>guard</b> (closed, open, half, butterfly, inverted) is the bottom fighter's legs as a weapon, <b>guard passing</b> beats those legs to <b>side control</b>, <b>full mount</b> or <b>back mount</b> with hooks or a <b>body triangle</b>; a <b>crucifix</b> traps both arms for strikes, a <b>leg lace</b> ties the legs together, and <b>ground and pound</b> is striking from top control. A <b>sweep</b> (scissor, butterfly) reverses bottom to top, a <b>scramble</b> is the wild in-between, and <b>ground control</b> only scores in UVC when it is active — damage, advancement, submission danger.</p>
+   <p><b>Submission words.</b> Chokes: <b>rear naked choke</b> from the back, <b>guillotine</b> and its front-headlock family (<b>anaconda, D’Arce, Japanese/Peruvian necktie, bulldog</b>), <b>arm triangle</b> and <b>north-south</b> from top, <b>triangle</b> and the rare <b>gogoplata</b> from guard, <b>Ezekiel</b> and <b>baseball choke</b> grips from mount/side, and the <b>von Flue</b> counter when somebody clings to a failed guillotine. Joints: <b>armbar</b> on the elbow, <b>kimura</b> and <b>Americana/keylock</b> on the shoulder, <b>omoplata</b> with the legs, and the leg-lock shelf — <b>heel hook, kneebar (rolling, too), toe hold</b> — mostly Sambo country. <b>Submission defense</b> is hand-fighting, posture and patience; <b>tap out</b> ends it the second you say so.</p>
+   <p><b>Archetype words.</b> Styles map to the classic types above: knockout artist, point fighter, pressure fighter, brawler, grappler, submission specialist, counter striker, well-rounded. <b>Gatekeeper</b> and <b>journeyman</b> are career roles, not styles — our Regional walk-on gatekeepers test every newcomer, and a <b>veteran</b> is a legacy-track career, not a build. <b>Fight IQ</b> is choosing the right lane at the right time; a <b>banger</b> or a <b>war</b> is the card spot everybody remembers; getting <b>smothered</b> is top pressure with no air; <b>gassed</b> is the cardio bill coming due — conditioning is a weapon, train it.</p>
+   <p><b>Fight-night words.</b> <b>Walkout music/gear</b>, the <b>cage announcer</b>, <b>weigh-in</b> (miss and it costs show money — see Daily Grind), the <b>fight card</b> and its <b>main card / main event</b>, <b>matchmaker</b> booking, <b>open workouts</b>, <b>press conference</b> trash talk and <b>call outs</b>, the <b>cutman</b> working between rounds, <b>post-fight interview</b> promo stakes, and <b>Fight Night bonuses</b> for the standout performances. Our pay-per-view is viewer FXP: the crowd watching pays both fighters.</p>
+   <p><b>Rules words, UVC edition.</b> Unified Rules judging (Plan A/B/C, 10-9/10-8/10-7, never 10-10) is in Fight Night. <b>Rankings</b> are Elo; a <b>title contender</b> earns it through the top-4 path and a Week 5 <b>title eliminator</b> feel; a <b>title defense</b> only exists once a belt is won in Week 6 — interim belts and champion clauses are not UVC systems, belts stay vacant until somebody takes one. A <b>doctor stoppage</b> is a TKO, a <b>decision</b> is the judges, a <b>no contest</b> is not in our engine — fouls warn, then deduct. <b>Fish hooks</b> and eye pokes are fouls, never moves. <b>Free agents</b> sign where they fit; contracts run 3 fights. Divisions are UVC's own: <b>Flyweight, Lightweight, Heavyweight — men and women</b>, ceilings in Daily Grind, and <b>no catchweight, ever</b>: same gender, same division, or the division change waits for the season wrap. Nobody wears a gi in the cage; fight camp is your training week, and pound-for-pound talk is for the Discord.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, purse bonus, poster price, sponsor score.</p>
    <p><b>Presser callouts only:</b> book the card first, then talk. Callouts target the <b>next card</b> and can never jump a card that is already booked — booked this week is no excuse to duck, because the fight books next week. 1 open callout per fighter, <b>same gender, same division, same level only — no catchweight, and a Pro can never call out a Regional fighter at the presser</b> (Regional vs Regional and Pro vs Pro only), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), and <b>minimum 1 Rep staked in escrow</b> to post. No Rep for posting or accepting — farming is dead. Accepting matches the stake and queues the pair for that next card, seeded first when it is built; <b>winner takes both stakes</b>, draw refunds both. Declining a fair callout costs 1 Rep. Unanswered callouts expire in 48 hours with escrow refunded. <b>Callouts reset when a fight card ends</b> — same as hype, viewers and bets, every card its own card: open callouts expire (escrow back), accepted-but-unbooked pairs expire (both escrows back), no penalty and no cooldown, and the presser reopens fresh targeting the next card. An accepted pair already booked onto a future card stands and settles when that fight runs. Cooldown: 48 hours same pair after a decline or a 48-hour expiry — a post-fight rematch callout at the presser is always on. Legacy Wednesday smoke already booked stands. Press-conference trash talk is separate: stake Rep once a day, double or gone — <b>except the lonely Pro</b>: the lowest-ranked Pro with no other Pro in their gender/division to compete with this card cannot call out a Regional, but their presser smack about exactly that is a <b>guaranteed Rep win with the Fans</b> (stake back double, Fans on top), heel or face, steadfast. That privilege is theirs alone. Jay fights as an <b>independent Pro, no gym yet</b>.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
