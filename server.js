@@ -4641,7 +4641,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-modular-studio-glb';
+const SITE_VERSION='2026-12-26-3d-blackscreen-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7369,18 +7369,32 @@ function threeDBetaPage(user,t){
  <p style="margin-top:1rem"><a class="btn gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`
  :`<p style="margin-top:1rem"><a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
  </div>
- <script>(function(){
+ <script>(function(){var md=document.getElementById('d3Mode');
+  if(md)md.textContent='\u{1F9CA} Loading 3D\u2026';
+  setTimeout(function(){if(window.__d3Ready)return;
+   var cap=document.getElementById('d3Caption');
+   if(cap)cap.innerHTML='<b>3D is taking long on this device.</b> Tap \u25B6 Play to reload the 3D beta, or use the V8 / text replay below.';
+   if(md)md.textContent='\u{1F9CA} 3D loading\u2026 tap Play to retry';
+   var pb=document.getElementById('d3Play');
+   if(pb)pb.onclick=function(){location.reload();};},7000);})();</script>
+ <script>(function(){try{
  var DATA=${payload};
  var cvGl=document.getElementById('uvc3d');
  var cvSoft=document.getElementById('uvc3dSoft');
  var cv=cvGl,gl=null,ctx2=null,software=false;
  /* Android Chrome can refuse WebGL (GPU blocklist, too many tabs,
     antialias cost). Try cheap contexts first; never dead-end. */
- var glTries=[{antialias:true,alpha:false,depth:true,stencil:false,
-   powerPreference:'high-performance',failIfMajorPerformanceCaveat:false},
-  {antialias:false,alpha:false,depth:true,stencil:false,
-   powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
-  {antialias:false,alpha:false},null];
+ var isMobile=(window.innerWidth||999)<820||
+  /Android|iPhone|iPad/i.test(navigator.userAgent||'');
+ var glTries=isMobile?
+  [{antialias:false,alpha:false,depth:true,stencil:false,
+    powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
+   {antialias:false,alpha:false},null]:
+  [{antialias:true,alpha:false,depth:true,stencil:false,
+    powerPreference:'high-performance',failIfMajorPerformanceCaveat:false},
+   {antialias:false,alpha:false,depth:true,stencil:false,
+    powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
+   {antialias:false,alpha:false},null];
  for(var gi=0;gi<glTries.length&&!gl;gi++){
   try{gl=glTries[gi]?cvGl.getContext('webgl',glTries[gi])
                      :cvGl.getContext('experimental-webgl');}catch(e){gl=null;}}
@@ -7506,7 +7520,7 @@ function threeDBetaPage(user,t){
    tri(a,add(a,scl(e1,r1)),add(a,scl(e0,r1)),na,col,alpha);
    tri(b,add(b,scl(e0,r2)),add(b,scl(e1,r2)),nb,col,alpha);}}
  function sphere(c,r,col,sy,alpha){
-  var seg=software?7:14,rings=software?4:10;sy=sy||1;
+  var seg=software?7:(window.innerWidth<700?9:14),rings=software?4:(window.innerWidth<700?6:10);sy=sy||1;
   for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
    for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
     function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
@@ -7514,7 +7528,7 @@ function threeDBetaPage(user,t){
     var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
     tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
  function ellipsoid(c,rx,ry,rz,col,yaw,alpha){
-  var seg=software?7:18,rings=software?4:12;var cy=Math.cos(yaw||0),sy2=Math.sin(yaw||0);
+  var seg=software?7:(window.innerWidth<700?10:18),rings=software?4:(window.innerWidth<700?7:12);var cy=Math.cos(yaw||0),sy2=Math.sin(yaw||0);
   for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
    for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
     function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
@@ -8653,7 +8667,10 @@ function threeDBetaPage(user,t){
   var FS=1.12*clamp((look.height||70)/70,0.92,1.08);
   var cy=Math.cos(pose.yaw),sy=Math.sin(pose.yaw);
   var nv=glb.nv,pos=glb.pos,nor=glb.nor;
-  var skinPos=new Float32Array(nv*3),skinNor=new Float32Array(nv*3);
+  if(!buildGLBFighter._sp||buildGLBFighter._sp.length<nv*3){
+   buildGLBFighter._sp=new Float32Array(nv*3);
+   buildGLBFighter._sn=new Float32Array(nv*3);}
+  var skinPos=buildGLBFighter._sp,skinNor=buildGLBFighter._sn;
   for(var i=0;i<nv;i++){
    var px=pos[i*3],py=pos[i*3+1],pz=pos[i*3+2];
    var nx=nor[i*3],ny=nor[i*3+1],nz=nor[i*3+2];
@@ -8713,7 +8730,7 @@ function threeDBetaPage(user,t){
      TP(add(add(ctr,scl(tan2,hw)),scl(up2,-hh))),
      TP(add(add(ctr,scl(tan2,hw)),scl(up2,hh))),
      TP(add(add(ctr,scl(tan2,-hw)),scl(up2,hh)))],
-     u0:t.mirror?1:0,u1:t.mirror?0:1});});}
+     u0:t.mirror?1:0,u1:t.mirror?0:1});});}}
  function drawGLB(mvp,eye){
   if(!glb||!glbTex||software)return;
   gl.bindBuffer(gl.ARRAY_BUFFER,glbBuf);
@@ -8739,7 +8756,7 @@ function threeDBetaPage(user,t){
    gl.vertexAttribPointer(A.uv,2,gl.FLOAT,false,stride,off+40);
    gl.drawElements(gl.TRIANGLES,glb.idx.length,
     gl.UNSIGNED_SHORT,0);}}
- loadGLB();
+ setTimeout(loadGLB,isMobile?1200:250);
  /* ---------- event -> action mapping (sim is authority) ---------- */
  var events=DATA.events||[];
  function actionFor(ev,idx){
@@ -8878,8 +8895,8 @@ function threeDBetaPage(user,t){
  function resize(){
   var q=document.getElementById('d3Quality').value;
   var dpr=software?Math.min(window.devicePixelRatio||1,1.25):
-   q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,2.5):
-   Math.min(window.devicePixelRatio||1,2);
+   q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,isMobile?1.75:2.5):
+   Math.min(window.devicePixelRatio||1,isMobile?1.5:2);
   var w=cv.clientWidth||960,h=cv.clientHeight||600;
   var nw=Math.round(w*dpr),nh=Math.round(h*dpr);
   if(software&&nw>960){nh=Math.round(nh*960/nw);nw=960;}
@@ -8995,11 +9012,15 @@ function threeDBetaPage(user,t){
   if(useTex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
    gl.uniform1i(U.tex,0);}
   gl.drawArrays(mode===1?gl.LINES:gl.TRIANGLES,0,arr.length/12);}
- var frameFailed=false,hitstopUntil=0,hitstopFor=-1;
+ var frameFailed=false,hitstopUntil=0,hitstopFor=-1,framesDrawn=0,lastDrawTs=0;
  var camYawS=null,camPitchS=null,camDistS=null;
  function frame(ts){
   requestAnimationFrame(frame);
-  try{frameBody(ts);}catch(e){
+  if(isMobile&&ts-lastDrawTs<32)return; /* 30fps cap: phone CPU */
+  lastDrawTs=ts;
+  if(gl&&gl.isContextLost&&gl.isContextLost()){
+   if(!software&&enableSoftware())attachPointer(cv);return;}
+  try{frameBody(ts);framesDrawn++;}catch(e){
    if(frameFailed)return;frameFailed=true;
    if(!software&&enableSoftware()){attachPointer(cv);frameFailed=false;}
    else showFallback();}}
@@ -9130,9 +9151,19 @@ function threeDBetaPage(user,t){
   drawBatch(lines,1,false,null,mvp,eye);
   if(gl)gl.depthMask(true);
   if(software)flushSoftware(mvp);}
- showEvent(-1);
+ showEvent(-1);window.__d3Ready=true;
  requestAnimationFrame(frame);
- })();</script>`);
+ setTimeout(function(){if(framesDrawn===0&&!software&&enableSoftware()){
+   attachPointer(cv);var md2=document.getElementById('d3Mode');
+   if(md2)md2.textContent='\u{1F9CA} Software 3D';}},5000);
+}catch(e){var fb=document.getElementById('d3Fallback');
+ if(fb){fb.hidden=false;fb.style.display='flex';}
+ var md=document.getElementById('d3Mode');
+ if(md)md.textContent='\u{1F9CA} 3D unavailable';
+ var cap=document.getElementById('d3Caption');
+ if(cap)cap.innerHTML='<b>3D could not start here.</b> The V8 / text replay below still works.';
+ var pb=document.getElementById('d3Play');
+ if(pb)pb.onclick=function(){location.reload();};}})();</script>`);
 }
 
 
