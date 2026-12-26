@@ -159,8 +159,12 @@ const STYLES={'Hybrid/Counter':{boost:{'Counter Timing':8,Blocking:6,Combination
 'Counter Fighting':{boost:{'Counter Timing':9,'Head Movement':7,Blocking:6},cap:93}};
 const WALKONS=[{name:'Hank Keller',style:'BJJ'},{name:'Rudy Pence',style:'Wrestling'},{name:'Milo Tran',style:'Striking'},{name:'Deshawn Cole',style:'Clinch'},{name:'Ana Ruiz',style:'Kickboxing'},{name:'Tess Malone',style:'Muay Thai'}]
  .map(w=>{const attrs=Object.fromEntries(ALL_ATTRS.map(a=>[a,24+Math.floor(Math.random()*12)]));return{...w,attrs,ovr:ovrOf(attrs,w.style)};});
-const SPONSORS=[{name:'Apex Fuel',tendency:'Striking',boost:'Camp striking + exposure'},{name:'IronWorks Recovery',tendency:'Conditioning',boost:'Recovery + camp conditioning'},
-{name:'Mat Kings',tendency:'Grappling',boost:'Grappling camp boost'},{name:'Clinch Culture',tendency:'Clinch',boost:'Clinch camp boost'},{name:'Ghost Step Athletics',tendency:'Defense & Movement',boost:'Defense/movement camp boost'}];
+const SPONSORS=[{name:'Apex Fuel',tendency:'Striking',boost:'Camp striking + exposure',icon:'🔥',color:'#ff6a00',ticker:'APEX'},
+{name:'IronWorks Recovery',tendency:'Conditioning',boost:'Recovery + camp conditioning',icon:'⚙️',color:'#9fb7c9',ticker:'IRON'},
+{name:'Mat Kings',tendency:'Grappling',boost:'Grappling camp boost',icon:'👑',color:'#f5c542',ticker:'MATK'},
+{name:'Clinch Culture',tendency:'Clinch',boost:'Clinch camp boost',icon:'🤼',color:'#e0455a',ticker:'CLIN'},
+{name:'Ghost Step Athletics',tendency:'Defense & Movement',boost:'Defense/movement camp boost',icon:'👻',color:'#7ee0d2',ticker:'GHST'},
+{name:'Walkout Kings',tendency:'Media',boost:'Media camp: Fans + Rep heat',icon:'🎤',color:'#c77dff',ticker:'WALK'}];
 const GYM_SPECIALTIES=Object.keys(ATTRS).concat(['Counter Fighting']);
 /* The owner elects the specialty — facilities follow THEIR election,
    never the template shell they happened to claim. */
@@ -2510,6 +2514,125 @@ function sponsorScore(g,sp){const roster=db.fighters.filter(f=>f.gymId===g.id&&!
  const fansPts=roster.reduce((a,f)=>a+(f.fans||0),0)/50*(1+branding*0.25); /* Fans are sponsor money; Branding amplifies */
  return Math.round((g.specialty===sp.tendency||(g.specialty==='Counter Fighting'&&sp.tendency==='Defense & Movement')?25:0)+tendency*15+fansPts+roster.reduce((a,f)=>a+(f.reputation||0),0)*2+roster.reduce((a,f)=>a+repTier(f).sponsorPts,0)+branding*15+roster.reduce((a,f)=>a+(f.sponsorAttention||0),0)+gymBrand(g).sponsorPts+roster.reduce((a,f)=>a+f.wins,0)*3);}
 function sponsorStandings(sp){return db.gyms.filter(g=>!g.local).map(g=>({g,score:sponsorScore(g,sp)})).sort((a,b)=>b.score-a.score);}
+/* ---------- Sponsor Wars LIVE MARKET (Jay Dec 25) ----------
+   One sponsor per club, one club per sponsor. When partnerships are
+   open, the market runs FIVE MINUTES: every sponsor carries a live
+   probability line per club (stock-chart style) driven by the real
+   sponsor score (tendency, Fans, Rep, stars, branding, attention)
+   plus market noise that dies as the clock dies — early chaos, late
+   truth. At zero the partnerships SECURE: an assignment solver picks
+   the best one-to-one pairing, so no club ever holds two sponsors
+   and no sponsor ever holds two clubs. 3-fight terms, $2,500/card. */
+const SPONSOR_MARKET_MS=5*60*1000,SPONSOR_TICK_MS=10000;
+const sponsorMarket=()=>db.settings.sponsorMarket||null;
+const openSponsors=()=>SPONSORS.filter(sp=>!db.gyms.some(g=>g.sponsor===sp.name));
+const unsponsoredGyms=()=>db.gyms.filter(g=>!g.local&&!g.sponsor);
+const sponsorMarketSignature=()=>openSponsors().map(x=>x.name).join('|')+'::'+unsponsoredGyms().map(g=>g.id).join(',');
+function sponsorProbabilities(sp,gyms,noise,fracLeft){
+ /* Z-scored softmax: score gaps in this economy run 50-200 pts, so
+    raw temperature would pin leaders at 95%+. Lines open competitive
+    (leader ~35-50%) and sharpen as the clock dies (k 0.5 -> 1.25). */
+ const rows=gyms.map(g=>({g,score:sponsorScore(g,sp)}));
+ if(!rows.length)return[];
+ const mean=rows.reduce((a,r)=>a+r.score,0)/rows.length;
+ const sd=Math.max(8,Math.sqrt(rows.reduce((a,r)=>a+(r.score-mean)**2,0)/rows.length));
+ const frac=Math.max(0,Math.min(1,fracLeft)),k=0.5+0.75*(1-frac);
+ let tot=0;const ex=rows.map(r=>{const v=Math.exp(((r.score-mean)/sd)*k+((noise&&noise[gidKey(r.g)])||0)*frac);tot+=v;return v;});
+ return rows.map((r,i)=>({gymId:r.g.id,score:r.score,pct:Math.round(ex[i]/tot*1000)/10}));}
+const gidKey=g=>String(g.id);
+function sponsorMarketPoint(m,now){
+ const fracLeft=Math.max(0,(m.endsAt-now)/SPONSOR_MARKET_MS);
+ const p={};for(const name of m.sponsors){const sp=SPONSORS.find(x=>x.name===name);if(!sp)continue;
+  const gyms=m.gymIds.map(id=>db.gyms.find(g=>g.id===id)).filter(Boolean);
+  p[name]={};for(const r of sponsorProbabilities(sp,gyms,(m.noise||{})[name],fracLeft))p[name][r.gymId]=r.pct;}
+ return{t:now,p};}
+function sponsorProjection(m){
+ if(!m)return[];
+ const last=m.history[m.history.length-1];if(!last)return[];
+ const sponsors=m.sponsors.filter(n=>SPONSORS.some(x=>x.name===n));
+ const gymIds=[...m.gymIds];
+ let best=null;const target=Math.min(sponsors.length,gymIds.length);
+ const rec=(i,used,acc,val)=>{if(i>=sponsors.length){if(acc.length===target&&(!best||val>best.val))best={val,acc:[...acc]};return;}
+  if(acc.length+(sponsors.length-i)>target)rec(i+1,used,acc,val); /* sit out only if clubs run short */
+  for(const gid of gymIds){if(used.has(gid))continue;const pct=(last.p[sponsors[i]]||{})[gid]||0;
+   used.add(gid);acc.push({sponsor:sponsors[i],gymId:gid,pct});rec(i+1,used,acc,val+Math.log(pct+0.5));acc.pop();used.delete(gid);}};
+ rec(0,new Set(),[],0);
+ return best?best.acc:[];}
+function startSponsorMarket(reason,force){
+ if(!sponsorWarsActive()){if(db.gyms.some(g=>!g.local))activateSponsorWars('pro gyms live');else return null;}
+ const open=openSponsors(),gyms=unsponsoredGyms();
+ if(!open.length||!gyms.length)return null;
+ const cur=sponsorMarket();
+ if(cur&&cur.status==='live')return cur;
+ if(cur&&cur.status==='settled'&&cur.signature===sponsorMarketSignature()&&!force)return null;
+ const now=Date.now();
+ const m={id:nid(),status:'live',startedAt:now,endsAt:now+SPONSOR_MARKET_MS,lastTickAt:now,
+  signature:sponsorMarketSignature(),sponsors:open.map(x=>x.name),gymIds:gyms.map(g=>g.id),
+  noise:{},history:[],results:null,reason:reason||'partnerships open'};
+ m.history.push(sponsorMarketPoint(m,now));
+ db.settings.sponsorMarket=m;
+ const txt='⚔️📈 @Fighter SPONSOR WARS MARKET IS LIVE — '+open.length+' sponsor'+(open.length===1?'':'s')+', '+gyms.length+' club'+(gyms.length===1?'':'s')+', ONE sponsor per club. Five minutes on the clock: watch the probability lines move at /sponsors — tendency, Fans, Rep and stars drive the market, and when the clock hits zero the partnerships SECURE for 3-fight terms. No manual assignment, ever.';
+ wire(txt);const ev=db.discordEvents[db.discordEvents.length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='sponsor-wars-market-live';}
+ audit('system','sponsor wars market started ('+(reason||'open')+')');saveDB();return m;}
+function settleSponsorMarket(){
+ const m=sponsorMarket();if(!m||m.status!=='live')return m;
+ m.history.push(sponsorMarketPoint(m,Date.now()));m.history=m.history.slice(-40);
+ const results=[];
+ for(const pick of sponsorProjection(m)){
+  const g=db.gyms.find(x=>x.id===pick.gymId),sp=SPONSORS.find(x=>x.name===pick.sponsor);
+  if(!g||!sp||g.local||g.sponsor||db.gyms.some(x=>x.sponsor===sp.name))continue; /* one per club, always */
+  g.sponsor=sp.name;g.sponsorFightsLeft=3;g.sponsorSecuredAt=new Date().toISOString();
+  for(const rf of db.fighters.filter(x=>x.gymId===g.id&&!x.retired))rf.sponsorAttention=0;
+  recomputeGymRep(g);
+  results.push({sponsor:sp.name,gymId:g.id,gymName:g.name,pct:pick.pct,score:sponsorScore(g,sp)});}
+ m.status='settled';m.settledAt=Date.now();m.results=results;
+ const txt=results.length
+  ?'🤝📈 @Fighter SPONSOR WARS SECURED — the market closed and the partnerships are locked: '+results.map(r=>r.sponsor+' → '+r.gymName+' ('+r.pct+'% at the bell)').join(' · ')+'. One sponsor per club, 3-fight terms, $2,500 treasury camp support per card. Full board: /sponsors'
+  :'🤝 @Fighter SPONSOR WARS market closed with no new partnerships secured. Board: /sponsors';
+ wire(txt);const ev=db.discordEvents[db.discordEvents.length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='sponsor-wars-secured';}
+ audit('system','sponsor wars market settled: '+results.map(r=>r.sponsor+'->'+r.gymName).join(', '));saveDB();return m;}
+function sponsorMarketTick(){
+ const m=sponsorMarket();if(!m||m.status!=='live')return m;
+ const now=Date.now();
+ if(now>=m.endsAt)return settleSponsorMarket();
+ if(now-m.lastTickAt<SPONSOR_TICK_MS-1000)return m;
+ m.noise=m.noise||{};
+ for(const name of m.sponsors){m.noise[name]=m.noise[name]||{};
+  for(const gid of m.gymIds){const k=String(gid);
+   m.noise[name][k]=Math.max(-0.55,Math.min(0.55,((m.noise[name][k]||0)*0.92)+(Math.random()-0.5)*0.22));}}
+ m.history.push(sponsorMarketPoint(m,now));m.history=m.history.slice(-40);m.lastTickAt=now;saveDB();return m;}
+function maybeSponsorMarket(){
+ const m=sponsorMarket();
+ if(m&&m.status==='live')return sponsorMarketTick();
+ if(sponsorWarsActive()&&openSponsors().length&&unsponsoredGyms().length)
+  return startSponsorMarket('partnerships open');
+ return m;}
+function sponsorMarketPayload(){
+ const m=sponsorMarket();
+ const proj=m?sponsorProjection(m):[];
+ const projBy={};for(const x of proj)projBy[x.sponsor]=x.gymId;
+ const first=m&&m.history[0],last=m&&m.history[m.history.length-1];
+ return{status:m?m.status:(sponsorWarsActive()?'open':'standby'),
+  startedAt:m?m.startedAt:null,endsAt:m?m.endsAt:null,
+  secondsLeft:m&&m.status==='live'?Math.max(0,Math.round((m.endsAt-Date.now())/1000)):0,
+  results:m?m.results:null,
+  gyms:db.gyms.filter(g=>!g.local).map(g=>({id:g.id,name:g.name,logo:g.logo||'🏟️',color:g.color||'#f5c542',logoUrl:g.logoUrl||null,specialty:g.specialty,sponsor:g.sponsor||null,sponsorFightsLeft:g.sponsorFightsLeft||0})),
+  sponsors:SPONSORS.map(sp=>{const holder=db.gyms.find(g=>g.sponsor===sp.name);
+   const inMarket=!!(m&&m.sponsors.includes(sp.name));
+   const gymIds=inMarket?m.gymIds:unsponsoredGyms().map(g=>g.id);
+   const gyms=gymIds.map(id=>db.gyms.find(g=>g.id===id)).filter(Boolean);
+   const probs=holder?[]:(inMarket&&last
+     ?gyms.map(g=>({gymId:g.id,pct:(last.p[sp.name]||{})[g.id]||0,score:sponsorScore(g,sp),
+        delta:Math.round((((last.p[sp.name]||{})[g.id]||0)-(((first&&first.p[sp.name])||{})[g.id]||0))*10)/10}))
+     :sponsorProbabilities(sp,gyms,null,0).map(r=>({...r,delta:0})));
+   probs.sort((a,b)=>b.pct-a.pct);
+   return{name:sp.name,icon:sp.icon,color:sp.color,ticker:sp.ticker,tendency:sp.tendency,boost:sp.boost,
+    holder:holder?{gymId:holder.id,gymName:holder.name,fightsLeft:holder.sponsorFightsLeft||0}:null,
+    inMarket,projectedGymId:projBy[sp.name]||null,probs,
+    history:inMarket?m.history.map(h=>({t:h.t,p:h.p[sp.name]||{}})):[]};})};}
+
 function ensureGymTemplates(){
  db.gymTemplates=db.gymTemplates||[];
  for(const def of GYM_TEMPLATES){
@@ -2526,7 +2649,7 @@ function activateSponsorWars(reason,fighter){
  db.settings.sponsorWarsStatus='active';
  db.settings.sponsorWarsActivatedAt=new Date().toISOString();
  db.settings.sponsorWarsReason=reason||'pro gyms live';
- const txt=`⚔️ SPONSOR WARS ACTIVE — ${reason||'Pro gyms are live'}. The five founding sponsors are battling for gyms on tendency, fans, Rep and star rating. 3-fight terms, $2,500 treasury camp support per card, camp boost through your gym. No manual assignment, ever.`;
+ const txt=`⚔️ SPONSOR WARS ACTIVE — ${reason||'Pro gyms are live'}. Six founding sponsors, one per club, battling on tendency, fans, Rep and star rating in a 5-minute live probability market at /sponsors. 3-fight terms, $2,500 treasury camp support per card, camp boost through your gym. No manual assignment, ever.`;
  wire(txt);if(fighter)discordEvent('major_fight',fighter,txt.slice(0,280),[]);
  return true;}
 /* Keys handover: a template shell becomes the winner's branded gym the
@@ -2568,12 +2691,10 @@ function runSponsorWars(){ /* automatic only: sponsors battle, nobody assigns.
  for(const g of db.gyms.filter(g=>!g.local&&g.sponsor)){
   g.treasury=(g.treasury||0)+2500;g.sponsorFightsLeft=Math.max(0,(g.sponsorFightsLeft||3)-1);
   wire(`🤝 SPONSOR — ${g.sponsor} paid ${g.name} $2,500 camp support (${g.sponsorFightsLeft} fights left on term).`);
-  if(g.sponsorFightsLeft<=0){wire(`🤝 SPONSOR TERM ENDED — ${g.sponsor} leaves ${g.name}. Brand cools until the next sponsor claims it. Sponsor Wars battle again next card.`);g.sponsor=null;g.sponsorEndedAt=new Date().toISOString();recomputeGymRep(g);}}
- for(const sp of SPONSORS){
-  if(db.gyms.some(g=>g.sponsor===sp.name))continue;
-  const leader=sponsorStandings(sp).find(x=>!x.g.sponsor);
-  if(leader){leader.g.sponsor=sp.name;leader.g.sponsorFightsLeft=3;for(const rf of db.fighters.filter(x=>x.gymId===leader.g.id&&!x.retired))rf.sponsorAttention=0;
-   wire(`⚔️ SPONSOR WARS — ${sp.name} chose ${leader.g.name} (score ${leader.score}: ${sp.tendency} tendency, fans, Rep, star rating). 3-fight term, camp boost: ${sp.boost}.`);}}}
+  if(g.sponsorFightsLeft<=0){wire(`🤝 SPONSOR TERM ENDED — ${g.sponsor} leaves ${g.name}. Brand cools until the next market secures a partner. Sponsor Wars market opens for the open club.`);g.sponsor=null;g.sponsorEndedAt=new Date().toISOString();recomputeGymRep(g);}}
+ /* Partnerships never claim instantly: open sponsors + unsponsored
+    clubs go to the 5-minute live market and secure at the bell. */
+ maybeSponsorMarket();}
 
 /* ---------- League schedule: 4 seasons x 6 weeks (Jay Dec 25) ----------
    Christmas Card Fri Dec 25 2026 = Week 0 (founding). Season 1 Week 1
@@ -3588,7 +3709,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-training-credit-extra-session';
+const SITE_VERSION='2026-12-25-sponsor-wars-live-market';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -6314,6 +6435,8 @@ const server=http.createServer(async(req,res)=>{
    audit(user.email,'backup export');saveDB();await flushDrive(5000);
    res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':`attachment; filename="uvc-backup-${new Date().toISOString().slice(0,10)}.json"`});
    return res.end(JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:db.schemaVersion||2,db},null,2));}
+  if(p==='/api/sponsors/market'){try{maybeSponsorMarket();}catch(e){console.error('sponsor market api',e.message);}
+   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify(sponsorMarketPayload()));}
   if(p==='/version'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({version:SITE_VERSION,...fighterCounts()}));}
   if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,...fighterCounts(),gyms:db.gyms.length,db:dbKind(),driveSync:driveConfigured()?{configured:true,space:driveSync.space,lastOk:driveSync.lastOk,lastAttempt:driveSync.lastAttempt,error:driveSync.error,pending:driveSync.pending||driveUploading,blocked:driveSync.blocked}:{configured:false}}));}
 
@@ -6384,12 +6507,125 @@ const server=http.createServer(async(req,res)=>{
    <section class="grid">${rows||empty('🥊','No card built yet','Admin builds the Christmas Card from the best callouts and rankings. Faceoffs and weigh-ins appear here.')}</section>`));
   }
   if(p==='/sponsors'){
-   const active=sponsorWarsActive();
-   const secs=SPONSORS.map(sp=>{const stand=sponsorStandings(sp);const holder=db.gyms.find(g=>g.sponsor===sp.name);
-    return `<div class="card"><h3>🤝 ${esc(sp.name)}</h3><p>Tendency <b>${esc(sp.tendency)}</b> · Camp boost: ${esc(sp.boost)}<br>
-    <span class="muted">${holder?`With <b>${esc(holder.name)}</b> · ${holder.sponsorFightsLeft} fights left on 3-fight term · $2,500 treasury payment per card`:active?'Open — battling now, winner picked automatically on card run':'⏸️ Standby — activates automatically when the Christmas winners are announced'}</span></p>
-    ${stand.length?stand.slice(0,4).map((x,i)=>`<div class="slotrow"><span>#${i+1} ${esc(x.g.name)} ${stars(x.g.reputation)}</span><b>Score ${x.score}</b></div>`).join(''):empty('🏟️','No pro gyms yet','Sponsors battle once gyms launch. Local Gym is not eligible.')}</div>`;}).join('');
-   return send(res,200,layout('Sponsor Wars',user,`<h1 class="page-title">⚔️ Sponsor Wars</h1><p class="lead">Five founding sponsors battle automatically on gym tendency, fans, Rep and star rating. No manual assignment, ever. Pros only through gym association, 3-fight terms, then reset and battle again.</p><div class="card ${active?'gold':''}"><h3>${active?'⚔️ Sponsor Wars ACTIVE':'⏸️ Sponsor Wars on STANDBY'}</h3><p>${active?'Activated '+(db.settings.sponsorWarsActivatedAt?new Date(db.settings.sponsorWarsActivatedAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT':'')+(db.settings.sponsorWarsReason?' — '+esc(db.settings.sponsorWarsReason):'')+'. Sponsors claim gyms automatically on card runs.':'The five sponsors are signed and waiting. The moment the Christmas Card winners are announced, Sponsor Wars switches itself on — winners brand their template gyms (Name, Logo, Color) and elect the specialty themselves, keys hand over, and sponsors start battling for those gyms. Nothing for anyone to remember to flip.'}</p></div><section class="grid">${secs}</section>`));
+   try{maybeSponsorMarket();}catch(e){console.error('sponsor market page',e.message);}
+   const pay=sponsorMarketPayload(),live=pay.status==='live',settled=pay.status==='settled';
+   const gymById={};for(const g of pay.gyms)gymById[g.id]=g;
+   const chartFor=sp=>{
+    const W=320,H=112,pad=6;
+    const hist=sp.history||[];
+    const t0=pay.startedAt||(hist[0]&&hist[0].t)||Date.now(),t1=pay.endsAt||(hist[hist.length-1]&&hist[hist.length-1].t)||(t0+SPONSOR_MARKET_MS);
+    const X=t=>pad+Math.max(0,Math.min(1,(t-t0)/Math.max(1,t1-t0)))*(W-pad*2);
+    const Y=pct=>H-pad-(Math.max(0,Math.min(100,pct))/100)*(H-pad*2);
+    const grid=[25,50,75].map(v=>`<line x1="${pad}" y1="${Y(v)}" x2="${W-pad}" y2="${Y(v)}" stroke="rgba(255,255,255,.12)" stroke-dasharray="3 4"/><text x="${W-pad}" y="${Y(v)-2}" fill="rgba(255,255,255,.45)" font-size="8" text-anchor="end">${v}%</text>`).join('');
+    const lines=sp.probs.map(r=>{const g=gymById[r.gymId];if(!g)return'';
+     const pts=hist.map(h=>X(h.t).toFixed(1)+','+Y((h.p||{})[r.gymId]||0).toFixed(1)).join(' ');
+     const lastPt=hist.length?hist[hist.length-1]:null;
+     const cx=lastPt?X(lastPt.t):pad,cy=Y(r.pct);
+     return `<polyline data-line="${r.gymId}" points="${pts}" fill="none" stroke="${esc(g.color)}" stroke-width="${sp.projectedGymId===r.gymId?3.2:1.8}" stroke-linejoin="round" stroke-linecap="round" opacity="${sp.projectedGymId===r.gymId?1:.75}"/><circle data-dot="${r.gymId}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="${esc(g.color)}" stroke="#0b0b12" stroke-width="1"/>`;}).join('');
+    return `<svg class="sp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sp.name)} probability chart">${grid}${lines}</svg>`;};
+   const arrow=d=>d>0.05?`<span class="sp-up">▲ ${d.toFixed(1)}</span>`:d<-0.05?`<span class="sp-down">▼ ${Math.abs(d).toFixed(1)}</span>`:'<span class="sp-flat">■ 0.0</span>';
+   const tickerItems=pay.sponsors.map(sp=>{
+    if(sp.holder)return `<span class="sp-tick"><b style="color:${esc(sp.color)}">${esc(sp.ticker)}</b> 🤝 ${esc(sp.holder.gymName)} <i>SECURED</i></span>`;
+    const lead=sp.probs.find(r=>r.gymId===sp.projectedGymId)||sp.probs[0];
+    if(!lead)return `<span class="sp-tick"><b style="color:${esc(sp.color)}">${esc(sp.ticker)}</b> open</span>`;
+    const g=gymById[lead.gymId];
+    return `<span class="sp-tick"><b style="color:${esc(sp.color)}">${esc(sp.ticker)}</b> ${esc(g?g.logo:'')} ${esc(g?g.name:'')} <b data-tick-pct="${esc(sp.name)}">${lead.pct.toFixed(1)}%</b> ${arrow(lead.delta||0)}</span>`;}).join('<span class="sp-tick-sep">◆</span>');
+   const secs=pay.sponsors.map(sp=>{
+    const holderGym=sp.holder?gymById[sp.holder.gymId]:null;
+    const head=`<div class="sp-head"><span class="sp-icon" style="border-color:${esc(sp.color)}">${esc(sp.icon)}</span><div><h3 style="margin:0">${esc(sp.name)} <span class="sp-ticker" style="color:${esc(sp.color)}">$${esc(sp.ticker)}</span></h3><p class="muted" style="margin:.15rem 0 0">${esc(sp.tendency)} · ${esc(sp.boost)}</p></div></div>`;
+    if(sp.holder)return `<div class="card sp-card secured" data-sp-card="${esc(sp.name)}">${head}
+     <div class="sp-secured">🤝 SECURED — ${holderGym&&holderGym.logoUrl?`<img class="sp-logo" src="${esc(holderGym.logoUrl)}" alt="">`:esc(holderGym?holderGym.logo:'🏟️')} <b>${esc(sp.holder.gymName)}</b></div>
+     <p class="muted">${sp.holder.fightsLeft} fights left on the 3-fight term · $2,500 treasury camp support per card · one sponsor per club</p>
+     ${sp.history.length>1?chartFor({...sp,probs:(pay.results||[]).filter(r=>r.sponsor===sp.name).map(r=>({gymId:r.gymId,pct:r.pct}))}):''}</div>`;
+    const rows=sp.probs.map(r=>{const g=gymById[r.gymId];if(!g)return'';
+     const proj=sp.projectedGymId===r.gymId;
+     return `<div class="sp-row${proj?' projected':''}" data-gym-row="${r.gymId}">
+      <span class="sp-club">${g.logoUrl?`<img class="sp-logo" src="${esc(g.logoUrl)}" alt="">`:`<span class="sp-club-logo" style="border-color:${esc(g.color)}">${esc(g.logo)}</span>`} <b>${esc(g.name)}</b>${proj?' <span class="sp-proj">◀ projected</span>':''}<br><span class="muted">score ${r.score} · ${esc(g.specialty||'')}</span></span>
+      <span class="sp-meter"><span class="sp-bar"><span class="sp-bar-fill" style="width:${r.pct}%;background:${esc(g.color)}"></span></span>
+      <b class="sp-pct">${r.pct.toFixed(1)}%</b> <span class="sp-delta">${arrow(r.delta||0)}</span></span></div>`;}).join('');
+    return `<div class="card sp-card" data-sp-card="${esc(sp.name)}">${head}
+     ${sp.inMarket||live?chartFor(sp):''}
+     <div class="sp-rows">${rows||empty('🏟️','No open clubs','Every club already holds its one sponsor.')}</div>
+     <p class="muted">${live?'Live probability to secure at the bell. Lines sharpen as the clock dies.':'Opening probability from tendency, Fans, Rep and stars.'}</p></div>`;}).join('');
+   const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+   const banner=live
+    ?`<div class="card gold sp-banner"><div class="sp-live-dot"></div><div><h3 style="margin:0">📈 MARKET LIVE — partnerships secure in <span id="sp-clock">${mmss(pay.secondsLeft)}</span></h3><p style="margin:.25rem 0 0">Five minutes. One sponsor per club. Tendency, Fans, Rep and stars drive every line — early chaos, late truth. At zero, deals lock for 3-fight terms.</p></div></div>`
+    :settled&&pay.results&&pay.results.length
+    ?`<div class="card gold sp-banner"><div><h3 style="margin:0">🤝 PARTNERSHIPS SECURED</h3><p style="margin:.25rem 0 0">${pay.results.map(r=>esc(r.sponsor)+' → <b>'+esc(r.gymName)+'</b> ('+r.pct.toFixed(1)+'% at the bell)').join(' · ')}. One sponsor per club, 3-fight terms, $2,500 per card. When a term ends, the market reopens itself.</p></div></div>`
+    :`<div class="card ${pay.status==='standby'?'':'gold'} sp-banner"><div><h3 style="margin:0">${pay.status==='standby'?'⏸️ Sponsor Wars on STANDBY':'⚔️ Sponsor Wars'}</h3><p style="margin:.25rem 0 0">${pay.status==='standby'?'Six sponsors signed and waiting. The moment pro gyms are live, the 5-minute market opens itself.':'Every club holds its one sponsor right now. When a 3-fight term ends, the 5-minute market reopens automatically — watch the lines move here.'}</p></div></div>`;
+   const style=`<style>
+   .sp-banner{display:flex;gap:.8rem;align-items:center}
+   .sp-live-dot{flex:none;width:16px;height:16px;border-radius:50%;background:#ff3355;box-shadow:0 0 0 0 rgba(255,51,85,.7);animation:spPulse 1.2s infinite}
+   @keyframes spPulse{70%{box-shadow:0 0 0 12px rgba(255,51,85,0)}100%{box-shadow:0 0 0 0 rgba(255,51,85,0)}}
+   #sp-clock{font-variant-numeric:tabular-nums;color:#ff3355}
+   .sp-tape{overflow:hidden;border:1px solid rgba(245,197,66,.35);border-radius:10px;background:#0b0b12;padding:.55rem 0;margin:.7rem 0}
+   .sp-tape-inner{display:inline-flex;gap:1.2rem;white-space:nowrap;padding-left:1rem;animation:spTape 36s linear infinite;font-variant-numeric:tabular-nums}
+   @keyframes spTape{to{transform:translateX(-50%)}}
+   .sp-tick i{color:#3ddc84;font-style:normal;font-weight:700}
+   .sp-tick-sep{color:#f5c542}
+   .sp-card{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.01))}
+   .sp-head{display:flex;gap:.7rem;align-items:center;margin-bottom:.5rem}
+   .sp-icon{flex:none;width:44px;height:44px;display:grid;place-items:center;font-size:1.35rem;border:2px solid;border-radius:12px;background:#0b0b12}
+   .sp-ticker{font-size:.8rem;letter-spacing:.08em}
+   .sp-chart{width:100%;height:auto;background:#0b0b12;border:1px solid rgba(255,255,255,.1);border-radius:10px}
+   .sp-rows{display:grid;gap:.45rem;margin-top:.6rem}
+   .sp-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,44%);gap:.7rem;align-items:center;padding:.45rem .55rem;border:1px solid rgba(255,255,255,.08);border-radius:10px}
+   .sp-row.projected{border-color:#f5c542;background:rgba(245,197,66,.08)}
+   .sp-club{min-width:0;overflow-wrap:anywhere}
+   .sp-club-logo{display:inline-grid;place-items:center;width:26px;height:26px;border:2px solid;border-radius:8px;background:#0b0b12;vertical-align:middle}
+   .sp-logo{width:26px;height:26px;object-fit:contain;border-radius:6px;vertical-align:middle}
+   .sp-proj{color:#f5c542;font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em}
+   .sp-meter{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.45rem;align-items:center;font-variant-numeric:tabular-nums}
+   .sp-bar{display:block;height:10px;background:rgba(255,255,255,.1);border-radius:99px;overflow:hidden}
+   .sp-bar-fill{display:block;height:100%;border-radius:99px;transition:width .8s ease}
+   .sp-up{color:#3ddc84}.sp-down{color:#ff5a6e}.sp-flat{color:rgba(255,255,255,.5)}
+   .sp-secured{font-size:1.05rem;padding:.6rem .7rem;border:1px solid rgba(61,220,132,.5);background:rgba(61,220,132,.08);border-radius:10px;margin:.4rem 0}
+   @media(max-width:640px){.sp-row{grid-template-columns:minmax(0,1fr)}.sp-meter{grid-template-columns:minmax(0,1fr) auto auto}}
+   </style>`;
+   const client=`<script>
+   (function(){var wasLive=${live?'true':'false'};if(!wasLive)return;
+    var clock=document.getElementById('sp-clock');
+    function mmss(s){return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+    function arrow(d){return d>0.05?'<span class="sp-up">▲ '+d.toFixed(1)+'</span>':d<-0.05?'<span class="sp-down">▼ '+Math.abs(d).toFixed(1)+'</span>':'<span class="sp-flat">■ 0.0</span>';}
+    function poll(){fetch('/api/sponsors/market').then(function(r){return r.json();}).then(function(pay){
+      if(pay.status!=='live'){location.reload();return;}
+      if(clock)clock.textContent=mmss(pay.secondsLeft);
+      var gymById={};pay.gyms.forEach(function(g){gymById[g.id]=g;});
+      pay.sponsors.forEach(function(sp){
+        var card=document.querySelector('[data-sp-card="'+sp.name+'"]');if(!card)return;
+        sp.probs.forEach(function(r){
+          var row=card.querySelector('[data-gym-row="'+r.gymId+'"]');
+          if(row){row.classList.toggle('projected',sp.projectedGymId===r.gymId);
+            var fill=row.querySelector('.sp-bar-fill');if(fill)fill.style.width=r.pct+'%';
+            var pct=row.querySelector('.sp-pct');if(pct)pct.textContent=r.pct.toFixed(1)+'%';
+            var d=row.querySelector('.sp-delta');if(d)d.innerHTML=arrow(r.delta||0);}
+          var line=card.querySelector('[data-line="'+r.gymId+'"]');
+          if(line&&sp.history.length){var W=320,H=112,pad=6,t0=pay.startedAt,t1=pay.endsAt;
+            line.setAttribute('points',sp.history.map(function(h){
+              var x=pad+Math.max(0,Math.min(1,(h.t-t0)/Math.max(1,t1-t0)))*(W-pad*2);
+              var y=H-pad-(Math.max(0,Math.min(100,(h.p||{})[r.gymId]||0))/100)*(H-pad*2);
+              return x.toFixed(1)+','+y.toFixed(1);}).join(' '));
+            line.setAttribute('stroke-width',sp.projectedGymId===r.gymId?3.2:1.8);
+            var dot=card.querySelector('[data-dot="'+r.gymId+'"]');
+            if(dot){var last=sp.history[sp.history.length-1];
+              dot.setAttribute('cx',(pad+Math.max(0,Math.min(1,(last.t-t0)/Math.max(1,t1-t0)))*(W-pad*2)).toFixed(1));
+              dot.setAttribute('cy',(H-pad-(Math.max(0,Math.min(100,r.pct))/100)*(H-pad*2)).toFixed(1));}}
+        });
+        var tick=document.querySelector('[data-tick-pct="'+sp.name+'"]');
+        var lead=sp.probs.filter(function(r){return r.gymId===sp.projectedGymId;})[0]||sp.probs[0];
+        if(tick&&lead)tick.textContent=lead.pct.toFixed(1)+'%';
+      });
+    }).catch(function(){});}
+    setInterval(poll,4000);poll();
+   })();
+   </script>`;
+   return send(res,200,layout('Sponsor Wars',user,`<h1 class="page-title">⚔️📈 Sponsor Wars</h1>
+   <p class="lead">Six founding sponsors. <b>One sponsor per club.</b> Open partnerships secure through a <b>5-minute live market</b> — probability lines, stock-chart style, driven by tendency, Fans, Rep and stars. No manual assignment, ever.</p>
+   ${style}${banner}
+   <div class="sp-tape" aria-label="Sponsor market ticker"><div class="sp-tape-inner">${tickerItems}<span class="sp-tick-sep">◆</span>${tickerItems}</div></div>
+   <section class="grid">${secs}</section>
+   <div class="card"><h3>📖 How the market works</h3><p>Every line is a club's live probability to secure that sponsor. The score underneath is real: specialty/tendency match, roster Fans (Branding multiplies), Rep heat and tiers, Gym Rep stars, wins and banked Sponsor Spotlight attention. Early in the five minutes the market is noisy; as the clock dies the noise dies with it and the lines converge on the true score. At zero, partnerships secure <b>one-to-one</b> — the best overall pairing wins, so no club holds two sponsors and no sponsor holds two clubs. Terms run <b>3 fights</b> at <b>$2,500 treasury camp support per card</b> plus the camp boost; when a term ends, that club and sponsor re-enter the next market.</p></div>
+   ${client}`));
   }
   if(p==='/bracket'){
    const br=db.bracket,sum=christmasCardSummary();
@@ -6753,7 +6989,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Then the playoffs — 🏆 Gym Wars Final Four.</b> When the regular season wraps, before the 6-month careers close, the <b>top 4 gyms</b> on the table enter. Semifinals one Saturday (#1 vs #4, #2 vs #3), bronze and final the next Saturday. Early gyms start with <b>owner + 1 signed fighter — both fight</b>: signed vs signed, then owner vs owner, fight by fight. Win both and you advance; split 1-1 and <b>combined scorecards</b> decide (a finish counts +5), then star power, then higher seed.</p>
    <p><b>Prize money: $250,000 to the Championship Gym, $100,000 runner-up, $50,000 third place.</b> Split <b>60/20/20</b> — 60% to the gym treasury ($150,000 / $60,000 / $30,000 for upgrades, upkeep and recruiting), 20% to the owner and 20% to the signed fighter ($50,000 / $20,000 / $10,000 each). No extra gym cut on prize money, and playoff bouts also pay the standard $10,000 show / $10,000 win. The Championship Gym locks Legacy achievements and a permanent milestone.</p>`)}
    ${ch('economy','6 · Economy',`<p>A moving economy inside a fighting world. Money in: purse, gate, sponsors, merch. Money out: facilities, upkeep, founding, branding. No printing.</p>
-   <p><b>Purse:</b> standard Pro card $10,000 show / $10,000 win plus bonuses and your Rep tier bonus (up to +30%). Signed fighters keep 90%, gym treasury takes 10%. <b>Gate:</b> card views × $100 plus fan draw, split to Pro gyms by fans share. <b>Merch:</b> poster price $500–$1,800 by Rep tier, split 50% fighter / 25% gym / 25% league. <b>Sponsor Wars:</b> five founding sponsors battle for gyms — nobody picks by hand — 3-fight terms, $2,500 treasury per card, camp boost for signed fighters, then they battle again.</p>
+   <p><b>Purse:</b> standard Pro card $10,000 show / $10,000 win plus bonuses and your Rep tier bonus (up to +30%). Signed fighters keep 90%, gym treasury takes 10%. <b>Gate:</b> card views × $100 plus fan draw, split to Pro gyms by fans share. <b>Merch:</b> poster price $500–$1,800 by Rep tier, split 50% fighter / 25% gym / 25% league. <b>Sponsor Wars:</b> six founding sponsors, <b>one sponsor per club</b> — nobody picks by hand. When partnerships open, a <b>5-minute live market</b> runs at /sponsors: every sponsor carries a probability line per club (tendency, Fans, Rep, stars drive it), the lines sharpen as the clock dies, and at zero the partnerships <b>secure</b> one-to-one for 3-fight terms, $2,500 treasury per card, camp boost for signed fighters. Term ends, market reopens.</p>
    <p>The loop: <b>win → Elo + Rep heat + Fans → bigger card spot, purse, merch and sponsor value → gym treasury → upgrades → better training and scouting → win again.</b></p>`)}
    ${ch('showdown','7 · Showdown & FXP',`<p><b>Showdown is Discord-only.</b> Draft. Bet. Compete. Earn FXP. Daily drafts 11:30 AM and 6:00 PM CT: community drafts 3 active fighters, counter-picks answer, 3 fights of 3 rounds, 10 attribute dice turns per fighter per round. Bet the card winner (win 2 of 3) at 2x, fold between fights for half back. Draft votes get 90 seconds a pick (clear leader closes early at 45s; board is top 9 by OVR, tap the 1️⃣-9️⃣ number reaction on the pick post or use !sd draft &lt;n&gt;, one vote per member, tally at lock), betting 1 minute. Active fighters only, no CPU journeymen. Weekly FXP pays Mondays 5:00 AM CT to positive records. Bot commands: <b>!uvc card</b> for the upcoming card, <b>!website</b> for the game link, <b>!sd help</b> for Showdown.</p>
    <p><b>FXP is Fighter Exposure</b> — earned in Showdown, fights, practice, PPV viewers and events. The <b>FXP Shop is locked until you own or sign with a gym</b>; FXP banks meanwhile. Prices: Training Credit 6 (+1 credit = one EXTRA session past your free 3 if energy allows; free +1/6h), Training Boost 8 (+1 extra gain on your next session), Deep Scout Report 8 (+1 Film Room level on one target), Merch Drop 10, Gym Upgrade Fund 10 ($1,000 to treasury), Sponsor Spotlight 12 (+25 sponsor score, +15 Fans).</p>`)}
@@ -6781,7 +7017,7 @@ const server=http.createServer(async(req,res)=>{
    <p>Win a gifted-gym match, earn it in the invitational, or bank <b>${money(75000)}</b> in earned purse money (${money(50000)} founding stake into treasury + ${money(25000)} league founding fee) and apply.</p>
    <p><b>🔑 Six template gyms are already built and on standby</b> — open shells only, no specialty baked in. The keys are the winner's: they submit <b>Name, Logo and Color</b> and <b>elect the gym's specialty/strength themselves</b> (Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning or Counter Fighting) on their dashboard, and the keys hand over on the spot: branded gym, facilities fitted to their election, $50,000 treasury. Owners can change specialty later anytime — nobody is forced into a category they did not choose.</p></div>
    <div class="card"><h3>⚔️ When do Sponsor Wars start?</h3>
-   <p>Sponsor Wars sits on <b>standby</b> until the Christmas winners are announced, then it <b>activates automatically</b>. The five founding sponsors battle for the new gyms on tendency, fans, Rep and star rating — 3-fight terms, $2,500 treasury camp support per card, camp boost for signed fighters. Nobody assigns a sponsor by hand.</p></div>
+   <p><b>One sponsor per club.</b> When partnerships are open, Sponsor Wars runs a <b>5-minute live market</b> at <a href="/sponsors">/sponsors</a> — probability lines per club, stock-chart style, driven by tendency, Fans, Rep and star rating. Watch them move; when the clock hits zero the partnerships <b>secure</b> one-to-one. 3-fight terms, $2,500 treasury camp support per card, camp boost for signed fighters. Nobody assigns a sponsor by hand.</p></div>
    <div class="card"><h3>⭐ Fighter Rep, Gym Rep &amp; Fans — perspective</h3>
    <p><b>Skill</b> is OVR + Elo ranking. <b>Fighter Rep is star power</b>: it never moves your ranking, it sells the fight — card placement (stake first, then star power), main-event eligibility at Contender (20 Rep), title-shot tiebreaks among top contenders at Star (35), purse bonus up to +30% at Legend (100), poster price $500–$1,800 by tier, walkout production, sponsor score and press-stake cap. Earn it from wins (+3, +1 finish), callout stakes you take, press stakes and media; ducking a fair callout −1, main-event/title loss −1, other paid losses +1 for showing. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> Hall of Fame track.</p>
    <p><b>Gym Rep is brand trust</b> (0.5–5 stars): wins, roster Rep/Fans, facilities, upgrades, treasury, sponsor and retention build it; missed upkeep, departures, sponsor term ending and 3+ winless weeks cool it (upgrades slow cooling). Brand pays sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger free-agency signing caps and free-agent pull. <b>Fans are audience money</b>: gate pool split by fans share, merch demand, PPV FXP draw and sponsor score (Branding multiplies it). Fans churn 2%/week when you go quiet, down to a loyal core of half your peak. Full table on <a href="/callouts#rep-tiers">Callouts</a> and <a href="/rankings">Rankings</a>.</p></div>
@@ -7095,7 +7331,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🏟️ Inaugural Invitational</h3><p>Same gender, same division brackets — no catchweight — ahead of the pro draft. Purse <b>$20,000 show / $20,000 win</b>. Top 4 of each bracket earn a gym to brand; declining passes to the next fighter.</p></div>
    <div class="card"><h3>📝 Pro Draft Auction</h3><p><b>2 points per open roster spot</b>, +1 bid increments, up to 2 protections. Roster cap <b>2 per gym</b> — owner + one signed fighter.</p>
    ${db.draftLots.length?db.draftLots.slice(-8).map(l=>`<div class="slotrow"><span>${esc(l.fighterName)}</span><b>${l.currentBid} pts · ${esc(l.status)}</b></div>`).join(''):'<p class="muted">No lots open yet. Draft follows gym establishment.</p>'}</div>
-   <div class="card"><h3>🤝 Founding Sponsors</h3><p>Five sponsors battle on gym tendencies — never assigned by members. Pros only, through gym association, three-fight terms. Camp-first boosts, never bought wins.</p>
+   <div class="card"><h3>🤝 Founding Sponsors</h3><p>Six sponsors, one per club — never assigned by members. Open partnerships secure through the 5-minute live market at <a href="/sponsors">/sponsors</a>. Pros only, through gym association, three-fight terms. Camp-first boosts, never bought wins.</p>
    ${SPONSORS.map(s=>`<div class="slotrow"><span><b>${s.name}</b> · ${s.tendency}</span><span class="muted">${s.boost}</span></div>`).join('')}</div>
    <div class="card gold"><h3>⬆️ Regional → Pro</h3><p>All ${christmasCardSummary().fighterCount} Christmas Card participants turn Pro at completion: winners gifted gyms, losers into the 12-hour silent auction. Regional returns to newcomers — ${REGIONAL_JOURNEY_BOUTS} Regional bouts and ${REGIONAL_JOURNEY_WINS} win, then apply to become Pro. Signed Pros earn show/win purse, ${PRO_GYM_CUT}% to gym treasury, ${PRO_CONTRACT_FIGHTS}-fight contracts, then re-sign or free agency. <a href="/faq">FAQ →</a></p></div>
    <div class="card"><h3>🔁 Career &amp; Retirement</h3><p>6-month careers: The Climb → The Peak → The Craft → The Farewell. Retire early or at the end, legacy preserved, then remake a next-generation fighter on the same Discord. Gym ownership is protected across remake unless delegated to a successor coach.</p></div>
@@ -7676,7 +7912,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      <form method="post" action="/admin/decline-pro" class="inline"><input type="hidden" name="id" value="${a.id}"><button class="btn small ghost">Decline</button></form>`;}).join('')||empty('⬆️','No Pro applications','Newcomers apply after '+REGIONAL_JOURNEY_BOUTS+' Regional bouts and '+REGIONAL_JOURNEY_WINS+' Regional win.')}</div>
    <div class="card"><h3>🏆 Invitational</h3><p class="muted">Runs same-division brackets from active fighters (no catchweight), $20k show/$20k win, top 4 per division earn gyms.</p>
    <form method="post" action="/admin/invitational"><button class="btn">Run invitational</button></form>
-   <p class="muted">⚔️ Sponsor Wars: <b>${sponsorWarsActive()?'ACTIVE':'⏸️ STANDBY — auto-activates when Christmas winners are announced'}</b></p><form method="post" action="/admin/sponsors" style="margin-top:.6rem"><button class="btn ghost">Run sponsor battle</button></form></div>
+   <p class="muted">⚔️ Sponsor Wars: <b>${sponsorWarsActive()?'ACTIVE':'⏸️ STANDBY — auto-activates when Christmas winners are announced'}</b></p><form method="post" action="/admin/sponsors" style="margin-top:.6rem"><button class="btn ghost">⚔️📈 Start Sponsor Wars market (5 min)</button></form></div>
    <div class="card"><h3>📝 Draft auction</h3><form method="post" action="/admin/draft-lot" class="form">
    <label>Fighter<select name="fighterId">${active.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}</option>`).join('')}</select></label>
    <button class="btn small">Open lot (2 pts/spot, +1 bids)</button></form>
@@ -7839,15 +8075,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(p==='/admin/sponsors'){
      if(!db.gyms.some(g=>!g.local))return errPage(res,user,'Sponsor Wars is on standby — it activates automatically when the Christmas winners are announced and the first template gym keys hand over.','/sponsors');
      activateSponsorWars('pro gyms live');
-     for(const g of db.gyms.filter(g=>!g.local)){
-       const roster=db.fighters.filter(f=>f.gymId===g.id&&!f.retired);
-       const tendency=SPONSORS.map(s=>({s,score:roster.reduce((sum,f)=>sum+attrAvg(f,s.tendency==='Defense & Movement'?'Defense & Movement':s.tendency),0)+Math.random()*20}))
-         .sort((a,b2)=>b2.score-a.score)[0];
-       if(tendency){g.sponsor=tendency.s.name;g.sponsorFightsLeft=3;g.treasury=(g.treasury||0)+5000;}
-       recomputeGymRep(g);
-     }
-     wire('🤝 Sponsor battle settled: five founding sponsors claimed gyms on tendencies. Three-fight terms.');
-     audit(user.email,'ran sponsor battle');
+     const m=startSponsorMarket('founder started the market',true);
+     if(!m)return errPage(res,user,'No open partnerships right now — every club already holds its one sponsor, or no sponsor is open. Terms run 3 fights; when one ends the market reopens itself.','/sponsors');
+     audit(user.email,'started sponsor wars market');
    }
    if(p==='/admin/draft-lot'){
      const f=db.fighters.find(x=>x.id===+b.fighterId);
@@ -8163,4 +8393,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
+initDB().then(()=>{migrateDB();try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueWheelUnlockAnnouncement();}catch(e){console.error('wheel unlock announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
+server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
