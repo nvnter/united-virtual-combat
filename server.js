@@ -4374,7 +4374,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-3d-octagon-beta';
+const SITE_VERSION='2026-12-26-3d-android-software';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7008,8 +7008,11 @@ function betaTestCardHtml(){
  </div>`;}
 
 /* ---------- PROJECT UVC 3D EVOLUTION — Control Room beta ONLY ----------
-   Jay Dec 26: "Control room beta only!!!!!" Genuine WebGL 3D (zero
-   dependencies, ships inside server.js): eight-sided cage with
+   Jay Dec 26: "Control room beta only!!!!!" Genuine 3D (zero
+   dependencies, ships inside server.js): WebGL when the device
+   allows it, plus a Canvas-2D software renderer (same geometry,
+   painter-sorted) when Android Chrome cannot start WebGL — Jay's
+   phone hit exactly that Dec 26, so 3D must never dead-end: eight-sided cage with
    chain-link panels, posts, corner pads and door, branded mat,
    arena tiers + crowd, light truss, jumbotron, referee, and two
    articulated 3D fighters built from each snapshot's saved look
@@ -7046,13 +7049,15 @@ function threeDBetaPage(user,t){
  <p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: two fighters in stance inside the cage. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in 3D.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom.</p>
  <div style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
   <canvas id="uvc3d" style="width:100%;aspect-ratio:16/10;display:block;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters"></canvas>
+  <canvas id="uvc3dSoft" hidden style="width:100%;aspect-ratio:16/10;display:none;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters (software renderer)"></canvas>
+  <span id="d3Mode" style="position:absolute;left:.6rem;bottom:.55rem;color:#f5c542;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.12rem .55rem;font-size:.78rem;font-weight:700;pointer-events:none">3D</span>
   <div style="position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:.5rem;padding:.55rem .7rem;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent)">
    <b style="color:#fff;text-shadow:0 1px 4px #000">${aName}</b>
    <b id="d3Clock" style="color:#f5c542;text-shadow:0 1px 4px #000">FACEOFF</b>
    <b style="color:#fff;text-shadow:0 1px 4px #000">${bName}</b>
   </div>
   <div id="d3Fallback" hidden style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
-   <p><b>3D needs WebGL.</b><br>This device/browser could not start it. The official V8 replay still works everywhere.</p>
+   <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. The official V8 replay still works everywhere.</p>
   </div>
  </div>
  <p id="d3Caption" style="min-height:3.4em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${standalone?'Idle stances, guard up, footwork live. Pick a camera or drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
@@ -7077,9 +7082,29 @@ function threeDBetaPage(user,t){
  </div>
  <script>(function(){
  var DATA=${payload};
- var cv=document.getElementById('uvc3d');
- var gl=cv.getContext('webgl',{antialias:true,alpha:false})||cv.getContext('experimental-webgl');
- if(!gl){document.getElementById('d3Fallback').hidden=false;return;}
+ var cvGl=document.getElementById('uvc3d');
+ var cvSoft=document.getElementById('uvc3dSoft');
+ var cv=cvGl,gl=null,ctx2=null,software=false;
+ /* Android Chrome can refuse WebGL (GPU blocklist, too many tabs,
+    antialias cost). Try cheap contexts first; never dead-end. */
+ var glTries=[{antialias:false,alpha:false,depth:true,stencil:false,
+   powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
+  {antialias:false,alpha:false},null];
+ for(var gi=0;gi<glTries.length&&!gl;gi++){
+  try{gl=glTries[gi]?cvGl.getContext('webgl',glTries[gi])
+                     :cvGl.getContext('experimental-webgl');}catch(e){gl=null;}}
+ function enableSoftware(){
+  software=true;gl=null;
+  cvGl.style.display='none';cvSoft.hidden=false;cvSoft.style.display='block';
+  cv=cvSoft;
+  try{ctx2=cv.getContext('2d');}catch(e){ctx2=null;}
+  var mode=document.getElementById('d3Mode');
+  if(mode)mode.textContent='🧊 Software 3D';
+  return !!ctx2;}
+ if(!gl&&!enableSoftware()){
+  document.getElementById('d3Fallback').hidden=false;return;}
+ if(gl){var modeEl=document.getElementById('d3Mode');
+  if(modeEl)modeEl.textContent='🧊 WebGL 3D';}
  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  /* ---------- shaders ---------- */
  var VS='attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;'+
@@ -7094,18 +7119,29 @@ function threeDBetaPage(user,t){
  'vec3 col=base.rgb*(0.34+dif)+spec;'+
  'float fog=smoothstep(16.0,42.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.75);'+
  'gl_FragColor=vec4(col,base.a);}';
- function shader(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
-  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
- var prog=gl.createProgram();
- gl.attachShader(prog,shader(gl.VERTEX_SHADER,VS));
- gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,FS));
- gl.linkProgram(prog);gl.useProgram(prog);
- var A={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),
-  c:gl.getAttribLocation(prog,'c'),uv:gl.getAttribLocation(prog,'uv')};
- var U={mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),
-  tex:gl.getUniformLocation(prog,'tex'),useTex:gl.getUniformLocation(prog,'useTex'),
-  camPos:gl.getUniformLocation(prog,'camPos')};
- var buf=gl.createBuffer();
+ var A=null,U=null,buf=null;
+ if(!software){
+  try{
+   var shader=function(type,src){var sh=gl.createShader(type);
+    gl.shaderSource(sh,src);gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))
+     throw new Error(gl.getShaderInfoLog(sh));return sh;};
+   var prog=gl.createProgram();
+   gl.attachShader(prog,shader(gl.VERTEX_SHADER,VS));
+   gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,FS));
+   gl.linkProgram(prog);
+   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))
+    throw new Error(gl.getProgramInfoLog(prog));
+   gl.useProgram(prog);
+   A={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),
+    c:gl.getAttribLocation(prog,'c'),uv:gl.getAttribLocation(prog,'uv')};
+   U={mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),
+    tex:gl.getUniformLocation(prog,'tex'),useTex:gl.getUniformLocation(prog,'useTex'),
+    camPos:gl.getUniformLocation(prog,'camPos')};
+   buf=gl.createBuffer();
+  }catch(e){
+   if(!enableSoftware()){
+    document.getElementById('d3Fallback').hidden=false;return;}}}
  /* ---------- math ---------- */
  function ident(){return[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];}
  function mul(a,b){var o=new Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++){
@@ -7146,7 +7182,7 @@ function threeDBetaPage(user,t){
   var F=[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]];
   for(var i=0;i<6;i++){var f=F[i];quad(P[f[0]],P[f[1]],P[f[2]],P[f[3]],shade(col,i===4?1.12:i===5?0.55:0.92),alpha);}}
  function cylBetween(a,b,r1,r2,col,seg,alpha){
-  seg=seg||10;var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
+  seg=software?Math.min(seg||10,7):(seg||10);var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
   var x=norm(cross(up,axis)),z=norm(cross(axis,x));
   for(var i=0;i<seg;i++){var t0=i/seg*Math.PI*2,t1=(i+1)/seg*Math.PI*2;
    var d0=add(scl(x,Math.cos(t0)),scl(z,Math.sin(t0)));
@@ -7162,7 +7198,7 @@ function threeDBetaPage(user,t){
    tri(a,add(a,scl(e1,r1)),add(a,scl(e0,r1)),na,col,alpha);
    tri(b,add(b,scl(e0,r2)),add(b,scl(e1,r2)),nb,col,alpha);}}
  function sphere(c,r,col,sy,alpha){
-  var seg=10,rings=7;sy=sy||1;
+  var seg=software?8:10,rings=software?5:7;sy=sy||1;
   for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
    for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
     function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
@@ -7170,7 +7206,8 @@ function threeDBetaPage(user,t){
     var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
     tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
  /* ---------- textures (mat + banners, drawn live) ---------- */
- function makeTex(w,h,draw){var c=document.createElement('canvas');c.width=w;c.height=h;
+ function makeTex(w,h,draw){if(software)return null;
+  var c=document.createElement('canvas');c.width=w;c.height=h;
   draw(c.getContext('2d'),w,h);var t=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,t);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
@@ -7226,7 +7263,7 @@ function threeDBetaPage(user,t){
          [Math.cos(b0)*(r0+2.6),y0+1.35,Math.sin(b0)*(r0+2.6)],
          shade([0.10,0.11,0.17],1-t*0.08));}}
   /* crowd: seated figures (body+head) with a live bounce */
-  var crowdN=quality==='low'?220:quality==='high'?700:460;
+  var crowdN=software?90:quality==='low'?220:quality==='high'?700:460;
   var seed=7;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
   var palette=[[0.75,0.25,0.25],[0.25,0.4,0.8],[0.9,0.75,0.3],[0.3,0.7,0.45],
    [0.85,0.85,0.9],[0.55,0.35,0.75],[0.9,0.5,0.2],[0.35,0.35,0.4]];
@@ -7573,31 +7610,113 @@ function threeDBetaPage(user,t){
    Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'),function(x){
     x.className='btn small '+(x===b?'gold':'ghost');});};});
  var dragging=false,lastX=0,lastY=0,pinchD=0;
- cv.addEventListener('pointerdown',function(e){dragging=true;lastX=e.clientX;lastY=e.clientY;
-  cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);});
- cv.addEventListener('pointermove',function(e){if(!dragging)return;
-  yaw-=(e.clientX-lastX)*0.008;pitch=clamp(pitch+(e.clientY-lastY)*0.006,0.08,1.35);
-  lastX=e.clientX;lastY=e.clientY;if(camMode==='orbit')camMode='broadcast';});
- cv.addEventListener('pointerup',function(){dragging=false;});
- cv.addEventListener('pointercancel',function(){dragging=false;});
- cv.addEventListener('wheel',function(e){e.preventDefault();
-  dist=clamp(dist*(e.deltaY>0?1.09:0.92),5,22);},{passive:false});
- cv.addEventListener('touchmove',function(e){
-  if(e.touches.length===2){e.preventDefault();
-   var d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,
-                    e.touches[0].clientY-e.touches[1].clientY);
-   if(pinchD)dist=clamp(dist*pinchD/d,5,22);pinchD=d;}},{passive:false});
- cv.addEventListener('touchend',function(){pinchD=0;});
+ function attachPointer(el){
+  el.addEventListener('pointerdown',function(e){dragging=true;lastX=e.clientX;lastY=e.clientY;
+   el.setPointerCapture&&el.setPointerCapture(e.pointerId);});
+  el.addEventListener('pointermove',function(e){if(!dragging)return;
+   yaw-=(e.clientX-lastX)*0.008;pitch=clamp(pitch+(e.clientY-lastY)*0.006,0.08,1.35);
+   lastX=e.clientX;lastY=e.clientY;if(camMode==='orbit')camMode='broadcast';});
+  el.addEventListener('pointerup',function(){dragging=false;});
+  el.addEventListener('pointercancel',function(){dragging=false;});
+  el.addEventListener('wheel',function(e){e.preventDefault();
+   dist=clamp(dist*(e.deltaY>0?1.09:0.92),5,22);},{passive:false});
+  el.addEventListener('touchmove',function(e){
+   if(e.touches.length===2){e.preventDefault();
+    var d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,
+                     e.touches[0].clientY-e.touches[1].clientY);
+    if(pinchD)dist=clamp(dist*pinchD/d,5,22);pinchD=d;}},{passive:false});
+  el.addEventListener('touchend',function(){pinchD=0;});}
+ attachPointer(cv);
+ /* GPU context lost mid-view (Android tab pressure): swap to the
+    software renderer live instead of freezing on a dead canvas. */
+ cvGl.addEventListener('webglcontextlost',function(e){
+  e.preventDefault();
+  if(!software&&enableSoftware())attachPointer(cv);});
  function resize(){
   var q=document.getElementById('d3Quality').value;
-  var dpr=q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,2):
+  var dpr=software?1:q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,2):
    Math.min(window.devicePixelRatio||1,window.innerWidth<700?1.5:2);
   var w=cv.clientWidth||960,h=cv.clientHeight||600;
-  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
-  gl.viewport(0,0,cv.width,cv.height);return q;}
+  var nw=Math.round(w*dpr),nh=Math.round(h*dpr);
+  if(cv.width!==nw||cv.height!==nh){cv.width=nw;cv.height=nh;}
+  if(gl)gl.viewport(0,0,cv.width,cv.height);return q;}
  /* ---------- render ---------- */
+ var softTris=[],softLines=[];
+ function flushSoftware(mvp){
+  if(!ctx2)return;
+  var W=cv.width,H=cv.height;
+  ctx2.fillStyle='#05060c';ctx2.fillRect(0,0,W,H);
+  function project(p){
+   var x=p[0],y=p[1],z=p[2];
+   var cx=mvp[0]*x+mvp[4]*y+mvp[8]*z+mvp[12];
+   var cy=mvp[1]*x+mvp[5]*y+mvp[9]*z+mvp[13];
+   var cw=mvp[3]*x+mvp[7]*y+mvp[11]*z+mvp[15];
+   if(cw<0.35)return null;
+   return[(cx/cw*0.5+0.5)*W,(0.5-cy/cw*0.5)*H,cw];}
+  var L=norm([0.35,0.9,0.45]),L2=norm([-0.6,0.5,-0.4]);
+  var drawn=[];
+  for(var i=0;i<softTris.length;i++){
+   var t=softTris[i];
+   var a=project(t.p[0]),b=project(t.p[1]),c=project(t.p[2]);
+   if(!a||!b||!c)continue;
+   var minX=Math.min(a[0],b[0],c[0]),maxX=Math.max(a[0],b[0],c[0]);
+   var minY=Math.min(a[1],b[1],c[1]),maxY=Math.max(a[1],b[1],c[1]);
+   if(maxX<0||minX>W||maxY<0||minY>H)continue;
+   if(maxX-minX>W*2.5||maxY-minY>H*2.5)continue;
+   drawn.push({a:a,b:b,c:c,w:(a[2]+b[2]+c[2])/3,n:t.n,col:t.col,alpha:t.alpha});}
+  drawn.sort(function(u,v){return v.w-u.w;});
+  for(var j=0;j<drawn.length;j++){
+   var d=drawn[j],N=norm(d.n);
+   var dif=Math.max(dot(N,L),0)*0.85+Math.max(dot(N,L2),0)*0.3;
+   var fog=clamp((d.w-16)/26,0,1)*0.75;
+   var r=clamp(d.col[0]*(0.34+dif),0,1),g=clamp(d.col[1]*(0.34+dif),0,1),
+       bl=clamp(d.col[2]*(0.34+dif),0,1);
+   r=lerp(r,0.02,fog);g=lerp(g,0.025,fog);bl=lerp(bl,0.05,fog);
+   var fill='rgba('+Math.round(r*255)+','+Math.round(g*255)+','+
+            Math.round(bl*255)+','+d.alpha+')';
+   ctx2.beginPath();
+   ctx2.moveTo(d.a[0],d.a[1]);ctx2.lineTo(d.b[0],d.b[1]);
+   ctx2.lineTo(d.c[0],d.c[1]);ctx2.closePath();
+   ctx2.fillStyle=fill;ctx2.fill();
+   if(d.alpha>0.9){ctx2.strokeStyle=fill;ctx2.lineWidth=1;ctx2.stroke();}}
+  /* chain-link lines on top */
+  ctx2.lineWidth=1;
+  for(var k=0;k<softLines.length;k++){
+   var ln=softLines[k],pa=project(ln.p[0]),pb=project(ln.p[1]);
+   if(!pa||!pb)continue;
+   ctx2.strokeStyle='rgba('+Math.round(ln.col[0]*255)+','+
+    Math.round(ln.col[1]*255)+','+Math.round(ln.col[2]*255)+','+ln.alpha+')';
+   ctx2.beginPath();ctx2.moveTo(pa[0],pa[1]);ctx2.lineTo(pb[0],pb[1]);ctx2.stroke();}
+  /* mat branding: projected center mark */
+  var ctr=project([0,0.03,0]);
+  if(ctr&&ctr[2]<16){
+   ctx2.save();
+   ctx2.globalAlpha=0.85;ctx2.fillStyle='#f5c542';
+   ctx2.textAlign='center';ctx2.textBaseline='middle';
+   var fs=clamp(W*2.4/ctr[2],14,72);
+   ctx2.font='900 '+fs+'px Arial,sans-serif';
+   ctx2.fillText('UVC',ctr[0],ctr[1]);
+   ctx2.restore();}
+  softTris=[];softLines=[];}
  function drawBatch(arr,mode,useTex,tex,mvp,eye){
   if(!arr.length)return;
+  if(software){
+   /* textured passes become branded solids in software mode */
+   var solid=useTex?(tex===matTex?[0.14,0.15,0.20]:
+                     tex===bannerTex?[0.05,0.05,0.10]:[0.04,0.04,0.08]):null;
+   if(mode===1){ /* LINES sentinel; gl may be null in software mode */
+    for(var li=0;li+24<=arr.length;li+=24){
+     softLines.push({p:[[arr[li],arr[li+1],arr[li+2]],
+                        [arr[li+12],arr[li+13],arr[li+14]]],
+      col:[arr[li+6],arr[li+7],arr[li+8]],alpha:arr[li+9]});}
+    return;}
+   for(var ti=0;ti+36<=arr.length;ti+=36){
+    softTris.push({p:[[arr[ti],arr[ti+1],arr[ti+2]],
+                      [arr[ti+12],arr[ti+13],arr[ti+14]],
+                      [arr[ti+24],arr[ti+25],arr[ti+26]]],
+     n:[arr[ti+3],arr[ti+4],arr[ti+5]],
+     col:solid||[arr[ti+6],arr[ti+7],arr[ti+8]],alpha:arr[ti+9]});}
+   return;}
   gl.bindBuffer(gl.ARRAY_BUFFER,buf);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.DYNAMIC_DRAW);
   var stride=12*4;
@@ -7611,7 +7730,7 @@ function threeDBetaPage(user,t){
   gl.uniform3f(U.camPos,eye[0],eye[1],eye[2]);
   if(useTex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
    gl.uniform1i(U.tex,0);}
-  gl.drawArrays(mode,0,arr.length/12);}
+  gl.drawArrays(mode===1?gl.LINES:gl.TRIANGLES,0,arr.length/12);}
  function frame(ts){
   requestAnimationFrame(frame);
   var dt=Math.min(0.05,(ts-lastTs)/1000||0.016);lastTs=ts;
@@ -7672,15 +7791,17 @@ function threeDBetaPage(user,t){
            Math.cos(yaw)*Math.cos(pitch)*dist];
   var asp=cv.width/Math.max(1,cv.height);
   var mvp=mul(persp(0.82,asp,0.1,80),lookAt(eye,target,[0,1,0]));
-  gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);
-  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  gl.clearColor(0.02,0.025,0.05,1);
-  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  drawBatch(matVerts,gl.TRIANGLES,true,matTex,mvp,eye);
-  drawBatch(bannerVerts,gl.TRIANGLES,true,bannerTex,mvp,eye);
-  drawBatch(screenVerts,gl.TRIANGLES,true,screenTex,mvp,eye);
-  drawBatch(verts,gl.TRIANGLES,false,null,mvp,eye);
-  drawBatch(lines,gl.LINES,false,null,mvp,eye);}
+  if(gl){
+   gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);
+   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+   gl.clearColor(0.02,0.025,0.05,1);
+   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}
+  drawBatch(matVerts,0,true,matTex,mvp,eye);
+  drawBatch(bannerVerts,0,true,bannerTex,mvp,eye);
+  drawBatch(screenVerts,0,true,screenTex,mvp,eye);
+  drawBatch(verts,0,false,null,mvp,eye);
+  drawBatch(lines,1,false,null,mvp,eye);
+  if(software)flushSoftware(mvp);}
  showEvent(-1);
  requestAnimationFrame(frame);
  })();</script>`);
