@@ -3901,7 +3901,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-25-mason-devon-lonely-pros';
+const SITE_VERSION='2026-12-26-action-replay-beta';
 const MANUAL_UPDATED='December 25, 2026';
 
 /* Mobile responsive fix (inline so it ships with server.js; overrides
@@ -5934,7 +5934,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
  ${(x.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'<p class="muted">Competitive round. Judges lean one way, 10-9.</p>'}</div>`).join('')}
- </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p><a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
+ </details>${opts.spar?`<p><a class="btn" href="/dashboard#gym-sparring">🥊 Back to gym sparring</a> <a class="btn ghost" href="/gyms">🏟️ My gym</a></p>`:opts.beta?`<p>${opts.betaId?`<a class="btn gold" href="/admin/beta-test/${opts.betaId}/action">🎬 Watch ACTION beta (visual)</a> `:''}<a class="btn" href="/admin">👑 Back to Control Room</a>${opts.betaId?` <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${opts.betaId}"><button class="btn ghost">🗑️ Delete this beta test</button></form>`:''}</p>`:`<p><a class="btn" href="/card">Back to the card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a> <a class="btn ghost" href="/dashboard">My fighter</a></p>`}</div>`);
 }
 
 /* ---------- Private beta fight tests (Control Room only) ----------
@@ -5997,10 +5997,351 @@ function betaTestCardHtml(){
  <label>Fighter A<select name="a">${betaPickOptions()}</select></label>
  <label>Fighter B<select name="b">${betaPickOptions()}</select></label>
  <button class="btn red">🧪 Run private beta test</button></form>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
+
+/* ---------- Premium 2D ACTION replay — Control Room beta ----------
+   Jay Dec 26 (PDogg79 feedback: people are visual, want actual
+   action, not text): beta the visual fight BEFORE it ever touches
+   members. Side-view cage on canvas; both fighters drawn from
+   their saved look (skin/hair/kit/gloves/tattoo/build); every
+   recorded exchange drives the pose — distance/pocket/clinch/cage,
+   top/guard/mount/back/scramble on the mat, strikes/kicks/
+   takedowns/subs/wobbles/knockdowns/finishes animated, HUD bars
+   from the same snapshots the broadcast replay uses. PRIVATE:
+   Admin/Founder route only, same quarantine as beta tests —
+   nothing official moves, no wire, no Discord. */
+function actionLookOf(f){const L=(f&&f.look)||{};
+ return{skin:L.skin||'#c98d64',hairStyle:L.hairStyle||'short',
+  hairColor:L.hairColor||'#14141c',kit:L.kit||'#c8102e',
+  gloves:L.gloves||'#111318',tattoo:L.tattoo||'none',
+  build:(f&&f.build)||'Athletic',name:(f&&f.name)||'Fighter'};}
+function actionReplayBetaPage(user,t){
+ const events=JSON.stringify(t.events||[]).replace(/</g,'\\u003c');
+ const looks=JSON.stringify([actionLookOf(t.aSnapshot),actionLookOf(t.bSnapshot)]).replace(/</g,'\\u003c');
+ const aName=esc(t.aName),bName=esc(t.bName);
+ return layout('Action replay beta',user,`<div class="card hero-card">
+ <p class="eyebrow">🎬 ACTION REPLAY — BETA</p>
+ <h1>${aName} vs ${bName}</h1>
+ <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — visual fight preview · never shared public · no record, purse, Rep, wire or Discord</b></p>
+ <p style="text-align:center" class="muted">Premium 2D side-view cage. The fighters move exchange by exchange — strikes, clinch, takedowns, ground control, knockdowns. Press play or step it. Result stays hidden until the end or the spoiler.</p>
+ <div class="broadcast-hud" aria-label="Action HUD">
+  <div class="hud-side"><b>${aName}</b> <span class="kd-lights" id="akd0">○○○</span>
+   <label>Health <span id="ahp0Txt">100</span></label><div class="hudbar hp"><i id="ahp0" style="width:100%"></i></div>
+   <label>Stamina <span id="ast0Txt">100</span></label><div class="hudbar st"><i id="ast0" style="width:100%"></i></div></div>
+  <div class="hud-mid"><div class="replay-clock" id="aClock">R1 5:00</div>
+   <div class="replay-state" id="aState">distance</div>
+   <p class="muted" id="aProgress">Exchange 0 / ${(t.events||[]).length}</p></div>
+  <div class="hud-side"><b>${bName}</b> <span class="kd-lights" id="akd1">○○○</span>
+   <label>Health <span id="ahp1Txt">100</span></label><div class="hudbar hp"><i id="ahp1" style="width:100%"></i></div>
+   <label>Stamina <span id="ast1Txt">100</span></label><div class="hudbar st"><i id="ast1" style="width:100%"></i></div></div>
+ </div>
+ <canvas id="actionStage" width="960" height="540" style="width:100%;height:auto;display:block;border-radius:14px;background:#0b0e1a;box-shadow:0 18px 50px rgba(0,0,0,.55)" role="img" aria-label="Animated 2D fight replay"></canvas>
+ <p id="aCaption" style="min-height:3.2em;font-size:1.05rem;margin:.7rem 0"><b>Walkouts done.</b> Press ▶ Play — bell next.</p>
+ <div class="replay-controls" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
+  <button class="btn small ghost" id="aPrev" type="button">⏮ Prev</button>
+  <button class="btn small red" id="aPlay" type="button">▶ Play</button>
+  <button class="btn small ghost" id="aNext" type="button">Next ⏭</button>
+  <button class="btn small ghost" id="aRestart" type="button">↻ Restart</button>
+  <label>Speed <select id="aSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+ </div>
+ <details id="aSpoiler" style="margin-top:1rem"><summary><b>🏁 Result (spoiler — opens when the replay finishes)</b></summary>
+ <p><b>${esc(t.summary||'')}</b></p></details>
+ <p style="margin-top:1rem"><a class="btn" href="/admin/beta-test/${t.id}">📋 Text broadcast replay</a>
+ <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>
+ </div>
+ <script>(function(){
+ var events=${events},looks=${looks};
+ var cv=document.getElementById('actionStage'),ctx=cv.getContext('2d');
+ var W=960,H=540,FLOOR=452;
+ var idx=0,phase=1,playing=false,lastTs=0,holdUntil=0;
+ var playBtn=document.getElementById('aPlay'),speedEl=document.getElementById('aSpeed');
+ var caption=document.getElementById('aCaption');
+ function speed(){return parseFloat(speedEl.value)||1;}
+ function cur(){return idx>0?events[idx-1]:null;}
+ function shade(hex,f){var n=parseInt(String(hex).slice(1),16);
+  if(isNaN(n))return hex;var r=Math.min(255,Math.round(((n>>16)&255)*f)),
+  g=Math.min(255,Math.round(((n>>8)&255)*f)),b=Math.min(255,Math.round((n&255)*f));
+  return 'rgb('+r+','+g+','+b+')';}
+ function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+ function limb(x1,y1,x2,y2,w,color){ctx.strokeStyle=color;ctx.lineWidth=w;
+  ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+ /* Pose per fighter for an exchange. side 0 faces right, side 1 left. */
+ function pose(e,side){
+  var dir=side===0?1:-1;
+  var p={x:side===0?330:630,y:FLOOR,dir:dir,lean:0,punch:0,kick:0,
+   guard:1,down:0,ground:0,top:0,clinch:0,level:0,celebrate:0,hurt:0};
+  if(!e)return p;
+  var st=e.state||'distance',gap={distance:150,pocket:92,clinch:56,cage:64,
+   scramble:74,corner:190}[st];
+  if(gap!=null)p.x=480-dir*gap;
+  if(st==='clinch'||st==='cage')p.clinch=1;
+  if(st==='top'||st==='guard'||st==='mount'||st==='back'){
+   p.ground=1;
+   var attackerTop=(e.side===side);
+   /* On the mat the actor is usually on top; corner/round = reset. */
+   p.top=attackerTop?1:0;
+   if(e.side==null)p.top=side===0?1:0;
+   p.x=p.top?480-dir*38:480+dir*30;
+  }
+  if(st==='corner'){p.guard=0;p.lean=-0.08;}
+  var mine=e.side===side,other=e.side!=null&&e.side!==side;
+  var txt=(e.text||'').toLowerCase();
+  if(mine){
+   if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
+    if(/kick|leg|shin|calf|thigh|knee/.test(txt))p.kick=1;else p.punch=1;
+    p.lean=0.22;}
+   if(e.kind==='takedown'){p.level=1;p.lean=0.5;p.x+=dir*26;}
+   if(e.kind==='sub'){p.ground=1;p.top=1;p.clinch=1;}
+   if(e.kind==='knockdown'){p.punch=1;p.lean=0.3;}
+   if(e.kind==='finish'){p.celebrate=1;p.guard=0;}
+   if(e.kind==='foul'){p.guard=0;p.lean=-0.15;}
+  }
+  if(other){
+   if(e.kind==='knockdown'||e.kind==='finish'){p.down=1;p.guard=0;}
+   else if(e.kind==='wobble'){p.hurt=1;p.lean=-0.28;p.x-=dir*14;}
+   else if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
+    p.hurt=0.6;p.lean=-0.16;p.x-=dir*10;}
+   if(e.kind==='takedown'){p.down=0.7;p.lean=-0.4;}
+   if(e.kind==='sub'){p.ground=1;p.top=0;}
+  }
+  return p;
+ }
+ function drawArena(now){
+  var g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#070a18');g.addColorStop(0.55,'#101736');g.addColorStop(1,'#05060d');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  /* crowd dots, deterministic */
+  for(var i=0;i<340;i++){var cx=(i*137)%W,cy=26+((i*89)%150);
+   var tw=0.25+0.35*Math.abs(Math.sin(now/700+i));
+   ctx.fillStyle='rgba(190,205,255,'+tw.toFixed(2)+')';
+   ctx.fillRect(cx,cy,3,3);}
+  /* arena lights */
+  [180,480,780].forEach(function(lx){
+   var lg=ctx.createRadialGradient(lx,40,8,lx,300,340);
+   lg.addColorStop(0,'rgba(255,240,200,0.30)');lg.addColorStop(1,'rgba(255,240,200,0)');
+   ctx.fillStyle=lg;ctx.beginPath();
+   ctx.moveTo(lx-16,26);ctx.lineTo(lx+16,26);ctx.lineTo(lx+190,FLOOR);ctx.lineTo(lx-190,FLOOR);
+   ctx.closePath();ctx.fill();
+   ctx.fillStyle='#ffe9b0';ctx.beginPath();ctx.arc(lx,30,9,0,7);ctx.fill();});
+  /* cage fence */
+  ctx.strokeStyle='rgba(150,170,220,0.20)';ctx.lineWidth=1;
+  for(var fx=70;fx<=890;fx+=26){ctx.beginPath();ctx.moveTo(fx,120);ctx.lineTo(fx,FLOOR);ctx.stroke();}
+  for(var fy=140;fy<FLOOR;fy+=26){ctx.beginPath();ctx.moveTo(70,fy);ctx.lineTo(890,fy);ctx.stroke();}
+  ctx.strokeStyle='rgba(245,197,66,0.55)';ctx.lineWidth=4;
+  ctx.strokeRect(70,118,820,FLOOR-118);
+  /* mat */
+  var mg=ctx.createRadialGradient(480,FLOOR+8,60,480,FLOOR+8,470);
+  mg.addColorStop(0,'#2a3358');mg.addColorStop(1,'#11162c');
+  ctx.fillStyle=mg;ctx.beginPath();ctx.ellipse(480,FLOOR+16,440,58,0,0,7);ctx.fill();
+  ctx.strokeStyle='rgba(245,197,66,0.35)';ctx.lineWidth=3;
+  ctx.beginPath();ctx.ellipse(480,FLOOR+16,330,40,0,0,7);ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,0.16)';
+  ctx.font='900 44px system-ui,sans-serif';ctx.textAlign='center';
+  ctx.fillText('UVC',480,FLOOR+32);
+ }
+ function drawHair(L,hx,hy,dir){
+  ctx.fillStyle=L.hairColor;
+  var s=L.hairStyle;
+  if(s==='bald')return;
+  if(s==='afro'){ctx.beginPath();ctx.arc(hx,hy-14,24,0,7);ctx.fill();return;}
+  if(s==='mohawk'){rr(hx-5,hy-38,10,26,4);ctx.fill();return;}
+  if(s==='ponytail'||s==='braid'){
+   ctx.beginPath();ctx.arc(hx,hy-8,17,Math.PI,0);ctx.fill();
+   limb(hx-dir*14,hy-10,hx-dir*24,hy+34,9,L.hairColor);return;}
+  if(s==='dreads'){ctx.beginPath();ctx.arc(hx,hy-8,18,Math.PI,0);ctx.fill();
+   limb(hx-15,hy-6,hx-18,hy+30,7,L.hairColor);
+   limb(hx+15,hy-6,hx+18,hy+30,7,L.hairColor);return;}
+  ctx.beginPath();ctx.arc(hx,hy-7,17,Math.PI*0.95,Math.PI*2.05);ctx.fill();
+  if(s==='slick')rr(hx-17,hy-16,34,8,4),ctx.fill();
+ }
+ function drawFighter(L,p,now,side){
+  var dir=p.dir,bounce=p.down||p.ground?0:Math.sin(now/240+side*2.1)*3;
+  var bw=L.build==='Powerful'?1.22:L.build==='Lean'?0.86:1;
+  var x=p.x,y=p.y+bounce;
+  /* shadow */
+  ctx.fillStyle='rgba(0,0,0,0.45)';
+  ctx.beginPath();ctx.ellipse(x,FLOOR+14,p.down||p.ground?95:52,11,0,0,7);ctx.fill();
+  if(p.down>=0.7||(p.ground&&!p.top)){
+   /* lying on the mat */
+   var ly=FLOOR-16;
+   limb(x-dir*58,ly+8,x-dir*118,ly+14,17*bw,L.skin);      /* far leg */
+   limb(x-dir*52,ly-2,x-dir*108,ly-12,17*bw,shade(L.skin,0.9)); /* near leg */
+   rr(x-dir*66,ly-22,52,30,10);ctx.fillStyle=L.kit;ctx.fill();   /* shorts */
+   limb(x-dir*18,ly-8,x+dir*44,ly-14,30*bw,L.skin);       /* torso */
+   limb(x+dir*34,ly-16,x+dir*66,ly-34,13*bw,L.skin);      /* arm up guarding */
+   ctx.fillStyle=L.gloves;ctx.beginPath();ctx.arc(x+dir*70,ly-38,13,0,7);ctx.fill();
+   limb(x+dir*30,ly-4,x+dir*58,ly+8,13*bw,shade(L.skin,0.88));
+   ctx.fillStyle=L.gloves;ctx.beginPath();ctx.arc(x+dir*62,ly+9,12,0,7);ctx.fill();
+   ctx.fillStyle=L.skin;ctx.beginPath();ctx.arc(x+dir*62,ly-18,17,0,7);ctx.fill();
+   drawHair(L,x+dir*62,ly-18,dir);
+   return;
+  }
+  if(p.ground&&p.top){
+   /* kneeling top control */
+   var ky=FLOOR-8;
+   limb(x-dir*6,ky-52,x-dir*44,ky-4,18*bw,L.skin);
+   limb(x+dir*8,ky-52,x+dir*40,ky-6,18*bw,shade(L.skin,0.92));
+   rr(x-30*bw,ky-84,60*bw,38,10);ctx.fillStyle=L.kit;ctx.fill();
+   limb(x,ky-80,x+dir*34,ky-128,34*bw,L.skin);            /* torso leaning in */
+   var gx=x+dir*34,gy=ky-128;
+   limb(gx,gy+8,gx+dir*52,gy+44,14*bw,L.skin);            /* controlling arm */
+   ctx.fillStyle=L.gloves;ctx.beginPath();ctx.arc(gx+dir*56,gy+48,13,0,7);ctx.fill();
+   var punchExt=p.punch?Math.sin(Math.PI*Math.min(1,phase))*44:0;
+   limb(gx,gy-2,gx+dir*(30+punchExt),gy+30-punchExt*0.3,14*bw,shade(L.skin,0.9));
+   ctx.fillStyle=L.gloves;ctx.beginPath();
+   ctx.arc(gx+dir*(34+punchExt),gy+32-punchExt*0.3,13,0,7);ctx.fill();
+   ctx.fillStyle=L.skin;ctx.beginPath();ctx.arc(gx+dir*8,gy-24,18,0,7);ctx.fill();
+   drawHair(L,gx+dir*8,gy-24,dir);
+   return;
+  }
+  /* standing */
+  var crouch=p.level*34,hipY=y-96+crouch,shY=y-168+crouch+p.lean*8;
+  var shX=x+p.lean*dir*30,hipX=x+p.lean*dir*8;
+  var sway=p.hurt?Math.sin(now/130)*7*p.hurt:0;
+  shX+=sway*dir;
+  /* legs */
+  var kickExt=p.kick?Math.sin(Math.PI*Math.min(1,phase)):0;
+  limb(hipX-dir*10,hipY,x-dir*34,y-4,18*bw,shade(L.skin,0.88)); /* rear leg */
+  if(kickExt>0.05){
+   limb(hipX+dir*10,hipY,hipX+dir*(44+86*kickExt),hipY-44*kickExt+10,18*bw,L.skin);
+  }else{
+   limb(hipX+dir*10,hipY,x+dir*36,y-4,18*bw,L.skin);   /* lead leg */
+  }
+  /* feet */
+  ctx.fillStyle='#15151d';
+  rr(x-dir*46,y-9,26,9,4);ctx.fill();rr(x+dir*24,y-9,26,9,4);ctx.fill();
+  /* shorts */
+  rr(hipX-31*bw,hipY-26,62*bw,44,9);ctx.fillStyle=L.kit;ctx.fill();
+  ctx.fillStyle='#f5c542';ctx.fillRect(hipX-31*bw,hipY-26,62*bw,7);
+  /* torso */
+  limb(hipX,hipY-18,shX,shY,40*bw,L.skin);
+  limb(hipX,hipY-18,shX,shY,40*bw,'rgba(255,255,255,0.10)');
+  if(L.tattoo&&L.tattoo!=='none'){
+   ctx.fillStyle='rgba(24,26,38,0.85)';
+   ctx.beginPath();ctx.arc((hipX+shX)/2,(hipY+shY)/2-8,11,0,7);ctx.fill();
+   ctx.fillStyle='rgba(255,255,255,0.75)';
+   ctx.beginPath();ctx.arc((hipX+shX)/2-4,(hipY+shY)/2-11,2.4,0,7);ctx.fill();
+   ctx.beginPath();ctx.arc((hipX+shX)/2+4,(hipY+shY)/2-11,2.4,0,7);ctx.fill();}
+  /* arms */
+  var punchExt2=p.punch?Math.sin(Math.PI*Math.min(1,phase))*92:0;
+  if(p.celebrate){
+   limb(shX,shY+8,shX-dir*40,shY-66,15*bw,L.skin);
+   limb(shX,shY+8,shX+dir*40,shY-66,15*bw,shade(L.skin,0.92));
+   ctx.fillStyle=L.gloves;
+   ctx.beginPath();ctx.arc(shX-dir*44,shY-72,14,0,7);ctx.fill();
+   ctx.beginPath();ctx.arc(shX+dir*44,shY-72,14,0,7);ctx.fill();
+  }else if(p.clinch){
+   limb(shX,shY+10,shX+dir*62,shY-6,15*bw,L.skin);
+   limb(shX,shY+22,shX+dir*58,shY+26,15*bw,shade(L.skin,0.9));
+   ctx.fillStyle=L.gloves;
+   ctx.beginPath();ctx.arc(shX+dir*66,shY-8,13,0,7);ctx.fill();
+   ctx.beginPath();ctx.arc(shX+dir*62,shY+28,13,0,7);ctx.fill();
+  }else{
+   /* rear guard hand at chin, lead hand punches */
+   limb(shX,shY+14,shX-dir*6,shY-16,15*bw,shade(L.skin,0.9));
+   ctx.fillStyle=L.gloves;ctx.beginPath();ctx.arc(shX-dir*4,shY-22,14,0,7);ctx.fill();
+   var hx=shX+dir*(34+punchExt2),hy=shY-8-punchExt2*0.12;
+   limb(shX,shY+10,hx,hy,15*bw,L.skin);
+   ctx.fillStyle=L.gloves;ctx.beginPath();ctx.arc(hx+dir*8,hy,15,0,7);ctx.fill();
+   ctx.fillStyle='rgba(255,255,255,0.35)';
+   ctx.beginPath();ctx.arc(hx+dir*4,hy-5,5,0,7);ctx.fill();
+   if(punchExt2>40){ctx.strokeStyle='rgba(255,255,255,0.35)';ctx.lineWidth=3;
+    for(var ml=0;ml<3;ml++){ctx.beginPath();
+     ctx.moveTo(hx-dir*30,hy-12+ml*12);ctx.lineTo(hx-dir*6,hy-12+ml*12);ctx.stroke();}}
+  }
+  /* head */
+  var hx2=shX+dir*8,hy2=shY-34;
+  ctx.fillStyle=L.skin;ctx.beginPath();ctx.arc(hx2,hy2,19,0,7);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,0.16)';
+  ctx.beginPath();ctx.arc(hx2-dir*7,hy2+3,15,0,7);ctx.fill();
+  drawHair(L,hx2,hy2,dir);
+  ctx.fillStyle='#101016';ctx.beginPath();ctx.arc(hx2+dir*9,hy2-1,2.6,0,7);ctx.fill();
+  ctx.fillStyle='#e8e8f0';rr(hx2+dir*4,hy2+8,13,5,2);ctx.fill(); /* mouthguard */
+ }
+ function impact(e){
+  if(!e||e.side==null||phase<0.35||phase>0.8)return;
+  if(['strike','power','counter','knockdown','finish','wobble'].indexOf(e.kind)<0)return;
+  var dir=e.side===0?1:-1,ix=480+dir*36,iy=FLOOR-196;
+  var a=1-Math.abs(phase-0.55)/0.3;if(a<=0)return;
+  ctx.save();ctx.globalAlpha=Math.min(1,a);
+  ctx.fillStyle=e.kind==='knockdown'||e.kind==='finish'?'#ffd23f':'#fff3c4';
+  ctx.beginPath();
+  for(var i=0;i<10;i++){var ang=i*Math.PI/5,r=i%2?12:30;
+   var px=ix+Math.cos(ang)*r,py=iy+Math.sin(ang)*r;
+   if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+  ctx.closePath();ctx.fill();ctx.restore();
+ }
+ function paintHud(){
+  var e=cur();
+  document.getElementById('aClock').textContent=e?('R'+e.round+' '+e.clockFmt):'R1 5:00';
+  document.getElementById('aState').textContent=e?e.state:'distance';
+  document.getElementById('aProgress').textContent='Exchange '+idx+' / '+events.length+(e?' · Round '+e.round:'');
+  [0,1].forEach(function(s){
+   var h=e&&e.hud&&e.hud[s]?e.hud[s]:{health:100,stamina:100,kd:0};
+   document.getElementById('ahp'+s).style.width=h.health+'%';
+   document.getElementById('ahp'+s+'Txt').textContent=h.health;
+   document.getElementById('ast'+s).style.width=h.stamina+'%';
+   document.getElementById('ast'+s+'Txt').textContent=h.stamina;
+   document.getElementById('akd'+s).textContent=
+    '●'.repeat(Math.min(3,h.kd||0))+'○'.repeat(Math.max(0,3-(h.kd||0)));});
+ }
+ function showCaption(){
+  var e=cur();
+  if(!e){caption.innerHTML='<b>Walkouts done.</b> Press ▶ Play — bell next.';return;}
+  var label={knockdown:'💥 KNOCKDOWN',finish:'🏁 FINISH',wobble:'😱 WOBBLED',
+   sub:'🐍 SUB THREAT',takedown:'🤼 TAKEDOWN',power:'💥 POWER',
+   counter:'⚡ COUNTER',corner:'🪑 CORNER',foul:'⚠️ FOUL',round:'🔔 BELL'}[e.kind];
+  caption.innerHTML='<b>R'+e.round+' '+e.clockFmt+'</b> '+(label?'<b>'+label+'</b> ':'');
+  caption.appendChild(document.createTextNode(e.text));
+ }
+ function frame(now){
+  if(playing&&phase<1){
+   phase=Math.min(1,phase+((now-lastTs)/950)*speed());
+   if(phase>=1)holdUntil=now+520/speed();
+  }else if(playing&&now>=holdUntil){
+   if(idx<events.length){idx++;phase=0;paintHud();showCaption();}
+   else{playing=false;playBtn.textContent='↻ Replay again';
+    var d=document.getElementById('aSpoiler');if(d)d.open=true;}
+  }
+  lastTs=now;
+  drawArena(now);
+  var e=cur();
+  /* bottom fighter first so top control draws over */
+  var order=[0,1];
+  if(e&&(e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back'))
+   order=e.side===0?[1,0]:[0,1];
+  order.forEach(function(s){drawFighter(looks[s],pose(e,s),now,s);});
+  impact(e);
+  /* name plates */
+  ctx.font='800 21px system-ui,sans-serif';
+  ctx.fillStyle='rgba(255,255,255,0.92)';ctx.textAlign='left';
+  ctx.fillText(looks[0].name,84,104);
+  ctx.textAlign='right';ctx.fillText(looks[1].name,876,104);
+  ctx.fillStyle='#f5c542';ctx.textAlign='center';
+  ctx.font='900 24px system-ui,sans-serif';ctx.fillText('VS',480,104);
+  requestAnimationFrame(frame);
+ }
+ playBtn.addEventListener('click',function(){
+  if(playing){playing=false;playBtn.textContent='▶ Play';return;}
+  if(idx>=events.length){idx=0;phase=1;paintHud();showCaption();}
+  playing=true;holdUntil=0;playBtn.textContent='⏸ Pause';});
+ document.getElementById('aNext').addEventListener('click',function(){
+  playing=false;playBtn.textContent='▶ Play';
+  if(idx<events.length){idx++;phase=1;paintHud();showCaption();
+   if(idx>=events.length){var d=document.getElementById('aSpoiler');if(d)d.open=true;}}});
+ document.getElementById('aPrev').addEventListener('click',function(){
+  playing=false;playBtn.textContent='▶ Play';
+  if(idx>0){idx--;phase=1;paintHud();showCaption();}});
+ document.getElementById('aRestart').addEventListener('click',function(){
+  playing=false;playBtn.textContent='▶ Play';idx=0;phase=1;paintHud();showCaption();});
+ paintHud();showCaption();requestAnimationFrame(frame);
+ })();</script>`);
+}
 
 
 /* ---------- Gym sparring: daily practice, signed Pro / Owner ----------
@@ -7323,6 +7664,7 @@ const server=http.createServer(async(req,res)=>{
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Beta test',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">Beta fight tests are private to the Control Room and are never shared public.</p></div>'));
    const t=(db.betaTests||[]).find(x=>x.id===+p.split('/')[3]);
    if(!t)return errPage(res,user,'That beta test was not found. It may have been deleted.','/admin');
+   if(p.split('/')[4]==='action')return send(res,200,actionReplayBetaPage(user,t));
    const r={rounds:t.rounds||[],total:t.total||[0,0],scorecards:t.scorecards||null,decision:t.decision||null,deductions:t.deductions||[],finish:t.finish||null,stats:t.stats||null,events:t.events||[],winner:t.winner,method:t.method,boutId:null};
    return send(res,200,boutPage(user,BETA_TEST_LABEL+' · '+(t.at?new Date(t.at).toLocaleString():''),
     t.summary||'Beta test result',r,t.aSnapshot||{name:t.aName},t.bSnapshot||{name:t.bName},
