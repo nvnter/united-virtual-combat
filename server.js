@@ -5385,7 +5385,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-tap-2d-no-swipe';
+const SITE_VERSION='2026-12-26-3d-2d-layout-no-nested-scroll';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -5866,14 +5866,6 @@ function questStripHtml(user){
  const pct=Math.round(st.doneN/st.total*100);
  return `<nav class="quest-strip" aria-label="Daily quests"><span class="quest-ring" style="--q:${pct}%" title="Daily quests ${st.doneN}/${st.total}"><i>${st.doneN}/${st.total}</i></span>${st.quests.map(q=>`<a class="quest-pill${q.done?' done':q===st.next?' next':''}" href="${q.href}">${q.icon} ${esc(q.label)}${q.done?' ✓':q===st.next?' →':''}</a>`).join('')}<a class="quest-pill" href="/card">🔥 Card</a></nav>`;}
 function layout(title,user,body,opts={}){
- /* Embedded replay panes (3D official / 2D V8 inside the pan
-    shell) render WITHOUT site header/nav/quest/footer chrome --
-    Jay Dec 26: viewing window much easier to watch. The shell
-    page around the iframe keeps the full site frame. */
- if(opts.embed)return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07070c"><title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css">${MOBILE_CSS}${INFINITY_CSS}<script defer src="/app.js"></script>
-<style>body{margin:0}main{padding:.35rem .35rem 1rem;max-width:none}.hero-card{margin:0;padding:.55rem .55rem .8rem}</style></head>
-<body><main>${body}</main><script>window.UVC_VERSION='${SITE_VERSION}';</script></body></html>`;
  /* Primary nav is exactly five tabs on desktop (top) and mobile
     (bottom): Home, Fighter, Card, UVC Hub, Callouts. While the silent
     auction is open, Auction replaces Callouts as the fifth tab (both
@@ -8153,8 +8145,9 @@ function betaTestCardHtml(){
    sim events exchange by exchange — jab/cross/kick/knee/elbow from
    the called move text, takedown, clinch/cage, top/mount/guard,
    submission, escape, knockdown, finish. The sim stays authority;
-   3D only shows it. Official replays open here (pan shell,
-   2D V8 one tap away); standalone proof + beta tests stay
+   3D only shows it. Official replays open here directly in
+   the 2D V8 layout style (tap 🎬 2D V8 for the 2D page);
+   standalone proof + beta tests stay
    Admin/Founder only. No League Wire/Discord from viewing. */
 /* GLB fighter pack (Jay Dec 26 uploaded model): Mint "MMA Fighter
    Character" GLB, CC0 1.0 Universal - commercial use, modification
@@ -8245,12 +8238,15 @@ function threeDBetaPage(user,t,opts={}){
    startsAt:opts.liveStartsAt?Date.parse(opts.liveStartsAt):null,
    windowMs:LIVE_WINDOW_MS}:null}).replace(/</g,'\\u003c');
  return layout(official?'UVC 3D — official replay':'UVC 3D beta — Control Room only',user,`<div class="card hero-card">
- <p class="eyebrow" style="margin:.1rem 0">${official?'🧊 UVC 3D — OFFICIAL · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
- <h1 style="font-size:1.35rem;margin:.15rem 0 .35rem">${aName} vs ${bName}</h1>
- ${official?''
+ <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
+ <h1>${aName} vs ${bName}</h1>
+ ${official?replayViewSwitchHtml(t,opts,'3d')
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — 3D preview · Jay only · private beta test, never public</b></p>`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
- <p style="text-align:center;margin:.2rem 0 .45rem" class="muted">${official?'Drag to orbit · pinch to zoom · tap 🎬 2D V8 above for the 2D view. The official text call runs under the cage, exchange by exchange.':standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in 3D.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — now with adaptive sharpness, smoother range of motion and continuous cage travel. Unpublished until Jay approves.</p>
+ ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
+ <p style="text-align:center" class="muted">Drag to orbit · pinch to zoom. Fighters travel the whole cage — pressure to the fence, circling out, escapes back to center. The official text broadcast runs under the cage, exchange by exchange, sealed ahead of the bell. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[0,0])[0]} Rep · ${bName} ${(t.promoStake||[0,0])[1]} Rep</b> — winner took the mic and gained their stake, loser dropped theirs.</p>
+ ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}`
+ :`<p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in the cage.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — now with adaptive sharpness, smoother range of motion and continuous cage travel. Unpublished until Jay approves.</p>`}
  <div id="d3Stage" style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
   <canvas id="uvc3d" style="width:100%;aspect-ratio:16/10;display:block;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters"></canvas>
   <canvas id="uvc3dSoft" hidden style="width:100%;aspect-ratio:16/10;display:none;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters (software renderer)"></canvas>
@@ -8265,8 +8261,8 @@ function threeDBetaPage(user,t,opts={}){
   </div>
  </div>
  <div aria-hidden="true" style="height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.45rem 0 0"><i id="d3Progress" style="display:block;height:100%;width:0;background:#f5c542;border-radius:99px;transition:width .4s ease"></i></div>
- <p id="d3Caption" aria-live="polite" style="min-height:3em;line-height:1.45;overflow-wrap:anywhere;font-size:1.12rem;margin:.45rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${standalone?'Press ▶ Play — demo exhibition, every exchange animated. Drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
- <div class="replay-controls" style="position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;background:rgba(7,7,12,.92);backdrop-filter:blur(6px);padding:.45rem .2rem;border-radius:12px">
+ <p id="d3Caption" aria-live="polite" style="min-height:5.2em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${standalone?'Press ▶ Play — demo exhibition, every exchange animated. Drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
+ <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
   <button class="btn small ghost" id="d3Prev" type="button">⏮ Prev</button>
   <button class="btn small red" id="d3Play" type="button">▶ Play</button>
   <button class="btn small ghost" id="d3Next" type="button">Next ⏭</button>
@@ -8277,7 +8273,7 @@ function threeDBetaPage(user,t,opts={}){
  </div>
  <section aria-label="Official text broadcast" style="margin-top:.6rem;background:rgba(255,255,255,.04);border:1px solid rgba(245,197,66,.45);border-radius:14px;padding:.6rem .7rem">
   <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><b>📋 ${official?'OFFICIAL TEXT BROADCAST — PRIMARY SOURCE':standalone?'DEMO TEXT BROADCAST':'TEXT BROADCAST'}</b><span class="muted" id="d3FeedState">sealed until the bell — no spoilers</span></div>
-  <div id="d3Feed" style="max-height:38dvh;overflow-y:auto;margin-top:.45rem;display:flex;flex-direction:column;gap:.4rem;padding-right:.15rem">
+  <div id="d3Feed" style="margin-top:.45rem;display:flex;flex-direction:column;gap:.4rem">
    <p class="muted" style="margin:.2rem 0">Press ▶ Play — the official call lands here exchange by exchange, in sync with the cage. Nothing ahead of the bell ever shows.</p>
   </div>
   ${official&&t?`<p style="margin:.5rem 0 0"><a href="/replay/${t.id}/text">Full text page + scorecards</a> <span class="muted">— same call, this feed is the live one.</span></p>`:''}
@@ -8292,7 +8288,7 @@ function threeDBetaPage(user,t,opts={}){
  </div></details>
  <p class="muted" style="font-size:.82rem">Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter's Studio look. ${official?'Official 3D broadcast.':'Private beta only.'}</p>
  ${t?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
- ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:''}</p>`
+ ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
  :`<p style="margin-top:1rem"><a class="btn gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}`
  :`<p style="margin-top:1rem"><a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
  </div>
@@ -10069,12 +10065,12 @@ function threeDBetaPage(user,t,opts={}){
  var caption=document.getElementById('d3Caption');
  var clockEl=document.getElementById('d3Clock');
  var playBtn=document.getElementById('d3Play');
- /* Official text broadcast INSIDE the 3D channel (Jay Dec 26:
-    primary source). Feed renders only exchanges already shown
-    (0..idx) -- spoiler-safe by construction, Watch Live sync
-    included. Result + scorecards append only at the final
-    exchange. Auto-scrolls only while the reader is at the
-    bottom, so scrolling back to re-read never gets yanked. */
+ /* Official text broadcast in the 3D page flow (Jay Dec 26:
+    primary source, NO nested scroll window -- the feed grows
+    with the page, one scroll for the whole site). Renders only
+    exchanges already shown (0..idx) -- spoiler-safe by
+    construction, Watch Live sync included. Result + scorecards
+    append only at the final exchange. */
  var feed=document.getElementById('d3Feed');
  var feedState=document.getElementById('d3FeedState');
  var progBar=document.getElementById('d3Progress');
@@ -10082,7 +10078,6 @@ function threeDBetaPage(user,t,opts={}){
   return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
  function renderFeed(upto){
   if(!feed)return;
-  var nearBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;
   if(upto<0){feed.innerHTML='<p class="muted" style="margin:.2rem 0">Press \u25B6 Play \u2014 the official call lands here exchange by exchange, in sync with the cage. Nothing ahead of the bell ever shows.</p>';
    if(feedState)feedState.textContent='sealed until the bell \u2014 no spoilers';}
   else{
@@ -10102,7 +10097,7 @@ function threeDBetaPage(user,t,opts={}){
    feed.innerHTML=html;
    if(feedState)feedState.textContent=upto>=events.length-1?'final \u2014 result in':'live call \u00b7 exchange '+(upto+1)+' of '+events.length;}
   if(progBar)progBar.style.width=(events.length?Math.max(0,(upto+1)/events.length*100):0)+'%';
-  if(nearBottom||upto<=0)feed.scrollTop=feed.scrollHeight;}
+}
  var fullBtn=document.getElementById('d3Full');
  if(fullBtn)fullBtn.onclick=function(){
   var st=document.getElementById('d3Stage');
@@ -10530,63 +10525,25 @@ function threeDBetaPage(user,t,opts={}){
  var cap=document.getElementById('d3Caption');
  if(cap)cap.innerHTML='<b>3D could not start here.</b> Tap \uD83C\uDFAC 2D V8 above \u2014 it still works.';
  var pb=document.getElementById('d3Play');
- if(pb)pb.onclick=function(){location.reload();};}})();</script>`,{embed:!!opts.embed});
+ if(pb)pb.onclick=function(){location.reload();};}})();</script>`);
 }
 
 
-/* ---------- Official replay viewing shell (Jay Dec 26 launch) ----------
-   3D is the INITIAL official viewing experience; the current 2D
-   Action V8 is one tap away. NO SWIPE (Jay Dec 26): tap the
-   🧊 3D official / 🎬 2D V8 button to switch — panes toggle,
-   nothing scrolls sideways. Each pane is the real renderer at
-   ?view=3d / ?view=2d with the same watch params, so Watch Live
-   bell-sync and spoiler rules hold in both. 2D loads on first
-   tap so phones do not run two renderers at once. View counting
-   happens once, on the shell. */
-function replayPanPage(user,t,opts={}){
+/* ---------- Official replay view switch (Jay Dec 26) ----------
+   NO nested scroll window: the replay is ONE normal page in the
+   2D V8 layout style. 3D is the initial official view rendered
+   directly in page flow; tap 🎬 2D V8 and the 2D page loads the
+   same way (tap 🧊 3D official to come back). Watch params ride
+   along so Watch Live bell-sync + spoiler rules hold in both. */
+function replayViewSwitchHtml(t,opts={},current='3d'){
  const q=new URLSearchParams();
  if(opts.watchMode)q.set('mode',opts.watchMode);
  if(opts.watchCard)q.set('card',opts.watchCard);
  const qs=q.toString()?('&'+q.toString()):'';
- const src3=`/replay/${t.id}?view=3d${qs}`;
- const src2=`/replay/${t.id}?view=2d${qs}`;
- return layout(`Replay — ${t.aName} vs ${t.bName}`,user,`<div class="card hero-card" style="padding:.6rem .6rem .8rem">
- <p class="eyebrow" style="margin:.1rem 0">🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT CALL INSIDE</p>
- <h1 style="font-size:1.4rem;margin:.15rem 0 .3rem">${esc(t.aName)} vs ${esc(t.bName)}</h1>
- ${opts.watchMode?`<p style="text-align:center"><b style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCH LIVE — synced to the bell, no spoilers':'▶ WATCH FROM THE BEGINNING — no spoilers'}</b></p>`:''}
- <div style="position:sticky;top:0;z-index:6;display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:.35rem 0;padding:.35rem 0;background:rgba(7,7,12,.92);backdrop-filter:blur(6px);border-radius:12px" role="tablist" aria-label="Viewing experience">
-  <button class="btn gold" type="button" id="panBtn3" role="tab" aria-selected="true">🧊 3D official</button>
-  <button class="btn ghost" type="button" id="panBtn2" role="tab" aria-selected="false">🎬 2D V8</button>
- </div>
- <div id="viewPanes" style="border-radius:14px;overflow:hidden">
-  <section id="viewPane3" aria-label="3D official view">
-   <iframe id="panFrame3" title="UVC 3D official replay" src="${src3}" style="width:100%;height:min(1150px,max(520px,calc(100dvh - 150px)));border:0;display:block;background:#05060c" allow="autoplay; fullscreen" allowfullscreen></iframe>
-  </section>
-  <section id="viewPane2" aria-label="2D V8 view" hidden>
-   <iframe id="panFrame2" title="UVC 2D Action V8 replay" data-src="${src2}" style="width:100%;height:min(1150px,max(520px,calc(100dvh - 150px)));border:0;display:block;background:#05060c" allow="autoplay; fullscreen" allowfullscreen></iframe>
-  </section>
- </div>
- <p style="margin-top:.4rem;text-align:center"><a class="btn" href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a>
- <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:''}</p>
- </div>
- <script>(function(){
- /* Tap only — no swipe (Jay Dec 26). Buttons toggle the panes. */
- var b3=document.getElementById('panBtn3'),b2=document.getElementById('panBtn2');
- var p3=document.getElementById('viewPane3'),p2=document.getElementById('viewPane2');
- var f2=document.getElementById('panFrame2'),loaded2=false;
- function load2(){if(loaded2)return;loaded2=true;f2.src=f2.getAttribute('data-src');}
- function go(i){if(i===1)load2();
-  p3.hidden=i!==0;p2.hidden=i!==1;
-  b3.className='btn '+(i===0?'gold':'ghost');
-  b2.className='btn '+(i===1?'gold':'ghost');
-  b3.setAttribute('aria-selected',i===0?'true':'false');
-  b2.setAttribute('aria-selected',i===1?'true':'false');}
- b3.addEventListener('click',function(){go(0);});
- b2.addEventListener('click',function(){go(1);});
- /* 2D loads on first tap only: phones never run both
-    renderers at once, and Watch Live sync seeks on load. */
- })();</script>`);
-}
+ const btn=(view,label)=>current===view
+  ?`<span class="btn gold" aria-current="page">${label}</span>`
+  :`<a class="btn ghost" href="/replay/${t.id}?view=${view}${qs}">${label}</a>`;
+ return `<p style="display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:.35rem 0" aria-label="Viewing experience">${btn('3d','🧊 3D official')}${btn('2d','🎬 2D V8')}</p>`;}
 
 /* ---------- Premium 2D ACTION replay V2 — Control Room beta ----------
    Jay Dec 26 (PDogg79 feedback: people are visual, want actual
@@ -10670,8 +10627,9 @@ function actionReplayBetaPage(user,t,opts={}){
    tapeRow('Gym',f=>f.gymId?gymOf(f).name:'Independent')]
  }).replace(/</g,'\\u003c');
  return layout(official?'Action replay V8 — 2D view':'Action replay beta V8 — Control Room preview',user,`<div class="card hero-card">
- <p class="eyebrow">${official?'🎬 ACTION REPLAY V8 — 2D VIEW · TAP 🧊 3D ABOVE TO GO BACK':'🎬 ACTION REPLAY — BETA V8 · CONTROL ROOM PREVIEW'}</p>
+ <p class="eyebrow">${official?'🎬 ACTION REPLAY V8 — 2D VIEW · TAP 🧊 3D OFFICIAL TO GO BACK':'🎬 ACTION REPLAY — BETA V8 · CONTROL ROOM PREVIEW'}</p>
  <h1>${aName} vs ${bName}</h1>
+ ${official?replayViewSwitchHtml(t,opts,'2d'):''}
  ${opts.watchMode?`<p style="text-align:center"><b id="aWatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell':'▶ WATCHING FROM BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🎬 2D V8 VIEW — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord</b></p>`}
@@ -12786,7 +12744,7 @@ function actionReplayBetaPage(user,t,opts={}){
   return true;}
  if(meta.watch){seekLive();playing=true;holdUntil=0;playBtn.textContent='⏸ Pause';}
  paintHud();showCaption();requestAnimationFrame(frame);
- })();</script>`,{embed:!!opts.embed});
+ })();</script>`);
 }
 
 
@@ -14009,7 +13967,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
    <p><b>Look:</b> plain color names and swatches, no hex codes. 3D Fighter Studio preview: 7 skin tones, 18 hair styles, 6 facial-hair options, up to 4 pixel tattoos at once (chest, back, arms, forearms, shoulders, neck), 16 kit schemes, 15 glove colors. Drag to rotate; save to keep it. Tattoos sit on the body at their chosen placement on the card, in Studio and in 3D. Your fighter card shows both renders side by side — 2D pixel and 3D fighter, same saved look.</p>
-   <p><b>Replay:</b> opens in official 3D. Pan to the 2D Action V8 view anytime — same fight, same bell. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
+   <p><b>Replay:</b> opens in official 3D, same page layout as the 2D view, with the official text broadcast running under the cage — that feed is the primary call. Tap 🎬 2D V8 for the 2D Action V8 view anytime — same fight, same bell. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
    <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
@@ -14068,7 +14026,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
    <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> stack winners across 3–9 fights on one card, stake once (minimum 2, maximum 10 FXP), every pick must hit — base 3/3 pays 3x total, 4/4 pays 3.5x, 5/5 pays 4x, 6/6 pays 4.5x, 7/7 pays 5x, 8/8 pays 6x, 9/9 pays 7x, then public odds adjust it: favorites pay less, underdogs pay more, locked off the favorite/underdog % when you submit (1.5x floor, 10x cap). Any 1 loss defeats the stack and loses the stake to the League; draw/cancel refunds it. Deselect stacked picks before placing, or clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands.</p></div>
    <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
-   <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>official 3D</b> with the <b>official text broadcast running inside it</b> — that feed is the primary call, exchange by exchange, no spoilers ahead of the bell. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view, same fight, same bell. Full screen is one tap in the 3D controls.</p></div>
+   <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>official 3D</b>, same page layout as the 2D view — one page, no scroll window inside the page. The <b>official text broadcast runs under the cage</b> — that feed is the primary call, exchange by exchange, no spoilers ahead of the bell. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view, tap <b>🧊 3D official</b> to come back — same fight, same bell. Full screen is one tap in the 3D controls.</p></div>
    <div class="card"><h3>🥋 I am new. How do I become Pro?</h3>
    <p>Regional goes back to newcomers. Complete your Regional journey first: <b>${REGIONAL_JOURNEY_BOUTS} Regional walk-on bouts</b> and <b>${REGIONAL_JOURNEY_WINS} Regional win</b> (one Regional bout per day, resets 5:00 PM CT). Then apply to become Pro from your dashboard. Founder review approves the application, and you enter Pro as a free agent.</p></div>
    <div class="card"><h3>💰 How does Pro purse work?</h3>
@@ -14170,11 +14128,12 @@ const server=http.createServer(async(req,res)=>{
   if(p.startsWith('/replay/')&&req.method==='GET'){
    const b=db.bouts.find(x=>x.id===+p.split('/')[2]);
    if(!b)return errPage(res,user,'That fight replay was not found. It may predate fight history.','/league');
-   const paneView=['3d','2d'].includes(url.searchParams.get('view'))?url.searchParams.get('view'):null;
-   /* Count the view once on the pan shell; pane loads are the
-      same viewing, not two more. */
-   const replayView=paneView?null:recordReplayView(b,viewerKeyFor(req,user));
-   if(!paneView)saveDB();
+   const replayViewParam=['3d','2d'].includes(url.searchParams.get('view'))?url.searchParams.get('view'):null;
+   /* Count the view once on entry (no view param = the initial
+      3D official page); tapping to 2D / back is the same viewing,
+      not two more. */
+   const replayView=replayViewParam?null:recordReplayView(b,viewerKeyFor(req,user));
+   if(!replayViewParam)saveDB();
    const me=db.fighters.find(x=>x.id===b.fighterId);
    const meF=b.meSnapshot||me||{name:b.fighterName||'Fighter',look:b.meLook,build:b.meBuild,style:b.meStyle||null};
    const opp=db.fighters.find(x=>x.id===b.opponentId);
@@ -14183,9 +14142,11 @@ const server=http.createServer(async(req,res)=>{
     const r={rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,decision:b.decision||null,deductions:b.deductions||[],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method,boutId:b.id};
     return send(res,200,boutPage(user,`${boutLevelLabel(b)} replay${b.at?' · '+new Date(b.at).toLocaleDateString():''}`,b.summary||'Fight result',r,meF,oppF,{replayViewers:replayView?.unique||0}));}
    /* 🧊 3D is the INITIAL official viewing experience (Jay,
-      Dec 26 launch): every official replay opens in 3D inside
-      the viewing shell, current 2D Action V8 one tap away. Text
-      broadcast stays one tap away at /replay/:id/text. */
+      Dec 26): every official replay opens as the 3D page in the
+      normal 2D V8 layout style -- one page, one scroll, NO
+      nested viewing window. Tap 🎬 2D V8 for the 2D page, tap
+      🧊 3D official to come back. Text broadcast runs in the 3D
+      page flow and at /replay/:id/text. */
    const t={id:b.id,aName:b.fighterName||meF.name,bName:b.opponentName||oppF.name,
     aSnapshot:{...meF,id:b.fighterId||meF.id||null,name:b.fighterName||meF.name},
     bSnapshot:{...oppF,id:b.opponentId||oppF.id||null,name:b.opponentName||oppF.name},
@@ -14203,10 +14164,9 @@ const server=http.createServer(async(req,res)=>{
     if(wi>=0){liveStartsAt=wb[wi].liveStartsAt||wb[wi].at||null;
      const nb=wb.slice(wi+1).find(x=>x.result&&x.boutId&&!x.cancelled);
      nextBoutId=nb?nb.boutId:null;}}
-   const viewOpts={official:true,watchMode,watchCard,liveStartsAt,nextBoutId,embed:!!paneView};
-   if(paneView==='3d')return send(res,200,threeDBetaPage(user,t,viewOpts));
-   if(paneView==='2d')return send(res,200,actionReplayBetaPage(user,t,viewOpts));
-   return send(res,200,replayPanPage(user,t,viewOpts));
+   const viewOpts={official:true,watchMode,watchCard,liveStartsAt,nextBoutId};
+   if(replayViewParam==='2d')return send(res,200,actionReplayBetaPage(user,t,viewOpts));
+   return send(res,200,threeDBetaPage(user,t,viewOpts));
   }
   if(p.startsWith('/celebration/')&&req.method==='GET'){
    const cid=+p.split('/')[2];
