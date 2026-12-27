@@ -6019,7 +6019,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-blaze-lonely-pro-filler';
+const SITE_VERSION='2026-12-26-gymwars-standings-bot';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8253,6 +8253,38 @@ function frontdeskPayload(){
    method:b.method||null,division:b.division||null,
    kind:b.kind||b.level||null,url:SITE_URL+'/replay/'+b.id});
   if(results.length>=10)break;}
+ /* Gym Wars standings for the Discord bot (Jay, Dec 26): same
+    table /standings shows — rank, pts, W-L-D, finishes, team,
+    top-4 cut — plus Final Four bracket state when seeded. No
+    points formula is published here; Mason reads the table. */
+ const standingsRows=gymStandings();
+ const cutPts=standingsRows.length>3?standingsRows[3].season.points:null;
+ const standings={url:SITE_URL+'/standings',cut:4,
+  prizes:GYM_TOURNAMENT_PRIZES.map(pz=>({place:pz.place,label:pz.label,total:pz.total})),
+  rows:standingsRows.map((r,i)=>({rank:i+1,gymId:r.g.id,name:r.g.name,
+   logo:r.g.logo||'🏟️',points:r.season.points||0,
+   wins:r.season.wins||0,losses:r.season.losses||0,draws:r.season.draws||0,
+   finishes:r.season.finishes||0,mainWins:r.season.mainWins||0,
+   smokeWins:r.season.smokeWins||0,rep:r.rep,fans:r.fans,stars:r.stars,
+   owner:r.team.owner?.name||null,signed:r.team.signed?.name||null,
+   specialty:r.g.specialty||null,sponsor:r.g.sponsor||null,
+   top4:i<4,gapToCut:(i>=4&&cutPts!=null)?Math.max(0,cutPts-(r.season.points||0)):0})),
+  tournament:(()=>{const t=db.gymTournament;if(!t)return null;
+   const gname=id=>db.gyms.find(g=>g.id===id)?.name||'TBA';
+   const fname=id=>db.fighters.find(f=>f.id===id)?.name||'TBA';
+   const tieBrief=tie=>tie?{label:tie.label,seedA:tie.seedA,seedB:tie.seedB,
+    gymA:gname(tie.gymAId),gymB:gname(tie.gymBId),
+    winner:tie.winnerGymId?gname(tie.winnerGymId):null,
+    tiebreak:tie.tiebreak||null,
+    bouts:(tie.bouts||[]).map(b=>({label:b.label,a:fname(b.aId),b:fname(b.bId),
+     winner:b.winnerId?fname(b.winnerId):null,method:b.method||null,
+     done:!!b.result}))}:null;
+   return{season:t.season||1,status:t.status,seededAt:t.seededAt||null,
+    seeds:(t.seeds||[]).map((id,i)=>({seed:i+1,gym:gname(id)})),
+    semis:(t.semis||[]).map(tieBrief),bronze:tieBrief(t.bronze),
+    final:tieBrief(t.final),
+    placements:(t.placements||[]).map(pl=>({place:pl.place,
+     gym:pl.gymName,total:pl.total,fighters:pl.fighters}))};})()};
  const info=leagueScheduleInfo();
  const cardBrief=(card,kind,label,bellAt)=>({kind,label,
   status:card?.status||'forming',bouts:(card?.bouts||[]).length,
@@ -8266,7 +8298,7 @@ function frontdeskPayload(){
    schedule:SITE_URL+'/schedule',standings:SITE_URL+'/standings',
    showdown:SITE_URL+'/showdown',dashboard:SITE_URL+'/dashboard',
    league:SITE_URL+'/league'},
-  counts:fighterCounts(),fighters,rankings,titles,gyms,results,
+  counts:fighterCounts(),fighters,rankings,titles,gyms,standings,results,
   schedule:{label:info.label,season:info.season,week:info.week,
    phase:info.phase,type:info.type,
    saturday:cardBrief(db.card,'saturday','Saturday Beef',nextSaturdayBell()),
@@ -15121,7 +15153,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
    <p><b>Look:</b> plain color names and swatches, no hex codes. 3D Fighter Studio preview: 7 skin tones, 18 hair styles, 6 facial-hair options, up to 4 pixel tattoos at once (chest, back, arms, forearms, shoulders, neck), 16 kit schemes, 15 glove colors. Drag to rotate; save to keep it. Tattoos sit on the body at their chosen placement on the card, in Studio and in 3D. Your fighter card shows both renders side by side — 2D pixel and 3D fighter, same saved look.</p>
-   <p><b>Replay:</b> opens in official 3D, same page layout as the 2D view, with the official text broadcast running under the cage — that feed is the primary call. Tap 🎬 2D V8 for the 2D Action V8 view anytime — same fight, same bell. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
+   <p><b>Replay:</b> opens in official 3D, same page layout as the 2D view, with the official text broadcast running under the cage — that feed is the primary call. Tap 🎬 2D V8 for the 2D Action V8 view anytime — same fight, same bell. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
    <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
