@@ -1335,22 +1335,92 @@ function isBookedFighter(id,exceptCalloutId=null){
  return null;}
 function openCalloutFor(id){
  return (db.callouts||[]).find(c=>(c.kind||'callout')==='callout'&&c.status==='open'&&(c.fromId===id||c.toId===id))||null;}
-/* ---------- Callout windows (Jay, Dec 26) ----------
-   NO MORE PRE-FIGHT CALLOUTS. The mic is earned two ways only:
-   1) BOOKED FIGHT CALLOUT — once a card is booked, ONE callout
-      per booked matchup, aimed at your booked opponent, during
-      the days between booking and the bell. It builds traction
-      for a fight that already exists: stake Rep in escrow, your
-      opponent matches it, winner takes both in that booked fight.
-      Declining the extra stake costs nothing — the fight is on
-      either way. Unanswered at the bell: escrow back.
+/* ---------- Rankings / standings / callouts sync + Rep model ----------
+   Jay, Dec 26 night: rankings, Gym Wars standings and post-fight
+   callouts sync together as one live board (site + Mason bot read
+   the same snapshot; every card wrap moves all three at once).
+   POST-FIGHT (winner's callout): win, take the mic, post the
+   callout — GUARANTEED +2 Rep for the moment, paid on posting,
+   whatever the answer. Opponent accepts = stakes Rep in escrow
+   (matched) and the match BOOKS on the next initial schedule;
+   declines a fair one = -1 Rep. Winner takes both escrows.
+   PRE-FIGHT (booked matchup only — no calling out somebody you
+   are not booked against): press-conference gamble. Each side
+   tosses a RANDOM Rep gamble into escrow (1..tier cap, never
+   more Rep than they hold — the rolls do not have to match),
+   and the pot is determined by the match result: winner takes
+   the whole pot, draw refunds each side its own toss. Declining
+   the gamble costs nothing; the booked fight is on either way.
+   Rep is selling the fight. Best man wins. */
+const WINNER_MIC_BONUS_REP=2;
+function calloutEscrowFrom(c){return c?(c.escrowFrom!=null?c.escrowFrom:(c.stake||0)):0;}
+function calloutEscrowTo(c){return c?(c.escrowMatched!=null?c.escrowMatched:0):0;}
+function calloutPot(c){return calloutEscrowFrom(c)+calloutEscrowTo(c);}
+function calloutPotText(c){
+ const a=calloutEscrowFrom(c),b=calloutEscrowTo(c);
+ return b?`${a}+${b} Rep escrowed, winner takes ${a+b}`:`${a} Rep in escrow`;}
+function prefightGambleRoll(f){
+ const cap=repTier(f).stakeCap,held=Math.max(0,f.reputation||0);
+ const max=Math.min(cap,held);
+ if(max<1)return null;
+ const roll=1+Math.floor(Math.random()*max);
+ return{roll,escrow:roll,cap,max};}
+function winnerMicHolders(){
+ return db.fighters.filter(f=>!f.retired&&winnerCalloutWindow(f)
+  &&!openCalloutFor(f.id));}
+function leagueSyncSnapshot(){
+ const latest=[...(db.bouts||[])].filter(b=>['saturday','wednesday','callout','bracket','filler'].includes(b.kind))
+  .sort((x,y)=>String(y.at||'').localeCompare(String(x.at||''))||(y.id||0)-(x.id||0))[0]||null;
+ const target=calloutTargetCard();
+ const open=(db.callouts||[]).filter(c=>(c.kind||'callout')==='callout'&&c.status==='open');
+ const accepted=(db.callouts||[]).filter(c=>(c.kind||'callout')==='callout'&&c.status==='accepted'&&c.escrowMatched&&!c.settledAt);
+ return{at:new Date().toISOString(),
+  lastOfficialBoutAt:latest?latest.at:null,
+  targetLabel:target.label,targetBellAt:new Date(target.bellAt).toISOString(),
+  micHolders:winnerMicHolders().map(f=>f.name),
+  openCallouts:open.length,acceptedCallouts:accepted.length};}
+function leagueSyncHtml(){
+ const snap=leagueSyncSnapshot();
+ const when=snap.lastOfficialBoutAt
+  ?new Date(snap.lastOfficialBoutAt).toLocaleString('en-US',{timeZone:TZ,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT'
+  :'no official bout yet';
+ return `<div class="card gold"><h3>🔄 One live board</h3><p>Rankings, Gym Wars standings and callouts <b>sync together</b> — every card wrap moves all three at once, and Mason reads the same board in Discord (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>).</p><p class="muted">Last official bout: ${esc(when)} · Next schedule: <b>${esc(snap.targetLabel)}</b> · 🎤 Mic holders: ${snap.micHolders.length?esc(snap.micHolders.join(', ')):'nobody yet — win and it is yours'} · Open callouts: ${snap.openCallouts} · Booked from callouts: ${snap.acceptedCallouts}</p><p><a class="btn small" href="/rankings">📊 Rankings</a> <a class="btn small" href="/standings">🏟️ Gym Wars standings</a> <a class="btn small red" href="/callouts">🎤 Callouts</a></p></div>`;}
+function maybeSyncCalloutModel(){
+ db.settings=db.settings||{};
+ if(db.settings.rankingsStandingsCalloutsSyncAt)return false;
+ db.settings.rankingsStandingsCalloutsSyncAt=new Date().toISOString();
+ /* Transition: winner callouts already posted under the old
+    model get their guaranteed mic +2 once. */
+ let paid=0,total=0;
+ for(const c of db.callouts||[]){
+  if((c.kind||'callout')!=='callout'||c.mode!=='winner'||c.micBonus)continue;
+  const f=db.fighters.find(x=>x.id===c.fromId);
+  if(!f)continue;
+  c.micBonus=WINNER_MIC_BONUS_REP;c.micBonusAt=db.settings.rankingsStandingsCalloutsSyncAt;
+  c.micBonusBackfilled=true;
+  addRep(f,WINNER_MIC_BONUS_REP);paid++;total+=WINNER_MIC_BONUS_REP;}
+ wire(`🔄 RANKINGS · STANDINGS · CALLOUTS SYNCED — one live board on site + Mason (!rankings · !gymwars · !callouts). Win and take the mic: guaranteed +${WINNER_MIC_BONUS_REP} Rep for the post-fight callout${paid?` (${total} Rep backfilled to ${paid} winner${paid===1?'':'s'} who already took it)`:''}. Accept stakes Rep and books the match; duck a fair one, -1 Rep. Pre-fight conference: both booked fighters toss a random Rep gamble, winner takes the pot. Rep is selling the fight: /callouts`);
+ const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+ if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='rankings-standings-callouts-sync';}
+ audit('system','rankings/standings/callouts sync live; winner mic +'+WINNER_MIC_BONUS_REP+' Rep guaranteed ('+paid+' backfilled); pre-fight random Rep gamble pot settles on result');
+ saveDB();return true;}
+/* ---------- Callout windows (Jay, Dec 26, synced that night) ----------
+   The mic is earned two ways only:
+   1) PRE-FIGHT CALLOUT — once a card is booked, ONE callout per
+      booked matchup, aimed at your booked opponent, during the
+      days between booking and the bell. Press-conference gamble:
+      each side tosses a RANDOM Rep gamble into escrow, winner
+      takes the pot in that booked fight, draw refunds each toss.
+      Declining the gamble costs nothing — the fight is on either
+      way. Unanswered at the bell: escrow back. Nobody calls out
+      a fighter they are not booked against before a fight.
    2) WINNER'S CALLOUT — win your latest official card bout and
-      you get ONE post-fight callout to keep the hype train
-      rolling: fair target, reason, Rep escrow, accept matches
-      and queues the next unbooked card (rematches 50+ only).
-      Lose, draw, or spend it, and the mic is gone until you win
-      again. No callout is set before a fight anymore — the old
-      approach-form "callout if I win" line is retired. */
+      you get ONE post-fight callout: guaranteed +2 Rep for the
+      mic moment on posting, fair target, reason, Rep escrow,
+      accept matches the stake and BOOKS the next initial
+      schedule (rematches 50+ only), fair decline -1 Rep. Lose,
+      draw, or spend it, and the mic is gone until you win again.
+      No callout is set on the approach form anymore. */
 function bookedCalloutSlot(me){if(!me)return null;
  for(const[key,kind,label]of[['card','saturday','Saturday Beef'],['wednesdayCard','wednesday','Wednesday Grind']]){
   const card=db[key];if(!card)continue;
@@ -1446,7 +1516,7 @@ function queuedNextCardCallouts(overallWeek,day){
   &&(!overallWeek||(c.targetOverallWeek||0)<overallWeek
     ||((c.targetOverallWeek||0)===overallWeek&&(!day||(c.targetDay||'saturday')===day
       ||(day==='saturday'&&(c.targetDay||'saturday')==='wednesday')))))
-  .sort((a,b)=>((b.stake||0)-(a.stake||0))||String(a.acceptedAt||'').localeCompare(String(b.acceptedAt||'')));}
+  .sort((a,b)=>(calloutPot(b)-calloutPot(a))||String(a.acceptedAt||'').localeCompare(String(b.acceptedAt||'')));}
 
 /* ---------- Wrap + advance: winners make the next schedule ----------
    Jay, Dec 26 (after Saturday Beef): wrap up and archive the card,
@@ -1492,7 +1562,7 @@ function seedCalloutOnInitialCard(c){
  const bt={aId:A.id,bId:B.id,aName:A.name,bName:B.name,result:null,
   callout:true,calloutId:c.id,initialSchedule:true,
   level:A.pro?'pro':'regional',focus:'callout',
-  repOnLine:(c.stake||0)*2,repScore:(A.reputation||0)+(B.reputation||0),
+  repOnLine:calloutPot(c),repScore:(A.reputation||0)+(B.reputation||0),
   starScore:starPower(A)+starPower(B),
   mainEligible:(repTier(A).mainEvent||repTier(B).mainEvent)?1:0,
   eloScore:(A.elo||1000)+(B.elo||1000)};
@@ -1554,7 +1624,7 @@ function wrapAndAdvanceCard(card,kind){
  card.wrappedToKind=slot.kind;card.wrappedToOverallWeek=slot.overall;
  const seeded=opened.card.bouts.map(bt=>bt.aName+' vs '+bt.bName
   +(bt.repOnLine?' ('+bt.repOnLine+' Rep on the line)':'')).join(' · ');
- wire(`🏁 ${label.toUpperCase()} WRAPPED — archived: /archive. Next on schedule: ${slot.label}, bell ${fmtCT(slot.bellAt)}. Winners, your post-fight callouts make the initial schedule — accepted callouts seed the card${seeded?'. Already seeded: '+seeded:''}. Rest TBD until the fill is built and submitted: /callouts`);
+ wire(`🏁 ${label.toUpperCase()} WRAPPED — archived: /archive. Rankings, standings and callouts synced: /rankings · /standings · /callouts. Next on schedule: ${slot.label}, bell ${fmtCT(slot.bellAt)}. Winners, mic is yours — guaranteed +${WINNER_MIC_BONUS_REP} Rep for the post-fight callout, and accepted callouts make the initial schedule${seeded?'. Already seeded: '+seeded:''}. Rest TBD until the fill is built and submitted.`);
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='wrap-advance-'+kind;}
  audit('system',label+' wrapped+archived; '+slot.label+' initial schedule opened ('+opened.kept+' seeded bout(s), '+opened.removed+' prescheduled filler(s) removed, engagement refunded/reset)');
@@ -1809,19 +1879,22 @@ function settleCalloutStake(A,B,winner,fightKey){
  const c=(db.callouts||[]).find(x=>(x.kind||'callout')==='callout'&&x.status==='accepted'&&
    x.escrowMatched&&!x.settledAt&&((x.fromId===A.id&&x.toId===B.id)||(x.fromId===B.id&&x.toId===A.id)));
  if(!c)return null;
- const stake=c.stake||0,caller=db.fighters.find(f=>f.id===c.fromId),target=db.fighters.find(f=>f.id===c.toId);
+ const fromStake=calloutEscrowFrom(c),toStake=calloutEscrowTo(c),pot=fromStake+toStake;
+ const caller=db.fighters.find(f=>f.id===c.fromId),target=db.fighters.find(f=>f.id===c.toId);
  c.status='settled';c.settledAt=new Date().toISOString();c.resolvedAt=c.settledAt;c.fightKey=fightKey||null;
+ c.pot=pot;
  if(winner){
-  addRep(winner,stake*2,{legacyAmt:stake});touchActivity(winner);
+  const own=winner.id===c.fromId?fromStake:toStake;
+  addRep(winner,pot,{legacyAmt:Math.max(0,pot-own)});touchActivity(winner);
   c.winnerId=winner.id;c.winnerName=winner.name;
-  c.detail=`${winner.name} takes the callout stakes: +${stake*2} Rep (${stake} + ${stake} matched).`;
-  wire(`⭐ CALLOUT STAKES SETTLED — ${winner.name} takes both stakes, +${stake*2} Rep. ${c.fromName} vs ${c.toName} smoke is paid in full.`);
+  c.detail=`${winner.name} takes the callout pot: +${pot} Rep (${fromStake} + ${toStake} escrowed${c.mode==='booked'?', random pre-fight gambles':', matched stakes'}).`;
+  wire(`⭐ CALLOUT STAKES SETTLED — ${winner.name} takes the pot, +${pot} Rep (${fromStake}+${toStake}). ${c.fromName} vs ${c.toName} smoke is paid in full. Best man wins.`);
  }else{
-  if(caller)addRep(caller,stake,{legacyAmt:0});
-  if(target)addRep(target,stake,{legacyAmt:0});
+  if(caller&&fromStake)addRep(caller,fromStake,{legacyAmt:0});
+  if(target&&toStake)addRep(target,toStake,{legacyAmt:0});
   c.winnerId=null;c.winnerName=null;
-  c.detail=`Draw — both ${stake} Rep stakes refunded.`;
-  wire(`⭐ CALLOUT STAKES REFUNDED — ${c.fromName} vs ${c.toName} drew, both ${stake} Rep stakes go back.`);}
+  c.detail=`Draw — each side gets its own toss back (${fromStake} Rep / ${toStake} Rep).`;
+  wire(`⭐ CALLOUT STAKES REFUNDED — ${c.fromName} vs ${c.toName} drew, each toss goes back (${fromStake} / ${toStake} Rep).`);}
  return c;}
 function calloutEligibility(me,target){
  ensureRealCallouts();
@@ -1903,7 +1976,7 @@ function pairFoughtBefore(aId,bId){return (db.bouts||[]).some(x=>(x.fighterId===
 function pairBookedOnCards(aId,bId,cards){return cards.some(c=>(c?.bouts||[]).some(bt=>!bt.result&&((bt.aId===aId&&bt.bId===bId)||(bt.aId===bId&&bt.bId===aId))));}
 function pairIsRematch(aId,bId){return pairFoughtOrBooked(aId,bId);}
 function pairIsRematchExcluding(aId,bId,excludeCard){return pairFoughtBefore(aId,bId)||pairBookedOnCards(aId,bId,[db.card,db.wednesdayCard,db.midweekCard].filter(c=>c&&c!==excludeCard));}
-function calloutIsHighStakesRematch(c){return !!c&&pairIsRematch(c.fromId,c.toId)&&(c.stake||0)*2>=REMATCH_MIN_TOTAL_REP;}
+function calloutIsHighStakesRematch(c){return !!c&&pairIsRematch(c.fromId,c.toId)&&calloutEscrowFrom(c)>=REMATCH_MIN_EACH_REP&&calloutEscrowTo(c)>=REMATCH_MIN_EACH_REP&&calloutPot(c)>=REMATCH_MIN_TOTAL_REP;}
 const TBD_MATCHUPS_TEXT='Matchups TBD.'
 function cardSuggestion(){
  const info=leagueScheduleInfo();
@@ -4150,7 +4223,7 @@ function buildManualBouts(rows,day,overallWeek,opts={}){
    return{error:protectedMoneyMatchText()+' Nothing changed.'};
   if(!opts.allowRepeat&&pairIsRematchExcluding(fa.id,fb.id,day==='wednesday'?db.wednesdayCard:db.card)){
    const hs=(db.callouts||[]).find(c=>(c.kind||'callout')==='callout'&&c.status==='accepted'&&c.escrowMatched&&!c.settledAt
-    &&((c.fromId===fa.id&&c.toId===fb.id)||(c.fromId===fb.id&&c.toId===fa.id))&&(c.stake||0)*2>=REMATCH_MIN_TOTAL_REP);
+    &&((c.fromId===fa.id&&c.toId===fb.id)||(c.fromId===fb.id&&c.toId===fa.id))&&calloutEscrowFrom(c)>=REMATCH_MIN_EACH_REP&&calloutEscrowTo(c)>=REMATCH_MIN_EACH_REP);
    if(!hs)return{error:`Rematches are high-stakes only — ${fa.name} vs ${fb.name} already fought or is already booked, so it repeats ONLY with ${REMATCH_MIN_TOTAL_REP}+ Rep total on the line (${REMATCH_MIN_EACH_REP}+ escrowed by each on an accepted presser callout). Nothing changed.`};}
   used.add(fa.id);used.add(fb.id);
   const heat=pairHeat(fa.id,fb.id);
@@ -4568,7 +4641,7 @@ function maybeBookWednesdayGrindWeek1(){
   const c=(db.callouts||[]).find(x=>(x.kind||'callout')==='callout'
    &&x.status==='accepted'&&x.escrowMatched&&!x.settledAt
    &&((x.fromId===bt.aId&&x.toId===bt.bId)||(x.fromId===bt.bId&&x.toId===bt.aId)));
-  if(c){bt.callout=true;bt.calloutId=c.id;bt.repOnLine=(c.stake||0)*2;
+  if(c){bt.callout=true;bt.calloutId=c.id;bt.repOnLine=calloutPot(c);
    bt.focus='callout';c.bookedFor='wednesday-card';c.cardSlot=bt.slot;seeded++;}}
  const slotNames=['Regional Undercard','Lonely Pro vs Regional','Lonely Pro vs Regional','Lonely Pro vs Regional','Pro Opening Bout','Undercard','Featured Bout','Co-Main Event','Main Event'];
  card.bouts.forEach((bt,i)=>{if(slotNames[i])bt.slot=slotNames[i];relabelBoutPlacement(bt);});
@@ -4601,7 +4674,8 @@ function maybeEnforceRematch50(){
   if((c.kind||'callout')!=='callout')continue;
   if(c.status!=='open'&&c.status!=='accepted')continue;
   if(!c.escrowFrom&&!c.escrowMatched)continue;
-  if((c.stake||0)*2>=REMATCH_MIN_TOTAL_REP)continue;
+  if(c.mode==='booked')continue; /* pre-fight gamble on an already-booked fight books nothing */
+  if(calloutIsHighStakesRematch(c))continue;
   if(!pairIsRematchExcluding(c.fromId,c.toId,db.wednesdayCard))continue;
   const wasAccepted=c.status==='accepted';
   refundCalloutEscrow(c,'rematch 50+ rule');
@@ -4609,7 +4683,7 @@ function maybeEnforceRematch50(){
   refunded+=(c.escrowFrom||0)+(wasAccepted?(c.escrowMatched||0):0);expired++;
   c.status='expired';c.resolvedAt=new Date().toISOString();c.rematch50Reset=true;
   c.bookedFor=null;c.cardSlot=null;
-  c.detail=`Closed under the high-stakes rematch rule: rematches need ${REMATCH_MIN_TOTAL_REP}+ Rep total on the line (${REMATCH_MIN_EACH_REP}+ each). This was ${(c.stake||0)*2} total, so escrow refunded in full, no penalty, no cooldown. Run it back at 25+ each when the smoke is worth it.`;}
+  c.detail=`Closed under the high-stakes rematch rule: rematches need ${REMATCH_MIN_TOTAL_REP}+ Rep total on the line (${REMATCH_MIN_EACH_REP}+ each). This was ${calloutPot(c)} total, so escrow refunded in full, no penalty, no cooldown. Run it back at 25+ each when the smoke is worth it.`;}
  let shifted=false,lines='';
  const wed=db.wednesdayCard;
  if(wed&&wed.overallWeek===1&&!(wed.bouts||[]).some(bt=>bt.result)){
@@ -4636,7 +4710,7 @@ function maybeEnforceRematch50(){
     const c=(db.callouts||[]).find(x=>(x.kind||'callout')==='callout'
      &&x.status==='accepted'&&x.escrowMatched&&!x.settledAt
      &&((x.fromId===bt.aId&&x.toId===bt.bId)||(x.fromId===bt.bId&&x.toId===bt.aId)));
-    if(c){bt.callout=true;bt.calloutId=c.id;bt.repOnLine=(c.stake||0)*2;
+    if(c){bt.callout=true;bt.calloutId=c.id;bt.repOnLine=calloutPot(c);
      bt.focus='callout';c.bookedFor='wednesday-card';c.cardSlot=bt.slot;}}
    const slotNames=['Regional Undercard','Lonely Pro vs Regional','Lonely Pro vs Regional','Lonely Pro vs Regional','Pro Opening Bout','Undercard','Featured Bout','Co-Main Event','Main Event'];
    built.bouts.forEach((bt,i)=>{if(slotNames[i])bt.slot=slotNames[i];relabelBoutPlacement(bt);});
@@ -5150,10 +5224,10 @@ function settleCompletedCardRep(card,kind,label){
  const countSettledCallout=c=>{
   if(!c||countedCallouts.has(c.id))return;
   countedCallouts.add(c.id);
-  const stake=c.stake||0;
-  if(c.winnerId){calloutPaid+=stake*2;calloutWinners++;
-   calloutDeducted+=stake;}
-  else calloutRefunded+=stake*2;};
+  const pot=calloutPot(c);
+  if(c.winnerId){calloutPaid+=pot;calloutWinners++;
+   calloutDeducted+=c.winnerId===c.fromId?calloutEscrowTo(c):calloutEscrowFrom(c);}
+  else calloutRefunded+=pot;};
  for(const bt of card.bouts){
   const A=db.fighters.find(f=>f.id===bt.aId),
    B=db.fighters.find(f=>f.id===bt.bId);
@@ -5212,9 +5286,9 @@ function settleCompletedCardRep(card,kind,label){
      refundCalloutEscrow(c,'bout cancelled');
      refundMatchedCalloutEscrow(c,'bout cancelled');
      c.status='expired';c.resolvedAt=new Date().toISOString();
-     c.detail='Bout cancelled — both '+(c.stake||0)
-      +' Rep callout stakes refunded, no penalty.';
-     escrowRefunded+=(c.stake||0)*2;calloutSweepSettled++;}
+     c.detail='Bout cancelled — callout pot '+calloutPot(c)
+      +' Rep refunded to both sides, no penalty.';
+     escrowRefunded+=calloutPot(c);calloutSweepSettled++;}
     else{
      const row=(db.bouts||[]).find(b=>b.id===bt.boutId);
      const settled=settleCalloutStake(A,B,winner,
@@ -5490,7 +5564,7 @@ function promoStakeOf(f){const v=parseInt(f&&f.promoStake,10);
 function promoCalloutOf(f){return String((f&&f.promoCallout)||'').trim().slice(0,60);}
 function settlePromoStake(A,B,r,fightKey){
  const stake=[A?promoStakeOf(A):0,B&&B.id?promoStakeOf(B):0];
- const callout=['','']; /* no pre-fight callouts: winner earns the mic after, on /callouts */
+ const callout=['','']; /* winner earns the mic after, on /callouts; pre-fight is the booked conference gamble */
  const winner=r.winner==='me'?A:r.winner==='opp'?B:null;
  const loser=r.winner==='me'?B:r.winner==='opp'?A:null;
  let gained=0,lost=0;
@@ -5868,9 +5942,9 @@ function ensureMidweekCalloutCard(){
   const A=db.fighters.find(f=>f.id===c.fromId),B=db.fighters.find(f=>f.id===c.toId);
   if(!A||!B||A.retired||B.retired)continue;
   if(!sameDivision(A,B)||!!A.pro!==!!B.pro)continue; /* no catchweight, no Pro-vs-Regional callouts */
-  if(pairIsRematch(A.id,B.id)&&(c.stake||0)*2<REMATCH_MIN_TOTAL_REP)continue; /* rematches 50+ total only */
+  if(pairIsRematch(A.id,B.id)&&!calloutIsHighStakesRematch(c))continue; /* rematches 50+ total, 25+ each only */
   const bt={aId:A.id,bId:B.id,result:null,callout:true,level:A.pro?'pro':'regional',
-   slot:'Midweek Smoke',repOnLine:(c.stake||0)*2};
+   slot:'Midweek Smoke',repOnLine:calloutPot(c)};
   annotateBoutDivision(bt,A,B);
   db.midweekCard.bouts.push(bt);c.bookedFor='midweek-smoke';added=true;}
  const open=db.midweekCard.bouts.filter(bt=>!bt.result);
@@ -5985,7 +6059,7 @@ function schedulePageHtml(user){
  <div class="card"><h3>🚫 No catchweight. Ever.</h3><p>Same gender. Same division.</p></div>
  <div class="card"><h3>🏆 Top 4 = title path</h3><p>Week 5 contender · Week 6 title. <a href="/titles">Titles →</a></p></div>
  <div class="card"><h3>📋 Every week after this one: TBD</h3><p>Matchups TBD. Rematches: <b>50+ Rep</b> on the line or no repeat.</p></div>
- <div class="card"><h3>🎤 Callouts</h3><p>No pre-fight callouts. Booked? Talk to your opponent. Win? Mic is yours.</p></div>
+ <div class="card"><h3>🎤 Callouts</h3><p>Win? Mic is yours, +2 Rep guaranteed. Booked? Pre-fight conference gamble vs your opponent.</p></div>
  <div class="card"><h3>📺 Submitted cards auto-run</h3><p>Submitted = final. One fight at a time, 2 minutes apart.</p></div>
  <div class="card"><h3>🏟️ Gym structure</h3><p><b>Max 2 per gym.</b> Owner + one signed. Contracts run, then re-sign or market.</p></div>
  <div class="card"><h3>⚖️ Weight &amp; divisions</h3><p>Cut/bulk 2 lb a session. One division change per season, after the wrap.</p></div>
@@ -6019,7 +6093,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-official-exchange-pace-2x';
+const SITE_VERSION='2026-12-26-rankings-standings-callouts-sync';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -6427,7 +6501,7 @@ function nextMoveFor(user){
  if(!me)return{icon:'🥊',title:'Create your fighter',sub:'Name, division, style. About a minute.',href:'/create-fighter',cta:'Create my fighter'};
  if(me.giftedGym&&!me.giftedGymClaimed)return{icon:'🔑',title:'Claim your gym',sub:'Keys are ready. Name it, brand it, elect your specialty.',href:'/dashboard#claim-gym',cta:'Claim keys',urgent:true};
  const incoming=(db.callouts||[]).find(c=>c.kind==='callout'&&c.status==='open'&&c.toId===me.id);
- if(incoming)return{icon:'📣',title:esc(incoming.fromName)+' called you out',sub:'⭐ '+(incoming.stake||0)+' Rep in escrow. '+(incoming.mode==='booked'?'Match it — winner takes both in your booked fight.':'Accept and book it, or duck for −1 Rep.'),href:'/callouts',cta:'Answer the callout',urgent:true};
+ if(incoming)return{icon:'📣',title:esc(incoming.fromName)+' called you out',sub:'⭐ '+calloutEscrowFrom(incoming)+' Rep in escrow. '+(incoming.mode==='booked'?'Accept and toss your random gamble — winner takes the pot.':'Accept, stake Rep and book it, or duck for −1 Rep.'),href:'/callouts',cta:'Answer the callout',urgent:true};
  const booked=bookedBoutFor(me),info=leagueScheduleInfo();
  if(booked&&!me.approachSetAt)return{icon:'🎯',title:'Set your approach + promo',sub:'Booked: '+booked.label+' vs '+esc(booked.opp.name)+'. Locks 6 PM CT fight night.',href:'/dashboard#approach',cta:'Set approach'};
  const today=chicagoDay(),trainUsed=me.trainDay===today?me.trainCount||0:0;
@@ -6441,8 +6515,8 @@ function nextMoveFor(user){
  if((me.gymEligible||me.earlyGymAdoption)&&!ownsGym(me))return{icon:'🔑',title:'You can own a gym',sub:'Gate cleared. Brand it yours.',href:'/dashboard#claim-gym',cta:'Apply for keys',urgent:true};
  const talked=(db.callouts||[]).some(c=>c.fromId===me.id&&String(c.at||'').slice(0,10)===new Date().toISOString().slice(0,10));
  const bookedSlot=bookedCalloutSlot(me),winnerWin=winnerCalloutWindow(me);
- if(winnerWin&&!openCalloutFor(me.id))return{icon:'🎤',title:"Winner's callout — mic is yours",sub:'One post-fight callout off the win. Stake Rep, keep the train rolling.',href:'/callouts',cta:'Call somebody out',urgent:true};
- if(bookedSlot&&bookedSlot.opp&&!bookedCalloutUsed(bookedSlot)&&!openCalloutFor(me.id))return{icon:'🔥',title:'Booked callout vs '+esc(bookedSlot.opp.name),sub:'One callout at your booked opponent while the card builds. Stake Rep, winner takes both.',href:'/callouts',cta:'Talk to your opponent'};
+ if(winnerWin&&!openCalloutFor(me.id))return{icon:'🎤',title:"Winner's callout — mic is yours",sub:'One post-fight callout off the win. Guaranteed +2 Rep for the mic; accept stakes Rep and books it.',href:'/callouts',cta:'Call somebody out',urgent:true};
+ if(bookedSlot&&bookedSlot.opp&&!bookedCalloutUsed(bookedSlot)&&!openCalloutFor(me.id))return{icon:'🔥',title:'Pre-fight callout vs '+esc(bookedSlot.opp.name),sub:'Press conference: toss a random Rep gamble, they toss theirs, winner takes the pot.',href:'/callouts',cta:'Talk to your opponent'};
  const sd=nextShowdownAt();
  return{icon:'🎲',title:'Showdown in '+fmtCountdownMs(sd-Date.now()),sub:'Draft. Bet. Earn FXP. #showdown-draft in Discord.',href:'/showdown',cta:'Showdown'};}
 function nextMoveHtml(user){const m=nextMoveFor(user);
@@ -7787,9 +7861,9 @@ function pairHeat(aId,bId,aName,bName){
      settled/declined/expired. Accepted log rows carry no stake, so
      nothing double-counts. */
   if(kind==='press')out.repOnLine+=Math.abs(+c.stake||0);
-  else if(kind==='callout'&&c.escrowFrom&&c.status==='open'){out.repOnLine+=c.stake||0;out.calloutStake=c.stake||0;}
+  else if(kind==='callout'&&c.escrowFrom&&c.status==='open'){out.repOnLine+=calloutEscrowFrom(c);out.calloutStake=calloutEscrowFrom(c);}
   else if(kind==='callout'&&c.escrowMatched&&c.status==='accepted'&&!c.settledAt){
-   out.repOnLine+=(c.stake||0)*2;out.bookedRepOnLine+=(c.stake||0)*2;out.calloutStake=c.stake||0;}
+   out.repOnLine+=calloutPot(c);out.bookedRepOnLine+=calloutPot(c);out.calloutStake=calloutPot(c);}
   if(kind==='accepted'||c.status==='accepted')out.accepted=true;
   else if(kind==='declined'||c.status==='declined')out.declined=true;
   else if(kind==='press'){out.pressCount++;out.pressStake+=Math.abs(+c.stake||0);}
@@ -8285,6 +8359,26 @@ function frontdeskPayload(){
     final:tieBrief(t.final),
     placements:(t.placements||[]).map(pl=>({place:pl.place,
      gym:pl.gymName,total:pl.total,fighters:pl.fighters}))};})()};
+ /* Callouts on the same synced board (Jay, Dec 26 night): mic
+    holders, open post-fight callouts awaiting accept/decline,
+    pre-fight gambles on booked matchups, accepted bouts already
+    seeded. Mason !callouts reads exactly this. */
+ const calloutBrief=c=>({id:c.id,mode:c.mode||'winner',
+  from:c.fromName,to:c.toName,reason:c.reason||null,
+  message:c.message||'',status:c.status,
+  stakeFrom:calloutEscrowFrom(c),stakeTo:calloutEscrowTo(c),
+  pot:calloutPot(c),micBonus:c.micBonus||0,
+  targetLabel:c.targetLabel||null,cardSlot:c.cardSlot||null,
+  expiresAt:c.expiresAt||null,url:SITE_URL+'/callouts'});
+ const callouts={url:SITE_URL+'/callouts',
+  micBonusRep:WINNER_MIC_BONUS_REP,
+  micHolders:winnerMicHolders().map(f=>({id:f.id,name:f.name,
+   division:f.division,rank:divisionRank(f),rep:f.reputation||0})),
+  open:(db.callouts||[]).filter(c=>(c.kind||'callout')==='callout'&&c.status==='open')
+   .map(calloutBrief),
+  accepted:(db.callouts||[]).filter(c=>(c.kind||'callout')==='callout'&&c.status==='accepted'&&c.escrowMatched&&!c.settledAt)
+   .map(calloutBrief)};
+ const sync=leagueSyncSnapshot();
  const info=leagueScheduleInfo();
  const cardBrief=(card,kind,label,bellAt)=>({kind,label,
   status:card?.status||'forming',bouts:(card?.bouts||[]).length,
@@ -8295,10 +8389,10 @@ function frontdeskPayload(){
    titles:SITE_URL+'/titles',gyms:SITE_URL+'/gyms',manual:SITE_URL+'/manual',
    faq:SITE_URL+'/faq',join:SITE_URL+'/auth/discord',
    createFighter:SITE_URL+'/create-fighter',archive:SITE_URL+'/archive',
-   schedule:SITE_URL+'/schedule',standings:SITE_URL+'/standings',
+   schedule:SITE_URL+'/schedule',standings:SITE_URL+'/standings',callouts:SITE_URL+'/callouts',
    showdown:SITE_URL+'/showdown',dashboard:SITE_URL+'/dashboard',
    league:SITE_URL+'/league'},
-  counts:fighterCounts(),fighters,rankings,titles,gyms,standings,results,
+  counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,
   schedule:{label:info.label,season:info.season,week:info.week,
    phase:info.phase,type:info.type,
    saturday:cardBrief(db.card,'saturday','Saturday Beef',nextSaturdayBell()),
@@ -14432,6 +14526,7 @@ function standingsPageHtml(user){
   :`<div class="card"><h2>🏆 Gym Wars Final Four</h2><p>Top 4 gyms enter. Owner + signed both fight. <b>$250,000 Championship Gym.</b></p></div>`;
  return `<h1 class="page-title">🏟️ Gym Standings</h1>
  <p class="lead"><b>Top 4 → Gym Wars Final Four.</b> Owner + signed both fight. $250,000 Championship Gym.</p>
+ ${leagueSyncHtml()}
  <div class="card gold"><h2>💰 Gym Wars Final Four prize money</h2>${prizeRows}
  <p class="muted">Split 60/20/20 — treasury / owner / signed.</p></div>
  <div class="card"><h2>📊 Gym table</h2>${table}
@@ -14905,8 +15000,10 @@ const server=http.createServer(async(req,res)=>{
    const list=feed.map(c=>{const a=db.fighters.find(f=>f.id===c.fromId),b=db.fighters.find(f=>f.id===c.toId);
      const from=c.fromName||a?.name||'Fighter',to=c.toName||b?.name||'Fighter',kind=c.kind||'callout';
      const verb=kind==='press'?'talked at':kind==='accepted'?'accepted the callout from':kind==='declined'?'declined the callout from':'called out';
-     const stakeTxt=c.escrowMatched&&c.status==='accepted'?` · ⭐ ${c.stake}+${c.stake} Rep escrowed, winner takes ${(c.stake||0)*2}`
-       :c.escrowFrom&&c.status==='open'?` · ⭐ ${c.stake} Rep in escrow, match it to book the fight`
+     const stakeTxt=c.escrowMatched&&c.status==='accepted'?` · ⭐ ${calloutPotText(c)}`
+       :c.escrowFrom&&c.status==='open'?(c.mode==='booked'
+          ?` · 🎲 ${calloutEscrowFrom(c)} Rep gamble tossed — accept and toss your own random gamble, pot settles on the fight`
+          :` · ⭐ ${calloutEscrowFrom(c)} Rep in escrow — accept stakes Rep and books the match`)
        :c.stake?' · ⭐ '+c.stake+' Rep staked':'';
      const meta=[c.reason?CALLOUT_REASONS[c.reason]||c.reason:null,
        c.status==='open'&&c.expiresAt?'expires '+new Date(c.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT':null,
@@ -14915,7 +15012,7 @@ const server=http.createServer(async(req,res)=>{
      <b>${esc(from)}</b> ${verb} <b>${esc(to)}</b> <span class="muted">${esc(c.status||'open')} · ${new Date(c.at).toLocaleString('en-US',{timeZone:TZ,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} CT</span>
      ${meta?`<p class="muted">${esc(meta)}</p>`:''}
      ${c.message?`<p>${esc(c.message)}</p>`:''}${c.detail?`<p class="muted">${esc(c.detail)}</p>`:''}
-     ${me&&kind==='callout'&&c.toId===me.id&&c.status==='open'?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:56px">✅ Accept — match ${c.stake||0} Rep escrow</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? '+(c.mode==='booked'?'The fight is booked either way — declining the extra stake costs nothing and refunds them.':'A fair winner callout costs 1 Rep and refunds their stake.')+' Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:56px">🦆 Decline${c.mode==='booked'?' (no penalty)':' (-1 Rep if fair)'}</button></form></div>`:''}</div>`;}).join('');
+     ${me&&kind==='callout'&&c.toId===me.id&&c.status==='open'?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:56px">✅ Accept — ${c.mode==='booked'?'toss my random Rep gamble':'stake '+calloutEscrowFrom(c)+' Rep and book it'}</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? '+(c.mode==='booked'?'The fight is booked either way — declining the gamble costs nothing and refunds their toss.':'A fair winner callout costs 1 Rep and refunds their stake.')+' Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:56px">🦆 Decline${c.mode==='booked'?' (no penalty)':' (-1 Rep if fair)'}</button></form></div>`:''}</div>`;}).join('');
    const openMine=me?openCalloutFor(me.id):null;
    const bookedSlot=me?bookedCalloutSlot(me):null;
    const bookedUsed=bookedSlot?bookedCalloutUsed(bookedSlot):null;
@@ -14926,30 +15023,30 @@ const server=http.createServer(async(req,res)=>{
    const eligible=(me&&winnerWin)?db.fighters.filter(f=>!f.retired&&f.id!==me.id)
      .map(f=>({f,check:calloutEligibility(me,f)}))
      .sort((x,y)=>((x.check.ok?0:1)-(y.check.ok?0:1))||((y.f.elo||1000)-(x.f.elo||1000))):[];
-   const bookedCap=(me&&bookedSlot&&bookedSlot.opp)?Math.min(repTier(me).stakeCap,me.reputation||0,bookedSlot.opp.reputation||0):0;
+   const bookedCap=me?Math.min(repTier(me).stakeCap,me.reputation||0):0;
    const bookedHtml=!me?'':openMine?''
-     :!bookedSlot?`<div class="card"><h3>🔥 Booked fight callout — locked</h3><p class="muted">Get booked on a card first. Once your matchup is set, you get <b>one callout at your opponent</b> while the card builds.</p></div>`
-     :!bookedSlot.opp?`<div class="card"><h3>🔥 Booked fight callout</h3><p class="muted">Your ${esc(bookedSlot.label)} opponent is a Regional walk-on — no callout to answer. Talk to the room below.</p></div>`
-     :bookedUsed?`<div class="card"><h3>🔥 Booked fight callout — used</h3><p><b>${esc(bookedUsed.fromName)}</b> vs <b>${esc(bookedUsed.toName)}</b> · ⭐ ${bookedUsed.stake||0} Rep · ${esc(bookedUsed.status)}. One callout per booked matchup — the talk is done, now fight.</p></div>`
-     :acceptedPairCallout(me.id,bookedSlot.opp.id)?`<div class="card"><h3>🔥 Stakes already on</h3><p class="muted">You and ${esc(bookedSlot.opp.name)} already have matched Rep escrow settling in this fight. No second callout needed.</p></div>`
-     :`<form method="post" action="/callouts" class="card form"><input type="hidden" name="mode" value="booked"><input type="hidden" name="toId" value="${bookedSlot.opp.id}"><input type="hidden" name="reason" value="personal"><h3>🔥 Booked fight callout — ${esc(bookedSlot.opp.name)}</h3>
-   <p class="muted">You are booked: <b>${esc(bookedSlot.label)}</b>${bookedSlot.bellAt?' · bell '+esc(fmtCT(bookedSlot.bellAt)):''}. One callout for this matchup, aimed at your opponent, while the card builds. Stake Rep — they match it, <b>winner takes both in the booked fight</b>. Declined or unanswered at the bell: escrow back, no penalty.</p>
-   <label>Stake Rep in escrow (1-${bookedCap} by tier; both must have the Rep)<input type="number" name="stake" min="1" max="${Math.max(bookedCap,1)}" value="1" required></label>
+     :!bookedSlot?`<div class="card"><h3>🎲 Pre-fight callout — locked</h3><p class="muted">Get booked on a card first. Once your matchup is set, the press conference opens: <b>one callout at your booked opponent</b>, both sides toss a random Rep gamble, pot settles on the fight.</p></div>`
+     :!bookedSlot.opp?`<div class="card"><h3>🎲 Pre-fight callout</h3><p class="muted">Your ${esc(bookedSlot.label)} opponent is a Regional walk-on — nobody to answer the gamble. Talk to the room below.</p></div>`
+     :bookedUsed?`<div class="card"><h3>🎲 Pre-fight callout — used</h3><p><b>${esc(bookedUsed.fromName)}</b> vs <b>${esc(bookedUsed.toName)}</b> · ⭐ ${esc(calloutPotText(bookedUsed))} · ${esc(bookedUsed.status)}. One conference per booked matchup — the talk is done, now fight.</p></div>`
+     :acceptedPairCallout(me.id,bookedSlot.opp.id)?`<div class="card"><h3>🎲 Gamble already on</h3><p class="muted">You and ${esc(bookedSlot.opp.name)} already have Rep escrow settling in this fight. No second toss needed.</p></div>`
+     :`<form method="post" action="/callouts" class="card form"><input type="hidden" name="mode" value="booked"><input type="hidden" name="toId" value="${bookedSlot.opp.id}"><input type="hidden" name="reason" value="personal"><h3>🎲 Pre-fight callout — ${esc(bookedSlot.opp.name)}</h3>
+   <p class="muted">Press conference. You are booked: <b>${esc(bookedSlot.label)}</b>${bookedSlot.bellAt?' · bell '+esc(fmtCT(bookedSlot.bellAt)):''}. Toss a <b>random Rep gamble</b> into escrow (1-${bookedCap} by your tier and Rep — the roll is the roll). ${esc(bookedSlot.opp.name)} accepts and tosses their own random gamble. <b>Winner takes the whole pot</b> when the fight settles; draw refunds each toss. Declined or unanswered at the bell: your toss back, no penalty. Rep is selling the fight.</p>
    <label>Message<input name="message" maxlength="180" placeholder="You know what's coming."></label>
-   <button class="btn"${bookedCap>=1?'':' disabled'}>Call out ${esc(bookedSlot.opp.name)} — escrow my stake</button></form>`;
+   <button class="btn"${bookedCap>=1?'':' disabled'}>🎲 Call out ${esc(bookedSlot.opp.name)} — toss my random gamble</button>${bookedCap<1?'<p class="muted">You need at least 1 Rep to toss. Earn it first.</p>':''}</form>`;
    const winnerHtml=!me?'':openMine?''
      :!winnerWin?`<div class="card"><h3>🎤 Winner's callout — locked</h3><p class="muted">Win your latest official card bout and the mic is yours: <b>one post-fight callout</b> to keep the hype train rolling. Lose or draw, no mic. Nothing is set before the fight.</p></div>`
      :`<form method="post" action="/callouts" class="card form"><input type="hidden" name="mode" value="winner"><h3>🎤 Winner's callout — mic is yours</h3>
-   <p class="muted">You won. One callout, use it well: fair target for <b>${esc(presserTarget.label)}</b> (bell ${esc(fmtCT(presserTarget.bellAt))}). Same gender · same division · same level. Stake Rep — accepted matches it and <b>books the bout on the initial schedule</b>, <b>winner takes both</b>. Rematches: <b>50+ Rep</b> or no repeat. Duck a fair one: <b>−1 Rep</b>. Expires in 48 hours, escrow back.</p>
+   <p class="muted">You won — mic moment. Post the callout and bank a <b>guaranteed +${WINNER_MIC_BONUS_REP} Rep</b> for taking it, whatever they answer. Fair target for <b>${esc(presserTarget.label)}</b> (bell ${esc(fmtCT(presserTarget.bellAt))}). Same gender · same division · same level. Stake Rep — they accept, stake theirs, and <b>the match books on the initial schedule</b>, <b>winner takes both</b>. Rematches: <b>50+ Rep</b> or no repeat. Duck a fair one: <b>−1 Rep</b>. Expires in 48 hours, escrow back (the +${WINNER_MIC_BONUS_REP} stays yours).</p>
    <label>Fighter<select name="toId">${eligible.map(({f,check})=>`<option value="${f.id}"${check.ok?'':' disabled'}>${esc(f.name)} · ${esc(f.division)} · rank #${divisionRank(f)||'—'} · Rep ${f.reputation||0} · ${f.wins}-${f.losses}-${f.draws}${check.ok?'':' — '+esc(check.why)}</option>`).join('')}</select></label>
    <label>Reason<select name="reason" required><option value="">Pick why this fight has to happen</option>${Object.entries(CALLOUT_REASONS).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
    <label>Stake Rep in escrow (fresh pairing 1-${stakeCap} by tier; <b>rematch = 25+ each / 50+ total</b>, tier cap waived, both must have the Rep)<input type="number" name="stake" min="1" max="${Math.max(stakeCap,me.reputation||0)}" value="1" required></label>
    <label>Message<input name="message" maxlength="180" placeholder="You're next."></label>
-   <button class="btn"${eligible.some(x=>x.check.ok)&&stakeCap>=1?'':' disabled'}>Post winner's callout — escrow my stake</button></form>`;
-   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1><div class="card gold"><h2>🎤 Earn the mic</h2><p><b>No pre-fight callouts.</b> Booked? One callout at your opponent while the card builds. Win? One post-fight callout to keep the train rolling.</p><p class="sub-tight">Stake Rep — <b>winner takes both</b>. One open callout at a time.</p></div><p class="lead">Booked talk. Winner talk. That's it.</p>
-   ${me?(openMine?`<div class="card"><h3>📣 Your open callout</h3><p><b>${esc(openMine.fromName)}</b> vs <b>${esc(openMine.toName)}</b> · ⭐ ${openMine.stake||0} Rep in escrow · ${openMine.mode==='booked'?'booked fight callout':'winner callout'} · expires ${openMine.expiresAt?esc(new Date(openMine.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT'):'soon'}. One at a time — it resolves on accept, decline or expiry.</p></div>`:'')+bookedHtml+winnerHtml
+   <button class="btn"${eligible.some(x=>x.check.ok)&&stakeCap>=1?'':' disabled'}>🎤 Take the mic — post callout, bank +${WINNER_MIC_BONUS_REP} Rep</button></form>`;
+   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1><div class="card gold"><h2>🎤 Earn the mic</h2><p><b>Win?</b> Post-fight callout — guaranteed <b>+${WINNER_MIC_BONUS_REP} Rep</b> for the moment; they accept and stake Rep, the match books; duck a fair one, −1 Rep. <b>Booked?</b> Pre-fight conference vs your opponent — both toss a <b>random Rep gamble</b>, winner takes the pot. Nobody calls out a fighter they are not booked against.</p><p class="sub-tight">Rep is selling the fight. Best man wins. One open callout at a time.</p></div>
+   ${leagueSyncHtml()}<p class="lead">Pre-fight gamble. Post-fight mic. That's it.</p>
+   ${me?(openMine?`<div class="card"><h3>📣 Your open callout</h3><p><b>${esc(openMine.fromName)}</b> vs <b>${esc(openMine.toName)}</b> · ⭐ ${esc(calloutPotText(openMine))} · ${openMine.mode==='booked'?'pre-fight gamble':'winner callout'} · expires ${openMine.expiresAt?esc(new Date(openMine.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT'):'soon'}. One at a time — it resolves on accept, decline or expiry.</p></div>`:'')+bookedHtml+winnerHtml
      :'<div class="card"><p>Sign in and create a fighter to earn the mic.</p></div>'}
-   ${me&&(lonely||(bookedSlot&&bookedSlot.opp)||winnerWin)?`<form method="post" action="/callouts/press" class="card form"><h3>🎤 Press conference trash talk${lonely?'':' — Rep gamble'}</h3>
+   ${me&&(lonely||(winnerWin&&!(bookedSlot&&bookedSlot.opp)))?`<form method="post" action="/callouts/press" class="card form"><h3>🎤 Press conference trash talk${lonely?'':' — Rep gamble'}</h3>
    ${lonely?`<p>No Pro to call out this card? Talk to the room.</p>`:''}
    <label>Target<select name="toId">${lonely?`<option value="">The whole ${esc(lonely.division)} division — nobody to compete with</option>`:''}${(bookedSlot&&bookedSlot.opp&&!lonely)?`<option value="${bookedSlot.opp.id}">${esc(bookedSlot.opp.name)} · your booked opponent</option>`:db.fighters.filter(f=>!f.retired&&f.id!==me.id&&(!lonely||f.pro)).map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}${f.pro?' · Pro':' · Regional'} · Rep ${f.reputation||0} · Fans ${f.fans||0}</option>`).join('')}</select></label>
    <label>Stake Rep (1-${repTier(me).stakeCap} at ${esc(repTier(me).name)} tier, you have ${me.reputation||0}${lonely?' — stake back double':''})<input type="number" name="stake" min="1" max="${repTier(me).stakeCap}" value="2"></label>
@@ -14963,35 +15060,36 @@ const server=http.createServer(async(req,res)=>{
    ensureRealCallouts();
    const mode=String(b.mode||'').trim();
    if(mode!=='booked'&&mode!=='winner')
-    return errPage(res,user,'No more pre-fight callouts. Booked fighters get one callout at their opponent while the card builds; winners get one post-fight callout. Nothing was posted.','/callouts');
+    return errPage(res,user,'Callouts are pre-fight conference vs your booked opponent, or post-fight winner mic. Nothing was posted.','/callouts');
    const openMine=openCalloutFor(me.id);
    if(openMine)return errPage(res,user,`One open callout at a time — yours vs ${openMine.fromId===me.id?openMine.toName:openMine.fromName} is still open until it is accepted, declined or expires.`,'/callouts');
    const stake=Math.floor(+b.stake||0);
-   if(stake<1)return errPage(res,user,'Stake at least 1 Rep — callouts without skin in the game are just spam.','/callouts');
+   if(mode==='winner'&&stake<1)return errPage(res,user,'Stake at least 1 Rep — callouts without skin in the game are just spam.','/callouts');
    if(mode==='booked'){
     const slot=bookedCalloutSlot(me);
-    if(!slot||!slot.opp)return errPage(res,user,'Booked fight callouts need a booked matchup with a real opponent. Get booked first — no pre-fight callouts.','/callouts');
+    if(!slot||!slot.opp)return errPage(res,user,'Pre-fight callouts need a booked matchup with a real opponent. Get booked first — nobody calls out a fighter they are not booked against.','/callouts');
     if(+b.toId!==slot.opp.id)return errPage(res,user,`Booked talk goes at your opponent — ${slot.opp.name}. Nobody else.`,'/callouts');
     if(slot.bellAt&&Date.now()>=slot.bellAt)return errPage(res,user,'The bell already rang on this card — booked callout window closed. Win and the winner mic is yours.','/callouts');
     if(bookedCalloutUsed(slot))return errPage(res,user,'One callout per booked matchup — this one already had its talk. Now fight.','/callouts');
-    if(acceptedPairCallout(me.id,slot.opp.id))return errPage(res,user,`You and ${slot.opp.name} already have matched Rep escrow settling in this fight. No second callout needed.`,'/callouts');
+    if(acceptedPairCallout(me.id,slot.opp.id))return errPage(res,user,`You and ${slot.opp.name} already have Rep escrow settling in this fight. No second toss needed.`,'/callouts');
     const target=slot.opp;
-    const stakeCap=Math.min(repTier(me).stakeCap,me.reputation||0,target.reputation||0);
-    if(stake>stakeCap)return errPage(res,user,`Stake too big: max ${stakeCap} Rep here (your tier cap ${repTier(me).stakeCap}, your Rep ${me.reputation||0}, ${target.name} must be able to match with ${target.reputation||0} Rep).`,'/callouts');
+    const gamble=prefightGambleRoll(me);
+    if(!gamble)return errPage(res,user,'You need at least 1 Rep to toss a pre-fight gamble. Earn Rep first — nothing was posted.','/callouts');
+    const stake=gamble.escrow;
     addRep(me,-stake,{activity:false});touchActivity(me);
     const message=String(b.message||'You know what is coming.').slice(0,180);
     logCallout({direct:true,kind:'callout',mode:'booked',fromId:me.id,toId:target.id,fromName:me.name,toName:target.name,
-     message,reason:'personal',stake,escrowFrom:stake,status:'open',
+     message,reason:'personal',stake,escrowFrom:stake,gambleFrom:gamble.roll,gambleCapFrom:gamble.cap,status:'open',
      bookedCardKind:slot.kind,bookedLabel:slot.label,bookedSlotKey:slot.slotKey,bookedSlot:slot.bt.slot||null,
      targetLabel:slot.label,targetBellAt:slot.bellAt?new Date(slot.bellAt).toISOString():null,
      expiresAt:new Date(slot.bellAt||Date.now()+CALLOUT_EXPIRY_MS).toISOString(),
-     detail:`Booked fight callout — ${me.name} vs ${target.name} is already on ${slot.label}. ${stake} Rep in escrow: ${target.name} matches it and winner takes both in the booked fight. Declining costs nothing; unanswered at the bell, escrow refunds.`});
-    wire(`🔥 BOOKED CALLOUT — ${me.name} called out ${target.name} ahead of ${slot.label}: "${message}"`);
-    discordEvent('major_fight',me,`🔥 BOOKED CALLOUT — ${me.name} vs ${target.name} is already booked on ${slot.label}, and ${me.name} just put ${stake} Rep in escrow on it. Match it on Callouts — winner takes both in the fight.`,[]);
+     detail:`Pre-fight conference — ${me.name} vs ${target.name} is already on ${slot.label}. ${me.name} tossed a random ${stake} Rep gamble into escrow. ${target.name} accepts and tosses their own random gamble; winner takes the pot when the fight settles, draw refunds each toss. Declining costs nothing; unanswered at the bell, the toss refunds.`});
+    wire(`🎲 PRE-FIGHT CALLOUT — ${me.name} called out ${target.name} ahead of ${slot.label} and tossed a random ${stake} Rep gamble: "${message}"`);
+    discordEvent('major_fight',me,`🎲 PRE-FIGHT CALLOUT — ${me.name} vs ${target.name} is booked on ${slot.label}, and ${me.name} tossed a random ${stake} Rep gamble into escrow. Accept on Callouts and toss your own — winner takes the pot.`,[]);
     await saveCritical();return redirect(res,'/callouts');}
    /* winner's callout */
    const win=winnerCalloutWindow(me);
-   if(!win)return errPage(res,user,'Winner callouts only — win your latest official card bout and the mic is yours. No pre-fight callouts, nothing posted.','/callouts');
+   if(!win)return errPage(res,user,'Winner callouts only — win your latest official card bout and the mic is yours. Nothing posted.','/callouts');
    const target=db.fighters.find(f=>f.id===+b.toId&&!f.retired);if(!target)return errPage(res,user,'Fighter not found.','/callouts');
    const check=calloutEligibility(me,target);
    if(!check.ok)return errPage(res,user,check.why,'/callouts');
@@ -15005,17 +15103,21 @@ const server=http.createServer(async(req,res)=>{
    if(stake>stakeCap)return errPage(res,user,rematch
     ?`High-stakes rematch stake too big: max ${stakeCap} Rep here (your Rep ${me.reputation||0}, ${target.name} must be able to match with ${target.reputation||0} Rep; tier cap is waived for 50+ rematches).`
     :`Stake too big: max ${stakeCap} Rep here (your tier cap ${repTier(me).stakeCap}, your Rep ${me.reputation||0}, ${target.name} must be able to match with ${target.reputation||0} Rep).`,'/callouts');
-   addRep(me,-stake,{activity:false});touchActivity(me); /* escrow: no Rep, no Fans for posting */
+   addRep(me,-stake,{activity:false});touchActivity(me); /* escrow */
+   /* Guaranteed mic moment: +2 Rep for taking the post-fight
+      callout, paid on posting whatever the answer. One per win
+      (sourceBoutId consumes the window), so it cannot farm. */
+   addRep(me,WINNER_MIC_BONUS_REP);
    const message=String(b.message||'You are next.').slice(0,180);
    const tc=check.targetCard||calloutTargetCard();
    logCallout({direct:true,kind:'callout',mode:'winner',fromId:me.id,toId:target.id,fromName:me.name,toName:target.name,
-     message,reason,stake,escrowFrom:stake,status:'open',presser:true,
+     message,reason,stake,escrowFrom:stake,micBonus:WINNER_MIC_BONUS_REP,micBonusAt:new Date().toISOString(),status:'open',presser:true,
      sourceBoutId:win.id,sourceFightKey:win.fightKey||null,
      targetOverallWeek:tc.overall,targetDay:tc.day,targetLabel:tc.label,targetBellAt:new Date(tc.bellAt).toISOString(),
      expiresAt:new Date(Date.now()+CALLOUT_EXPIRY_MS).toISOString(),
-     detail:`${CALLOUT_REASONS[reason]}. Winner's callout off the win over ${win.opponentName||'the last opponent'} — one post-fight callout to keep the hype train rolling, targeting ${tc.label} (first bell ${fmtCT(tc.bellAt)}). ${stake} Rep in escrow — ${target.name} matches it to book the fight, winner takes both. Expires in 48 hours, escrow refunded.`});
-   wire(`🎤 WINNER'S CALLOUT — ${me.name} called out ${target.name} for ${tc.label}: "${message}"`);
-   discordEvent('major_fight',me,`🎤 WINNER'S CALLOUT — ${me.name} won, took the mic, and called out ${target.name} (${CALLOUT_REASONS[reason]}) for ${tc.label} with ${stake} Rep in escrow. Match the stake on Callouts to book it. Expires in 48 hours, escrow refunded.`,[]);
+     detail:`${CALLOUT_REASONS[reason]}. Winner's callout off the win over ${win.opponentName||'the last opponent'} — mic moment banked +${WINNER_MIC_BONUS_REP} Rep guaranteed, targeting ${tc.label} (first bell ${fmtCT(tc.bellAt)}). ${stake} Rep in escrow — ${target.name} accepts and stakes theirs to book the match, winner takes both; duck a fair one, -1 Rep. Expires in 48 hours, escrow refunded, mic Rep stays.`});
+   wire(`🎤 WINNER'S CALLOUT — ${me.name} took the mic (+${WINNER_MIC_BONUS_REP} Rep guaranteed) and called out ${target.name} for ${tc.label}: "${message}"`);
+   discordEvent('major_fight',me,`🎤 WINNER'S CALLOUT — ${me.name} won, took the mic (+${WINNER_MIC_BONUS_REP} Rep guaranteed), and called out ${target.name} (${CALLOUT_REASONS[reason]}) for ${tc.label} with ${stake} Rep in escrow. Accept and stake Rep on Callouts to book the match — duck a fair one, -1 Rep. Expires in 48 hours, escrow refunded.`,[]);
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/callouts/respond'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
    if(b.action!=='accept'&&b.action!=='decline')return errPage(res,user,'Pick Accept or Decline — nothing was changed.','/callouts');
@@ -15026,19 +15128,21 @@ const server=http.createServer(async(req,res)=>{
    if(!from||from.retired)return errPage(res,user,'The fighter who called you out is no longer active.','/callouts');
    if(b.action==='accept'&&c.mode==='booked'){
      if(!bookedCalloutStillLive(c))return errPage(res,user,'That booked fight is no longer on the card — the callout escrow refunds at expiry. Nothing changed.','/callouts');
-     if((me.reputation||0)<(c.stake||0))return errPage(res,user,`Matching takes ${c.stake} Rep in escrow and you have ${me.reputation||0}. Earn Rep first — the callout stays open until the bell.`,'/callouts');
-     addRep(me,-(c.stake||0),{activity:false});touchActivity(me);touchActivity(from);
-     c.status='accepted';c.escrowMatched=c.stake||0;c.acceptedAt=new Date().toISOString();
+     const gamble=prefightGambleRoll(me);
+     if(!gamble)return errPage(res,user,'You need at least 1 Rep to toss your pre-fight gamble. Earn Rep first — the callout stays open until the bell, or decline it for free.','/callouts');
+     addRep(me,-gamble.escrow,{activity:false});touchActivity(me);touchActivity(from);
+     c.status='accepted';c.escrowMatched=gamble.escrow;c.gambleTo=gamble.roll;c.gambleCapTo=gamble.cap;
+     c.pot=calloutPot(c);c.acceptedAt=new Date().toISOString();
      c.bookedFor=(c.bookedCardKind||'saturday')+'-card';
      const slot=bookedCalloutSlot(from);
-     if(slot&&slot.slotKey===c.bookedSlotKey){slot.bt.callout=true;slot.bt.calloutId=c.id;slot.bt.repOnLine=(c.stake||0)*2;}
-     const fanGain=25+(c.stake||0)*10;addFans(me,fanGain);addFans(from,fanGain);
-     c.detail=`Matched. ${c.stake}+${c.stake} Rep escrowed on the booked fight (${c.bookedLabel||c.targetLabel}) — winner takes ${(c.stake||0)*2}, draw refunds both. +${fanGain} Fans each for the smoke.`;
+     if(slot&&slot.slotKey===c.bookedSlotKey){slot.bt.callout=true;slot.bt.calloutId=c.id;slot.bt.repOnLine=calloutPot(c);}
+     const fanGain=25+calloutPot(c)*10;addFans(me,fanGain);addFans(from,fanGain);
+     c.detail=`Gambles tossed. ${calloutEscrowFrom(c)}+${gamble.escrow} Rep escrowed on the booked fight (${c.bookedLabel||c.targetLabel}) — winner takes the ${calloutPot(c)} Rep pot when the fight settles, draw refunds each toss. +${fanGain} Fans each for the smoke. Rep is selling the fight.`;
      logCallout({direct:true,kind:'accepted',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,
-       message:'Matched the booked callout — stakes are on.',status:'accepted',
-       detail:`Matched ${c.stake} Rep escrow on the booked fight. Winner takes ${(c.stake||0)*2} Rep.`});
-     wire(`🔥 CALLOUT MATCHED — ${me.name} matched ${from.name}'s booked callout. Stakes settle in the fight.`);
-     discordEvent('major_fight',me,`🔥 CALLOUT MATCHED — ${from.name} vs ${me.name} now has ${c.stake}+${c.stake} Rep escrowed on their booked fight (${c.bookedLabel||c.targetLabel}). Winner takes ${(c.stake||0)*2}.`,[]);
+       message:'Accepted the pre-fight callout — gambles are on.',status:'accepted',
+       detail:`Tossed a random ${gamble.escrow} Rep gamble. Pot is ${calloutPot(c)} Rep — winner takes it all.`});
+     wire(`🎲 PRE-FIGHT GAMBLE ON — ${me.name} accepted ${from.name}'s callout and tossed ${gamble.escrow} Rep. Pot: ${calloutPot(c)} Rep, settles in the fight.`);
+     discordEvent('major_fight',me,`🎲 PRE-FIGHT GAMBLE ON — ${from.name} vs ${me.name} has ${calloutEscrowFrom(c)}+${gamble.escrow} Rep escrowed on their booked fight (${c.bookedLabel||c.targetLabel}). Winner takes the ${calloutPot(c)} Rep pot.`,[]);
      await saveCritical();return redirect(res,'/callouts');}
    if(b.action==='accept'){
      /* Winner's callout queues for the next unbooked card. */
@@ -15053,13 +15157,13 @@ const server=http.createServer(async(req,res)=>{
      const fanGain=25+(c.stake||0)*10;addFans(me,fanGain);addFans(from,fanGain);
      const seededCard=seedCalloutOnInitialCard(c);
      c.detail=seededCard
-      ?`Booked on the ${c.targetLabel} initial schedule — ${c.cardSlot||'seeded bout'}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. Post-fight callouts make the schedule. ${c.stake}+${c.stake} Rep escrowed, winner takes ${(c.stake||0)*2}, draw refunds both. +${fanGain} Fans each for the smoke.`
-      :`Queued for the NEXT card — ${c.targetLabel}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. It cannot jump a booked card; the pair seeds first when that card is built. ${c.stake}+${c.stake} Rep escrowed, winner takes ${(c.stake||0)*2}, draw refunds both. +${fanGain} Fans each for the smoke.`;
+      ?`Booked on the ${c.targetLabel} initial schedule — ${c.cardSlot||'seeded bout'}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. Post-fight callouts make the schedule. ${calloutEscrowFrom(c)}+${calloutEscrowTo(c)} Rep escrowed, winner takes ${calloutPot(c)}, draw refunds both. +${fanGain} Fans each for the smoke.`
+      :`Queued for the NEXT card — ${c.targetLabel}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. It cannot jump a booked card; the pair seeds first when that card is built. ${calloutEscrowFrom(c)}+${calloutEscrowTo(c)} Rep escrowed, winner takes ${calloutPot(c)}, draw refunds both. +${fanGain} Fans each for the smoke.`;
      logCallout({direct:true,kind:'accepted',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,
        message:'Accepted the callout — rivalry is on.',status:'accepted',
-       detail:`Matched ${c.stake} Rep escrow. ${c.initialSchedule?'Booked on the initial schedule':'Queued for '+c.targetLabel+' (next card) — seeds first when that card is built'}. Winner takes ${(c.stake||0)*2} Rep.`});
+       detail:`Staked ${calloutEscrowTo(c)} Rep and booked it. ${c.initialSchedule?'Booked on the initial schedule':'Queued for '+c.targetLabel+' (next card) — seeds first when that card is built'}. Winner takes ${calloutPot(c)} Rep.`});
      wire(`🔥 RIVALRY ACCEPTED — ${me.name} accepted ${from.name}'s callout for ${c.targetLabel}${c.initialSchedule?' — booked on the initial schedule: /card':''}.`);
-     discordEvent('major_fight',me,`🔥 RIVALRY ACCEPTED — ${from.name} vs ${me.name} is ON for the NEXT card, ${c.targetLabel}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. ${c.stake}+${c.stake} Rep escrowed, winner takes ${(c.stake||0)*2}.`,[]);}
+     discordEvent('major_fight',me,`🔥 RIVALRY ACCEPTED — ${from.name} vs ${me.name} is ON for the NEXT card, ${c.targetLabel}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. ${calloutEscrowFrom(c)}+${calloutEscrowTo(c)} Rep escrowed, winner takes ${calloutPot(c)}.`,[]);}
    else{
      const fair=calloutFairness(from,me);
      /* Booked callout decline: fight is on either way, no penalty.
@@ -15068,7 +15172,7 @@ const server=http.createServer(async(req,res)=>{
      c.status='declined';c.resolvedAt=new Date().toISOString();
      refundCalloutEscrow(c,'declined');
      if(penalty)addRep(me,-1,{activity:false}); /* ducking a fair callout cools heat */
-     c.detail=c.mode==='booked'?`Declined the extra stake — the booked fight is on either way. No penalty. ${c.escrowFrom||0} Rep escrow refunded to ${from.name}.`
+     c.detail=c.mode==='booked'?`Declined the gamble — the booked fight is on either way. No penalty. ${c.escrowFrom||0} Rep toss refunded to ${from.name}.`
        :penalty?`Declined a fair callout. -1 Rep. ${c.escrowFrom||0} Rep escrow refunded to ${from.name}.`
        :`Declined with no penalty (no longer a fair matchup). ${c.escrowFrom||0} Rep escrow refunded to ${from.name}.`;
      logCallout({direct:true,kind:'declined',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,
@@ -15084,10 +15188,10 @@ const server=http.createServer(async(req,res)=>{
    if(lonely&&target&&!target.pro)target=null;
    if(!target&&!lonely)return errPage(res,user,'Fighter not found.','/callouts');
    const bookedSlot=bookedCalloutSlot(me),winnerWin=winnerCalloutWindow(me);
-   if(!lonely&&!(bookedSlot&&bookedSlot.opp)&&!winnerWin)
-    return errPage(res,user,'No pre-fight talk. Booked fighters talk to their opponent; winners talk after the win. Earn the mic first.','/callouts');
-   if(!lonely&&bookedSlot&&bookedSlot.opp&&target&&target.id!==bookedSlot.opp.id)
-    return errPage(res,user,`Booked talk goes at your opponent — ${bookedSlot.opp.name}. Nobody else.`,'/callouts');
+   if(!lonely&&bookedSlot&&bookedSlot.opp&&target&&target.id===bookedSlot.opp.id)
+    return errPage(res,user,`Pre-fight talk vs ${bookedSlot.opp.name} is the conference gamble now — post the pre-fight callout above, both sides toss a random Rep gamble, and the pot settles on the fight result. No instant room gamble vs your booked opponent.`,'/callouts');
+   if(!lonely&&!winnerWin)
+    return errPage(res,user,'Earn the mic first: win for the post-fight callout, or get booked for the pre-fight conference gamble vs your opponent.','/callouts');
    const stakeCap=repTier(me).stakeCap;
    const stake=Math.max(1,Math.min(stakeCap,+b.stake||1));
    const today=chicagoDay();
@@ -15132,7 +15236,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="quick-actions"><a class="btn" href="/dashboard#training">🏋️ Train now</a><a class="btn ghost" href="/card">🥊 Card</a><a class="btn ghost" href="/callouts">🎤 Callouts</a><a class="btn ghost" href="/manual">📖 Manual</a></div>
    ${group('🥊 Fight',[
      ['🗓️ Schedule','/schedule','Wed Grind + Sat Beef · lock 6, bell 8 PM CT'],
-     ['📣 Callouts','/callouts','Booked talk + winner mic. Stake Rep.'],
+     ['📣 Callouts','/callouts','Pre-fight gamble + winner mic (+2 Rep).'],
      ['🥊 Fight Week','/fight-week','Faceoffs, weigh-ins, walkouts'],
      ['📊 Rankings','/rankings','Top 4 = title path'],
      ['🏆 Titles','/titles','Week 6 title card · #1 vs contender'],
@@ -15171,7 +15275,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
    <p><b>Look:</b> plain color names and swatches, no hex codes. 3D Fighter Studio preview: 7 skin tones, 18 hair styles, 6 facial-hair options, up to 4 pixel tattoos at once (chest, back, arms, forearms, shoulders, neck), 16 kit schemes, 15 glove colors. Drag to rotate; save to keep it. Tattoos sit on the body at their chosen placement on the card, in Studio and in 3D. Your fighter card shows both renders side by side — 2D pixel and 3D fighter, same saved look.</p>
-   <p><b>Replay:</b> opens in official 3D, same page layout as the 2D view, with the official text broadcast running under the cage — that feed is the primary call. Tap 🎬 2D V8 for the 2D Action V8 view anytime — same fight, same bell. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
+   <p><b>Replay:</b> opens in official 3D, same page layout as the 2D view, with the official text broadcast running under the cage — that feed is the primary call. Tap 🎬 2D V8 for the 2D Action V8 view anytime — same fight, same bell. Text version is one tap away. <b>Awards voting and the Christmas wheel are off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), callouts (<code>!callouts</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
    <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
@@ -15180,7 +15284,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Phase caps pace the 4 seasons — nobody maxes early.</b> Attribute cap = your style max minus the phase offset: <b>The Climb (Season 1) −24, The Peak (Season 2) −12, The Craft (Season 3) −5, The Farewell (Season 4) full cap</b> (a 94-cap style trains to 70, then 82, then 89, then 94). <b>Gain rates bend with age:</b> Climb 75%, Peak 100% (prime — best gains), Craft 80% technique / 45% Conditioning, Farewell 55% / 30%. Fractional gains bank as progress toward the next point, so a slow phase still moves every session. Attributes already above a phase cap are grandfathered, never rolled back — they just wait for the next season's cap. Founding careers clock from Season 1 Week 1 (Sat Dec 26, 2026); later signings start their own Climb.</p>
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> in the training dropdown and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
-   ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title week. Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Christmas Card, Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, $5,000 show / $5,000 win, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, $10,000 / $10,000, full bonuses, owners have no contract to burn. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>No pre-fight callouts:</b> booked matchups get one callout between the two fighters while the card builds (stake matched, winner takes both in that fight), and winners get one post-fight callout and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes vs a same-division Regional</b>: stated purse awards paid (Wed $5,000/$5,000, Sat $10,000/$10,000, bonuses included), Elo/rank build like any Pro bout, Pro record for the Pro and Amateur record for the Regional, who stays Regional. No same-division Regional available means no bout — never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on — stated purse, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on that card's stated purse terms — not a card, result archived under that label, and a win earns the winner's-callout mic. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
+   ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–4 regular, Week 5 contender/callout, Week 6 title week. Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Christmas Card, Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, $5,000 show / $5,000 win, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, $10,000 / $10,000, full bonuses, owners have no contract to burn. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> booked matchups get one pre-fight conference callout between the two fighters while the card builds (both toss a random Rep gamble, winner takes the pot in that fight), and winners get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes vs a same-division Regional</b>: stated purse awards paid (Wed $5,000/$5,000, Sat $10,000/$10,000, bonuses included), Elo/rank build like any Pro bout, Pro record for the Pro and Amateur record for the Regional, who stays Regional. No same-division Regional available means no bout — never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on — stated purse, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on that card's stated purse terms — not a card, result archived under that label, and a win earns the winner's-callout mic. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
@@ -15198,7 +15302,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fight-night words.</b> <b>Walkout music/gear</b>, the <b>cage announcer</b>, <b>weigh-in</b> (miss and it costs show money — see Daily Grind), the <b>fight card</b> and its <b>main card / main event</b>, <b>matchmaker</b> booking, <b>open workouts</b>, <b>press conference</b> trash talk and <b>call outs</b>, the <b>cutman</b> working between rounds, <b>post-fight interview</b> promo stakes, and <b>Fight Night bonuses</b> for the standout performances. Our pay-per-view is viewer FXP: the crowd watching pays both fighters.</p>
    <p><b>Rules words, UVC edition.</b> Unified Rules judging (Plan A/B/C, 10-9/10-8/10-7, never 10-10) is in Fight Night. <b>Rankings</b> are Elo; a <b>title contender</b> earns it through the top-4 path and a Week 5 <b>title eliminator</b> feel; a <b>title defense</b> only exists once a belt is won in Week 6 — interim belts and champion clauses are not UVC systems, belts stay vacant until somebody takes one. A <b>doctor stoppage</b> is a TKO, a <b>decision</b> is the judges, a <b>no contest</b> is not in our engine — fouls warn, then deduct. <b>Fish hooks</b> and eye pokes are fouls, never moves. <b>Free agents</b> sign where they fit; contracts run 3 fights. Divisions are UVC's own: <b>Flyweight, Lightweight, Heavyweight — men and women</b>, ceilings in Daily Grind, and <b>no catchweight, ever</b>: same gender, same division, or the division change waits for the season wrap. Nobody wears a gi in the cage; fight camp is your training week, and pound-for-pound talk is for the Discord.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, purse bonus, poster price, sponsor score.</p>
-   <p><b>No pre-fight callouts — earn the mic two ways.</b> <b>Booked fight callout:</b> once a card is booked, each matchup gets <b>one callout</b>, aimed at your booked opponent, during the days between booking and the bell. Stake Rep in escrow (minimum 1, tier cap, both must have it); your opponent matches it and <b>winner takes both in that booked fight</b>, draw refunds both. Declining the extra stake costs nothing — the fight is on either way — and unanswered at the bell the escrow refunds. <b>Winner's callout:</b> win your latest official card bout and you get <b>one post-fight callout</b> to keep the hype train rolling — same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Accepting matches the stake and books the pair straight onto the next card's initial schedule — the finished card wraps into the Archive, the next card opens forming around the winners' callouts, and the rest stays TBD until the fill is built and submitted; winner takes both, draw refunds both. Declining a fair winner's callout costs 1 Rep. Unanswered winner's callouts expire in 48 hours with escrow refunded. Lose, draw, or spend your winner's callout and the mic is gone until you win again. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. No Rep for posting or accepting — farming is dead. Cooldown: 48 hours same pair after a decline or expiry. Nothing is set before a fight — there is no approach-form callout line anymore; the promo stake still rides, and the winner's mic moment is the callout itself. Press-conference trash talk follows the same windows: booked fighters talk to their opponent, winners talk after the win, stake Rep once a day, double or gone.</p>
+   <p><b>Rankings, standings and callouts sync together</b> — one live board on the site and in Mason (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>); every card wrap moves all three at once. <b>Post-fight winner's callout:</b> win your latest official card bout, take the mic, post one callout — <b>guaranteed +2 Rep for the moment</b>, paid on posting whatever the answer (one per win, so it cannot farm). Same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Opponent <b>accepts = stakes Rep in escrow and the match books</b> straight onto the next card's initial schedule; winner takes both escrows, draw refunds both. <b>Declining a fair winner's callout costs 1 Rep.</b> Unanswered winner's callouts expire in 48 hours with escrow refunded (the +2 mic Rep stays). Lose, draw, or spend it and the mic is gone until you win again. <b>Pre-fight callout:</b> once a card is booked, each matchup gets <b>one press-conference callout</b> aimed at the booked opponent — nobody calls out a fighter they are not booked against. Both sides <b>toss a random Rep gamble</b> into escrow (1 up to tier cap, never more Rep than held; the rolls do not have to match) and the <b>pot is determined by the match result</b>: winner takes the whole pot, draw refunds each toss. Declining the gamble costs nothing — the booked fight is on either way — and unanswered at the bell the toss refunds. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. Cooldown: 48 hours same pair after a decline or expiry. Rep is selling the fight. Best man wins.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning, Counter Fighting or Submission. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
@@ -15230,6 +15334,8 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. No exchange count shows during live cards, so a short fight or a shocking ending never spoils itself. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
    <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> stack winners across 3–9 fights on one card, stake once (minimum 2, maximum 10 FXP), every pick must hit — base 3/3 pays 3x total, 4/4 pays 3.5x, 5/5 pays 4x, 6/6 pays 4.5x, 7/7 pays 5x, 8/8 pays 6x, 9/9 pays 7x, then public odds adjust it: favorites pay less, underdogs pay more, locked off the favorite/underdog % when you submit (1.5x floor, 10x cap). Any 1 loss defeats the stack and loses the stake to the League; draw/cancel refunds it. When the card wraps, every stack and single settles in one distribution: winners paid, viewer bonuses paid to the fighters, losing stakes deducted to the League. Deselect stacked picks before placing, or clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands.</p></div>
    <div class="card"><h3>🧭 What is a Lonely Pro Filler Fight?</h3><p>A signed Pro who never got their shot on a card runs one standalone filler fight vs a same-division Regional walk-on on that card's stated purse terms. Not a card — just that fight. Result archives under <b>Lonely Pro Filler Fight</b> in the <a href="/archive">Archive</a>, and a win earns the winner's-callout mic.</p></div>
+   <div class="card gold"><h3>🔄 Do rankings, standings and callouts update together?</h3><p>Yes — <b>one live board</b>. Elo moves the moment a fight wraps; at card completion the <a href="/rankings">rankings</a>, <a href="/standings">Gym Wars standings</a> and <a href="/callouts">callouts</a> re-sync together, and Mason reads the same board: <code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>.</p></div>
+   <div class="card"><h3>🎤 How do callouts work now?</h3><p><b>Win?</b> Post-fight callout — guaranteed <b>+2 Rep</b> for the mic moment. They accept and stake Rep, the match books; duck a fair one, −1 Rep. <b>Booked?</b> Pre-fight conference vs your opponent — both toss a <b>random Rep gamble</b> into escrow, winner takes the pot when the fight settles. Rep is selling the fight.</p></div>
    <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
    <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>official 3D</b>, same page layout as the 2D view — one page, no scroll window inside the page. The <b>official text broadcast runs under the cage</b> — that feed is the primary call, exchange by exchange, no spoilers ahead of the bell. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view, tap <b>🧊 3D official</b> to come back — same fight, same bell. Exchanges run at the <b>new official pace — 1x is twice as fast</b> as the old broadcast; 0.5x is the old pace, 0.25x is slow-mo. Full screen is one tap in the 3D controls.</p></div>
    <div class="card"><h3>🥋 I am new. How do I become Pro?</h3>
@@ -15301,6 +15407,8 @@ const server=http.createServer(async(req,res)=>{
     return `<div class="card"><h3>${d}</h3>${proj?`<p class="muted">🏆 <b>Week 6 title match today:</b> #1 <b>${esc(proj.top.name)}</b> vs <b>${esc(proj.contender.name)}</b> — top ${TITLE_PATH_SIZE} is the title path, Week 5 is contender/callout week.</p>`:''}${list.length?list.map((f,i)=>`<div class="slotrow"><span>#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a>${level==='pro'&&i<TITLE_PATH_SIZE?' <span class="chip gold">🏆 Title path</span>':''} <span class="muted">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b>${recFor(f)} · Elo ${f.elo||1000}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
    const lead=level==='pro'?'Pros only. Elo ranks. Top 4 = title path.':level==='amateur'?'Regional only. Elo ranks.':'Everybody. Both records, side by side.';
    return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1>
+   ${leagueSyncHtml()}
+   <p class="lead">Live board — Elo moves the moment a fight wraps, and the full table re-syncs with standings and callouts at card completion. Quick check in Discord: <code>!rankings</code> (add a division, like <code>!rankings lightweight</code>).</p>
    <div style="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0">${tab('pro','🥊 Pro Rankings')}${tab('amateur','🥋 Amateur Rankings')}${tab('all','📋 All Fighters')}</div>
    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px">${divChip(null)}${DIVISIONS.map(divChip).join('')}</div>
    <p class="lead">${lead}</p><section class="grid">${sections}</section>${repTiersTableHtml()}`));
@@ -16540,7 +16648,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        const c=(db.callouts||[]).find(x=>(x.kind||'callout')==='callout'
         &&x.status==='accepted'&&x.escrowMatched&&!x.settledAt
         &&((x.fromId===bt.aId&&x.toId===bt.bId)||(x.fromId===bt.bId&&x.toId===bt.aId)));
-       if(c){bt.callout=true;bt.calloutId=c.id;bt.repOnLine=(c.stake||0)*2;
+       if(c){bt.callout=true;bt.calloutId=c.id;bt.repOnLine=calloutPot(c);
         bt.focus='callout';bt.initialSchedule=true;c.bookedFor=kind+'-card';c.cardSlot=bt.slot;}}
       const manual={status:'built',kind,day,season:info.season,week:info.week,
        overallWeek:cardObj.overallWeek||info.overall,bouts:built.bouts,at:new Date().toISOString(),
@@ -16620,10 +16728,10 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        if(!A||!B||A.retired||B.retired||A.auctionPool||B.auctionPool)continue;
        if(!sameDivision(A,B)||!!A.pro!==!!B.pro)continue;
        if(protectedMoneyMatchBlocked(A,B,info.overall))continue;
-       if(pairIsRematch(A.id,B.id)&&(c.stake||0)*2<REMATCH_MIN_TOTAL_REP)continue; /* rematch under 50 total never seeds */
+       if(pairIsRematch(A.id,B.id)&&!calloutIsHighStakesRematch(c))continue; /* rematch under 50 total / 25 each never seeds */
        if(booked.has(A.id)||booked.has(B.id))continue;
        calloutPairs.push(boutFromPair(A,B,A.pro?'pro':'regional','callout',
-        {callout:true,calloutId:c.id,repOnLine:(c.stake||0)*2}));}
+        {callout:true,calloutId:c.id,repOnLine:calloutPot(c)}));}
       const proCallouts=calloutPairs.filter(bt=>bt.level==='pro');
       const regCallouts=calloutPairs.filter(bt=>bt.level!=='pro');
       /* Focus pool first, fillers only to reach a 3-fight Pro meat:
@@ -16843,6 +16951,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
