@@ -7347,7 +7347,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-judge-the-judges';
+const SITE_VERSION='2026-12-27-judge-teach-reveal';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9954,14 +9954,108 @@ function judgePageHtml(user,url){const me=fighterOf(user);const daily=judgeDaily
  ${recent.length?`<section class="card"><h2>🧾 Recent scorecards</h2><ul>
  ${recent.map(s=>`<li>${s.ranked?'🏆 Ranked':'🎯 Practice'} · ${esc(s.matchup)} R${s.round} · you ${s.pick[0]}-${s.pick[1]} · official ${s.official[0]}-${s.official[1]} · <b>${s.points} pts</b></li>`).join('')}
  </ul></section>`:''}`;}
+/* Reveal teaching (Jay, Dec 27 4:59 PM CT): congratulate if correct,
+   teach if wrong, explain how the judges determined what and why.
+   Built only from stored round criteria/stats/cards — no invented
+   criteria. Older rounds without criteria fall back to stored stats
+   and say so plainly. */
+function judgeTeachHtml(sub,item){
+ const names=[item.b.fighterName,item.b.opponentName];
+ const crit=Array.isArray(item.r.criteria)&&item.r.criteria.length>=2?item.r.criteria:null;
+ const stats=Array.isArray(item.r.stats)&&item.r.stats.length>=2?item.r.stats:null;
+ const get=(i,k,alt)=>{const v=crit?crit[i][k]:(stats?stats[i][alt||k]:undefined);
+  return typeof v==='number'&&Number.isFinite(v)?v:null;};
+ const offW=sub.official[0]>sub.official[1]?0:1;
+ const pickW=sub.pick[0]>sub.pick[1]?0:1;
+ const loserScore=Math.min(sub.official[0],sub.official[1]);
+ const pickMargin=Math.min(sub.pick[0],sub.pick[1]);
+ const jp=Array.isArray(item.r.judgePoints)?item.r.judgePoints:null;
+ const basis=String(item.r.basis||'');
+ const bullets=[];
+ if(jp&&jp[0]!=null&&jp[1]!=null){
+  const gap=Math.round(Math.abs(jp[0]-jp[1])*10)/10;
+  bullets.push(`<b>Plan A points:</b> ${esc(names[0])} ${jp[0]} · ${esc(names[1])} ${jp[1]}. `+
+   (gap>=1?`That ${gap}-point gap in effective striking/grappling is why ${esc(names[offW])} took the round before aggressiveness or area control were even considered.`
+    :`Plan A was nearly even (${gap} apart), so the judges moved down the list: aggressiveness next, then area control. That is how ${esc(names[offW])} got it.`));}
+ else bullets.push(`<b>Judges' basis:</b> ${esc(basis||'Plan A effective striking/grappling, then aggressiveness, then area control.')} Individual Plan A points were not stored for this older round.`);
+ const sig=[get(0,'sigLand'),get(1,'sigLand')],sigAtt=[get(0,'sigAtt'),get(1,'sigAtt')];
+ const kd=[get(0,'kd')??(Array.isArray(item.r.kd)?item.r.kd[0]:null),get(1,'kd')??(Array.isArray(item.r.kd)?item.r.kd[1]:null)];
+ const dmg=[get(0,'damage'),get(1,'damage')],imp=[get(0,'impact'),get(1,'impact')];
+ if(sig[0]!=null&&sig[1]!=null)
+  bullets.push(`<b>Effective striking:</b> significant strikes ${sig[0]}${sigAtt[0]!=null?'/'+sigAtt[0]:''} for ${esc(names[0])}, ${sig[1]}${sigAtt[1]!=null?'/'+sigAtt[1]:''} for ${esc(names[1])}`+
+   (dmg[0]!=null&&dmg[1]!=null?`, damage ${Math.round(dmg[0]*10)/10} vs ${Math.round(dmg[1]*10)/10}`:'')+
+   (imp[0]!=null&&imp[1]!=null?`, impact ${Math.round(imp[0]*10)/10} vs ${Math.round(imp[1]*10)/10}`:'')+
+   `. Judges reward damage and clean effective work, not just touching more often.`);
+ if((kd[0]||0)+(kd[1]||0)>0)
+  bullets.push(`<b>Knockdowns:</b> ${kd[0]||0}-${kd[1]||0}. A knockdown is big damage inside Plan A. It usually wins a close round, but it is never an automatic 10-8 and heavier sustained offense can still beat it.`);
+ const td=[get(0,'takedowns','tdLand'),get(1,'takedowns','tdLand')];
+ const subT=[get(0,'subThreats','subAtt'),get(1,'subThreats','subAtt')];
+ const ctl=[get(0,'controlSec'),get(1,'controlSec')];
+ const act=[get(0,'activeControlSec'),get(1,'activeControlSec')];
+ const pas=[get(0,'passiveControlSec'),get(1,'passiveControlSec')];
+ if(td[0]!=null||ctl[0]!=null)
+  bullets.push(`<b>Grappling and control:</b> takedowns ${td[0]??0}-${td[1]??0}, submission threats ${subT[0]??0}-${subT[1]??0}`+
+   (ctl[0]!=null?`, control ${fmtControl(ctl[0])} vs ${fmtControl(ctl[1])}`:'')+
+   (act[0]!=null?` (active ${fmtControl(act[0])} vs ${fmtControl(act[1])}, passive ${fmtControl(pas[0]||0)} vs ${fmtControl(pas[1]||0)})`:'')+
+   `. Active control with damage, advancement or sub danger scores real points. Passive holding scores almost nothing.`);
+ const agg=[get(0,'aggression'),get(1,'aggression')],cage=[get(0,'cageSec'),get(1,'cageSec')];
+ if(agg[0]!=null&&agg[1]!=null)
+  bullets.push(`<b>Aggressiveness and area:</b> aggression ${Math.round(agg[0])} vs ${Math.round(agg[1])}`+
+   (cage[0]!=null?`, cage pressure ${fmtControl(cage[0])} vs ${fmtControl(cage[1])}`:'')+
+   `. Forward pressure only decides the round if Plan A is even. Walking forward without effective offense does not outscore damage.`);
+ const ded=Array.isArray(item.r.ded)?item.r.ded:[0,0];
+ const dedEvents=Array.isArray(item.r.deductions)?item.r.deductions:[];
+ if((ded[0]||0)+(ded[1]||0)>0||dedEvents.length)
+  bullets.push(`<b>Foul deductions:</b> ${dedEvents.length?dedEvents.map(d=>`${esc(names[d.fighter===1?1:0])} -${d.points||1}${d.reason?' ('+esc(d.reason)+')':''}`).join('; '):`${esc(names[0])} -${ded[0]||0}, ${esc(names[1])} -${ded[1]||0}`}. Deductions come off the card total, never the round score, so the round itself stays decisive.`);
+ /* Margin calibration: why 10-9 vs 10-8 vs 10-7. */
+ let marginWhy;
+ if(loserScore===9)marginWhy=`<b>Why 10-9:</b> ${esc(names[offW])} won the round, but impact, dominance and duration did not all stack up together, or ${esc(names[1-offW])} had enough effective offense to stay in it. Close or clear, still one point.`;
+ else if(loserScore===8)marginWhy=`<b>Why 10-8:</b> substantial impact plus dominance plus duration, all together. That combination is the line between a clear 10-9 and a dominant 10-8. One big moment alone does not get there.`;
+ else marginWhy=`<b>Why 10-7:</b> overwhelming impact, dominance and duration for almost the whole round. This is the rarest score in UVC.`;
+ bullets.push(marginWhy);
+ let head,intro,lesson;
+ if(sub.exact){
+  head='🎉 Congratulations — exact score!';
+  intro=`You nailed it. Your ${sub.pick[0]}-${sub.pick[1]} card matched the official consensus exactly. Here is why your read was right:`;
+  lesson=loserScore===9?'Lesson locked in: effective offense wins rounds, and 10-9 is the score until impact, dominance and duration all stack together.'
+   :'Lesson locked in: you spotted impact, dominance and duration stacking together. That is exactly what separates 10-8 and 10-7 from 10-9.';
+ }else if(sub.winnerCorrect){
+  head='👏 Nice work — right winner, margin to calibrate';
+  intro=`You picked ${esc(names[offW])}, same as the judges. The only difference is the margin: you had 10-${pickMargin}, official was 10-${loserScore}. `+
+   (pickMargin<loserScore?`You saw more dominance than the judges did. They need impact, dominance and duration all together before they take the extra point.`
+    :`The judges saw more dominance than you did. When impact, dominance and duration stack together, they take the extra point.`)+
+   ` Here is the evidence:`;
+  lesson='Lesson: winner first, margin second. Ask whether impact, dominance and duration all showed up together before going past 10-9.';
+ }else{
+  head='📚 Teaching moment — judges saw it the other way';
+  let over='';
+  const p=pickW,o=offW;
+  if(sig[p]!=null&&sig[o]!=null&&sig[p]>sig[o]&&dmg[p]!=null&&dmg[o]!=null&&dmg[p]<dmg[o])
+   over=`You likely overweighted volume. ${esc(names[p])} landed more significant strikes (${sig[p]} vs ${sig[o]}), but ${esc(names[o])} did more damage (${Math.round(dmg[o]*10)/10} vs ${Math.round(dmg[p]*10)/10}). Damage beats touches.`;
+  else if(ctl[p]!=null&&ctl[o]!=null&&ctl[p]>ctl[o]&&act[p]!=null&&act[o]!=null&&act[p]<=act[o])
+   over=`You likely overweighted top time. ${esc(names[p])} held more control (${fmtControl(ctl[p])} vs ${fmtControl(ctl[o])}), but active control was ${fmtControl(act[p])} vs ${fmtControl(act[o])}. Passive holding barely scores.`;
+  else if(agg[p]!=null&&agg[o]!=null&&agg[p]>agg[o]&&jp&&Math.abs(jp[0]-jp[1])>=1)
+   over=`You likely overweighted forward pressure. ${esc(names[p])} pressed more, but Plan A was not even, so aggressiveness never got a vote. Effective offense decides first.`;
+  else if((kd[p]||0)>(kd[o]||0))
+   over=`You likely overweighted the knockdown. It is big damage, but sustained effective offense across the round can still outscore one moment.`;
+  else if(td[p]!=null&&td[o]!=null&&td[p]>td[o])
+   over=`You likely overweighted takedowns alone. A takedown scores, but what happens after it — active control, damage, sub danger — is what builds the round.`;
+  else over=`This was a close-edge round. The judges followed the order: Plan A effective striking/grappling, then aggressiveness, then area control.`;
+  intro=`No shame in this one, close rounds teach the most. The judges gave it to ${esc(names[offW])}. ${over} Here is how they determined it:`;
+  lesson='Lesson: score damage and effective grappling first. Volume, top time and pressure only matter when they produce effective offense.';
+ }
+ return `<section class="card"><h2>${head}</h2><p>${intro}</p>
+ <ul>${bullets.map(b=>`<li>${b}</li>`).join('')}</ul>
+ <p><b>${esc(lesson)}</b></p></section>`;}
 function judgeRevealHtml(user,sub,item){const cards=item.r.cards||[];
  const crit=item.r.criteria||[];const agg=judgeAggregate(judgeSubs(user));
  return `<h1 class="page-title">🧑‍⚖️ Scorecard in</h1>
- <section class="card gold"><h2>${sub.exact?'🎯 Exact score!':sub.winnerCorrect?'✅ Right winner':'❌ Engine saw it the other way'}</h2>
+ <section class="card gold"><h2>${sub.exact?'🎉 Congratulations — exact score!':sub.winnerCorrect?'👏 Nice work — right winner':'📚 Teaching moment'}</h2>
  <p>${esc(item.b.fighterName)} vs ${esc(item.b.opponentName)} · Round ${item.round}</p>
  <p>Your card: <b>${sub.pick[0]}-${sub.pick[1]}</b> · Official consensus: <b>${sub.official[0]}-${sub.official[1]}</b> ·
  <b>${sub.points} points</b>${sub.ranked?'':' (practice, unranked)'}</p>
  <p class="muted">Margin error ${sub.marginError}. Ranked streak now ${agg.streak}. Nothing on your fighter changed.</p></section>
+ ${judgeTeachHtml(sub,item)}
  <section class="card"><h2>Official judges — Round ${item.round}</h2>
  ${cards.length?`<div class="tablewrap"><table><tr><th>Judge</th><th>Card</th><th>Basis</th></tr>
  ${cards.map(c=>`<tr><td>${esc(c.judge)}</td><td><b>${c.score[0]}-${c.score[1]}</b></td><td>${esc(c.basis||'')}</td></tr>`).join('')}
