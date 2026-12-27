@@ -6354,7 +6354,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-standard-contracts-sponsor-appearances';
+const SITE_VERSION='2026-12-27-project-infinity-3dv2-beta';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9370,8 +9370,9 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
+ <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY — 3DV2 vertical slice (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, walkups, tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn gold" href="/admin/3d">🧊 Open NEXT V 3D beta (Jay only)</a> <span class="muted">Arena intro, walkups, tale of the tape and faceoff inside the 3D cage. Official opener on every replay; this room previews the next V.</span></p>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}/3dv2">♾️ 3DV2</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
@@ -9422,13 +9423,66 @@ function threeDCornerOf(f){
   sponsor:sp?sp.name:(g?'Sponsor Wars — open':'No sponsor yet'),
   sponsorIcon:sp?sp.icon:'⚔️',sponsorColor:sp?sp.color:'#8a93b8',
   sponsorTicker:sp?sp.ticker:'UVC'};}
+/* ---------- PROJECT INFINITY 3DV2 vertical slice (beta only) ----------
+   One complete fight through the full pipeline. Source order:
+   latest stored official bout with events, else latest quarantined
+   beta test, else one in-memory sim on clones (never stored, no
+   record/economy/wire). Result package is served separately so the
+   initial page payload carries no summary or scorecards. */
+let infinityCache=null;
+function infinityTFromBout(b){
+ const me=db.fighters.find(x=>x.id===b.fighterId),opp=db.fighters.find(x=>x.id===b.opponentId);
+ const meF=b.meSnapshot||me||{name:b.fighterName||'Fighter',look:b.meLook,build:b.meBuild,style:b.meStyle||null};
+ const oppF=b.oppSnapshot||opp||{name:b.opponentName||'Opponent',look:b.oppLook,build:b.oppBuild,style:b.opponentStyle||null};
+ return{id:b.id,aName:b.fighterName||meF.name,bName:b.opponentName||oppF.name,
+  aSnapshot:{...meF,id:b.fighterId||meF.id||null,name:b.fighterName||meF.name},
+  bSnapshot:{...oppF,id:b.opponentId||oppF.id||null,name:b.opponentName||oppF.name},
+  summary:b.summary||'',winner:b.winner,method:b.method,finish:b.finish||null,
+  rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,
+  decision:b.decision||null,deductions:b.deductions||[],stats:b.stats||null,
+  events:b.events||[],kind:b.kind||b.level||'pro',division:b.division||meF.division||'Open weight'};}
+function infinitySlice(){
+ const b=(db.bouts||[]).find(x=>x.events&&x.events.length);
+ if(b){const t=infinityTFromBout(b);
+  return{t,key:'bout:'+b.id,source:'stored official bout #'+b.id+' (read only, nothing moves)',
+   classification:'Project Infinity · '+(t.division||'Open weight')+' · '+(t.kind||'pro')+' bout'};}
+ const bt=(db.betaTests||[]).find(x=>x.events&&x.events.length);
+ if(bt)return{t:bt,key:'beta:'+bt.id,source:'quarantined beta test #'+bt.id,
+  classification:'Project Infinity · beta sim bout'};
+ if(!infinityCache){
+  const active=db.fighters.filter(f=>!f.retired);
+  const A=active.find(f=>/jay spacely/i.test(f.name||''))||active[0];
+  const B=active.find(f=>f!==A&&(f.division===A?.division))||active.find(f=>f!==A);
+  if(A&&B){const ca=betaClone(A),cb=betaClone(B),r=simBout(ca,cb);
+   infinityCache={id:'infinity-slice',aName:ca.name,bName:cb.name,aSnapshot:ca,bSnapshot:cb,
+    summary:betaSummary(ca,cb,r),winner:r.winner,method:r.method,finish:r.finish||null,
+    rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,
+    deductions:r.deductions||[],stats:r.stats||null,events:r.events||[],
+    kind:'beta-slice',division:ca.division||'Open weight'};}}
+ return{t:infinityCache,key:'slice',source:'in-memory quarantined sim on clones (never stored)',
+  classification:'Project Infinity · vertical slice sim'};}
+function infinityResult(key){
+ let t=null;
+ if(key==='slice')t=infinitySlice().t;
+ else if(key.startsWith('bout:')){const b=(db.bouts||[]).find(x=>x.id===+key.slice(5));
+  if(b)t=infinityTFromBout(b);}
+ else if(key.startsWith('beta:'))t=(db.betaTests||[]).find(x=>x.id===+key.slice(5))||null;
+ if(!t)return null;
+ return{summary:t.summary||'',winner:t.winner||null,method:t.method||null,
+  methodLine:t.finish?(t.finish.method+' · Round '+t.finish.round+' · '+clockFmt(t.finish.clock))
+   :(t.decision?decisionText(t):'Decision'),
+  scorecards:(t.scorecards||[]).map(c=>(c.judge?c.judge+' ':'')+c.total[0]+'-'+c.total[1]),
+  stats:t.stats||null,
+  rounds:(t.rounds||[]).map(r=>({round:r.round,completed:r.completed!==false,
+   cards:r.cards||null,stats:r.stats||null}))};}
 function threeDBetaPage(user,t,opts={}){
  const official=!!opts.official;
  /* NEXT V (Jay Dec 26, arena video): walkup / tale of the tape /
     faceoff INSIDE the 3D cage. Control Room beta only -- the
     official 3D opener and tonight's card are untouched until
     Jay approves the next V. */
- const nextV=!!opts.nextV&&!official;
+ const v2=!!opts.v2&&!official;
+ const nextV=(!!opts.nextV||v2)&&!official;
  const standalone=!t;
  const active=db.fighters.filter(f=>!f.retired);
  const jay=active.find(f=>/jay spacely/i.test(f.name||''))||active[0]||{name:'Fighter A'};
@@ -9497,19 +9551,22 @@ function threeDBetaPage(user,t,opts={}){
   corners,nextV,intro:[tapeOf(A,corners[0]),tapeOf(B,corners[1])],
   names:[t?t.aName:A.name,t?t.bName:B.name],
   events:t?(t.events||[]):demoEvents,
-  summary:t?(t.summary||''):'',
-  scorecards:t?(t.scorecards||[]).map(c=>c.total[0]+'-'+c.total[1]):[],
-  standalone,officialPace:official,
+  summary:v2?'':(t?(t.summary||''):''),
+  scorecards:v2?[]:(t?(t.scorecards||[]).map(c=>c.total[0]+'-'+c.total[1]):[]),
+  v2:v2?{classification:opts.classification||'Project Infinity vertical slice',
+   source:opts.source||'stored bout',
+   resultUrl:opts.resultUrl||null}:null,
+  standalone,officialPace:official||v2,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
-  hideCount:!!opts.hideExchangeCount,
+  hideCount:!!opts.hideExchangeCount||v2,
   watch:opts.watchMode?{mode:opts.watchMode,card:opts.watchCard||null,
    startsAt:opts.liveStartsAt?Date.parse(opts.liveStartsAt):null,
    windowMs:LIVE_WINDOW_MS}:null}).replace(/</g,'\\u003c');
- return layout(official?'UVC 3D — official replay':nextV?'UVC NEXT V 3D beta — Control Room only':'UVC 3D beta — Control Room only',user,`<div class="card hero-card">
- <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':nextV?'🧊 NEXT V 3D — ARENA INTRO BETA · CONTROL ROOM ONLY · UNPUBLISHED':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
+ return layout(official?'UVC 3D — official replay':v2?'PROJECT INFINITY 3DV2 — Control Room beta':nextV?'UVC NEXT V 3D beta — Control Room only':'UVC 3D beta — Control Room only',user,`<div class="card hero-card">
+ <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':v2?'♾️ PROJECT INFINITY · 3DV2 VERTICAL SLICE · CONTROL ROOM BETA ONLY · OFFICIAL VIEWING UNTOUCHED':nextV?'🧊 NEXT V 3D — ARENA INTRO BETA · CONTROL ROOM ONLY · UNPUBLISHED':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
  <h1>${aName} vs ${bName}</h1>
  ${official?replayViewSwitchHtml(t,opts,'3d')
- :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
+ :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':v2?'♾️ 3DV2 BETA — one full fight, sim-synced · Jay only · result sealed until the ending':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
  ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span><a class="btn ghost" href="/admin/live-beta?view=2d">🎬 2D live</a></p>`:''}`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
@@ -9525,6 +9582,10 @@ function threeDBetaPage(user,t,opts={}){
    <b id="d3Clock" style="color:#f5c542;text-shadow:0 1px 4px #000">FACEOFF</b>
    <b style="color:#fff;text-shadow:0 1px 4px #000">${bName}</b>
   </div>
+  ${v2?`<div id="v2Hud" style="position:absolute;left:.55rem;right:.55rem;bottom:.55rem;pointer-events:none;background:rgba(5,6,12,.72);border:1px solid rgba(245,197,66,.5);border-radius:12px;padding:.45rem .6rem;color:#fff;font-size:.82rem;line-height:1.35">
+   <div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap"><b style="color:#ff5a5a">🔴 ${aName}</b><b id="v2HudMid" style="color:#f5c542">${esc(opts.classification||'PROJECT INFINITY')}</b><b style="color:#5ab0ff">${bName} 🔵</b></div>
+   <div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap" class="muted"><span>${esc(corners[0].gym)}</span><span id="v2HudStats">Sig 0/0 · TD 0/0 · Sub 0 · Ctrl 0:00 · KD 0</span><span>${esc(corners[1].gym)}</span></div>
+   <div id="v2RefChip" class="muted" style="text-align:center">Referee presentation OFF (Jay rule) — stoppage and decision still called clear</div></div>`:''}
   ${nextV?'<div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem 1.9rem;pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent)"></div>':''}
   <div id="d3Fallback" hidden style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
    <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. Tap 🎬 2D V8 above — it works everywhere.</p>
@@ -9557,11 +9618,20 @@ function threeDBetaPage(user,t,opts={}){
   <button class="btn small ghost" type="button" data-cam="close">🔍 Close-up</button>
   <button class="btn small ghost" type="button" data-cam="top">🦅 Top</button>
   <button class="btn small ghost" type="button" data-cam="orbit">🌀 Auto-orbit</button>
+   ${v2?`<button class="btn small gold" type="button" data-cam="director">🎬 Director (auto)</button>
+   <button class="btn small ghost" type="button" data-cam="action">⚡ Action</button>
+   <button class="btn small ghost" type="button" data-cam="clinchcam">🤼 Clinch / cage</button>
+   <button class="btn small ghost" type="button" data-cam="groundcam">🥋 Ground</button>`:''}
  </div></details>
+  ${v2?`<label style="display:flex;gap:.45rem;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.55rem .7rem"><input type="checkbox" id="v2RefToggle"> <span><b>Referee presentation</b> <span class="muted">(beta option, default OFF — Jay removed the ref as clunky; ON adds instructions / stoppage / hand-raise presentation, no 3D body yet)</span></span></label>
+  <section id="v2Post" hidden style="flex:1 1 100%;background:linear-gradient(180deg,rgba(245,197,66,.16),rgba(245,197,66,.05));border:1px solid rgba(245,197,66,.6);border-radius:14px;padding:.8rem 1rem">
+   <h3 style="margin:.1rem 0">🏁 Post-fight package</h3><div id="v2PostBody" class="muted">Sealed until the ending.</div>
+   <div id="v2Highlights" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem"></div>
+  </section>`:''}
  ${(official||opts.liveBeta)&&t?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
  </div>
  <p class="muted" style="font-size:.82rem">Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter's Studio look. ${official?'Official 3D broadcast.':'Private beta only.'}</p>
- ${t?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
+ ${t&&!v2?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
  ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
  :`<p style="margin-top:1rem"><a class="btn gold" href="${opts.liveBeta?'/admin/live-beta?view=2d':'/admin/beta-test/'+t.id+'/action'}">${opts.liveBeta?'🎬 2D live':'🎬 Action beta V8'}</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin${opts.liveBeta?'#live-beta':''}">👑 Back to Control Room</a></p>`}`
  :`<p style="margin-top:1rem"><a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
@@ -11104,6 +11174,10 @@ function threeDBetaPage(user,t,opts={}){
   else if(kind==='wobble'){act='hook';react='hurt';}
   else if(kind==='takedown'){act='takedown';react='sprawl';}
   else if(kind==='sub'){act='sub';react='block';}
+  else if(kind==='advance'){act='advance';react='block';}
+  else if(kind==='clinch'){act='clinch';react='clinch';}
+  else if(kind==='pressure'){act='jab';react='block';}
+  else if(kind==='foul'||kind==='corner'||kind==='energy'){act='idle';react='idle';}
   else if(kind==='escape'){act='idle';react='idle';}
   else if(kind==='defense'){act='jab';react='block';}
   else if(kind==='control'){act='clinch';react='clinch';}
@@ -11320,7 +11394,7 @@ function threeDBetaPage(user,t,opts={}){
    return applyCage(downPose(side,prog),evIdx,prog);
   if(ground){
    var topSide=map.side!==null?map.side:0;
-   var gAct=action==='sub'?'sub':ev&&ev.kind==='escape'?'escape':'groundstrike';
+   var gAct=action==='sub'?'sub':action==='advance'?'advance':ev&&ev.kind==='escape'?'escape':ev&&ev.kind==='control'?'control':'groundstrike';
    return applyCage(groundPose(side,side===topSide,gAct,prog,time,P),evIdx,prog);}
   var p=basePose(side,time,gap,{crouch:action==='takedown'?0.1:0,
    prof:P,fatigue:fatigueOf(side,ev,evIdx),
@@ -11610,6 +11684,74 @@ function threeDBetaPage(user,t,opts={}){
   try{if(document.fullscreenElement)document.exitFullscreen();
    else if(st&&st.requestFullscreen)st.requestFullscreen();}
   catch(e){}};
+  /* 3DV2 HUD + post-fight package (beta only; DATA.v2 null on
+     official/Next V so nothing here can run there). Result, stats
+     and scorecards are fetched only when playback reaches the
+     final exchange: initial payload carries no summary. */
+  var v2PostLoaded=false;
+  function v2FmtCtrl(sec){sec=Math.max(0,Math.round(sec||0));
+   return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+  function v2OnEvent(i,ev){
+   if(!DATA.v2)return;
+   var mid=document.getElementById('v2HudMid'),st=document.getElementById('v2HudStats');
+   if(mid)mid.textContent=(DATA.v2.classification||'3DV2')+' · R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase();
+   if(st&&ev.hud&&ev.hud[0]&&ev.hud[1]){
+    var h=ev.hud;
+    st.textContent='Sig '+h[0].sigLand+'/'+h[0].sigAtt+' vs '+h[1].sigLand+'/'+h[1].sigAtt+
+     ' · TD '+h[0].tdLand+'/'+h[0].tdAtt+' vs '+h[1].tdLand+'/'+h[1].tdAtt+
+     ' · Sub '+h[0].subAtt+' vs '+h[1].subAtt+
+     ' · Ctrl '+v2FmtCtrl(h[0].controlSec)+' vs '+v2FmtCtrl(h[1].controlSec)+
+     ' · KD '+h[0].kd+' vs '+h[1].kd+
+     ' · Stam '+h[0].stamina+' vs '+h[1].stamina;}
+   if(i>=events.length-1)v2LoadPost();
+  }
+  function v2LoadPost(){
+   if(!DATA.v2||v2PostLoaded)return;v2PostLoaded=true;
+   var sec=document.getElementById('v2Post'),body=document.getElementById('v2PostBody'),
+       hl=document.getElementById('v2Highlights');
+   if(sec)sec.hidden=false;
+   /* highlights from the actual event timeline, no invented moments */
+   if(hl){hl.innerHTML='';
+    var marks=[];
+    events.forEach(function(e,i){
+     if(e.kind==='knockdown')marks.push([i,'💥 Knockdown R'+e.round+' '+e.clockFmt]);
+     else if(e.kind==='finish')marks.push([i,'🏁 Finish R'+e.round+' '+e.clockFmt]);
+     else if(e.kind==='takedown')marks.push([i,'🤼 Takedown R'+e.round+' '+e.clockFmt]);
+     else if(e.kind==='sub')marks.push([i,'🥋 Sub threat R'+e.round+' '+e.clockFmt]);
+     else if(e.kind==='wobble')marks.push([i,'⚡ Wobble R'+e.round+' '+e.clockFmt]);});
+    marks.slice(0,10).forEach(function(m){
+     var b=document.createElement('button');b.type='button';
+     b.className='btn small ghost';b.textContent=m[1];
+     b.onclick=function(){setPlaying(false);showEvent(m[0]);};
+     hl.appendChild(b);});
+    if(!marks.length)hl.innerHTML='<span class="muted">No knockdown / finish / takedown / sub-threat moments in this bout timeline.</span>';}
+   if(!DATA.v2.resultUrl){if(body)body.textContent='Result package unavailable for this slice source.';return;}
+   fetch(DATA.v2.resultUrl,{credentials:'same-origin'}).then(function(r){return r.json();})
+    .then(function(d){
+     if(!body)return;
+     var refOn=document.getElementById('v2RefToggle')&&document.getElementById('v2RefToggle').checked;
+     var stats=d.stats&&d.stats[0]&&d.stats[1]
+      ?('<br><b>Stats (actual bout data):</b> Sig '+d.stats[0].sigLand+'/'+d.stats[0].sigAtt+' vs '+d.stats[1].sigLand+'/'+d.stats[1].sigAtt+
+        ' · TD '+d.stats[0].tdLand+'/'+d.stats[0].tdAtt+' vs '+d.stats[1].tdLand+'/'+d.stats[1].tdAtt+
+        ' · Sub att '+d.stats[0].subAtt+' vs '+d.stats[1].subAtt+
+        ' · Control '+v2FmtCtrl(d.stats[0].controlSec)+' vs '+v2FmtCtrl(d.stats[1].controlSec)+
+        ' (active '+v2FmtCtrl(d.stats[0].activeControlSec)+' vs '+v2FmtCtrl(d.stats[1].activeControlSec)+')'+
+        ' · KD '+d.stats[0].kd+' vs '+d.stats[1].kd):'';
+     body.innerHTML='<b style="color:#fff">'+escT(d.summary||'Result in')+'</b>'+
+      (d.methodLine?'<br>'+escT(d.methodLine):'')+
+      (d.scorecards&&d.scorecards.length?'<br><b>Scorecards:</b> '+escT(d.scorecards.join(', ')):'')+
+      stats+
+      '<br>'+(refOn?'🧑‍⚖️ Referee raises the winner hand (presentation layer, beta toggle ON).':'🏆 Winner celebration in cage; no referee body (Jay rule, toggle OFF).')+
+      '<br><span class="muted">Source: '+escT(DATA.v2.source||'stored bout')+'. Replay any highlight above; Restart replays the full broadcast.</span>';
+    }).catch(function(){if(body)body.textContent='Result package failed to load. The ending above is still the sim result.';});
+  }
+  var v2RefT=document.getElementById('v2RefToggle');
+  if(v2RefT)v2RefT.onchange=function(){
+   var chip=document.getElementById('v2RefChip');
+   if(chip)chip.textContent=v2RefT.checked
+    ?'Referee presentation ON (beta): instructions, stoppage call, hand-raise. No 3D body yet.'
+    :'Referee presentation OFF (Jay rule) — stoppage and decision still called clear';
+   if(v2PostLoaded){v2PostLoaded=false;v2LoadPost();}};
  function showEvent(i){
   idx=clamp(i,-1,events.length-1);prog=0;
   if(idx>=0){introActive=false;
@@ -11628,7 +11770,7 @@ function threeDBetaPage(user,t,opts={}){
    (mvTags.length?'  ['+mvTags.join(' · ')+']':'');
   clockEl.textContent='R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase()+
    (DATA.hideCount?'':' · '+(idx+1)+'/'+events.length);
-  renderFeed(idx);}
+  renderFeed(idx);v2OnEvent(idx,ev);}
  function setPlaying(p){playing=p&&(events.length>0||introActive);
   playBtn.textContent=playing?'⏸ Pause':'▶ Play';}
  /* Android touch hardening (Jay Dec 26: tapped Play, nothing
@@ -11671,10 +11813,29 @@ function threeDBetaPage(user,t,opts={}){
   showEvent(0);setPlaying(true);});
  onTap(document.getElementById('d3SkipIntro'),function(){
   if(introActive)endIntro(true);});
- var camMode='broadcast',yaw=0.5,pitch=0.30,dist=7.6;
+ var camMode=DATA.v2?'director':'broadcast',yaw=0.5,pitch=0.30,dist=7.6;
  var camPresets={broadcast:{yaw:0.5,pitch:0.30,dist:7.6},
-  wide:{yaw:0.9,pitch:0.55,dist:17},close:{yaw:0.25,pitch:0.2,dist:5.6},
-  top:{yaw:0.5,pitch:1.25,dist:12},orbit:{yaw:0.5,pitch:0.38,dist:9.5}};
+   wide:{yaw:0.9,pitch:0.55,dist:17},close:{yaw:0.25,pitch:0.2,dist:5.6},
+  top:{yaw:0.5,pitch:1.25,dist:12},orbit:{yaw:0.5,pitch:0.38,dist:9.5},
+   director:{yaw:0.5,pitch:0.30,dist:7.6},action:{yaw:0.35,pitch:0.24,dist:6.2},
+   clinchcam:{yaw:0.7,pitch:0.34,dist:6.4},groundcam:{yaw:0.5,pitch:0.62,dist:7.0}};
+  /* 3DV2 camera director: shot category from sim state/kind, held
+     at least 1.2s so it never cuts constantly; finish/knockdown
+     cut immediately to close. Manual drag or angle tap overrides. */
+  var dirShot='broadcast',dirShotAt=0;
+  function directorTick(ev,state,ts){
+   if(camMode!=='director'&&camMode!=='action'&&camMode!=='clinchcam'&&camMode!=='groundcam')return;
+   var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+   var want='broadcast',wantDist=7.6,wantPitch=0.30;
+   if(ev&&(ev.kind==='finish'||ev.kind==='knockdown')){want='close';wantDist=5.6;wantPitch=0.22;}
+   else if(ground||camMode==='groundcam'){want='ground';wantDist=7.0;wantPitch=0.62;}
+   else if(state==='clinch'||state==='cage'||camMode==='clinchcam'){want='clinch';wantDist=6.4;wantPitch=0.34;}
+   else if(ev&&['strike','power','counter','wobble','takedown','sub'].indexOf(ev.kind)>=0){want='action';wantDist=camMode==='action'?6.0:6.6;wantPitch=0.26;}
+   else if(state==='distance'){want='wide-ish';wantDist=8.4;wantPitch=0.36;}
+   var urgent=want==='close';
+   if(want!==dirShot&&(urgent||ts-dirShotAt>1200)){dirShot=want;dirShotAt=ts;}
+   if(dirShot===want){dist+=(wantDist-dist)*0.04;pitch+=(wantPitch-pitch)*0.04;}
+  }
  Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'),function(b){
   b.onclick=function(){if(introActive)introCamOff=true;
    camMode=b.getAttribute('data-cam');
@@ -11690,7 +11851,7 @@ function threeDBetaPage(user,t,opts={}){
    if(introActive)introCamOff=true;
    yaw-=dx*0.008;pitch=clamp(pitch+dy2*0.006,0.08,1.35);
    yawVel=-dx*0.55;pitchVel=dy2*0.4; /* release glide */
-   lastX=e.clientX;lastY=e.clientY;if(camMode==='orbit')camMode='broadcast';});
+   lastX=e.clientX;lastY=e.clientY;if(['orbit','director','action','clinchcam','groundcam'].indexOf(camMode)>=0)camMode='broadcast';});
   el.addEventListener('pointerup',function(){dragging=false;});
   el.addEventListener('pointercancel',function(){dragging=false;});
   el.addEventListener('wheel',function(e){e.preventDefault();
@@ -11881,6 +12042,7 @@ function threeDBetaPage(user,t,opts={}){
    if(prog>=1){if(idx<events.length-1)showEvent(idx+1);
     else{prog=1;setPlaying(false);}}}}
   if(camMode==='orbit'&&!reduced)yaw+=dt*0.25;
+   directorTick(introActive?null:(idx>=0?events[idx]:null),introActive?'distance':((idx>=0&&events[idx])?events[idx].state||'distance':'distance'),ts);
   if(!dragging&&!reduced&&(Math.abs(yawVel)>0.01||Math.abs(pitchVel)>0.01)){
    yaw+=yawVel*dt;pitch=clamp(pitch+pitchVel*dt,0.08,1.35);
    var decay=Math.exp(-dt*3.2);yawVel*=decay;pitchVel*=decay;}
@@ -11959,16 +12121,16 @@ function threeDBetaPage(user,t,opts={}){
   verts=keep;
   /* camera: smoothed follow, push-in on impact, tiny shake */
   if(camYawS===null){camYawS=yaw;camPitchS=pitch;camDistS=dist;}
-  var push=(camMode==='broadcast'||camMode==='close')&&!reduced?impact*0.6:0;
+  var push=(['broadcast','close','director','action'].indexOf(camMode)>=0)&&!reduced?impact*0.6:0;
   var k=1-Math.exp(-dt*7);
   var dyaw=yaw-camYawS;
   while(dyaw>Math.PI)dyaw-=Math.PI*2;
   while(dyaw<-Math.PI)dyaw+=Math.PI*2;
-  var wantPitch=ground&&camMode==='broadcast'?Math.max(pitch,0.52):pitch;
+  var wantPitch=ground&&['broadcast','director','groundcam'].indexOf(camMode)>=0?Math.max(pitch,0.52):pitch;
   camYawS+=dyaw*k;camPitchS+=(wantPitch-camPitchS)*k;
    var midX=(poses[0].x+poses[1].x)/2,midZ=(poses[0].z+poses[1].z)/2;
    var midR=Math.hypot(midX,midZ);
-   var widen=camMode==='broadcast'?clamp(midR*0.24,0,0.95):0;
+   var widen=['broadcast','director'].indexOf(camMode)>=0?clamp(midR*0.24,0,0.95):0;
    camDistS+=((dist-push+widen)-camDistS)*(1-Math.exp(-dt*9));
    var shake=reduced?0:impact*impact*0.035;
    /* broadcast/close/orbit pan with the fight around the whole
@@ -15785,6 +15947,17 @@ const server=http.createServer(async(req,res)=>{
    const liveOpts={watchMode:'live',liveStartsAt:t.liveStartsAt||liveBetaSettings().liveStartsAt,hideExchangeCount:true,liveBeta:true};
    if(url.searchParams.get('view')==='2d')return send(res,200,actionReplayBetaPage(user,t,liveOpts));
    return send(res,200,threeDBetaPage(user,t,liveOpts));}
+  if(p==='/admin/3dv2/result'&&req.method==='GET'){
+    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,JSON.stringify({error:'Admin/Founder only'}));
+    const d=infinityResult(url.searchParams.get('key')||'slice');
+    if(!d)return send(res,404,JSON.stringify({error:'slice not found'}));
+    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    return res.end(JSON.stringify(d));}
+   if(p==='/admin/3dv2'&&req.method==='GET'){
+    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3DV2 beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">Project Infinity 3DV2 stays in the Control Room and is never shared public.</p></div>'));
+    const sl=infinitySlice();
+    return send(res,200,threeDBetaPage(user,sl.t,{v2:true,classification:sl.classification,
+     source:sl.source,resultUrl:'/admin/3dv2/result?key='+encodeURIComponent(sl.key)}));}
   if(p==='/admin/3d'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3D beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The standalone 3D proof stays in the Control Room. Official 3D replays open from any fight.</p></div>'));
    return send(res,200,threeDBetaPage(user,null,{nextV:true}));}
@@ -15792,6 +15965,9 @@ const server=http.createServer(async(req,res)=>{
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Beta test',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">Beta fight tests are private to the Control Room and are never shared public.</p></div>'));
    const t=(db.betaTests||[]).find(x=>x.id===+p.split('/')[3]);
    if(!t)return errPage(res,user,'That beta test was not found. It may have been deleted.','/admin');
+   if(p.split('/')[4]==='3dv2')return send(res,200,threeDBetaPage(user,t,{v2:true,
+     classification:'Project Infinity · beta sim bout',source:'quarantined beta test #'+t.id,
+     resultUrl:'/admin/3dv2/result?key='+encodeURIComponent('beta:'+t.id)}));
    if(p.split('/')[4]==='3d')return send(res,200,threeDBetaPage(user,t,{nextV:true}));
    if(p.split('/')[4]==='action')return send(res,200,actionReplayBetaPage(user,t));
    const r={rounds:t.rounds||[],total:t.total||[0,0],scorecards:t.scorecards||null,decision:t.decision||null,deductions:t.deductions||[],finish:t.finish||null,stats:t.stats||null,events:t.events||[],winner:t.winner,method:t.method,boutId:null};
