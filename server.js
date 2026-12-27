@@ -1268,38 +1268,78 @@ function seedBugLog(){db.bugLog=db.bugLog||[];
   if(!db.bugLog.some(b=>b.title===title))
    db.bugLog.push({id:nid(),title,status,at:'2026-12-27T12:00:00.000Z',resolvedAt:'2026-12-27T20:00:00.000Z'});
  return db.bugLog;}
+/* Digest text sanitizer (Dec 27): the first Sunday digest was
+   blocked by the bot because a joined wire/digest entry carried
+   the literal word "undefined" from a data gap. Digest bypasses
+   the wire gate, so it must clean every entry itself: drop null/empty/
+   undefined entries, strip stray undefined/null/NaN tokens, and
+   never let a missing field reach Discord. */
+function cleanDigestEntry(v){
+ if(v===null||v===undefined)return '';
+ let s=String(v).trim();
+ if(!s||/^(undefined|null|nan)$/i.test(s))return '';
+ s=s.replace(/\bundefined\b/gi,'').replace(/\bnull\b/gi,'').replace(/\bNaN\b/g,'')
+  .replace(/\s+·\s+·\s+/g,' · ').replace(/\s{2,}/g,' ')
+  .replace(/[\s·:,-]+$/,'').trim();
+ return /^(undefined|null|nan)$/i.test(s)?'':s;}
+function cleanDigestList(list){
+ const seen=new Set(),out=[];
+ for(const v of list||[]){const s=cleanDigestEntry(v);
+  if(s&&!seen.has(s)){seen.add(s);out.push(s);}}
+ return out;}
 function sundayDigestText(now=Date.now()){
  const weekAgo=now-7*86400000;
- const items=(db.weeklyDigestItems||[]).filter(x=>Date.parse(x.at||0)>=weekAgo);
- const headlines=(db.wire||[]).filter(w=>Date.parse(w.at||0)>=weekAgo);
- const bugs=seedBugLog().filter(b=>Date.parse(b.resolvedAt||b.at||0)>=weekAgo||b.status==='open');
- const open=(db.callouts||[]).filter(c=>c.status==='open');
- const info=typeof leagueScheduleInfo==='function'?leagueScheduleInfo(now):null;
- const resolvedBugs=[...seedBugLog()].filter(b=>b.status==='resolved').sort((a,b)=>Date.parse(b.resolvedAt||b.at||0)-Date.parse(a.resolvedAt||a.at||0));
+ const items=cleanDigestList((db.weeklyDigestItems||[])
+  .filter(x=>x&&Date.parse(x.at||0)>=weekAgo).map(x=>x.text));
+ const headlines=cleanDigestList((db.wire||[])
+  .filter(w=>w&&Date.parse(w.at||0)>=weekAgo
+   &&!/SUNDAY UVC DIGEST/i.test(String(w.text||''))).map(w=>w.text));
+ const bugs=(seedBugLog()||[]).filter(b=>b&&cleanDigestEntry(b.title)
+  &&(Date.parse(b.resolvedAt||b.at||0)>=weekAgo||b.status==='open'));
+ const open=(db.callouts||[]).filter(c=>c&&c.status==='open');
+ let info=null;
+ try{info=typeof leagueScheduleInfo==='function'?leagueScheduleInfo(now):null;}catch(e){info=null;}
+ const season=(info&&Number.isFinite(+info.season))?+info.season:null;
+ const week=(info&&Number.isFinite(+info.week))?+info.week:null;
+ const resolvedBugs=[...seedBugLog()].filter(b=>b&&b.status==='resolved'&&cleanDigestEntry(b.title))
+  .sort((a,b)=>Date.parse(b.resolvedAt||b.at||0)-Date.parse(a.resolvedAt||a.at||0));
  const spamBug=resolvedBugs.find(b=>/announcement spam|card labels/i.test(b.title)&&Date.parse(b.resolvedAt||b.at||0)>=weekAgo);
  const recentBug=spamBug||resolvedBugs[0];
  const joke=spamBug
   ?'First off, thank you to everyone who still has notifications on after the CARD LABELS FIXED era. Y\'all survived 152 pings. That bug is patched, League Wire is headlines only now.'
   :recentBug
-   ?'First off, thank you to everyone who still has notifications on. Latest patch: '+recentBug.title+'. We fixed it, we swear.'
+   ?'First off, thank you to everyone who still has notifications on. Latest patch: '+cleanDigestEntry(recentBug.title)+'. We fixed it, we swear.'
    :'First off, thank you to everyone who still has notifications on. No bug patch to apologize for this week.';
  const lines=['📰 SUNDAY UVC DIGEST',joke];
- if(headlines.length)lines.push('**Headlines:** '+headlines.slice(0,10).map(w=>w.text).join(' · '));
- if(items.length)lines.push('**Around the league:** '+items.slice(-12).map(x=>x.text).join(' · '));
+ if(headlines.length)lines.push('**Headlines:** '+headlines.slice(0,10).join(' · '));
+ if(items.length)lines.push('**Around the league:** '+items.slice(-12).join(' · '));
  if(open.length)lines.push('**Open mics:** '+open.length+' winner callout'+(open.length===1?'':'s')+' waiting on an answer: /callouts');
- if(bugs.length)lines.push('**Bugs:** '+bugs.map(b=>(b.status==='resolved'?'✅ ':'🔧 ')+b.title).join(' · '));
- lines.push('**This week:** Wednesday Grind lock 6:00 PM CT, bell 8:00 PM CT. Saturday Beef lock 6:00 PM CT, bell 8:00 PM CT. Showdown 11:30 AM + 6:00 PM CT daily. 2.5x training through Jan 1.'+(info?' Season '+info.season+' Week '+info.week+'.':''));
+ const bugLines=cleanDigestList(bugs.map(b=>(b.status==='resolved'?'✅ ':'🔧 ')+cleanDigestEntry(b.title)));
+ if(bugLines.length)lines.push('**Bugs:** '+bugLines.join(' · '));
+ lines.push('**This week:** Wednesday Grind lock 6:00 PM CT, bell 8:00 PM CT. Saturday Beef lock 6:00 PM CT, bell 8:00 PM CT. Showdown 11:30 AM + 6:00 PM CT daily. 2.5x training through Jan 1.'
+  +((season!==null&&week!==null)?' Season '+season+' Week '+week+'.':''));
  lines.push('Full board: /rankings · Card: /card · Manual: /manual');
- return lines.join('\n');}
+ return cleanDigestList(lines).join('\n')
+  .replace(/\bundefined\b/gi,'').replace(/\bnull\b/gi,'');}
 function maybeSundayDigest(now=Date.now()){
  /* Sundays 9:00 AM CT, once per Sunday, idempotent across restarts. Catch-up: if server was down at 9, first tick later that Sunday still posts once. */
  const ct=new Date(new Date(now).toLocaleString('en-US',{timeZone:'America/Chicago'}));
  if(ct.getDay()!==0||ct.getHours()<9)return false;
- const key=ct.getFullYear()+'-'+String(ct.getMonth()+1).padStart(2,'0')+'-'+String(ct.getDate()).padStart(2,'0');
+ let key=ct.getFullYear()+'-'+String(ct.getMonth()+1).padStart(2,'0')+'-'+String(ct.getDate()).padStart(2,'0');
+ /* Dec 27, 2026 catch-up: first digest generated with literal
+    "undefined" text, bot blocked + acked it, key already burned.
+    Bump that one date to -v2 so the sanitized digest regenerates
+    exactly once after deploy; idempotent after (key stays -v2). */
+ if(key==='2026-12-27')key+='-v2';
  db.settings=db.settings||{};
  if(db.settings.sundayDigestKey===key)return false;
- db.settings.sundayDigestKey=key;
  const text=sundayDigestText(now);
+ if(!text||/\bundefined\b/i.test(text))return false; /* never burn key on broken text */
+ db.settings.sundayDigestKey=key;
+ /* Drop the blocked broken digest from the site wire so members
+    never see the undefined copy. */
+ db.wire=(db.wire||[]).filter(w=>w&&typeof w.text==='string'&&w.text.trim()
+  &&!/\bundefined\b/i.test(w.text));
  const w={id:nid(),text,at:new Date(now).toISOString()};
  db.wire=db.wire||[];db.wire.unshift(w);db.wire=db.wire.slice(0,50);
  db.discordEvents=db.discordEvents||[];
@@ -6787,7 +6827,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-sunday-digest';
+const SITE_VERSION='2026-12-27-sunday-digest-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
