@@ -5478,7 +5478,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-prefight-almost-time';
+const SITE_VERSION='2026-12-26-nextv-3d-intro-beta';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8342,7 +8342,7 @@ function liveBetaWaitingPage(user,now=Date.now()){
 function betaTestCardHtml(){
  const list=db.betaTests||[];
  return `<div class="card gold"><h3>${BETA_TEST_LABEL} — fight preview</h3>
- <p class="muted"><b>Future visual builds live here for Jay's approval</b> — 3D is the official replay opener everywhere else, 2D V8 one tap away. Preview the full broadcast fight experience before tomorrow rolls. <b>Full-octagon movement beta (unpublished):</b> fighters travel the whole cage — pressure walks them to the fence, they circle along it, escape back to center, sidestep, back up and feint — in both the 3D beta and the Action beta V8 — public V8 unchanged until Jay approves. Pick any two fighters or Regional walk-ons and sim it here. <b>Private:</b> never shared public, no League Wire, no Discord post — only you can open these replays. <b>Quarantined:</b> records, Elo, purse, Rep, Fans, FXP and energy do not move; the sim runs on clones at full energy.</p>
+ <p class="muted"><b>Future visual builds live here for Jay's approval</b> — 3D is the official replay opener everywhere else, 2D V8 one tap away. Preview the full broadcast fight experience before tomorrow rolls. <b>Next V 3D (unpublished, Jay Dec 26 video):</b> the 3D beta now opens like a fight night — dark arena establishing shot with blue LED tiers, hanging cube and crossing spotlights, equal walkups through lit tunnels to their corners, tale of the tape inside the cage, faceoff at center, then the bell. Official 3D and public V8 unchanged until Jay approves. <b>Full-octagon movement beta (unpublished):</b> fighters travel the whole cage — pressure walks them to the fence, they circle along it, escape back to center, sidestep, back up and feint — in both the 3D beta and the Action beta V8. Pick any two fighters or Regional walk-ons and sim it here. <b>Private:</b> never shared public, no League Wire, no Discord post — only you can open these replays. <b>Quarantined:</b> records, Elo, purse, Rep, Fans, FXP and energy do not move; the sim runs on clones at full energy.</p>
  <form method="post" action="/admin/beta-test" class="form">
  <label>Fighter A<select name="a">${betaPickOptions()}</select></label>
  <label>Fighter B<select name="b">${betaPickOptions()}</select></label>
@@ -8352,8 +8352,8 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- <p><a class="btn gold" href="/admin/3d">🧊 Open 3D octagon beta (Jay only)</a> <span class="muted">Genuine 3D cage + fighters. Official opener on every replay; this room keeps the standalone proof.</span></p>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ <p><a class="btn gold" href="/admin/3d">🧊 Open NEXT V 3D beta (Jay only)</a> <span class="muted">Arena intro, walkups, tale of the tape and faceoff inside the 3D cage. Official opener on every replay; this room previews the next V.</span></p>
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
@@ -8406,6 +8406,11 @@ function threeDCornerOf(f){
   sponsorTicker:sp?sp.ticker:'UVC'};}
 function threeDBetaPage(user,t,opts={}){
  const official=!!opts.official;
+ /* NEXT V (Jay Dec 26, arena video): walkup / tale of the tape /
+    faceoff INSIDE the 3D cage. Control Room beta only -- the
+    official 3D opener and tonight's card are untouched until
+    Jay approves the next V. */
+ const nextV=!!opts.nextV&&!official;
  const standalone=!t;
  const active=db.fighters.filter(f=>!f.retired);
  const jay=active.find(f=>/jay spacely/i.test(f.name||''))||active[0]||{name:'Fighter A'};
@@ -8454,8 +8459,18 @@ function threeDBetaPage(user,t,opts={}){
   {round:1,clockFmt:'0:00',state:'distance',side:0,kind:'finish',
    text:`Demo exhibition complete -- that is the 3D player working. Run a private beta test for a real sim in 3D.`}
  ]:[];
+ const corners=[threeDCornerOf(A),threeDCornerOf(B)];
+ const tapeOf=(f,c)=>({name:f.name||'Fighter',gym:c.gym,sponsor:c.sponsor,
+  song:f.walkoutSong||'House walkout — no song picked yet',
+  walkout:repTier(f).walkout,rep:f.reputation||0,fans:f.fans||0,
+  division:f.division||'Open weight',style:f.style||'—',
+  ovr:f.ovr??'—',elo:f.elo||1000,
+  pro:typeof f.wins==='number'?proRecordOf(f):'walk-on',
+  regional:typeof f.wins==='number'?amateurRecordOf(f):'walk-on',
+  frame:f.height?`${Math.floor(f.height/12)}'${f.height%12}" / ${f.reach||'—'}" reach`:'—',
+  weight:f.weight?f.weight+' lb':'—'});
  const payload=JSON.stringify({looks:[threeDLookOf(A),threeDLookOf(B)],
-  corners:[threeDCornerOf(A),threeDCornerOf(B)],
+  corners,nextV,intro:[tapeOf(A,corners[0]),tapeOf(B,corners[1])],
   names:[t?t.aName:A.name,t?t.bName:B.name],
   events:t?(t.events||[]):demoEvents,
   summary:t?(t.summary||''):'',
@@ -8466,17 +8481,17 @@ function threeDBetaPage(user,t,opts={}){
   watch:opts.watchMode?{mode:opts.watchMode,card:opts.watchCard||null,
    startsAt:opts.liveStartsAt?Date.parse(opts.liveStartsAt):null,
    windowMs:LIVE_WINDOW_MS}:null}).replace(/</g,'\\u003c');
- return layout(official?'UVC 3D — official replay':'UVC 3D beta — Control Room only',user,`<div class="card hero-card">
- <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
+ return layout(official?'UVC 3D — official replay':nextV?'UVC NEXT V 3D beta — Control Room only':'UVC 3D beta — Control Room only',user,`<div class="card hero-card">
+ <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':nextV?'🧊 NEXT V 3D — ARENA INTRO BETA · CONTROL ROOM ONLY · UNPUBLISHED':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
  <h1>${aName} vs ${bName}</h1>
  ${official?replayViewSwitchHtml(t,opts,'3d')
- :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
+ :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
  ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span><a class="btn ghost" href="/admin/live-beta?view=2d">🎬 2D live</a></p>`:''}`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
  <p style="text-align:center" class="muted">Drag to orbit · pinch to zoom. Fighters travel the whole cage — pressure to the fence, circling out, escapes back to center. The official text broadcast runs under the cage, exchange by exchange, sealed ahead of the bell. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[0,0])[0]} Rep · ${bName} ${(t.promoStake||[0,0])[1]} Rep</b> — winner took the mic and gained their stake, loser dropped theirs.</p>
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}`
- :`<p style="text-align:center" class="muted">${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in the cage.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — now with adaptive sharpness, smoother range of motion and continuous cage travel. Unpublished until Jay approves.</p>`}
+ :`<p style="text-align:center" class="muted">${nextV?'Press <b>▶ Play</b> — arena lights, equal walkups, tale of the tape, faceoff, then the bell. <b>⏩ Skip intro</b> jumps straight to exchange 1; Restart replays the intro. ':''}${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in the cage.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — now with adaptive sharpness, smoother range of motion and continuous cage travel. Unpublished until Jay approves.</p>`}
  <div id="d3Stage" style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
   <canvas id="uvc3d" style="width:100%;aspect-ratio:16/10;display:block;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters"></canvas>
   <canvas id="uvc3dSoft" hidden style="width:100%;aspect-ratio:16/10;display:none;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters (software renderer)"></canvas>
@@ -8486,17 +8501,19 @@ function threeDBetaPage(user,t,opts={}){
    <b id="d3Clock" style="color:#f5c542;text-shadow:0 1px 4px #000">FACEOFF</b>
    <b style="color:#fff;text-shadow:0 1px 4px #000">${bName}</b>
   </div>
+  ${nextV?'<div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem 1.9rem;pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent)"></div>':''}
   <div id="d3Fallback" hidden style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
    <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. Tap 🎬 2D V8 above — it works everywhere.</p>
   </div>
  </div>
  ${opts.hideExchangeCount?'':`<div aria-hidden="true" style="height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.45rem 0 0"><i id="d3Progress" style="display:block;height:100%;width:0;background:#f5c542;border-radius:99px;transition:width .4s ease"></i></div>`}
- <p id="d3Caption" aria-live="polite" style="min-height:5.2em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${standalone?'Press ▶ Play — demo exhibition, every exchange animated. Drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
+ <p id="d3Caption" aria-live="polite" style="min-height:5.2em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${nextV?'Press ▶ Play — lights down, walkups first, then tale of the tape, faceoff and the bell.':standalone?'Press ▶ Play — demo exhibition, every exchange animated. Drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
  <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
   <button class="btn small ghost" id="d3Prev" type="button">⏮ Prev</button>
   <button class="btn small red" id="d3Play" type="button">▶ Play</button>
   <button class="btn small ghost" id="d3Next" type="button">Next ⏭</button>
   <button class="btn small ghost" id="d3Restart" type="button">↻ Restart</button>
+  ${nextV?'<button class="btn small gold" id="d3SkipIntro" type="button">⏩ Skip intro</button>':''}
   <button class="btn small gold" id="d3Full" type="button">⛶ Full screen</button>
   <label>Speed <select id="d3Speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
   <label>Quality <select id="d3Quality"><option value="auto" selected>Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
@@ -8910,6 +8927,45 @@ function threeDBetaPage(user,t,opts={}){
    box(sx,trussY-0.25,sz,0.34,0.3,0.34,[0.08,0.08,0.11],-sa);
    sphere([sx*0.96,trussY-0.42,sz*0.96],0.08,[0.85,0.8,0.65],0.7);
    cylBetween([sx*0.96,trussY-0.45,sz*0.96],[sx*0.35,0,sz*0.35],0.12,1.0,[1,0.93,0.7],10,0.02);}
+  if(DATA.nextV){
+   /* NEXT V arena (Jay's video): dark bowl, blue LED ribbon rings
+      on every tier front, crossing blue spot beams, lit entrance
+      tunnels + ramps the walkups actually travel. Beta only. */
+   var pulse=0.82+0.18*Math.sin(time*2.2);
+   for(var ring=0;ring<4;ring++){
+    var rr2=10.45+ring*2.6,ry=0.62+ring*1.35;
+    for(var rs=0;rs<seg;rs++){var ra0=rs/seg*Math.PI*2,ra1=(rs+1)/seg*Math.PI*2;
+     quad([Math.cos(ra0)*rr2,ry,Math.sin(ra0)*rr2],
+          [Math.cos(ra1)*rr2,ry,Math.sin(ra1)*rr2],
+          [Math.cos(ra1)*rr2,ry+0.17,Math.sin(ra1)*rr2],
+          [Math.cos(ra0)*rr2,ry+0.17,Math.sin(ra0)*rr2],
+          shade([0.08,0.42,1.0],pulse));}}
+   for(var bm=0;bm<8;bm++){var ba=bm/8*Math.PI*2+0.39;
+    cylBetween([Math.cos(ba)*7.2,6.9,Math.sin(ba)*7.2],
+               [-Math.cos(ba)*3.4,0.1,-Math.sin(ba)*3.4],
+               0.05,0.55,[0.15,0.38,1.0],8,0.045);}
+   var TUN2=[[-8.8,4.8],[8.8,-4.8]],GATE2=[[-5.0,2.95],[5.0,-2.95]];
+   for(var tn=0;tn<2;tn++){
+    var tp=TUN2[tn],gp=GATE2[tn];
+    var dirT=norm([gp[0]-tp[0],0,gp[1]-tp[1]]);
+    var perT=[-dirT[2],0,dirT[0]],yawT=Math.atan2(dirT[0],dirT[2]);
+    var rampA=[tp[0]-perT[0]*0.85,-0.42,tp[1]-perT[2]*0.85];
+    var rampB=[tp[0]+perT[0]*0.85,-0.42,tp[1]+perT[2]*0.85];
+    var rampC=[gp[0]+perT[0]*0.85,-0.05,gp[1]+perT[2]*0.85];
+    var rampD=[gp[0]-perT[0]*0.85,-0.05,gp[1]-perT[2]*0.85];
+    quad(rampA,rampB,rampC,rampD,[0.07,0.08,0.14]);
+    line(rampA,rampD,[0.15,0.5,1.0],0.9);line(rampB,rampC,[0.15,0.5,1.0],0.9);
+    var tunCol=tn===0?[0.78,0.06,0.18]:[0.08,0.31,0.78];
+    box(tp[0]-perT[0]*1.0,0.75,tp[1]-perT[2]*1.0,0.28,2.5,1.6,[0.05,0.05,0.09],yawT);
+    box(tp[0]+perT[0]*1.0,0.75,tp[1]+perT[2]*1.0,0.28,2.5,1.6,[0.05,0.05,0.09],yawT);
+    box(tp[0],2.05,tp[1],2.3,0.35,1.6,[0.05,0.05,0.09],yawT);
+    box(tp[0]+dirT[0]*0.82,1.82,tp[1]+dirT[2]*0.82,2.3,0.16,0.08,tunCol,yawT);
+    sphere([tp[0],1.45,tp[1]],0.16,[1,0.93,0.7],0.8);
+    cylBetween([tp[0],1.45,tp[1]],[gp[0],0.1,gp[1]],0.08,0.85,[1,0.93,0.7],10,0.05);
+    box(gp[0]-perT[0]*0.8,0.9,gp[1]-perT[2]*0.8,0.14,1.9,0.14,[0.2,0.2,0.26],yawT);
+    box(gp[0]+perT[0]*0.8,0.9,gp[1]+perT[2]*0.8,0.14,1.9,0.14,[0.2,0.2,0.26],yawT);
+    box(gp[0],1.9,gp[1],1.75,0.14,0.14,[0.96,0.77,0.26],yawT);}
+   box(0,5.18,0,2.7,0.14,2.7,[0.08,0.42,1.0],0);}
   /* jumbotron */
   box(0,6.1,0,2.5,1.7,2.5,[0.05,0.05,0.09],0);
   cylBetween([0,6.95,0],[0,trussY,0],0.05,0.05,[0.2,0.2,0.26],6);}
@@ -10295,6 +10351,12 @@ function threeDBetaPage(user,t,opts={}){
  /* ---------- playback + camera ---------- */
 
  var idx=-1,playing=false,prog=0,lastTs=0;
+ /* NEXT V intro (Control Room beta only): arena -> walkup A ->
+    walkup B (equal clocks, Jay's rule) -> tale of the tape ->
+    faceoff -> bell. Official 3D never sets DATA.nextV. */
+ var introActive=false,introStage=0,introProg=0,introCamOff=false;
+ var INTRO=[{k:'arena',dur:2.8},{k:'walk',side:0,dur:4.5},
+  {k:'walk',side:1,dur:4.5},{k:'tape',dur:4.2},{k:'faceoff',dur:3.6}];
  var caption=document.getElementById('d3Caption');
  var clockEl=document.getElementById('d3Clock');
  var playBtn=document.getElementById('d3Play');
@@ -10331,6 +10393,161 @@ function threeDBetaPage(user,t,opts={}){
    if(feedState)feedState.textContent=upto>=events.length-1?'final \u2014 result in':(DATA.hideCount?'live call \u00b7 no spoilers':'live call \u00b7 exchange '+(upto+1)+' of '+events.length);}
   if(progBar)progBar.style.width=(events.length?Math.max(0,(upto+1)/events.length*100):0)+'%';
 }
+
+ var introOverlay=document.getElementById('d3IntroOverlay');
+ var TUN=[[-8.8,4.8],[8.8,-4.8]],GATE=[[-5.0,2.95],[5.0,-2.95]];
+ var CORNERP=[[-3.05,1.85],[3.05,-1.85]],MARKP=[[-1.3,0],[1.3,0]];
+ var FACEP=[[-0.55,0],[0.55,0]];
+ function stanceAt(side,pos,time,facePos){
+  var p=basePose(side,time,2.5);p.x=pos[0];p.z=pos[1];
+  p.yaw=Math.atan2(-(facePos[1]-pos[1]),facePos[0]-pos[0]);return p;}
+ function bez2(a,c,b,t){var u=1-t;return[u*u*a[0]+2*u*t*c[0]+t*t*b[0],
+  u*u*a[1]+2*u*t*c[1]+t*t*b[1]];}
+ function walkPose(side,time,from,ctrl,to,prog2){
+  var e=smooth01(prog2),pos=bez2(from,ctrl,to,e);
+  var tan=[2*(1-e)*(ctrl[0]-from[0])+2*e*(to[0]-ctrl[0]),
+           2*(1-e)*(ctrl[1]-from[1])+2*e*(to[1]-ctrl[1])];
+  var p=basePose(side,time,2.5);p.x=pos[0];p.z=pos[1];
+  p.yaw=Math.atan2(-tan[1],tan[0]);
+  var ph=e*24+side*1.7,st=Math.sin(ph),bob=Math.abs(Math.cos(ph))*0.045;
+  p.ankle[0][0]=st*0.36;p.ankle[0][1]=0.07+Math.max(0,Math.cos(ph))*0.13;
+  p.ankle[1][0]=-st*0.36;p.ankle[1][1]=0.07+Math.max(0,-Math.cos(ph))*0.13;
+  p.knee[0][0]=st*0.2+0.08;p.knee[1][0]=-st*0.2+0.08;
+  p.knee[0][1]=0.52-Math.max(0,Math.cos(ph))*0.06;
+  p.knee[1][1]=0.52-Math.max(0,-Math.cos(ph))*0.06;
+  p.wrist[0]=[0.12-st*0.26,p.shoY-0.28,0.3];
+  p.wrist[1]=[0.12+st*0.26,p.shoY-0.28,-0.3];
+  p.elbow[0]=[0.02-st*0.14,p.shoY-0.52,0.32];
+  p.elbow[1]=[0.02+st*0.14,p.shoY-0.52,-0.32];
+  p.hip[0][1]+=bob;p.hip[1][1]+=bob;
+  p.sho[0][1]+=bob;p.sho[1][1]+=bob;p.head[1]+=bob;
+  p.lean=0.14;
+  var settle=smooth01((prog2-0.84)/0.16);
+  if(settle>0)p=blendPose3(p,stanceAt(side,to,time,[0,0]),settle);
+  return p;}
+ function tapePose(side,time){
+  var p=stanceAt(side,CORNERP[side],time,[0,0]);
+  var cyc=(time*0.85+side*0.5)%1;
+  var ext=cyc<0.3?Math.sin(cyc/0.3*Math.PI):0;
+  var arm=Math.floor(time*0.85+side*0.5)%2;
+  p.wrist[arm][0]+=0.42*ext;p.wrist[arm][1]+=0.05*ext;
+  p.elbow[arm][0]+=0.2*ext;p.head[0]+=0.05*ext;p.lean+=0.05*ext;
+  return p;}
+ function faceoffPose(side,time,prog2){
+  if(prog2<0.45){
+   var ctrl=[(CORNERP[side][0]+FACEP[side][0])/2,
+             (CORNERP[side][1]+FACEP[side][1])/2];
+   return walkPose(side,time,CORNERP[side],ctrl,FACEP[side],prog2/0.45);}
+  if(prog2<0.75){
+   var p=stanceAt(side,FACEP[side],time,FACEP[1-side]);
+   p.wrist[0][1]-=0.2;p.wrist[1][1]-=0.2;
+   p.head[0]+=0.07;p.lean+=0.06;
+   p.head[2]+=reduced?0:Math.sin(time*1.6+side*3)*0.02;
+   return p;}
+  var back=smooth01((prog2-0.75)/0.25);
+  var pos=[lerp(FACEP[side][0],MARKP[side][0],back),
+           lerp(FACEP[side][1],MARKP[side][1],back)];
+  var q=stanceAt(side,pos,time,MARKP[1-side]);
+  var step=Math.sin(back*14+side);
+  q.ankle[0][0]+=step*0.1;q.ankle[1][0]-=step*0.1;
+  q.ankle[0][1]+=Math.max(0,step)*0.05;
+  q.ankle[1][1]+=Math.max(0,-step)*0.05;
+  return q;}
+ function introPoses(time){
+  var st=INTRO[introStage];
+  if(st.k==='arena')return[stanceAt(0,TUN[0],time,[0,0]),
+   stanceAt(1,TUN[1],time,[0,0])];
+  if(st.k==='walk'){
+   var out=[];
+   for(var sd=0;sd<2;sd++){
+    if(sd===st.side)out.push(walkPose(sd,time,TUN[sd],GATE[sd],
+     CORNERP[sd],introProg));
+    else if(introStage===1)out.push(stanceAt(sd,TUN[sd],time,[0,0]));
+    else out.push(tapePose(sd,time));}
+   return out;}
+  if(st.k==='tape')return[tapePose(0,time),tapePose(1,time)];
+  return[faceoffPose(0,time,introProg),faceoffPose(1,time,introProg)];}
+ function introCam(time,poses){
+  var st=INTRO[introStage],e=smooth01(introProg);
+  if(st.k==='arena')return{yaw:0.95-e*0.45,pitch:0.62-e*0.12,
+   dist:19-e*4,target:[0,1.3,0]};
+  if(st.k==='walk'){var fp=poses[st.side];
+   return{yaw:st.side===0?0.75:-2.39,pitch:0.34,dist:8.4,
+    target:[fp.x,1.0,fp.z]};}
+  if(st.k==='tape')return{yaw:0.5,pitch:0.42,dist:11.5,target:[0,1.0,0]};
+  return{yaw:0.15,pitch:0.2,dist:introProg<0.75?6.4-e*0.8:5.6+e*1.6,
+   target:[0,1.05,0]};}
+ function introOverlayHtml(){
+  var st=INTRO[introStage],T=DATA.intro||[];
+  if(st.k==='arena')return '<div style="text-align:center;color:#fff">'
+   +'<div style="font-size:.8rem;letter-spacing:.35em;color:#5ea8ff;font-weight:800">UNITED VIRTUAL COMBAT</div>'
+   +'<div style="font-size:clamp(1.4rem,4.5vw,2.4rem);font-weight:900;text-shadow:0 2px 10px #000">'
+   +escT(DATA.names[0])+' <span style="color:#f5c542">vs</span> '
+   +escT(DATA.names[1])+'</div></div>';
+  if(st.k==='walk'){var f=T[st.side]||{};
+   var col=st.side===0?'#c8102e':'#2ea6ff';
+   return '<div style="color:#fff;border-left:6px solid '+col
+    +';padding-left:.7rem;text-shadow:0 2px 8px #000">'
+    +'<div style="font-size:.75rem;letter-spacing:.25em;color:#f5c542;font-weight:800">'
+    +(st.side===0?'🔴 RED CORNER':'🔵 BLUE CORNER')+' · '
+    +escT(f.walkout||'Walkout')+'</div>'
+    +'<div style="font-size:clamp(1.3rem,4vw,2.1rem);font-weight:900">'
+    +escT(f.name||DATA.names[st.side])+'</div>'
+    +'<div style="font-weight:700">'+escT(f.gym||'')+' · 🎵 '
+    +escT(f.song||'')+'</div>'
+    +'<div style="opacity:.85">⭐ '+escT(f.rep)+' Rep · 👥 '
+    +escT(f.fans)+' Fans · Pro '+escT(f.pro)+'</div></div>';}
+  if(st.k==='tape'){
+   var rows=[['Pro record','pro'],['Regional record','regional'],
+    ['Division','division'],['Style','style'],['OVR','ovr'],
+    ['Elo','elo'],['Height / reach','frame'],['Weight','weight'],
+    ['Gym','gym']];
+   var html='<div style="color:#fff;background:rgba(5,8,18,.82);'
+    +'border:1px solid rgba(94,168,255,.55);border-radius:14px;'
+    +'padding:.55rem .8rem;max-width:640px;margin:0 auto">'
+    +'<div style="text-align:center;font-weight:900;letter-spacing:.2em;color:#f5c542">📏 TALE OF THE TAPE</div>'
+    +'<table style="width:100%;border-collapse:collapse;font-size:clamp(.78rem,2.4vw,.95rem)">'
+    +'<tr><th style="text-align:right;padding:.14rem .4rem">'
+    +escT(DATA.names[0])+'</th><th style="color:#5ea8ff;padding:.14rem .4rem">vs</th>'
+    +'<th style="text-align:left;padding:.14rem .4rem">'
+    +escT(DATA.names[1])+'</th></tr>';
+   rows.forEach(function(r){
+    html+='<tr><td style="text-align:right;padding:.12rem .4rem;font-weight:700">'
+     +escT((T[0]||{})[r[1]])+'</td>'
+     +'<td style="text-align:center;color:#9db8dd;padding:.12rem .4rem">'
+     +r[0]+'</td>'
+     +'<td style="text-align:left;padding:.12rem .4rem;font-weight:700">'
+     +escT((T[1]||{})[r[1]])+'</td></tr>';});
+   return html+'</table></div>';}
+  return '<div style="text-align:center;color:#fff">'
+   +'<div style="font-size:clamp(1.2rem,4vw,2rem);font-weight:900;text-shadow:0 2px 10px #000">'
+   +escT(DATA.names[0])+' <span style="color:#c8102e">VS</span> '
+   +escT(DATA.names[1])+'</div>'
+   +'<div style="letter-spacing:.3em;color:#f5c542;font-weight:800;font-size:.8rem">FACEOFF</div></div>';}
+ function showIntroStage(){
+  var st=INTRO[introStage];
+  if(introOverlay){introOverlay.hidden=false;
+   introOverlay.innerHTML=introOverlayHtml();}
+  clockEl.textContent=st.k==='arena'?'🏟️ ARENA'
+   :st.k==='walk'?'🚶 WALKOUT — '+DATA.names[st.side]
+   :st.k==='tape'?'📏 TALE OF THE TAPE':'🥊 FACEOFF';
+  caption.innerHTML=st.k==='arena'
+   ?'<b>🏟️ Lights down.</b> The arena is set — walkups next.'
+   :st.k==='walk'?'<b>🚶 '+escT(DATA.names[st.side])
+     +' walks.</b> Equal walkout clock for both corners.'
+   :st.k==='tape'?'<b>📏 Tale of the tape.</b> Read it in the cage, then they meet at center.'
+   :'<b>🥊 Faceoff.</b> Center cage, eyes locked — then back to the marks for the bell.';
+  renderFeed(-1);}
+ function startIntro(autoplay){
+  introActive=true;introStage=0;introProg=0;introCamOff=false;idx=-1;
+  showIntroStage();setPlaying(!!autoplay);}
+ function endIntro(autoplay){
+  introActive=false;
+  if(introOverlay)introOverlay.hidden=true;
+  showEvent(0);setPlaying(!!autoplay);}
+ function advanceIntro(autoplay){
+  if(introStage>=INTRO.length-1){endIntro(autoplay);return;}
+  introStage++;introProg=0;showIntroStage();}
  var fullBtn=document.getElementById('d3Full');
  if(fullBtn)fullBtn.onclick=function(){
   var st=document.getElementById('d3Stage');
@@ -10339,7 +10556,12 @@ function threeDBetaPage(user,t,opts={}){
   catch(e){}};
  function showEvent(i){
   idx=clamp(i,-1,events.length-1);prog=0;
-  if(idx<0){caption.innerHTML='<b>🥊 Faceoff.</b> '+(events.length?'Press ▶ Play — every exchange animates as the sim called it.':'Idle stances inside the cage. Drag to orbit.');
+  if(idx>=0){introActive=false;
+   if(introOverlay)introOverlay.hidden=true;}
+  if(idx<0){
+   if(DATA.nextV){introActive=true;introStage=INTRO.length-1;
+    introProg=0;showIntroStage();return;}
+   caption.innerHTML='<b>🥊 Faceoff.</b> '+(events.length?'Press ▶ Play — every exchange animates as the sim called it.':'Idle stances inside the cage. Drag to orbit.');
    clockEl.textContent='FACEOFF';renderFeed(-1);return;}
   var ev=events[idx];
   var mvTags=[];
@@ -10351,7 +10573,7 @@ function threeDBetaPage(user,t,opts={}){
   clockEl.textContent='R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase()+
    (DATA.hideCount?'':' · '+(idx+1)+'/'+events.length);
   renderFeed(idx);}
- function setPlaying(p){playing=p&&events.length>0;
+ function setPlaying(p){playing=p&&(events.length>0||introActive);
   playBtn.textContent=playing?'⏸ Pause':'▶ Play';}
  /* Android touch hardening (Jay Dec 26: tapped Play, nothing
     started). Standalone had zero events, and Play from faceoff
@@ -10374,20 +10596,32 @@ function threeDBetaPage(user,t,opts={}){
    caption.innerHTML='<b>No exchanges loaded here.</b> Open a fight replay to watch it in 3D.';
    return;}
   if(playing){setPlaying(false);return;}
+  if(introActive){setPlaying(true);return;}
+  if(DATA.nextV&&idx>=events.length-1){startIntro(true);return;}
   if(idx<0||idx>=events.length-1)showEvent(0);
   setPlaying(true);}
  onTap(playBtn,togglePlay);
- onTap(document.getElementById('d3Next'),function(){setPlaying(false);showEvent(idx+1);});
- onTap(document.getElementById('d3Prev'),function(){setPlaying(false);showEvent(idx-1);});
+ onTap(document.getElementById('d3Next'),function(){
+  if(introActive){advanceIntro(playing);return;}
+  setPlaying(false);showEvent(idx+1);});
+ onTap(document.getElementById('d3Prev'),function(){
+  setPlaying(false);
+  if(introActive){if(introStage>0){introStage--;introProg=0;
+    showIntroStage();}return;}
+  showEvent(idx-1);});
  onTap(document.getElementById('d3Restart'),function(){
+  if(DATA.nextV){startIntro(true);return;}
   if(!events.length){togglePlay();return;}
   showEvent(0);setPlaying(true);});
+ onTap(document.getElementById('d3SkipIntro'),function(){
+  if(introActive)endIntro(true);});
  var camMode='broadcast',yaw=0.5,pitch=0.30,dist=7.6;
  var camPresets={broadcast:{yaw:0.5,pitch:0.30,dist:7.6},
   wide:{yaw:0.9,pitch:0.55,dist:17},close:{yaw:0.25,pitch:0.2,dist:5.6},
   top:{yaw:0.5,pitch:1.25,dist:12},orbit:{yaw:0.5,pitch:0.38,dist:9.5}};
  Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'),function(b){
-  b.onclick=function(){camMode=b.getAttribute('data-cam');
+  b.onclick=function(){if(introActive)introCamOff=true;
+   camMode=b.getAttribute('data-cam');
    var p=camPresets[camMode];yaw=p.yaw;pitch=p.pitch;dist=p.dist;
    Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'),function(x){
     x.className='btn small '+(x===b?'gold':'ghost');});};});
@@ -10397,6 +10631,7 @@ function threeDBetaPage(user,t,opts={}){
    el.setPointerCapture&&el.setPointerCapture(e.pointerId);});
   el.addEventListener('pointermove',function(e){if(!dragging)return;
    var dx=e.clientX-lastX,dy2=e.clientY-lastY;
+   if(introActive)introCamOff=true;
    yaw-=dx*0.008;pitch=clamp(pitch+dy2*0.006,0.08,1.35);
    yawVel=-dx*0.55;pitchVel=dy2*0.4; /* release glide */
    lastX=e.clientX;lastY=e.clientY;if(camMode==='orbit')camMode='broadcast';});
@@ -10578,20 +10813,23 @@ function threeDBetaPage(user,t,opts={}){
   var time=ts/1000;
   var quality=resize();
   if(playing){var speed=parseFloat(document.getElementById('d3Speed').value)||1;
+   if(introActive){
+    introProg+=dt*speed/INTRO[introStage].dur;
+    if(introProg>=1)advanceIntro(true);}
    var curEv=idx>=0?events[idx]:null;
    if(curEv&&!reduced&&hitstopFor!==idx&&prog>=0.44&&
       ['power','counter','knockdown','wobble','finish'].indexOf(curEv.kind)>=0){
     hitstopFor=idx;hitstopUntil=ts+95;}
    var slowmo=ts<hitstopUntil?0.22:1;
-   prog+=dt*speed*slowmo/exchangeDur(curEv);
+   if(!introActive){prog+=dt*speed*slowmo/exchangeDur(curEv);
    if(prog>=1){if(idx<events.length-1)showEvent(idx+1);
-    else{prog=1;setPlaying(false);}}}
+    else{prog=1;setPlaying(false);}}}}
   if(camMode==='orbit'&&!reduced)yaw+=dt*0.25;
   if(!dragging&&!reduced&&(Math.abs(yawVel)>0.01||Math.abs(pitchVel)>0.01)){
    yaw+=yawVel*dt;pitch=clamp(pitch+pitchVel*dt,0.08,1.35);
    var decay=Math.exp(-dt*3.2);yawVel*=decay;pitchVel*=decay;}
   /* current exchange */
-  var ev=idx>=0?events[idx]:null;
+  var ev=introActive?null:(idx>=0?events[idx]:null);
   var map=ev?actionFor(ev,idx):{side:null,act:'idle',react:'idle',state:'distance'};
   var state=map.state;
   var gap=state==='clinch'||state==='cage'?1.05:
@@ -10599,12 +10837,13 @@ function threeDBetaPage(user,t,opts={}){
   var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
   var poses=[];
   var prevEv=idx>0?events[idx-1]:null;
+  if(introActive)poses=introPoses(time);
   var prevState=prevEv?(prevEv.state||'distance'):'distance';
   var bigShift=['top','mount','back','guard','scramble','clinch','cage']
    .indexOf(state)>=0||['top','mount','back','guard','scramble','clinch','cage']
    .indexOf(prevState)>=0||(ev&&(ev.kind==='finish'||ev.kind==='knockdown'));
   var blendT=idx<0?1:clamp(prog/(bigShift?0.52:0.3),0,1);
-  for(var side=0;side<2;side++){
+  for(var side=0;!introActive&&side<2;side++){
    var curP=poseFor(side,ev,idx,prog,time);
    var pk=idx+':'+side;
    var prevP=idx<0?curP:(prevPoseCache[pk]||
@@ -10680,6 +10919,9 @@ function threeDBetaPage(user,t,opts={}){
       octagon; wide/top hold the full cage in frame */
    var follow=(camMode==='wide'||camMode==='top')?0:1;
    var wantT=[midX*follow,ground?0.55:1.0,midZ*follow];
+   if(introActive&&!introCamOff){
+    var ic=introCam(time,poses);
+    yaw=ic.yaw;pitch=ic.pitch;dist=ic.dist;wantT=ic.target;}
    if(!camTargetS)camTargetS=wantT.slice();
    var tk=1-Math.exp(-dt*4.5);
    camTargetS[0]+=(wantT[0]-camTargetS[0])*tk;
@@ -10746,7 +10988,8 @@ function threeDBetaPage(user,t,opts={}){
    if(badge&&elapsed>=w.windowMs)
     badge.textContent='\u25B6 LIVE WINDOW ENDED \u2014 FROM THE BEGINNING, NO SPOILERS';}
   showEvent(0);setPlaying(true);})();
- if(idx<0)showEvent(-1);window.__d3Ready=true;
+ if(DATA.nextV)startIntro(false);else if(idx<0)showEvent(-1);
+ window.__d3Ready=true;
  requestAnimationFrame(frame);
  setTimeout(function(){if(framesDrawn===0&&!software&&enableSoftware()){
    attachPointer(cv);var md2=document.getElementById('d3Mode');
@@ -14421,12 +14664,12 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,threeDBetaPage(user,t,liveOpts));}
   if(p==='/admin/3d'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3D beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The standalone 3D proof stays in the Control Room. Official 3D replays open from any fight.</p></div>'));
-   return send(res,200,threeDBetaPage(user,null));}
+   return send(res,200,threeDBetaPage(user,null,{nextV:true}));}
   if(p.startsWith('/admin/beta-test/')&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Beta test',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">Beta fight tests are private to the Control Room and are never shared public.</p></div>'));
    const t=(db.betaTests||[]).find(x=>x.id===+p.split('/')[3]);
    if(!t)return errPage(res,user,'That beta test was not found. It may have been deleted.','/admin');
-   if(p.split('/')[4]==='3d')return send(res,200,threeDBetaPage(user,t));
+   if(p.split('/')[4]==='3d')return send(res,200,threeDBetaPage(user,t,{nextV:true}));
    if(p.split('/')[4]==='action')return send(res,200,actionReplayBetaPage(user,t));
    const r={rounds:t.rounds||[],total:t.total||[0,0],scorecards:t.scorecards||null,decision:t.decision||null,deductions:t.deductions||[],finish:t.finish||null,stats:t.stats||null,events:t.events||[],winner:t.winner,method:t.method,boutId:null};
    return send(res,200,boutPage(user,BETA_TEST_LABEL+' · '+(t.at?new Date(t.at).toLocaleString():''),
