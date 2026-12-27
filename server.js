@@ -6354,7 +6354,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-project-infinity-3dv2-beta';
+const SITE_VERSION='2026-12-27-project-infinity-3dv2-declutter';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -6549,7 +6549,7 @@ code{white-space:normal;overflow-wrap:anywhere}
    vmin sizing so it reads the same in page and flipped fullscreen. */
 #d3Stage:fullscreen{border-radius:0;background:#000}
 #d3Stage:fullscreen canvas{width:100%!important;height:100%!important;aspect-ratio:auto!important}
-.nv-tape{width:min(700px,96%);margin:0 auto;color:#fff;background:linear-gradient(180deg,rgba(10,14,28,.94),rgba(5,8,18,.92));border:1px solid rgba(94,168,255,.6);border-radius:16px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.65);animation:nvTapeIn .55s cubic-bezier(.2,.9,.25,1) both}
+.nv-tape{width:min(700px,100%);margin:0 auto;color:#fff;background:linear-gradient(180deg,rgba(10,14,28,.94),rgba(5,8,18,.92));border:1px solid rgba(94,168,255,.6);border-radius:16px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.65);animation:nvTapeIn .55s cubic-bezier(.2,.9,.25,1) both}
 @keyframes nvTapeIn{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
 .nv-tape-title{text-align:center;font-weight:900;letter-spacing:.28em;color:#f5c542;font-size:clamp(.72rem,2.4vmin,.9rem);padding:.5rem .6rem .35rem}
 .nv-tape-head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch}
@@ -6557,20 +6557,29 @@ code{white-space:normal;overflow-wrap:anywhere}
 .nv-tape-corner.red{background:linear-gradient(90deg,rgba(200,16,46,.85),rgba(200,16,46,.25));text-align:right}
 .nv-tape-corner.blue{background:linear-gradient(270deg,rgba(46,166,255,.8),rgba(46,166,255,.22));text-align:left}
 .nv-tape-corner .nv-corner-tag{font-size:clamp(.6rem,2vmin,.72rem);font-weight:800;letter-spacing:.22em;opacity:.92}
-.nv-tape-corner .nv-name{font-size:clamp(1rem,4.2vmin,1.55rem);font-weight:900;line-height:1.08;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nv-tape-corner .nv-gym{font-size:clamp(.68rem,2.3vmin,.85rem);font-weight:700;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv-tape-corner .nv-name{font-size:clamp(.95rem,4.2vmin,1.55rem);font-weight:900;line-height:1.08;overflow-wrap:anywhere}
+.nv-tape-corner .nv-gym{font-size:clamp(.66rem,2.3vmin,.85rem);font-weight:700;opacity:.9;overflow-wrap:anywhere}
 .nv-tape-vs{align-self:center;font-weight:900;color:#f5c542;font-size:clamp(.85rem,3vmin,1.15rem);padding:0 .45rem;text-shadow:0 2px 8px #000}
-.nv-tape table{width:100%;border-collapse:collapse;font-size:clamp(.78rem,2.9vmin,1.02rem)}
-.nv-tape td{padding:.24rem .55rem;vertical-align:middle;line-height:1.25}
+.nv-tape table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:clamp(.74rem,2.9vmin,1.02rem)}
+.nv-tape td{padding:.24rem .45rem;vertical-align:middle;line-height:1.25;min-width:0;overflow-wrap:anywhere}
 .nv-tape tr{animation:nvRowIn .4s ease both}
 .nv-tape tr:nth-child(even) td{background:rgba(255,255,255,.045)}
 @keyframes nvRowIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
-.nv-tape td.nv-a{text-align:right;font-weight:800;width:37%}
-.nv-tape td.nv-b{text-align:left;font-weight:800;width:37%}
-.nv-tape td.nv-lab{text-align:center;color:#9db8dd;font-size:.78em;font-weight:800;letter-spacing:.14em;text-transform:uppercase;width:26%}
+.nv-tape td.nv-a{text-align:right;font-weight:800;width:38%}
+.nv-tape td.nv-b{text-align:left;font-weight:800;width:38%}
+.nv-tape td.nv-lab{text-align:center;color:#9db8dd;font-size:.72em;font-weight:800;letter-spacing:.05em;text-transform:uppercase;width:24%;white-space:normal}
 .nv-tape td.nv-edge{color:#f5c542}
 .nv-tape td.nv-edge .nv-dot{color:#f5c542;font-size:.72em;vertical-align:.18em}
-.nv-tape-foot{text-align:center;color:#c8d6f2;font-size:clamp(.66rem,2.2vmin,.82rem);font-weight:700;padding:.42rem .6rem .55rem;border-top:1px solid rgba(94,168,255,.35);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv-tape-foot{text-align:center;color:#c8d6f2;font-size:clamp(.66rem,2.2vmin,.82rem);font-weight:700;line-height:1.35;padding:.42rem .6rem .55rem;border-top:1px solid rgba(94,168,255,.35);overflow-wrap:anywhere}
+@media(max-width:640px){.nv-tape td{padding:.22rem .32rem}.nv-tape td.nv-lab{font-size:.66em;letter-spacing:.02em}.nv-tape-corner{padding:.4rem .45rem .5rem}.nv-tape-title{letter-spacing:.18em}}
+/* 3DV2 declutter (Jay Dec 27 phone video): stage graphics never
+   stack. Top name bar + WebGL badge are gone in 3DV2; the intro
+   overlay carries one card at a time and the fight HUD appears
+   only once the bell rings. Beta stage class only. */
+.v2-stage #d3Mode{display:none!important}
+.v2-stage #d3TopBar{display:none!important}
+.nv-walk{background:rgba(5,6,12,.82);border-radius:12px;padding:.55rem .75rem;max-width:560px;overflow-wrap:anywhere}
+.nv-stage-title{background:rgba(5,6,12,.72);border-radius:12px;padding:.55rem .8rem;max-width:640px;margin:0 auto;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.nv-tape,.nv-tape tr{animation:none}}
 .walkout-grid{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.6rem;align-items:center;text-align:center}
 .walkout-side{display:flex;flex-direction:column;gap:.2rem;padding:.8rem;border:1px solid rgba(245,197,66,.35);border-radius:14px;min-width:0;overflow-wrap:anywhere}
@@ -9573,26 +9582,25 @@ function threeDBetaPage(user,t,opts={}){
  <p style="text-align:center" class="muted">Drag to orbit · pinch to zoom. Fighters travel the whole cage — pressure to the fence, circling out, escapes back to center. Exchanges run at the <b>new official pace — twice as fast</b> as the old broadcast (0.5x if you want the old pace). The official text broadcast runs under the cage, exchange by exchange, sealed ahead of the bell. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[0,0])[0]} Rep · ${bName} ${(t.promoStake||[0,0])[1]} Rep</b> — winner took the mic and gained their stake, loser dropped theirs.</p>
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}`
  :`<p style="text-align:center" class="muted">${nextV?'Press <b>▶ Play</b> — arena lights, equal walkups, tale of the tape, faceoff, then the bell. <b>⏩ Skip intro</b> jumps straight to exchange 1; Restart replays the intro. ':''}${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in the cage.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — now with adaptive sharpness, smoother range of motion and continuous cage travel. Unpublished until Jay approves.</p>`}
- <div id="d3Stage" style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
+ <div id="d3Stage" class="${v2?'v2-stage':''}" style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
   <canvas id="uvc3d" style="width:100%;aspect-ratio:16/10;display:block;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters"></canvas>
   <canvas id="uvc3dSoft" hidden style="width:100%;aspect-ratio:16/10;display:none;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters (software renderer)"></canvas>
   <span id="d3Mode" style="position:absolute;left:.6rem;bottom:.55rem;color:#f5c542;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.12rem .55rem;font-size:.78rem;font-weight:700;pointer-events:none">3D</span>
-  <div style="position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:.5rem;padding:.55rem .7rem;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent)">
+  <div id="d3TopBar" style="position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:.5rem;padding:.55rem .7rem;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent)">
    <b style="color:#fff;text-shadow:0 1px 4px #000">${aName}</b>
    <b id="d3Clock" style="color:#f5c542;text-shadow:0 1px 4px #000">FACEOFF</b>
    <b style="color:#fff;text-shadow:0 1px 4px #000">${bName}</b>
   </div>
-  ${v2?`<div id="v2Hud" style="position:absolute;left:.55rem;right:.55rem;bottom:.55rem;pointer-events:none;background:rgba(5,6,12,.72);border:1px solid rgba(245,197,66,.5);border-radius:12px;padding:.45rem .6rem;color:#fff;font-size:.82rem;line-height:1.35">
-   <div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap"><b style="color:#ff5a5a">🔴 ${aName}</b><b id="v2HudMid" style="color:#f5c542">${esc(opts.classification||'PROJECT INFINITY')}</b><b style="color:#5ab0ff">${bName} 🔵</b></div>
-   <div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap" class="muted"><span>${esc(corners[0].gym)}</span><span id="v2HudStats">Sig 0/0 · TD 0/0 · Sub 0 · Ctrl 0:00 · KD 0</span><span>${esc(corners[1].gym)}</span></div>
-   <div id="v2RefChip" class="muted" style="text-align:center">Referee presentation OFF (Jay rule) — stoppage and decision still called clear</div></div>`:''}
-  ${nextV?'<div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem 1.9rem;pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent)"></div>':''}
+  ${v2?`<div id="v2Hud" hidden style="position:absolute;left:.55rem;right:.55rem;bottom:.55rem;pointer-events:none;background:rgba(5,6,12,.78);border:1px solid rgba(245,197,66,.5);border-radius:12px;padding:.4rem .6rem;color:#fff;font-size:.82rem;line-height:1.3">
+   <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.5rem;align-items:center"><b style="color:#ff5a5a;overflow-wrap:anywhere">🔴 ${aName}</b><b id="v2HudMid" style="color:#f5c542;white-space:nowrap">BELL</b><b style="color:#5ab0ff;text-align:right;overflow-wrap:anywhere">${bName} 🔵</b></div>
+   <div id="v2HudStats" class="muted" style="text-align:center;font-size:.74rem;margin-top:.15rem;overflow-wrap:anywhere">Sig 0/0 · TD 0/0 · Sub 0 · Ctrl 0:00 · KD 0</div></div>`:''}
+  ${nextV?'<div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem '+(v2?'.6rem':'1.9rem')+';pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent)"></div>':''}
   <div id="d3Fallback" hidden style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
    <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. Tap 🎬 2D V8 above — it works everywhere.</p>
   </div>
  </div>
  ${opts.hideExchangeCount?'':`<div aria-hidden="true" style="height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.45rem 0 0"><i id="d3Progress" style="display:block;height:100%;width:0;background:#f5c542;border-radius:99px;transition:width .4s ease"></i></div>`}
- <p id="d3Caption" aria-live="polite" style="min-height:5.2em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${nextV?'Press ▶ Play — lights down, walkups first, then tale of the tape, faceoff and the bell.':standalone?'Press ▶ Play — demo exhibition, every exchange animated. Drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
+ <p id="d3Caption" aria-live="polite" style="min-height:${v2?'2.9em':'5.2em'};line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${nextV?'Press ▶ Play — lights down, walkups first, then tale of the tape, faceoff and the bell.':standalone?'Press ▶ Play — demo exhibition, every exchange animated. Drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
  <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
   <button class="btn small ghost" id="d3Prev" type="button">⏮ Prev</button>
   <button class="btn small red" id="d3Play" type="button">▶ Play</button>
@@ -11583,23 +11591,25 @@ function threeDBetaPage(user,t,opts={}){
    target:[0,1.05,0]};}
  function introOverlayHtml(){
   var st=INTRO[introStage],T=DATA.intro||[];
-  if(st.k==='arena')return '<div style="text-align:center;color:#fff">'
+  if(st.k==='arena')return '<div class="nv-stage-title" style="text-align:center;color:#fff">'
    +'<div style="font-size:.8rem;letter-spacing:.35em;color:#5ea8ff;font-weight:800">UNITED VIRTUAL COMBAT</div>'
    +'<div style="font-size:clamp(1.4rem,4.5vw,2.4rem);font-weight:900;text-shadow:0 2px 10px #000">'
    +escT(DATA.names[0])+' <span style="color:#f5c542">vs</span> '
-   +escT(DATA.names[1])+'</div></div>';
+   +escT(DATA.names[1])+'</div>'
+   +(DATA.v2?'<div style="font-size:.78rem;color:#f5c542;font-weight:700;margin-top:.25rem">'+escT(DATA.v2.classification||'')+'</div>':'')
+   +'</div>';
   if(st.k==='walk'){var f=T[st.side]||{};
    var col=st.side===0?'#c8102e':'#2ea6ff';
-   return '<div style="color:#fff;border-left:6px solid '+col
-    +';padding-left:.7rem;text-shadow:0 2px 8px #000">'
+   return '<div class="nv-walk" style="color:#fff;border-left:6px solid '+col
+    +';text-shadow:0 2px 8px #000">'
     +'<div style="font-size:.75rem;letter-spacing:.25em;color:#f5c542;font-weight:800">'
     +(st.side===0?'🔴 RED CORNER':'🔵 BLUE CORNER')+' · '
     +escT(f.walkout||'Walkout')+'</div>'
-    +'<div style="font-size:clamp(1.3rem,4vw,2.1rem);font-weight:900">'
+    +'<div style="font-size:clamp(1.15rem,5vw,1.7rem);font-weight:900;line-height:1.1">'
     +escT(f.name||DATA.names[st.side])+'</div>'
-    +'<div style="font-weight:700">'+escT(f.gym||'')+' · 🎵 '
+    +'<div style="font-weight:700;font-size:.92rem">'+escT(f.gym||'')+' · 🎵 '
     +escT(f.song||'')+'</div>'
-    +'<div style="opacity:.85">⭐ '+escT(f.rep)+' Rep · 👥 '
+    +'<div style="opacity:.85;font-size:.88rem">⭐ '+escT(f.rep)+' Rep · 👥 '
     +escT(f.fans)+' Fans · Pro '+escT(f.pro)+'</div></div>';}
   if(st.k==='tape'){
    var A2=T[0]||{},B2=T[1]||{};
@@ -11616,9 +11626,9 @@ function threeDBetaPage(user,t,opts={}){
     ['Rep / Fans',A2.repFans,B2.repFans,-1]];
    function cell(v,side,win){
     return '<td class="'+(side===0?'nv-a':'nv-b')+(win?' nv-edge':'')+'">'
-     +(win&&side===0?'<span class="nv-dot">\u25CF </span>':'')
+     +(win&&side===1?'<span class="nv-dot">\u25CF </span>':'')
      +escT(v==null?'\u2014':v)
-     +(win&&side===1?' <span class="nv-dot">\u25CF</span>':'')+'</td>';}
+     +(win&&side===0?' <span class="nv-dot">\u25CF</span>':'')+'</td>';}
    var html='<div class="nv-tape" role="img" aria-label="Tale of the tape">'
     +'<div class="nv-tape-title">\u{1F4CF} TALE OF THE TAPE</div>'
     +'<div class="nv-tape-head">'
@@ -11639,13 +11649,14 @@ function threeDBetaPage(user,t,opts={}){
     +escT(A2.sponsor||'')+' \u00B7 \u2694\uFE0F \u00B7 '
     +escT(B2.sponsor||'')+' \u00B7 <span style="color:#f5c542">\u25CF</span> edge</div></div>';
    return html;}
-  return '<div style="text-align:center;color:#fff">'
-   +'<div style="font-size:clamp(1.2rem,4vw,2rem);font-weight:900;text-shadow:0 2px 10px #000">'
+  return '<div class="nv-stage-title" style="text-align:center;color:#fff">'
+   +'<div style="font-size:clamp(1.1rem,5vw,1.8rem);font-weight:900;text-shadow:0 2px 10px #000">'
    +escT(DATA.names[0])+' <span style="color:#c8102e">VS</span> '
    +escT(DATA.names[1])+'</div>'
    +'<div style="letter-spacing:.3em;color:#f5c542;font-weight:800;font-size:.8rem">FACEOFF</div></div>';}
  function showIntroStage(){
   var st=INTRO[introStage];
+  if(DATA.v2){var vh=document.getElementById('v2Hud');if(vh)vh.hidden=true;}
   if(introOverlay){introOverlay.hidden=false;
    if(st.k==='tape'){introOverlay.style.top='0';
     introOverlay.style.display='flex';
@@ -11661,12 +11672,17 @@ function threeDBetaPage(user,t,opts={}){
   clockEl.textContent=st.k==='arena'?'🏟️ ARENA'
    :st.k==='walk'?'🚶 WALKOUT — '+DATA.names[st.side]
    :st.k==='tape'?'📏 TALE OF THE TAPE':'🥊 FACEOFF';
-  caption.innerHTML=st.k==='arena'
+  caption.innerHTML=DATA.v2
+   ?(st.k==='arena'?'<b>🏟️ Lights down.</b> Walkups next.'
+    :st.k==='walk'?'<b>🚶 '+escT(DATA.names[st.side])+' walks.</b>'
+    :st.k==='tape'?'<b>📏 Tale of the tape.</b> Gold dot is the edge.'
+    :'<b>🥊 Faceoff.</b> Then back to the marks for the bell.')
+   :(st.k==='arena'
    ?'<b>🏟️ Lights down.</b> The arena is set — walkups next.'
    :st.k==='walk'?'<b>🚶 '+escT(DATA.names[st.side])
      +' walks.</b> Equal walkout clock for both corners.'
    :st.k==='tape'?'<b>📏 Tale of the tape.</b> Gold dot is the edge — OVR, height, reach. Then they meet at center.'
-   :'<b>🥊 Faceoff.</b> Center cage, eyes locked — then back to the marks for the bell.';
+   :'<b>🥊 Faceoff.</b> Center cage, eyes locked — then back to the marks for the bell.');
   renderFeed(-1);}
  function startIntro(autoplay){
   introActive=true;introStage=0;introProg=0;introCamOff=false;idx=-1;
@@ -11693,8 +11709,9 @@ function threeDBetaPage(user,t,opts={}){
    return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
   function v2OnEvent(i,ev){
    if(!DATA.v2)return;
+   var hud=document.getElementById('v2Hud');if(hud)hud.hidden=false;
    var mid=document.getElementById('v2HudMid'),st=document.getElementById('v2HudStats');
-   if(mid)mid.textContent=(DATA.v2.classification||'3DV2')+' · R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase();
+   if(mid)mid.textContent='R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase();
    if(st&&ev.hud&&ev.hud[0]&&ev.hud[1]){
     var h=ev.hud;
     st.textContent='Sig '+h[0].sigLand+'/'+h[0].sigAtt+' vs '+h[1].sigLand+'/'+h[1].sigAtt+
@@ -11747,10 +11764,6 @@ function threeDBetaPage(user,t,opts={}){
   }
   var v2RefT=document.getElementById('v2RefToggle');
   if(v2RefT)v2RefT.onchange=function(){
-   var chip=document.getElementById('v2RefChip');
-   if(chip)chip.textContent=v2RefT.checked
-    ?'Referee presentation ON (beta): instructions, stoppage call, hand-raise. No 3D body yet.'
-    :'Referee presentation OFF (Jay rule) — stoppage and decision still called clear';
    if(v2PostLoaded){v2PostLoaded=false;v2LoadPost();}};
  function showEvent(i){
   idx=clamp(i,-1,events.length-1);prog=0;
