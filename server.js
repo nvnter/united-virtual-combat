@@ -1764,7 +1764,12 @@ function winnerCalloutWindow(me){
  const win=previousCardWin(me);if(!win)return null;
  if((db.callouts||[]).some(c=>(c.kind||'callout')==='callout'&&c.mode==='winner'&&c.fromId===me.id&&c.sourceBoutId===win.bout.id))return null;
  return{...win.bout,prevCardLabel:win.group.label};}
-/* Press conference (accepted callout pairs only): one stake each,
+/* Press conference (Jay, Dec 27: EVERY booked human-vs-human Pro
+   pair, not just accepted callouts — Steve vs Elvis is booked, so
+   they get the pre-fight press conference even though Steve has no
+   winner mic. Press conference is pre-fight sell/stake, separate
+   from the post-fight winner callout, which is unchanged).
+   One stake each,
    chosen amount 1..tier cap and held Rep, escrowed, locked once
    submitted. Hype: +1 hype point per Rep staked, cap +10 per
    fighter (+20 per bout) on that card's hype meter, +10 Fans per
@@ -1786,27 +1791,30 @@ function pressHypeOfCallout(c){
 function pressHypeForCard(card){
  if(!card)return 0;let h=0;
  for(const bt of card.bouts||[]){
-  if(!bt.calloutId)continue;
-  const c=(db.callouts||[]).find(x=>x.id===bt.calloutId);
+  const c=pressRecordForBout(bt);
   if(c)h+=pressHypeOfCallout(c);}
  return h;}
 function pressDeadline(c){
- const bell=c.targetBellAt?Date.parse(c.targetBellAt):null;
+ const bell=c.bellAt?Date.parse(c.bellAt):c.targetBellAt?Date.parse(c.targetBellAt):null;
  if(bell)return bell-2*3600e3;
- const card=c.bookedCardKind==='wednesday'||c.targetDay==='wednesday'?db.wednesdayCard:db.card;
+ const card=(c.cardKind||c.bookedCardKind)==='wednesday'||c.targetDay==='wednesday'?db.wednesdayCard
+  :(c.cardKind||c.bookedCardKind)==='callout'?db.midweekCard:db.card;
  return card&&card.scheduledAt?Date.parse(card.scheduledAt)-2*3600e3:null;}
 function pressWindowOpen(c,now=Date.now()){
- if(!c||c.status!=='accepted'||c.settledAt)return false;
+ if(!c||c.settledAt)return false;
+ if(!c.bookedPress&&c.status!=='accepted')return false;
  const dl=pressDeadline(c);if(dl&&now>=dl)return false;
  for(const card of[db.card,db.wednesdayCard,db.midweekCard]){
-  if(card&&(card.bouts||[]).some(bt=>bt.calloutId===c.id&&bt.result))return false;
+  const mine=bt=>c.bookedPress?bt.press===c:bt.calloutId===c.id;
+  if(card&&(card.bouts||[]).some(bt=>mine(bt)&&bt.result))return false;
   if(card&&(card.orderFrozenAt||card.status==='locked')
-   &&(card.bouts||[]).some(bt=>bt.calloutId===c.id))return false;}
+   &&(card.bouts||[]).some(bt=>mine(bt)))return false;}
  return true;}
 function refundPressStakes(c,why){
  const pc=c&&c.pressConference;if(!pc)return 0;let total=0;
+ if(c.pressPot>0&&c.winnerId)return 0; /* pot already paid to winner */
  for(const[side,fighterId]of[['from',c.fromId],['to',c.toId]]){
-  const e=pc[side];if(!e||!e.stake||e.refunded||e.settled)continue;
+  const e=pc[side];if(!e||!e.stake||e.refunded)continue;
   const f=db.fighters.find(x=>x.id===fighterId);
   if(f)addRep(f,e.stake,{legacyAmt:0});
   e.refunded=true;e.refundedAt=new Date().toISOString();e.refundWhy=why;total+=e.stake;}
@@ -1814,6 +1822,97 @@ function refundPressStakes(c,why){
 function grantPressConference(c){
  if(!c||c.status!=='accepted'||c.settledAt)return c;
  c.pressConference=c.pressConference||{opensAt:c.acceptedAt||new Date().toISOString(),from:null,to:null};
+ return c;}
+/* Booked-pair press conference: stored on the bout itself
+   (bt.press) so builder/manual/commissioner pairs get the same
+   panel accepted callouts always had, with no fake callout and
+   no winner-mic change. Human vs human Pro only — a bot
+   placeholder cannot stake, so the human cannot farm one-sided
+   hype against it. Accepted-callout pairs keep using the
+   callout record exactly as before (stakes preserved, never a
+   second panel). */
+const isHumanPro=f=>!!(f&&f.pro&&!f.cpu&&!f.botPlaceholder&&!f.retired);
+function pressRecordForBout(bt){
+ if(!bt)return null;
+ const c=bt.calloutId?(db.callouts||[]).find(x=>x.id===bt.calloutId&&x.status==='accepted'&&!x.settledAt):null;
+ return c||bt.press||null;}
+function ensureBookedPress(card,kind,bt){
+ if(!card||!bt||bt.result)return bt?.press||null;
+ const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
+ const humanPair=isHumanPro(A)&&isHumanPro(B)&&(bt.level==='pro'||!bt.level);
+ const callout=(bt.calloutId?(db.callouts||[]).find(x=>x.id===bt.calloutId&&x.status==='accepted'&&!x.settledAt):null)
+  ||(A&&B?acceptedPairCallout(A.id,B.id):null);
+ if(!humanPair||callout){
+  if(bt.press&&!bt.press.settledAt){
+   /* Pair stopped qualifying (bot/cancelled) or an accepted
+      callout took over the panel: merge stakes into the callout
+      press where a side is still empty, refund the rest. Never
+      double-stake, never strand escrow. */
+   if(callout){grantPressConference(callout);
+    for(const side of['from','to']){
+     const e=bt.press.pressConference?.[side];
+     if(e&&e.stake&&!e.refunded&&!callout.pressConference[side])
+      callout.pressConference[side]=e;
+     else if(e&&e.stake&&!e.refunded){
+      const f=db.fighters.find(x=>x.id===(side==='from'?bt.press.fromId:bt.press.toId));
+      if(f)addRep(f,e.stake,{legacyAmt:0});e.refunded=true;}}}
+   else refundPressStakes(bt.press,'press pair no longer booked human vs human');}
+  delete bt.press;return callout||null;}
+ if(!bt.press)bt.press={bookedPress:true,fromId:A.id,toId:B.id,
+  fromName:A.name,toName:B.name,cardKind:kind||card.kind||null,
+  bellAt:card.scheduledAt||null,
+  pressConference:{opensAt:new Date().toISOString(),from:null,to:null}};
+ bt.press.fromName=A.name;bt.press.toName=B.name;
+ bt.press.cardKind=kind||bt.press.cardKind||card.kind||null;
+ if(card.scheduledAt)bt.press.bellAt=card.scheduledAt;
+ return bt.press;}
+function ensureBookedPressForCard(card,kind){
+ if(!card)return 0;let n=0;
+ for(const bt of card.bouts||[])if(ensureBookedPress(card,kind,bt))n++;
+ return n;}
+function ensureAllBookedPress(){
+ let n=0;
+ for(const[card,kind]of[[db.card,'saturday'],[db.wednesdayCard,'wednesday'],[db.midweekCard,'callout']])
+  n+=ensureBookedPressForCard(card,kind);
+ return n;}
+function bookedPressForFighter(me){
+ if(!me||me.cpu||me.botPlaceholder)return null;
+ ensureAllBookedPress();
+ for(const[card,kind,label]of[[db.card,'saturday','Saturday Beef'],[db.wednesdayCard,'wednesday','Wednesday Grind'],[db.midweekCard,'callout','Midweek Smoke']]){
+  const bt=(card?.bouts||[]).find(b=>!b.result&&(b.aId===me.id||b.bId===me.id));
+  if(!bt)continue;
+  const rec=pressRecordForBout(bt);
+  if(rec)return{record:rec,bt,card,kind,label,
+   opp:db.fighters.find(f=>f.id===(bt.aId===me.id?bt.bId:bt.aId))||null};}
+ return null;}
+/* Press-only settlement for booked pairs (no callout pot):
+   both staked, winner takes both; one-sided refunds at
+   settlement and the hype already sold stays; draw/cancel
+   refunds each. Idempotent via settledAt. */
+function settleBookedPress(bt,winner,opts={}){
+ const c=bt?.press;if(!c||c.settledAt)return null;
+ const fromStake=pressStakeOf(c,c.fromId),toStake=pressStakeOf(c,c.toId);
+ if(!fromStake&&!toStake){c.settledAt=new Date().toISOString();return c;}
+ const pot=pressLivePot(c);
+ c.settledAt=new Date().toISOString();c.pressPot=pot;
+ if(c.pressConference)for(const side of['from','to'])
+  if(c.pressConference[side])c.pressConference[side].settled=true;
+ if(opts.cancelled){refundPressStakes(c,'bout cancelled');
+  c.detail='Bout cancelled — press conference stakes refunded to both sides.';
+  return c;}
+ if(winner&&pot){
+  const own=winner.id===c.fromId?fromStake:toStake;
+  addRep(winner,pot,{legacyAmt:Math.max(0,pot-own)});touchActivity(winner);
+  c.winnerId=winner.id;c.winnerName=winner.name;
+  c.detail=`${winner.name} takes both press conference stakes, +${pot} Rep (${fromStake} + ${toStake}).`;
+  wire(`🎤 PRESS CONFERENCE SETTLED — ${winner.name} takes both press stakes, +${pot} Rep (${fromStake}+${toStake}). ${c.fromName} vs ${c.toName} hype is paid in full.`);}
+ else if(winner){
+  refundPressStakes(c,'press stake unmatched');
+  c.winnerId=winner.id;c.winnerName=winner.name;
+  c.detail='Only one side staked at the press conference — stake refunded, hype already sold stays.';}
+ else{refundPressStakes(c,'draw');
+  c.detail=`Draw — press conference stakes refunded (${fromStake} / ${toStake} Rep).`;
+  if(pot)wire(`🎤 PRESS CONFERENCE REFUNDED — ${c.fromName} vs ${c.toName} drew, each press stake goes back (${fromStake} / ${toStake} Rep).`);}
  return c;}
 /* One-time transition: open callouts not initiated by a previous-
    card winner cancel with full escrow refund. Accepted callouts
@@ -3029,12 +3128,17 @@ function boutCallout(bt){
 function boutRepOnLine(bt){
  const c=boutCallout(bt);
  let callout=0,press=0;
+ if(bt?.press&&!bt.press.settledAt)
+  press+=pressStakeOf(bt.press,bt.press.fromId)+pressStakeOf(bt.press,bt.press.toId);
  if(c&&c.status==='accepted'&&!c.settledAt){
   callout=calloutPot(c);
-  press=pressStakeOf(c,c.fromId)+pressStakeOf(c,c.toId);}
+  press+=pressStakeOf(c,c.fromId)+pressStakeOf(c,c.toId);}
  else if(bt?.aId&&bt?.bId){
   const heat=pairHeat(bt.aId,bt.bId,bt.aName,bt.bName);
-  callout=Math.max(bt.repOnLine||0,heat.bookedRepOnLine||0);}
+  /* Base is callout Rep only — bt.repOnLine is last sync's TOTAL
+     (callout + press), and reusing it compounds press stakes
+     into the order score on every sync. */
+  callout=Math.max(bt.calloutRepOnLine||0,heat.calloutStake||0);}
  else callout=bt?.repOnLine||0;
  const total=callout+press;
  if(bt){bt.repOnLine=total;bt.calloutRepOnLine=callout;bt.pressRepOnLine=press;}
@@ -3112,6 +3216,7 @@ function labelDynamicCardOrder(card){
  return card;}
 function syncDynamicCardOrder(card,kind,now=Date.now(),opts={}){
  if(!card||!(card.bouts||[]).length)return{changed:false,frozen:!!card?.orderFrozenAt};
+ try{ensureBookedPressForCard(card,kind);}catch(e){console.error('booked press ensure',e.message);}
  const before=card.bouts.map(bt=>boutOrderKey(bt)+'|'+(bt.slot||'')+'|'+(bt.repOnLine||0)).join(',');
  for(const bt of card.bouts){boutOrderKey(bt);boutRepOnLine(bt);}
  const lock=cardLockAt(card,kind);
@@ -6020,7 +6125,17 @@ function settleCompletedCardRep(card,kind,label){
     c.status='expired';c.resolvedAt=new Date().toISOString();
     c.detail='Unanswered at the bell — '+(c.escrowFrom||0)
      +' Rep escrow refunded, no penalty.';
-    escrowRefunded+=c.escrowFrom||0;calloutSweepSettled++;}}}
+    escrowRefunded+=c.escrowFrom||0;calloutSweepSettled++;}}
+  /* Booked-pair press conference stakes: settle if the runner
+     missed it, count the receipt either way. */
+  if(bt.press){
+   const pc=bt.press,wasSettled=!!pc.settledAt;
+   if(!wasSettled){settleBookedPress(bt,bt.cancelled?null:winner,
+     {cancelled:!!bt.cancelled});calloutSweepSettled++;}
+   const pf=pressStakeOf(pc,pc.fromId),pt=pressStakeOf(pc,pc.toId);
+   if(pc.pressPot&&pc.winnerId){calloutPaid+=pc.pressPot;calloutWinners++;
+    calloutDeducted+=pc.winnerId===pc.fromId?pt:pf;}
+   else calloutRefunded+=pf+pt;}}
  /* Settled callouts whose bout link is only the fightKey/time
     window (older builds), plus card-end reset refunds and fair
     decline deductions inside the card window. */
@@ -6046,7 +6161,7 @@ function settleCompletedCardRep(card,kind,label){
   totalDeducted:fightRepDeducted+promoDeducted+calloutDeducted
    +declineDeducted};
  card.repSettlementAt=receipt.at;card.repSettlement=receipt;
- audit('system',`Rep distribution ${lbl}: fight Rep +${fightRep} distributed (-${fightRepDeducted} spotlight), promo stakes +${promoGained} gained / -${promoDeducted} deducted, callout stakes ${calloutPaid} Rep paid to ${calloutWinners} winner(s) / ${calloutDeducted} deducted from losers, ${calloutRefunded} draw-refunded, ${escrowRefunded} escrow refunded, decline deductions ${declineDeducted}, sweep-settled ${calloutSweepSettled} callout(s) + ${promoSweepSettled} promo(s)`);
+ audit('system',`Rep distribution ${lbl}: fight Rep +${fightRep} distributed (-${fightRepDeducted} spotlight), promo stakes +${promoGained} gained / -${promoDeducted} deducted, callout/press stakes ${calloutPaid} Rep paid to ${calloutWinners} winner(s) / ${calloutDeducted} deducted from losers, ${calloutRefunded} draw-refunded, ${escrowRefunded} escrow refunded, decline deductions ${declineDeducted}, sweep-settled ${calloutSweepSettled} callout(s) + ${promoSweepSettled} promo(s)`);
  wire(`⭐ REP SETTLED — ${lbl}: fight Rep +${fightRep} distributed · promo stakes +${promoGained} gained, -${promoDeducted} deducted · callout stakes ${calloutPaid} Rep paid to ${calloutWinners} winner${calloutWinners===1?'':'s'}, -${calloutDeducted} deducted from the losers${escrowRefunded+calloutRefunded?' · '+(escrowRefunded+calloutRefunded)+' Rep escrow refunded':''}. Check your Rep: /dashboard`);
  return receipt;}
 /* Previous-card reconciliation: a card that already wrapped
@@ -6345,7 +6460,7 @@ function runNextCardFightInner(card,opts={}){
      the gate, not the roster — but their Regional record IS tracked
      (Jay, Dec 25), same as any Regional fighter's. */
   const pa=betaResolvePick('w:'+bt.aWalkon),pb=betaResolvePick('w:'+bt.bWalkon);
-  if(!pa||!pb){bt.result='Cancelled — walk-on unavailable';bt.cancelled=true;settleFxpBets(card,bt,null);return bt;}
+  if(!pa||!pb){bt.result='Cancelled — walk-on unavailable';bt.cancelled=true;settleBookedPress(bt,null,{cancelled:true});settleFxpBets(card,bt,null);return bt;}
   const r=simBout(pa.clone,pb.clone);
   creditWalkonRecord(pa.clone.name,r.winner==='me'?'W':r.winner==='opp'?'L':'D');
   creditWalkonRecord(pb.clone.name,r.winner==='opp'?'W':r.winner==='me'?'L':'D');
@@ -6389,7 +6504,7 @@ function runNextCardFightInner(card,opts={}){
      stay a gatekeeper. Viewer FXP banks to the Pro only. */
   const A=db.fighters.find(f=>f.id===bt.aId);
   const pick=betaResolvePick('w:'+bt.bWalkon);
-  if(!A||!pick){bt.result='Cancelled — fighter unavailable';bt.cancelled=true;settleFxpBets(card,bt,null);
+  if(!A||!pick){bt.result='Cancelled — fighter unavailable';bt.cancelled=true;settleBookedPress(bt,null,{cancelled:true});settleFxpBets(card,bt,null);
    bt.at=new Date().toISOString();card.nextFightAt=null;return bt;}
   const W=pick.clone,kind=opts.kind||card.kind||'saturday';
   W.division=bt.division||A.division;W.pro=false;W.elo=1000;W.fans=0;
@@ -6526,7 +6641,7 @@ function runNextCardFightInner(card,opts={}){
   [{fighter:A,purse:Math.max(0,purseA)},{fighter:B,purse:Math.max(0,purseB)}],
   kind==='wednesday'?'Wednesday Grind':kind==='callout'?'paid Pro bout':'Saturday Beef');
  const heat=pairHeat(A.id,B.id,A.name,B.name);
- settleCalloutStake(A,B,winnerF,fightKey);
+ settleCalloutStake(A,B,winnerF,fightKey);settleBookedPress(bt,winnerF);
  bt.promo=settlePromoStake(A,B,r,fightKey);bt.promoStake=bt.promo.stake;bt.promoCallout=bt.promo.callout;settleFxpBets(card,bt,r.winner==='me'?'a':r.winner==='opp'?'b':null);
  awardGymSeasonPoints(A,B,r,bt,heat);
  bt.result=announceFightResult(A,B,r,kind,{level:bt.level||(regional?'regional':'pro'),recordClass:regional?'amateur':'pro',proRegional});
@@ -6729,6 +6844,17 @@ function primaryNextCard(){
  if(sat&&sat.status==='complete'&&unrun(wed))return{card:wed,kind:'wednesday'};
  if(wed&&wed.status==='complete'&&unrun(sat)&&sat.initialSchedule)return{card:sat,kind:'saturday'};
  return null;}
+function pressBoutHtml(bt){
+ if(!bt||bt.result)return '';
+ const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
+ if((A&&(A.cpu||A.botPlaceholder))||(B&&(B.cpu||B.botPlaceholder)))
+  return '<p class="sub-tight">🤖 Bot placeholder bout — no press conference. Bots do not stake Rep.</p>';
+ const c=pressRecordForBout(bt);
+ if(!c)return '';
+ const from=pressStakeOf(c,c.fromId),to=pressStakeOf(c,c.toId);
+ if(!from&&!to)return pressWindowOpen(c)
+  ?'<p class="sub-tight">🎤 Press conference open — both booked fighters can stake Rep and sell hype on <a href="/callouts">Callouts</a> before approach lock.</p>':'';
+ return `<p class="sub-tight">🎤 Press conference: ${esc(c.fromName)} ${from} Rep · ${esc(c.toName)} ${to} Rep · +${pressHypeOfCallout(c)} hype${pressBothStaked(c)?' · winner takes both press stakes':' · unmatched stake refunds at settlement'}</p>`;}
 function nextCardPageHtml(user,card,kind,req){
  syncDynamicCardOrder(card,kind);
  const label=kind==='wednesday'?'Wednesday Grind':'Saturday Beef';
@@ -6754,7 +6880,7 @@ function nextCardPageHtml(user,card,kind,req){
   const a=db.fighters.find(f=>f.id===bt.aId)||(bt.aWalkon!=null?{id:9000+bt.aWalkon,name:bt.aName,walkon:true}:null);
   const b=db.fighters.find(f=>f.id===bt.bId)||(bt.bWalkon!=null?{id:9000+bt.bWalkon,name:bt.bName,walkon:true}:null);
   if(a&&b&&!a.walkon&&!b.walkon)annotateBoutDivision(bt,a,b);
-  return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.callout?' 🎤':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'a'))}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line — winner takes both.</p>`:''}${(()=>{const c=bt.calloutId?(db.callouts||[]).find(x=>x.id===bt.calloutId):null;if(!c||!(pressStakeOf(c,c.fromId)||pressStakeOf(c,c.toId)))return pressWindowOpen(c||{})?'<p class="sub-tight">🎤 Press conference open — accepted callout pair can stake Rep and sell hype on <a href="/callouts">Callouts</a>.</p>':'';return `<p class="sub-tight">🎤 Press conference: ${esc(c.fromName)} ${pressStakeOf(c,c.fromId)} Rep · ${esc(c.toName)} ${pressStakeOf(c,c.toId)} Rep · +${pressHypeOfCallout(c)} hype${pressBothStaked(c)?' · winner takes both press stakes':' · unmatched stake refunds at settlement'}</p>`;})()}${watchButtonsHtml(kind,bt)}${predictHtml(a,b,user,'/card',card)}</div></article>`;}).join('');
+  return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.callout?' 🎤':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'a'))}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line — winner takes both.</p>`:''}${pressBoutHtml(bt)}${watchButtonsHtml(kind,bt)}${predictHtml(a,b,user,'/card',card)}</div></article>`;}).join('');
  return `<div class="card hero-card"><p class="eyebrow">Season ${card.season||leagueScheduleInfo().season} · Week ${card.week||leagueScheduleInfo().week} · ${esc(card.status)}${card.initialSchedule?' · initial schedule':''}</p>
  <h1 class="card-headline">${icon} ${label} — initial schedule</h1>
  <p><b>First bell ${esc(fmtCT(bell))} · approaches lock ${esc(fmtCT(bell-2*3600e3))}</b> · ${kind==='wednesday'?'$10k / $10k standard contract · burns a contract fight':'$10k / $10k standard contract'}</p>
@@ -6828,7 +6954,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-bot-placeholder-pro';
+const SITE_VERSION='2026-12-27-booked-press-conference';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7314,7 +7440,10 @@ function nextMoveFor(user){
  const bookedSlot=bookedCalloutSlot(me),winnerWin=winnerCalloutWindow(me);
  if(winnerWin&&!openCalloutFor(me.id))return{icon:'🎤',title:"Winner's callout — mic is yours",sub:'One post-fight callout off the win. Guaranteed +2 Rep for the mic; accept stakes Rep and books it.',href:'/callouts',cta:'Call somebody out',urgent:true};
  const pressPair=bookedSlot&&bookedSlot.opp?acceptedPairCallout(me.id,bookedSlot.opp.id):null;
- if(pressPair&&pressWindowOpen(pressPair)&&!pressStakeOf(pressPair,me.id))return{icon:'🎤',title:'Press conference vs '+esc(bookedSlot.opp.name),sub:'Accepted callout pair: stake Rep one more time and sell the hype. +1 hype per Rep, cap +10.',href:'/callouts',cta:'Stake Rep at the press conference'};
+ const bookedPress=pressPair?null:bookedPressForFighter(me);
+ const pressRec=pressPair||bookedPress?.record||null;
+ const pressOpp=bookedSlot?.opp||bookedPress?.opp||null;
+ if(pressRec&&pressOpp&&pressWindowOpen(pressRec)&&!pressStakeOf(pressRec,me.id))return{icon:'🎤',title:'Press conference vs '+esc(pressOpp.name),sub:'Booked pair: stake Rep pre-fight and sell the hype. +1 hype per Rep, cap +10. Separate from the winner mic.',href:'/callouts',cta:'Stake Rep at the press conference'};
  const sd=nextShowdownAt();
  return{icon:'🎲',title:'Showdown in '+fmtCountdownMs(sd-Date.now()),sub:'Draft. Bet. Earn FXP. #showdown-draft in Discord.',href:'/showdown',cta:'Showdown'};}
 function nextMoveHtml(user){const m=nextMoveFor(user);
@@ -9234,7 +9363,7 @@ function frontdeskPayload(){
   targetLabel:c.targetLabel||null,cardSlot:c.cardSlot||null,
   expiresAt:c.expiresAt||null,url:SITE_URL+'/callouts'});
  const callouts={url:SITE_URL+'/callouts',
-  rules:'Only winners from the previous card can call someone out. Accepted callout pairs get one press conference Rep stake each before the fight (+1 hype per Rep, cap +10 each; pot live only if both stake, unmatched refunds).',
+  rules:'Only winners from the previous card can call someone out. Every booked human-vs-human Pro pair gets one press conference Rep stake each before the fight (+1 hype per Rep, cap +10 each; pot live only if both stake, unmatched refunds; bot bouts excluded). Press conference is pre-fight sell/stake, separate from the winner mic.',
   micBonusRep:WINNER_MIC_BONUS_REP,
   micHolders:winnerMicHolders().map(f=>({id:f.id,name:f.name,
    division:f.division,rank:divisionRank(f),rep:f.reputation||0})),
@@ -16793,7 +16922,7 @@ const server=http.createServer(async(req,res)=>{
      if(lg&&lg.name!==wg.name){gymScore[lg.name]=gymScore[lg.name]||{w:0,l:0,pts:0};gymScore[lg.name].l++;}}
    const gymHtml=Object.keys(gymScore).length?`<div class="card"><h3>🏟️ Gym vs Gym — this card</h3>${Object.entries(gymScore).sort((a,b)=>b[1].pts-a[1].pts).map(([n,v])=>`<div class="slotrow"><span>${esc(n)}</span><b>${v.w}W-${v.l}L</b></div>`).join('')}<p class="muted">Winning gym draws sponsor heat.</p></div>`:'';
    let cardHtml=card.bouts?.length?card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId)||(bt.aWalkon!=null?{id:9000+bt.aWalkon,name:bt.aName,walkon:true}:null),b=db.fighters.find(f=>f.id===bt.bId)||(bt.bWalkon!=null?{id:9000+bt.bWalkon,name:bt.bName,walkon:true}:null);if(a&&b&&!b.walkon)annotateBoutDivision(bt,a,b);
-     return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line${bt.pressRepOnLine?' ('+bt.calloutRepOnLine+' callout + '+bt.pressRepOnLine+' press)':''}.</p>`:''}${bt.result?spoilerSafeBoutHtml('saturday',bt):watchButtonsHtml('saturday',bt)+predictHtml(a,b,user,'/card',card)}</div></article>`;}).join('')
+     return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line${bt.pressRepOnLine?' ('+bt.calloutRepOnLine+' callout + '+bt.pressRepOnLine+' press)':''}.</p>`:''}${pressBoutHtml(bt)}${bt.result?spoilerSafeBoutHtml('saturday',bt):watchButtonsHtml('saturday',bt)+predictHtml(a,b,user,'/card',card)}</div></article>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    const schedInfo=leagueScheduleInfo();
    return send(res,200,layout('Fight Card',user,`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1 class="card-headline">🔥 Sat Beef<br>⚙️ Wed Grind</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
@@ -16809,7 +16938,7 @@ const server=http.createServer(async(req,res)=>{
    <h2 class="card-headline">🔥 Saturday Beef — TONIGHT, submitted</h2><p class="sub-tight">Standard contract $10k / $10k. Swipe. Bet FXP.</p>${stackPanelHtml(card,user,'Saturday Beef')}${fightCarouselHtml('sat-fights',cardHtml,(card.bouts||[]).length,'Saturday fights')}${gymHtml}
    ${(()=>{const wc=db.wednesdayCard;if(!wc||!(wc.bouts||[]).length)return `<div class="card"><h3>⚙️ WEDNESDAY GRIND — draftees eat</h3><p class="muted">Next bell <b>${fmtCT(nextWednesdayCardBell())}</b> · Regional undercard, then Draftee vs Draftee · standard contract $10k/$10k · burns a contract fight.</p></div>`;
      return `<details class="card"><summary><b>⚙️ WEDNESDAY GRIND — prescheduled Wed Dec 30 (tap to preview)</b></summary><p class="muted">Prescheduled — Saturday runs first. Season ${wc.season||leagueScheduleInfo().season} Week ${wc.week||leagueScheduleInfo().week} · ${esc(wc.status)}${wc.scheduledAt?' · bell '+esc(fmtCT(Date.parse(wc.scheduledAt))):''} · standard contract $10k/$10k · burns a contract fight.</p>`
-      +stackPanelHtml(wc,user,'Wednesday Grind')+fightCarouselHtml('wed-fights',wc.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId)||(bt.aWalkon!=null?{id:9000+bt.aWalkon,name:bt.aName,walkon:true}:null),b=db.fighters.find(f=>f.id===bt.bId)||(bt.bWalkon!=null?{id:9000+bt.bWalkon,name:bt.bName,walkon:true}:null);if(a&&b&&!a.walkon&&!b.walkon)annotateBoutDivision(bt,a,b);return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line${bt.pressRepOnLine?' ('+bt.calloutRepOnLine+' callout + '+bt.pressRepOnLine+' press)':''}.</p>`:''}${bt.result?spoilerSafeBoutHtml('wednesday',bt):watchButtonsHtml('wednesday',bt)+predictHtml(a,b,user,'/card',wc)}</div></article>`;}).join(''),wc.bouts.length,'Wednesday fights')
+      +stackPanelHtml(wc,user,'Wednesday Grind')+fightCarouselHtml('wed-fights',wc.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId)||(bt.aWalkon!=null?{id:9000+bt.aWalkon,name:bt.aName,walkon:true}:null),b=db.fighters.find(f=>f.id===bt.bId)||(bt.bWalkon!=null?{id:9000+bt.bWalkon,name:bt.bName,walkon:true}:null);if(a&&b&&!a.walkon&&!b.walkon)annotateBoutDivision(bt,a,b);return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line${bt.pressRepOnLine?' ('+bt.calloutRepOnLine+' callout + '+bt.pressRepOnLine+' press)':''}.</p>`:''}${pressBoutHtml(bt)}${bt.result?spoilerSafeBoutHtml('wednesday',bt):watchButtonsHtml('wednesday',bt)+predictHtml(a,b,user,'/card',wc)}</div></article>`;}).join(''),wc.bouts.length,'Wednesday fights')
      +hypeHtml(scopedReactKey(wc),Object.values(wc.viewership?.unique||{}).filter(t=>Date.now()-t<120000).length,wc)
      +reactHtml(scopedReactKey(wc),user,'/card')+'</details>';})()}
 <div class="card"><h3>🗄️ Past cards &amp; results</h3><p class="muted">Finished cards → Archive.</p><p><a class="btn" href="/archive">Open Archive</a> <a class="btn ghost" href="/archive?view=results">All Results</a></p></div></div>`));
@@ -16847,7 +16976,13 @@ const server=http.createServer(async(req,res)=>{
      .map(f=>({f,check:calloutEligibility(me,f)}))
      .sort((x,y)=>((x.check.ok?0:1)-(y.check.ok?0:1))||(rankingEloOf(y.f)-rankingEloOf(x.f))):[];
    const bookedCap=me?Math.min(repTier(me).stakeCap,me.reputation||0):0;
-   const myPressPairs=me?(db.callouts||[]).filter(c=>(c.kind||'callout')==='callout'&&c.status==='accepted'&&!c.settledAt&&(c.fromId===me.id||c.toId===me.id)):[];
+   ensureAllBookedPress();
+   const myPressPairs=me?[
+    ...(db.callouts||[]).filter(c=>(c.kind||'callout')==='callout'&&c.status==='accepted'&&!c.settledAt&&(c.fromId===me.id||c.toId===me.id)),
+    ...[db.card,db.wednesdayCard,db.midweekCard].flatMap(card=>(card?.bouts||[])
+      .filter(bt=>!bt.result&&bt.press&&!bt.press.settledAt&&(bt.aId===me.id||bt.bId===me.id))
+      .map(bt=>bt.press))
+   ].filter((c,i,arr)=>arr.findIndex(x=>x===c||(x.fromId===c.fromId&&x.toId===c.toId))===i):[];
    const pressHtml=myPressPairs.map(c=>{
      const oppName=c.fromId===me.id?c.toName:c.fromName;
      const mine=pressStakeOf(c,me.id),theirs=pressStakeOf(c,c.fromId===me.id?c.toId:c.fromId);
@@ -16858,10 +16993,10 @@ const server=http.createServer(async(req,res)=>{
      const pc=c.pressConference||{};
      const lines=[pc.from&&pc.from.line?`<p>🎤 <b>${esc(c.fromName)}:</b> ${esc(pc.from.line)}</p>`:'',pc.to&&pc.to.line?`<p>🎤 <b>${esc(c.toName)}:</b> ${esc(pc.to.line)}</p>`:''].join('');
      return `<div class="card gold"><h3>🎤 Press conference — you vs ${esc(oppName)}</h3>
-     <p class="muted">Your callout was accepted, so this pair gets <b>one more Rep stake each</b> before the fight. Sell the hype: <b>+1 hype point per Rep staked, cap +10</b> on the card meter, +10 Fans per Rep. Press pot is live only if <b>both</b> stake — winner takes both press stakes on top of the callout pot, draw refunds each. If only one stakes by the lock, that stake refunds and the hype stays. No-show costs no Rep.</p>
-     <p>⭐ Callout pot <b>${calloutPot(c)} Rep</b> · Press stakes: you <b>${mine}</b> · ${esc(oppName)} <b>${theirs}</b> · 🎤 +${pressHypeOfCallout(c)} hype${dl?' · closes at approach lock in <b>'+cd+'</b> (6:00 PM CT fight day)':''}</p>${lines}
+     <p class="muted">${c.bookedPress?'You are <b>booked</b> against each other, so this pair gets a <b>pre-fight press conference</b>: one Rep stake each to sell the hype. This is separate from the post-fight winner mic — no callout needed.':'Your callout was accepted, so this pair gets <b>one more Rep stake each</b> before the fight.'} Sell the hype: <b>+1 hype point per Rep staked, cap +10</b> on the card meter, +10 Fans per Rep. Press pot is live only if <b>both</b> stake — winner takes both press stakes${c.bookedPress?'':' on top of the callout pot'}, draw refunds each. If only one stakes by the lock, that stake refunds and the hype stays. No-show costs no Rep.</p>
+     <p>${c.bookedPress?'':`⭐ Callout pot <b>${calloutPot(c)} Rep</b> · `}Press stakes: you <b>${mine}</b> · ${esc(oppName)} <b>${theirs}</b> · 🎤 +${pressHypeOfCallout(c)} hype${dl?' · closes at approach lock in <b data-countdown-to="'+dl+'">'+cd+'</b> (6:00 PM CT fight day)':''}</p>${lines}
      ${mine?'<p class="muted">Your press stake is locked in. One stake each — now sell it.</p>'
-       :open?`<form method="post" action="/callouts/press-conference" class="form"><input type="hidden" name="id" value="${c.id}">
+       :open?`<form method="post" action="/callouts/press-conference" class="form"><input type="hidden" name="id" value="${c.bookedPress?'booked:'+c.cardKind+':'+c.fromId+'-'+c.toId:c.id}">
      <label>Stake Rep (1-${cap} by tier and Rep held)<input type="number" name="stake" min="1" max="${cap}" value="1" required></label>
      <label>Line<input name="message" maxlength="180" placeholder="Say it with your chest."></label>
      <button class="btn red"${cap>=1?'':' disabled'}>🎤 Stake Rep — sell the hype</button>${cap<1?'<p class="muted">You need at least 1 Rep to stake.</p>':''}</form>`
@@ -16885,8 +17020,8 @@ const server=http.createServer(async(req,res)=>{
    <p>⭐ <b>${calloutEscrowFrom(c)} Rep in escrow</b>${' — accept, stake '+calloutEscrowFrom(c)+' Rep'+(coachAnswer?' from '+esc(targetName):'')+' and the match books. Duck a fair one: -1 Rep'+(coachAnswer?' to '+esc(targetName):'')+'.'}${coachAnswer?' You are answering as coach — the Rep, the booking and any penalty are '+esc(targetName)+"'s, same as if they tapped it.":''}${c.expiresAt?' Expires '+esc(new Date(c.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'}))+' CT.':''}</p>
    ${c.message?`<p>${esc(c.message)}</p>`:''}
    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:60px;font-size:1.05em">✅ Accept${coachAnswer?' for '+esc(targetName):''} — ${'stake '+calloutEscrowFrom(c)+' Rep and book it'}</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? '+('A fair winner callout costs 1 Rep and refunds their stake.')+' Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:60px">🦆 Decline${coachAnswer?' for '+esc(targetName):''}${' (-1 Rep if fair)'}</button></form></div></div>`;}).join('');
-   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1>${answerHtml}<div class="card gold"><h2>🎤 Earn the mic</h2><p><b>Only winners from the previous card can call someone out.</b> Win, take the mic, guaranteed <b>+${WINNER_MIC_BONUS_REP} Rep</b> for posting; they accept and stake Rep, the match books; duck a fair one, −1 Rep. Accepted pair? You two get a <b>press conference</b> before the fight: one more Rep stake each to sell the hype.</p><p class="sub-tight">Rep and rankings make the matches. Best man wins. One open callout at a time.</p></div>
-   ${leagueSyncHtml()}<p class="lead">Previous-card winners hold the mic. Accepted pairs sell it at the press conference.</p>
+   return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1>${answerHtml}<div class="card gold"><h2>🎤 Earn the mic</h2><p><b>Only winners from the previous card can call someone out.</b> Win, take the mic, guaranteed <b>+${WINNER_MIC_BONUS_REP} Rep</b> for posting; they accept and stake Rep, the match books; duck a fair one, −1 Rep. Booked against somebody? Every booked human pair gets a <b>press conference</b> before the fight: one Rep stake each to sell the hype, callout or not.</p><p class="sub-tight">Rep and rankings make the matches. Best man wins. One open callout at a time.</p></div>
+   ${leagueSyncHtml()}<p class="lead">Previous-card winners hold the mic. Booked pairs sell it at the press conference.</p>
    ${me?(openMine?`<div class="card"><h3>📣 Your open callout</h3><p><b>${esc(openMine.fromName)}</b> vs <b>${esc(openMine.toName)}</b> · ⭐ ${esc(calloutPotText(openMine))} · winner callout · expires ${openMine.expiresAt?esc(new Date(openMine.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT'):'soon'}. One at a time — it resolves on accept, decline or expiry.</p></div>`:'')+pressHtml+winnerHtml
      :'<div class="card"><p>Sign in and create a fighter to earn the mic.</p></div>'}
    ${me?repTierHtml(me):''}${repTiersTableHtml()}
@@ -16903,7 +17038,7 @@ const server=http.createServer(async(req,res)=>{
    const stake=Math.floor(+b.stake||0);
    if(mode==='winner'&&stake<1)return errPage(res,user,'Stake at least 1 Rep — callouts without skin in the game are just spam.','/callouts');
    if(mode==='booked')
-    return errPage(res,user,'No booked-fight callouts. Only winners from the previous card can call someone out. Accepted callout pairs stake Rep at the press conference instead. Nothing was posted.','/callouts');
+    return errPage(res,user,'No booked-fight callouts. Only winners from the previous card can call someone out. Booked pairs stake Rep at the press conference instead. Nothing was posted.','/callouts');
    /* winner's callout */
    const win=winnerCalloutWindow(me);
    if(!win)return errPage(res,user,'Win on the card to earn the mic — only winners from the previous card can call someone out. Nothing posted.','/callouts');
@@ -16932,7 +17067,7 @@ const server=http.createServer(async(req,res)=>{
      sourceBoutId:win.id,sourceFightKey:win.fightKey||null,
      targetOverallWeek:tc.overall,targetDay:tc.day,targetLabel:tc.label,targetBellAt:new Date(tc.bellAt).toISOString(),
      expiresAt:new Date(Math.min(Date.now()+CALLOUT_EXPIRY_MS,(tc.bellAt?tc.bellAt-2*3600e3:Date.now()+CALLOUT_EXPIRY_MS))).toISOString(),
-     detail:`${CALLOUT_REASONS[reason]}. Winner's callout off the win over ${win.opponentName||'the last opponent'} — mic moment banked +${WINNER_MIC_BONUS_REP} Rep guaranteed, targeting ${tc.label} (first bell ${fmtCT(tc.bellAt)}). ${stake} Rep in escrow — ${target.name} accepts and stakes theirs to book the match, winner takes both; duck a fair one, -1 Rep. Expires in 48 hours or at the next card lock, whichever comes first; escrow refunded, mic Rep stays. Accept and the pair gets a press conference Rep stake before the fight.`});
+     detail:`${CALLOUT_REASONS[reason]}. Winner's callout off the win over ${win.opponentName||'the last opponent'} — mic moment banked +${WINNER_MIC_BONUS_REP} Rep guaranteed, targeting ${tc.label} (first bell ${fmtCT(tc.bellAt)}). ${stake} Rep in escrow — ${target.name} accepts and stakes theirs to book the match, winner takes both; duck a fair one, -1 Rep. Expires in 48 hours or at the next card lock, whichever comes first; escrow refunded, mic Rep stays. Either way, booked pairs get a press conference Rep stake before the fight.`});
    wire(`🎤 WINNER'S CALLOUT — ${me.name} took the mic (+${WINNER_MIC_BONUS_REP} Rep guaranteed) and called out ${target.name} for ${tc.label}: "${message}"`);
    discordEvent('major_fight',me,`🎤 WINNER'S CALLOUT — ${me.name} won, took the mic (+${WINNER_MIC_BONUS_REP} Rep guaranteed), and called out ${target.name} (${CALLOUT_REASONS[reason]}) for ${tc.label} with ${stake} Rep in escrow. Accept and stake Rep on Callouts to book the match — duck a fair one, -1 Rep. Expires in 48 hours, escrow refunded.`,[]);
    await saveCritical();return redirect(res,'/callouts');}
@@ -16951,7 +17086,7 @@ const server=http.createServer(async(req,res)=>{
    const from=db.fighters.find(f=>f.id===c.fromId);
    if(!from||from.retired)return errPage(res,user,'The fighter who called you out is no longer active.','/callouts');
    if(b.action==='accept'&&c.mode==='booked')
-     return errPage(res,user,'Booked-fight callouts are retired. Only previous-card winners call someone out; accepted pairs use the press conference. Nothing changed.','/callouts');
+     return errPage(res,user,'Booked-fight callouts are retired. Only previous-card winners call someone out; booked pairs use the press conference. Nothing changed.','/callouts');
    if(b.action==='accept'){
      /* Winner's callout queues for the next unbooked card. */
      const queued=queuedNextCardCallouts().find(x=>x.id!==c.id&&(x.fromId===me.id||x.toId===me.id||x.fromId===from.id||x.toId===from.id));
@@ -16992,13 +17127,20 @@ const server=http.createServer(async(req,res)=>{
 
   if(p==='/callouts/press-conference'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
    ensureRealCallouts();
-   const c=(db.callouts||[]).find(x=>x.id===+b.id&&(x.kind||'callout')==='callout'&&x.status==='accepted'&&!x.settledAt);
+   ensureAllBookedPress();
+   let c=(db.callouts||[]).find(x=>x.id===+b.id&&(x.kind||'callout')==='callout'&&x.status==='accepted'&&!x.settledAt);
+   if(!c&&String(b.id||'').startsWith('booked:')){
+    const[,kind,pair]=String(b.id).split(':');
+    const card=kind==='wednesday'?db.wednesdayCard:kind==='callout'?db.midweekCard:db.card;
+    const bt=(card?.bouts||[]).find(x=>!x.result&&x.press&&pair===x.press.fromId+'-'+x.press.toId);
+    c=bt?bt.press:null;}
    if(!c||(c.fromId!==me.id&&c.toId!==me.id))
-    return errPage(res,user,'Press conference is only for the two fighters in an accepted callout pair. Nothing was staked.','/callouts');
+    return errPage(res,user,'Press conference is only for the two fighters booked against each other. Nothing was staked.','/callouts');
    if(me.cpu)return errPage(res,user,'CPU fighters do not stake Rep. Nothing was staked.','/callouts');
    if(!pressWindowOpen(c))
-    return errPage(res,user,'Press conference window is closed — it runs from acceptance until approach lock, 6:00 PM CT fight day. Nothing was staked.','/callouts');
-   grantPressConference(c);
+    return errPage(res,user,'Press conference window is closed — it runs until approach lock, 6:00 PM CT fight day. Nothing was staked.','/callouts');
+   if(!c.bookedPress)grantPressConference(c);
+   else c.pressConference=c.pressConference||{opensAt:new Date().toISOString(),from:null,to:null};
    const side=c.fromId===me.id?'from':'to';
    if(c.pressConference[side])
     return errPage(res,user,'One press conference stake each — yours is already locked in.','/callouts');
@@ -17015,12 +17157,12 @@ const server=http.createServer(async(req,res)=>{
    addFans(me,stake*10);
    logCallout({direct:true,kind:'press',fromId:me.id,toId:opp?opp.id:null,fromName:me.name,toName:opp?opp.name:'opponent',
     message:line,status:'press conference',stake,
-    detail:`Press conference stake: ${stake} Rep escrowed, +${hype} card hype, +${stake*10} Fans. ${pressBothStaked(c)?'Both staked — winner takes both press stakes on top of the callout pot, draw refunds each.':'Pot goes live when '+(opp?opp.name:'the opponent')+' stakes; unmatched at the lock, this stake refunds and the hype stays.'}`});
+    detail:`Press conference stake: ${stake} Rep escrowed, +${hype} card hype, +${stake*10} Fans. ${pressBothStaked(c)?'Both staked — winner takes both press stakes, draw refunds each.':'Pot goes live when '+(opp?opp.name:'the opponent')+' stakes; unmatched at the lock, this stake refunds and the hype stays.'}`});
    discordEvent('major_fight',me,`🎤 PRESS CONFERENCE — ${me.name} staked ${stake} Rep ahead of ${c.fromName} vs ${c.toName} (+${hype} hype)${line?': "'+line+'"':''}. ${pressBothStaked(c)?'Both staked. Winner takes both press stakes.':(opp?opp.name:'Opponent')+' can stake one more time on Callouts before the lock.'}`,[]);
    syncAllDynamicCardOrders();
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/callouts/press'&&req.method==='POST'){
-   return errPage(res,user,'No open press trash talk. Only previous-card winners call someone out, and only an accepted callout pair stakes Rep at the press conference. Nothing was posted.','/callouts');}
+   return errPage(res,user,'No open press trash talk. Only previous-card winners call someone out. Booked pairs stake Rep at their press conference on Callouts. Nothing was posted.','/callouts');}
   if(p==='/hub'){const me=fighterOf(user);
    const cardLink=x=>`<a class="card hub-tile" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`;
    const group=(title,items)=>`<h2 class="hub-group">${title}</h2><section class="grid">${items.map(cardLink).join('')}</section>`;
@@ -17030,7 +17172,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="quick-actions"><a class="btn" href="/dashboard#training">🏋️ Train now</a><a class="btn ghost" href="/card">🥊 Card</a><a class="btn ghost" href="/callouts">🎤 Callouts</a><a class="btn ghost" href="/manual">📖 Manual</a></div>
    ${group('🥊 Fight',[
      ['🗓️ Schedule','/schedule','Wed Grind + Sat Beef · lock 6, bell 8 PM CT'],
-     ['📣 Callouts','/callouts','Previous-card winners hold the mic (+2 Rep). Accepted pairs sell hype at the press conference.'],
+     ['📣 Callouts','/callouts','Previous-card winners hold the mic (+2 Rep). Booked pairs sell hype at the press conference.'],
      ['🥊 Fight Week','/fight-week','Faceoffs, weigh-ins, walkouts'],
      ['📊 Rankings','/rankings','Top 4 = title path'],
      ['🏆 Titles','/titles','Week 4 semis · Week 5 Championship Week'],
@@ -17070,7 +17212,7 @@ const server=http.createServer(async(req,res)=>{
    ${step(3,'Watch your energy','Training spends energy. It comes back <b>+5% an hour</b>. Do not grind right before a fight. Low energy at the bell cuts your attributes. Fresh is 90 or more.')}
    ${step(4,'Fight','Cards are <b>Wednesday and Saturday</b>. Set your approach before <b>6:00 PM CT</b>. First bell is <b>8:00 PM CT</b>. Watch Live on the <a href="/card">Card</a> tab. No spoilers. Every Pro is on the <b>same standard contract: $10,000 show / $10,000 win</b>, Wednesday, Saturday and filler fights alike. Bonuses and star draw sit on top. <b>Card order shifts live until 6:00 PM CT approach lock</b> — most Rep on the line usually headlines, then ranking, record and division. At lock the order freezes.')}
    ${step(5,'Bet predictions','Pick winners on the Card tab. Stake <b>1, 2, 5, or 10 FXP</b>. Win pays <b>2x</b>. Lose and the stake goes to the League. Stack 3 to 9 picks for bigger pay. One loss kills the stack.')}
-   ${step(6,'Win and call somebody out','Win your fight, you get the mic. Post a callout for <b>+2 Rep</b>. They accept, the fight books. They duck a fair callout, they lose 1 Rep. Accepted? You two get a press conference before the fight: one more Rep stake each, +1 hype per Rep (cap +10 each). Both stake and the winner takes both press stakes too.')}
+   ${step(6,'Win and call somebody out','Win your fight, you get the mic. Post a callout for <b>+2 Rep</b>. They accept, the fight books. They duck a fair callout, they lose 1 Rep. Booked? Every booked human pair gets a press conference before the fight: one Rep stake each, +1 hype per Rep (cap +10 each). Both stake and the winner takes both press stakes.')}
    ${step(7,'Join or own a gym','Gyms hold <b>2 fighters</b>: owner plus one signed. Signed fighters give the gym <b>10%</b> of purse. Gym specialty makes that training faster. Owners upgrade the gym and see roster energy. Your gym sponsor pays <b>$2,500</b> every time a Pro from your gym fights for purse money, filler fights included, once per card. Three paid appearances is the full sponsor term.')}
    ${step(8,'Climb','Rankings are <b>Ranking Elo</b> — base Pro Elo plus finishes (+6 a finish win, -6 a finish loss, capped +/-24) plus bout time (up to +20 for fast wins). It only moves when you fight another Pro. Beat better Pros, finish them, finish fast, climb faster. <b>Regional Elo</b> is separate and stays on the Regional road. A paid filler fight counts on your Pro record, but Pro Elo holds until you fight a Pro. <b>Top 4</b> in your division enter the Week 4 tournament (semis 1v4, 2v3). Week 5 Championship Week final crowns the champion. Week 6 is Gym Wars.')}
    ${step(9,'Play Showdown','Discord drafts at <b>11:30 AM and 6:00 PM CT</b>. Vote picks, bet FXP, earn more FXP. Mason helps in Discord: <code>!mason help</code>, <code>!rankings</code>, <code>!gymwars</code>, <code>!callouts</code>.')}
@@ -17150,7 +17292,7 @@ const server=http.createServer(async(req,res)=>{
   <div class="card"><h3>🧭 What is a Lonely Pro Filler Fight?</h3><p>A signed Pro who never got their shot on a card runs one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card — just that fight. Result archives under <b>Lonely Pro Filler Fight</b> in the <a href="/archive">Archive</a>, and a win earns the winner's-callout mic. It pays purse, Rep and Fans, and because money is exchanged it <b>is a Pro bout — it counts on the Pro record</b>. Pro Elo still holds: that rating is a new path from the Christmas Card and only moves Pro vs Pro. Regional Elo stays separate on the Regional road.</p></div>
    <div class="card"><h3>📊 How do finishes and bout time affect rankings?</h3><p><b>Ranking Elo = Base Pro Elo + Finish + Bout time</b>, Pro-vs-Pro only. Finish win +6, finish loss -6, capped at +/-24. Bout time adds up to +20: the lower your average bout time and the higher your win rate, the more you earn — fast losing earns nothing. Full distance (9:00 regular, 15:00 title) is the benchmark; decisions and draws count full distance. The breakdown shows on every <a href="/rankings">rankings</a> row and fighter profile. Regional Elo is separate and unchanged.</p></div>
    <div class="card gold"><h3>🔄 Do rankings, standings and callouts update together?</h3><p>Yes — <b>one live board</b>. Elo moves the moment a fight wraps; at card completion the <a href="/rankings">rankings</a>, <a href="/standings">Gym Wars standings</a> and <a href="/callouts">callouts</a> re-sync together, and Mason reads the same board: <code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>.</p></div>
-   <div class="card"><h3>🎤 How do callouts work now?</h3><p><b>Only winners from the previous card can call someone out.</b> Win on the card, take the mic, guaranteed <b>+2 Rep</b> for posting. They accept and stake Rep, the match books; duck a fair one, −1 Rep. <b>Accepted?</b> That pair gets a press conference before the fight: one more Rep stake each, +1 hype per Rep (cap +10 each). Both stake and the winner takes both press stakes too; unmatched stake refunds. Rep on the line also moves your bout up the card: order shifts until approach lock, then freezes.</p></div>
+   <div class="card"><h3>🎤 How do callouts work now?</h3><p><b>Only winners from the previous card can call someone out.</b> Win on the card, take the mic, guaranteed <b>+2 Rep</b> for posting. They accept and stake Rep, the match books; duck a fair one, −1 Rep. <b>Booked?</b> Every booked human-vs-human pair gets a press conference before the fight, accepted callout or not: one Rep stake each, +1 hype per Rep (cap +10 each). Both stake and the winner takes both press stakes; unmatched stake refunds. Bot placeholder bouts get no press conference. Rep on the line also moves your bout up the card: order shifts until approach lock, then freezes.</p></div>
    <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
    <div class="card"><h3>🏆 How do championships work?</h3><p>Top 4 in each division enter the <b>Week 4 tournament</b> (semis #1 vs #4, #2 vs #3). The <b>Week 5 Championship Week final</b> crowns the champion. Week 6 is Gym Wars. Short division? One <b>Regional Journeyman CPU</b> fills the bracket from the Independent Gym — it can win fights but never the championship. CPU wins the final, the title stays <b>vacant</b>. Tournament pairings are exempt from the rematch rule. No protected pairings.</p></div>
    <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>official 3D</b>, same page layout as the 2D view — one page, no scroll window inside the page. The <b>official text broadcast runs under the cage</b> — that feed is the primary call, exchange by exchange, no spoilers ahead of the bell. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view, tap <b>🧊 3D official</b> to come back — same fight, same bell. Exchanges run at the <b>new official pace — 1x is twice as fast</b> as the old broadcast; 0.5x is the old pace, 0.25x is slow-mo. Full screen is one tap in the 3D controls.</p></div>
