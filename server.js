@@ -6503,7 +6503,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-rep-matchmaking-press';
+const SITE_VERSION='2026-12-27-no-even-rounds';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7508,10 +7508,12 @@ function scoreRoundForJudge(a,b,profile,dedA=0,dedB=0){
   else{winner=profile.lean;basis='Forced 10-9 — no measurable edge in any criterion (no even rounds)';}
  }
  const initial=winner===0?[10,loserScore]:[loserScore,10];
- /* Deductions are NOT a round score: documented separately, applied after
-    the initial 10-9/10-8/10-7, identically on every judge's card. */
- const score=[initial[0]-dedA,initial[1]-dedB];
- return{judge:profile.name,initial,score,basis,
+ /* No even rounds, ever (Jay Dec 27): the round score IS the decisive
+    initial 10-9/10-8/10-7. Foul deductions are documented separately and
+    taken off the CARD TOTAL in buildScorecards, identically on every
+    judge's card, so a deduction can never manufacture a 9-9 round. */
+ const score=[...initial];
+ return{judge:profile.name,initial,score,deductions:[dedA,dedB],basis,
   points:[Math.round(pa*10)/10,Math.round(pb*10)/10]};
 }
 function scoreCriteria(a,b,dedA=0,dedB=0){
@@ -7532,8 +7534,10 @@ function buildScorecards(rounds){
  return JUDGE_PROFILES.map((profile,i)=>{
   const completed=(rounds||[]).filter(r=>r.completed!==false&&r.cards&&r.cards[i]);
   const cardRounds=completed.map(r=>r.cards[i].score);
+  const deductions=completed.reduce((t,r)=>[t[0]+((r.ded||[0,0])[0]||0),t[1]+((r.ded||[0,0])[1]||0)],[0,0]);
   const total=cardRounds.reduce((t,sc)=>[t[0]+sc[0],t[1]+sc[1]],[0,0]);
-  return{judge:profile.name,rounds:cardRounds,
+  total[0]-=deductions[0];total[1]-=deductions[1];
+  return{judge:profile.name,rounds:cardRounds,deductions,
    initialRounds:completed.map(r=>r.cards[i].initial),
    total,winner:total[0]===total[1]?'draw':total[0]>total[1]?'me':'opp'};
  });
@@ -7562,15 +7566,16 @@ function validateScorecards(rounds,cards,decision){
   r.cards.forEach((c,i)=>{
    if(!isValidRoundScore(c.initial))
     errors.push(`round ${r.round} ${c.judge||('judge '+(i+1))}: invalid initial score ${(c.initial||[]).join('-')}`);
-   const ded=r.ded||[0,0];
-   if(c.score[0]!==c.initial[0]-ded[0]||c.score[1]!==c.initial[1]-ded[1])
-    errors.push(`round ${r.round} ${c.judge}: deduction not applied exactly`);
+   if(c.score[0]!==c.initial[0]||c.score[1]!==c.initial[1]||c.score[0]===c.score[1])
+    errors.push(`round ${r.round} ${c.judge}: round score must be decisive 10-9/10-8/10-7 (deductions come off the card total, never the round)`);
   });
  });
  (cards||[]).forEach(c=>{
+  const ded=c.deductions||[0,0];
   const sum=(c.rounds||[]).reduce((t,sc)=>[t[0]+sc[0],t[1]+sc[1]],[0,0]);
+  sum[0]-=ded[0];sum[1]-=ded[1];
   if(sum[0]!==c.total[0]||sum[1]!==c.total[1])
-   errors.push(`${c.judge}: total ${c.total.join('-')} != rounds sum ${sum.join('-')}`);
+   errors.push(`${c.judge}: total ${c.total.join('-')} != rounds sum minus deductions ${sum.join('-')}`);
   const w=c.total[0]===c.total[1]?'draw':c.total[0]>c.total[1]?'me':'opp';
   if(w!==c.winner)errors.push(`${c.judge}: card winner does not match total`);
  });
@@ -7595,8 +7600,8 @@ function validateScorecards(rounds,cards,decision){
    winner would flip are blocked: purse/Rep/Fans/gym-cut money must be
    settled manually, never silently rewritten. */
 const boutHas1010=b=>(b.rounds||[]).some(x=>x.completed!==false&&
- ((x.judges&&x.judges[0]===10&&x.judges[1]===10)||
-  (x.cards||[]).some(c=>c.initial&&c.initial[0]===10&&c.initial[1]===10)));
+ ((x.judges&&x.judges[0]===x.judges[1])||
+  (x.cards||[]).some(c=>(c.initial&&c.initial[0]===c.initial[1])||(c.score&&c.score[0]===c.score[1]))));
 function withSeededRandom(seed,fn){
  let st=(seed>>>0)||1;const orig=Math.random;
  Math.random=()=>{st=(st*1664525+1013904223)>>>0;return st/4294967296;};
@@ -7624,9 +7629,9 @@ function rescoreBout1010(b){
     const edge=jp[0]!==jp[1]?jp[0]-jp[1]:sig[0]!==sig[1]?sig[0]-sig[1]:ctl[0]-ctl[1];
     base=edge>=0?[10,9]:[9,10];
    }
-   x.judges=[base[0]-ded[0],base[1]-ded[1]];
+   x.judges=[...base];
    x.cards=JUDGE_PROFILES.map(pr=>({judge:pr.name,initial:base,
-    score:[base[0]-ded[0],base[1]-ded[1]],
+    score:[...base],deductions:[ded[0],ded[1]],
     basis:'Legacy revision — closest stored edge (no criteria stored)',
     points:x.judgePoints||[0,0]}));
    x.basis='Legacy revision — closest stored edge (no criteria stored)';
@@ -7736,11 +7741,11 @@ const decisionText=r=>r&&r.decision?r.decision.type:'Decision';
 const swapPair=a=>Array.isArray(a)?[a[1],a[0]]:a;
 const swapScorecards=cards=>Array.isArray(cards)?cards.map(c=>({...c,
  rounds:(c.rounds||[]).map(swapPair),initialRounds:(c.initialRounds||[]).map(swapPair),
- total:swapPair(c.total),winner:c.winner==='me'?'opp':c.winner==='opp'?'me':'draw'})):cards;
+ total:swapPair(c.total),deductions:swapPair(c.deductions||[0,0]),winner:c.winner==='me'?'opp':c.winner==='opp'?'me':'draw'})):cards;
 const swapDecision=d=>d?{...d,winner:d.winner==='me'?'opp':d.winner==='opp'?'me':'draw',
  votes:{me:d.votes?.opp||0,opp:d.votes?.me||0,draw:d.votes?.draw||0}}:d;
 const swapRoundCards=cards=>Array.isArray(cards)?cards.map(c=>({...c,
- initial:swapPair(c.initial),score:swapPair(c.score),points:swapPair(c.points)})):cards;
+ initial:swapPair(c.initial),score:swapPair(c.score),deductions:swapPair(c.deductions||[0,0]),points:swapPair(c.points)})):cards;
 const swapDeductions=ded=>Array.isArray(ded)?ded.map(d=>({...d,fighter:1-d.fighter})):ded;
 function simBout(me,opp,opts={}){
  /* Rounds parameterised for the 3DV2 title beta (Jay Dec 27):
@@ -9376,12 +9381,12 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  <div class="tablewrap"><table><tr><th>Judge</th>${r.rounds.filter(x=>x.completed!==false).map(x=>`<th>R${x.round}</th>`).join('')}<th>Total</th></tr>
  ${r.scorecards.map(c=>`<tr><td>${esc(c.judge)}</td>${(c.rounds||[]).map(sc=>`<td>${sc[0]}-${sc[1]}</td>`).join('')}<td><b>${c.total[0]}-${c.total[1]}</b></td></tr>`).join('')}
  </table></div>
- <p class="muted">${esc(meName)} vs ${esc(oppName)} · ${r.finish?'Cards show completed rounds only.':esc(decisionText(r))+' — the announced result matches these three cards.'}${(r.deductions||[]).length?` Deductions: ${r.deductions.map(d=>`${esc(d.fighter===0?meName:oppName)} -${d.points} in R${d.round} (${esc(d.reason)}), applied after the round score on every card`).join('; ')}.`:' No point deductions.'}</p>`
+ <p class="muted">${esc(meName)} vs ${esc(oppName)} · ${r.finish?'Cards show completed rounds only.':esc(decisionText(r))+' — the announced result matches these three cards.'}${(r.deductions||[]).length?` Deductions: ${r.deductions.map(d=>`${esc(d.fighter===0?meName:oppName)} -${d.points} in R${d.round} (${esc(d.reason)}), taken off the card total on every card — the round itself stays decisive, no even rounds`).join('; ')}.`:' No point deductions.'}</p>`
  :`<div class="scorebug"><span>${r.total[0]}</span>—<span>${r.total[1]}</span></div>`}
  <p class="muted">${r.finish?esc(r.finish.method)+' R'+r.finish.round+' '+clockFmt(r.finish.clock):esc(decisionText(r))}</p>
  <h2>Fight stats</h2><div class="tablewrap"><table>${sigRow}</table></div>
  ${r.rounds.map(x=>`<div class="round"><h3>Round ${x.round}: ${x.completed===false?`finish — round not scored`:`${esc(meName)} vs ${esc(oppName)}`} <span class="muted">(knockdowns ${(x.kd||[0,0])[0]}-${(x.kd||[0,0])[1]}${x.ded&&(x.ded[0]||x.ded[1])?`, deductions ${x.ded[0]}-${x.ded[1]}`:''})</span></h3>
- ${Array.isArray(x.cards)?x.cards.map(c=>`<p class="muted">🧑‍⚖️ ${esc(c.judge)}: <b>${c.score[0]}-${c.score[1]}</b>${(x.ded&&(x.ded[0]||x.ded[1]))?` (initial ${c.initial[0]}-${c.initial[1]}, deduction applied after)`:''} · ${esc(c.basis)}</p>`).join('')
+ ${Array.isArray(x.cards)?x.cards.map(c=>`<p class="muted">🧑‍⚖️ ${esc(c.judge)}: <b>${c.score[0]}-${c.score[1]}</b>${(x.ded&&(x.ded[0]||x.ded[1]))?` (deduction taken off the card total, round stays decisive)`:''} · ${esc(c.basis)}</p>`).join('')
   :(x.judges?`<p class="muted">🧑‍⚖️ Judges: <b>${x.judges[0]}-${x.judges[1]}</b> (legacy card)</p>`:'')}
  <div class="momentum round-momentum"><i style="width:${x.momentum||50}%"></i></div>
  ${x.criteria?`<p class="muted">🧑‍⚖️ ${esc(x.basis||'Plan A')} · Plan A ${x.judgePoints[0]}-${x.judgePoints[1]} · Sig strikes ${x.criteria[0].sigLand}/${x.criteria[0].sigAtt} vs ${x.criteria[1].sigLand}/${x.criteria[1].sigAtt} · Takedowns ${x.criteria[0].takedowns}-${x.criteria[1].takedowns} · Control ${fmtControl(x.criteria[0].controlSec)}-${fmtControl(x.criteria[1].controlSec)} · Sub att ${x.criteria[0].subAtt}-${x.criteria[1].subAtt} · KD ${x.kd[0]}-${x.kd[1]}</p>`:''}
@@ -16387,7 +16392,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Christmas Card, Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes vs a same-division Regional</b>: standard contract paid ($10,000/$10,000, bonuses on top), Pro record for the Pro corner and Regional line for the Regional corner, no Elo move — rankings are Pro vs Pro only, and the Regional stays Regional. No same-division Regional available means no bout — never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
-   <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
+   <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began on the <b>Christmas Card</b>: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
    <p><b>Ranking Elo formula (finishes + bout time).</b> The number that ranks you and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 9:00 on the broadcast clock for a regular fight, 15:00 for a title fight; a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
@@ -16467,7 +16472,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🔍 Who can see a fighter's weakness?</h3>
    <p><b>Only gyms.</b> Gym owners and signed gym members peek weakness on fighter profiles and the <a href="/gyms#scouting">Gym Scouting board</a>. Public profiles hide weakness, camp and gameplan tendency. Film Room upgrades deepen the peek: lowest attribute, then lowest three plus tendencies, then full group averages with a suggested gameplan.</p></div>
    <div class="card"><h3>🧑‍⚖️ How is a fight judged?</h3>
-   <p>Unified Rules, 10-Point Must, <b>three independent judges</b>. Every completed round is scored <b>10-9, 10-8 or 10-7 only</b> — no 10-10, no even rounds; each judge must name a round winner. Priority order is strict: <b>Plan A</b> effective striking/grappling (impact, damage, dominance, duration) first, <b>Plan B</b> effective aggressiveness only if Plan A is even, <b>Plan C</b> fighting-area control only if both are even. A knockdown is damage inside Plan A — it usually wins a close round 10-9, is never an automatic 10-8, and can lose to heavier sustained offense. A 10-8 needs substantial impact plus dominance and duration; a 10-7 is overwhelming and extremely rare. Referee point deductions (repeated fouls) are documented and applied after the round score on every card. Decisions are announced as <b>Unanimous, Split or Majority</b> and always match the three official scorecards in the replay.</p></div>
+   <p>Unified Rules, 10-Point Must, <b>three independent judges</b>. Every completed round is scored <b>10-9, 10-8 or 10-7 only</b> — no 10-10, no even rounds; each judge must name a round winner. Priority order is strict: <b>Plan A</b> effective striking/grappling (impact, damage, dominance, duration) first, <b>Plan B</b> effective aggressiveness only if Plan A is even, <b>Plan C</b> fighting-area control only if both are even. A knockdown is damage inside Plan A — it usually wins a close round 10-9, is never an automatic 10-8, and can lose to heavier sustained offense. A 10-8 needs substantial impact plus dominance and duration; a 10-7 is overwhelming and extremely rare. Referee point deductions (repeated fouls) are documented and taken off the card total on every card — the round itself stays decisive, no even rounds. Decisions are announced as <b>Unanimous, Split or Majority</b> and always match the three official scorecards in the replay.</p></div>
    <div class="card"><h3>⚡ How does energy work?</h3>
    <p>Energy is your camp tank: training/sparring spend it, it regenerates <b>+5% every hour</b> (gym Recovery Suite +2%/hr per level), capped at 100%. At the bell it locks a <b>fatigue tier</b> that cuts your base attributes all fight: <b>Fresh 90-100 none · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight stamina is separate and starts full; a card bout costs 15-35 energy after, depending how empty you finish. Your dashboard shows your tier, rate and next regen. <b>No instant refill</b> — taper before fight night. No injuries, no suspensions: fatigue only.</p></div>
    </section>`));
