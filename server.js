@@ -1224,7 +1224,7 @@ function wireClass(t){
  if(/CARD LABELS|order shifts|card order|tally/i.test(s))return 'silent';
  if(/NEXT UP|NEXT FIGHT IN|REGIONAL UNDERCARD —|LONELY PRO —|CATCH-UP —/i.test(s))return 'silent';
  if(/UPKEEP|ARREARS|GATE —|SPONSOR — .*paid|MERCH —|OWNER INVESTMENT|STYLE RESET|free style reset|DIVISION CHANGE|logo is IN|GYM STANDINGS —|PROMO STAKE|CALLOUT STAKES|FXP BETS —|FXP SETTLED|REP SETTLED|VIEWER FXP|REPLAY VIEWERS|TRAINING CREDITS|FREE UPGRADE —|direction change|FREE AGENCY — .*offered|INVITE —/i.test(s))return 'digest';
- if(/RESULT|COMPLETE —|WRAPPED —|RIVALRY ACCEPTED|WINNER'S CALLOUT|PRESS CONFERENCE|CHAMPION|GYM WARS (FINAL|CHAMPIONSHIP)|FINAL FOUR SET|TOURNAMENT|BRACKET|ALMOOOOST TIME|approaches locked|SUBMITTED \+ SCHEDULED|BOOKED —|SPONSOR TERM ENDED|SPONSOR — .*secures|GYM UPGRADE —|built .*Lv[3-5]|ELITE|ICONIC|retired at|promoted to pro|PRO APPLICATION|GIFTED GYM|AUCTION (CLOSED|OPEN)|INSTANT CLAIM|WEIGHT MISS|BOUT CANCELLED|HAND-SET|card built/i.test(s))return 'headline';
+ if(/RESULT|COMPLETE —|WRAPPED —|RIVALRY ACCEPTED|WINNER'S CALLOUT|PRESS CONFERENCE|CHAMPION|GYM WARS (FINAL|CHAMPIONSHIP)|FINAL FOUR SET|TOURNAMENT|BRACKET|ALMOOOOST TIME|approaches locked|SUBMITTED \+ SCHEDULED|BOOKED —|SPONSOR TERM ENDED|SPONSOR — .*secures|GYM UPGRADE —|built .*Lv[3-5]|ELITE|ICONIC|retired at|promoted to pro|PRO APPLICATION|GIFTED GYM|AUCTION (CLOSED|OPEN)|INSTANT CLAIM|WEIGHT MISS|BOUT CANCELLED|HAND-SET|card built|BOT PLACEHOLDER REMOVED/i.test(s))return 'headline';
  if(/@Fighter/.test(s)&&/(LIVE|IS IN|NEW RULES|LOCKED|OFFICIAL|ARE LIVE|IS REAL|MOVED UP|SURPRISE|STANDARD CONTRACTS|NO CATCHWEIGHT|REMATCHES)/i.test(s))return 'headline';
  if(/CALLOUT|called out|declined .*callout/i.test(s))return 'headline';
  return 'digest';}
@@ -2947,7 +2947,7 @@ function rankingComponents(f){
  const empty={base,finishAdj:0,timeAdj:0,rankingElo:base,finishWins:0,
   finishLosses:0,bouts:0,wins:0,losses:0,draws:0,winRate:0,
   avgDurationSim:null,avgDurationBroadcast:null,speedScore:0};
- if(!f||f.cpu)return empty;
+ if(!f||(f.cpu&&!f.botPlaceholder))return empty;
  const mine=(db.bouts||[]).filter(b=>b.fighterId===f.id&&b.rankingBout);
  if(!mine.length)return empty;
  let fw=0,fl=0,w=0,l=0,d=0,ratio=0,dur=0;
@@ -2986,7 +2986,7 @@ const eloSort=(a,b)=>{const ca=rankingComponents(a),cb=rankingComponents(b);
    moves against Pros. */
 const hasRankingBout=f=>(f.proRankingBouts!=null?f.proRankingBouts>0
  :(db.bouts||[]).some(b=>b.fighterId===f.id&&b.rankingBout));
-const proRankSort=(a,b)=>((hasRankingBout(b)?1:0)-(hasRankingBout(a)?1:0))||eloSort(a,b);
+const proRankSort=(a,b)=>((a.botPlaceholder?1:0)-(b.botPlaceholder?1:0))||((hasRankingBout(b)?1:0)-(hasRankingBout(a)?1:0))||eloSort(a,b);
 
 /* ---------- Dynamic card order (Jay, Dec 27) ----------
    Every forming/scheduled card keeps shifting until approach lock
@@ -3093,6 +3093,7 @@ function boutOrderDescriptor(bt){
   return (bt.division||'Division')+' Tournament Semifinal';
  if(bt.level==='regional'||bt.walkonUndercard)return 'Regional Undercard';
  if(bt.catchUp)return 'Catch-Up Bout';
+ if(bt.botPlaceholderBout)return 'Lonely Pro vs Bot Placeholder';
  if(bt.lonelyPro||bt.proRegional)return 'Lonely Pro vs Regional';
  if(/gym wars/i.test((bt.focus||'')+' '+(bt.slot||'')))return 'Gym Wars';
  return '';}
@@ -4985,7 +4986,7 @@ function revisedSaturdayRows(){
   rows.push(['f:'+A.id,'f:'+B.id]);}
  return rows;}
 function manualCardEditorHtml(day,card){
- const active=db.fighters.filter(f=>!f.retired&&!f.auctionPool&&!f.cpu)
+ const active=db.fighters.filter(f=>!f.retired&&!f.auctionPool&&(!f.cpu||f.botPlaceholder))
   .sort((a,b)=>a.name.localeCompare(b.name));
  const opts=sel=>`<option value="">— empty —</option>`
   +WALKONS.map((w,i)=>`<option value="w:${i}"${sel==='w:'+i?' selected':''}>${esc(w.name)} (Regional walk-on · ${esc(WALKON_DIVISIONS[i])})</option>`).join('')
@@ -6827,7 +6828,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-wednesday-fill-booked';
+const SITE_VERSION='2026-12-27-bot-placeholder-pro';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -15193,7 +15194,7 @@ function actionReplayBetaPage(user,t,opts={}){
 const SPAR_SESSIONS_PER_DAY=3,SPAR_ENERGY_COST=8,SPAR_GAIN=0.30,SPAR_PARTNER_GAIN=0.15;
 function gymMembersOf(gym){
  if(!gym||gym.local)return[];
- return db.fighters.filter(f=>!f.retired&&
+ return db.fighters.filter(f=>!f.retired&&!f.cpu&&
   (gym.ownerFighterId===f.id||(f.gymId===gym.id&&hasActiveContract(f))));}
 function gymSparAccess(f){
  if(!f||f.retired)return null;
@@ -15208,6 +15209,7 @@ function sparGainText(g){
  if(!g||!g.attribute)return'no gain (at cap)';
  return esc(g.attribute)+' '+(g.gain?'+'+g.gain+' → '+g.value:'progress banked '+Math.round((g.progress||0)*100)+'% toward +1')+'/'+g.cap+(g.mult>1?' (🎄 2.5x)':'');}
 function bankSparGain(f,attribute,raw){
+ if(f&&(f.cpu||f.noTraining))return{attribute,gain:0,progress:0,value:f.attrs?.[attribute]??30,cap:attrCapOf(f),botNoTraining:true};
  const cap=attrCapOf(f),before=f.attrs[attribute]??30,oldOvr=ovrOf(effectiveAttrs(f),f.style);
  if(before>=cap)return{attribute,gain:0,progress:0,value:before,cap,atCap:true};
  const rate=phaseGainRate(f,attrGroupOf(attribute));
@@ -15241,6 +15243,8 @@ function sparClone(f){
  const c=JSON.parse(JSON.stringify(f));delete c.userId;
  refreshEnergy(f);c.energy=f.energy??100;return c;}
 function runGymSpar(me,partner,attribute){
+ if(me&&(me.cpu||me.noTraining))return{error:'Bot fighters do not train or spar. Their build stays exactly as it came in.'};
+ if(partner&&(partner.cpu||partner.noTraining))return{error:'Bot fighters do not spar. Their build stays exactly as it came in.'};
  const access=gymSparAccess(me);
  if(!access)return{error:'Gym sparring is for signed Pros and gym Owners. Sign with a gym or own one first — daily practice stays solo until then.'};
  if(!access.partners.some(x=>x.id===partner?.id))
@@ -15870,6 +15874,212 @@ function maybeBookTeeBobbyWednesday(){
  wire(`🥊 FIGHT BOOKED — Tee Bonez vs Bobby Bangers, Wednesday Grind Dec 30. #3 vs #4 Heavyweight. /card`);
  audit('system','Tee Bonez vs Bobby Bangers booked on Wednesday Grind ('+(seeded.slot||'dynamic slot')+', score '+(seeded.orderScore??'n/a')+', standard contract, no Rep stake)');
  saveDB();return true;}
+/* ---------- Bot placeholder Pros (Jay, Dec 27, 2026) ----------
+   "If a bot fighter has to move up to fill a lonely pro slot for
+   a card, they will become a pro fighter. Just get removed upon
+   an actual synced member joining into that division over time."
+   "Whatever build they have coming into the fight stays. Dont
+   change builds."
+   Model, plainly:
+   - A Lonely Pro (human Pro unbooked on a forming Wed/Sat card)
+     gets a same-division bot fighter moved up to Pro to fill
+     the slot. The bot IS a Pro for that role: Independent Gym,
+     standard contract $10k/$10k paid Pro bout, Pro record,
+     Pro-vs-Pro Elo moves normally both ways, bets/approach/
+     dynamic order normal, no Rep stake and no press panel.
+   - The bot build is whatever it had coming in, frozen
+     permanently: attributes, style, look, height/weight/reach
+     snapshotted at move-up and restored if anything ever tries
+     to change them. No respec, no balancing edits, no training
+     gains, no camp, no sparring, no weight change. Uneven is
+     intentional; bots differ because their builds differ.
+   - Bots cannot call out, answer a mic, stake Rep or hold a
+     press conference (winner-mic eligibility already excludes
+     CPU fighters).
+   - Bots rank below every human Pro regardless of Elo, are
+     excluded from Week 4 tournament seeds and can never hold
+     a championship, so a placeholder never blocks a human
+     title path. The Regional Journeyman tournament CPU stays
+     a separate thing with its own vacant-title rule.
+   - Lifecycle: the bot stays Pro in the division while needed.
+     When an actual synced member joins that division as a
+     human Pro who was not already there when the bot moved up,
+     the bot is removed: retired/archived, record and replays
+     preserved, off rankings and future cards, one headline.
+     A Regional newcomer does not remove the bot until they
+     graduate to Pro, because the slot being filled is a Pro
+     slot. If the bot already has a booked bout when the human
+     joins, that bout stands and removal lands after the card.
+   - Existing Regional walk-on gatekeepers are the bot pool:
+     they move up as-is. The tournament Journeyman CPU gets
+     the same no-training/frozen-build designation. */
+const isBotPlaceholder=f=>!!f?.botPlaceholder;
+function botFrozenBuildOf(f){
+ return{attrs:JSON.parse(JSON.stringify(f.attrs||{})),style:f.style,
+  look:f.look?JSON.parse(JSON.stringify(f.look)):null,build:f.build,
+  height:f.height,weight:f.weight,baseWeight:f.baseWeight??f.weight,
+  reach:f.reach,division:f.division};}
+function enforceBotFrozenBuild(f){
+ if(!f||!(f.botPlaceholder||f.journeyman))return false;
+ f.noTraining=true;f.campFocus=null;f.credits=0;
+ if(!f.frozenBuild)f.frozenBuild=botFrozenBuildOf(f);
+ const z=f.frozenBuild;let changed=false;
+ const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ if(!eq(f.attrs,z.attrs)){f.attrs=JSON.parse(JSON.stringify(z.attrs));changed=true;}
+ for(const k of['style','build','height','weight','baseWeight','reach','division'])
+  if(f[k]!==z[k]){f[k]=z[k];changed=true;}
+ if(!eq(f.look||null,z.look||null)){f.look=z.look?JSON.parse(JSON.stringify(z.look)):null;changed=true;}
+ if(changed)recalcOvr(f);
+ return changed;}
+function humanProsInDivision(division){
+ return db.fighters.filter(f=>!f.retired&&!f.cpu&&f.pro&&f.division===division);}
+function ensureBotPlaceholderFor(pro,bookedIds){
+ if(!pro||pro.cpu)return null;
+ const gym=ensureIndependentGym();
+ /* Reuse an active placeholder in the division first. */
+ let bot=db.fighters.find(f=>f.botPlaceholder&&!f.retired
+  &&f.division===pro.division&&!(bookedIds&&bookedIds.has(f.id)));
+ if(bot){enforceBotFrozenBuild(bot);return bot;}
+ /* Move up a Regional walk-on gatekeeper from the same
+    division, build exactly as it is. Prefer one this Pro has
+    not already fought and one not already moved up. */
+ const taken=new Set(db.fighters.filter(f=>f.botPlaceholder&&!f.retired)
+  .map(f=>f.walkonName||f.name));
+ const cands=WALKONS.map((w,i)=>({w,i}))
+  .filter(x=>WALKON_DIVISIONS[x.i]===pro.division&&!taken.has(x.w.name));
+ if(!cands.length)return null;
+ const foughtName=n=>(db.bouts||[]).some(b=>b.fighterId===pro.id&&b.opponentName===n);
+ cands.sort((x,y)=>
+  ((foughtName(x.w.name)?1:0)-(foughtName(y.w.name)?1:0))
+  ||Math.abs((x.w.ovr||30)-(pro.ovr||30))-Math.abs((y.w.ovr||30)-(pro.ovr||30)));
+ const{w,i}=cands[0];
+ const rec=(db.walkonRecords&&db.walkonRecords[w.name])||{};
+ const now=new Date().toISOString();
+ bot={id:nid(),userId:null,name:w.name,walkonName:w.name,walkonIndex:i,
+  division:pro.division,style:w.style,build:w.build,
+  height:w.height,weight:w.weight,baseWeight:w.weight,reach:w.reach,
+  attrs:JSON.parse(JSON.stringify(w.attrs)),
+  ovr:w.ovr,ovrRaw:ovrProgress(w.attrs,w.style).raw,
+  wins:rec.wins||0,losses:rec.losses||0,draws:rec.draws||0,
+  amateurWins:rec.wins||0,amateurLosses:rec.losses||0,amateurDraws:rec.draws||0,
+  proWins:0,proLosses:0,proDraws:0,
+  elo:1000,proElo:1000,regionalElo:rec.regionalElo||1000,
+  proRankingBouts:0,regionalRankingBouts:0,streak:0,winStreak:0,
+  fxp:0,purse:0,careerEarnings:0,gymId:gym.id,founding:false,
+  generation:1,retired:false,pro:true,proSince:now,
+  proSource:'Bot placeholder — moved up to fill a Lonely Pro slot',
+  freeAgent:false,reputation:0,legacyRep:0,fans:0,peakFans:0,
+  lastActiveAt:now,energy:100,energyUpdatedAt:Date.now(),
+  credits:0,lastCreditAt:Date.now(),campFocus:null,
+  approach:{pace:'Balanced',range:'Mixed',grappling:'Opportunistic'},
+  look:null,trainDay:null,trainCount:0,lastPracticeDay:null,
+  createdAt:now,cpu:true,botPlaceholder:true,noTraining:true,
+  championshipEligible:false,
+  humanProIdsAtCreation:humanProsInDivision(pro.division).map(f=>f.id),
+  contract:{gymId:gym.id,fights:PRO_CONTRACT_FIGHTS,fightsLeft:99,
+   fightsCompleted:0,cut:0,status:'active',source:'bot-placeholder',
+   at:now,signingBonus:0}};
+ bot.frozenBuild=botFrozenBuildOf(bot);
+ db.fighters.push(bot);
+ gym.roster=[...new Set([...(gym.roster||[]),bot.id])];
+ audit('system','Bot placeholder '+bot.name+' moved up to Pro ('+bot.division
+  +', Independent Gym, build frozen as-is, no training) to fill a Lonely Pro slot');
+ return bot;}
+function botBookedFutureBout(bot){
+ return[db.card,db.wednesdayCard,db.midweekCard].some(c=>c
+  &&(c.bouts||[]).some(bt=>!bt.result&&(bt.aId===bot.id||bt.bId===bot.id)));}
+function removeBotPlaceholder(bot,reason){
+ if(!bot||bot.retired)return false;
+ const gym=ensureIndependentGym();
+ gym.roster=(gym.roster||[]).filter(id=>id!==bot.id);
+ bot.retired=true;bot.retiredAt=new Date().toISOString();
+ bot.botRemovedAt=bot.retiredAt;bot.botRemovalReason=reason||null;
+ if(bot.contract)bot.contract={...bot.contract,status:'completed',
+  fightsLeft:0,completedAt:bot.retiredAt,
+  endReason:'synced member joined the division — placeholder removed'};
+ wire(`🤖 BOT PLACEHOLDER REMOVED — ${bot.name} steps aside in ${bot.division}. A synced member joined the division. Record preserved. /rankings`);
+ audit('system','Bot placeholder '+bot.name+' removed from '+bot.division
+  +' ('+(reason||'synced member joined')+'); record preserved');
+ return true;}
+function maybeBotPlaceholderLifecycle(){
+ let changed=false;
+ for(const f of db.fighters||[]){
+  if(f.botPlaceholder||f.journeyman){
+   if(enforceBotFrozenBuild(f))changed=true;
+   const gym=ensureIndependentGym();
+   if(!f.retired&&f.gymId!==gym.id&&!f.journeymanReleasedAt){
+    f.gymId=gym.id;changed=true;}
+   if(!f.retired&&!f.journeymanReleasedAt
+    &&!(gym.roster||[]).includes(f.id)){
+    gym.roster=[...new Set([...(gym.roster||[]),f.id])];changed=true;}}}
+ for(const bot of(db.fighters||[]).filter(f=>f.botPlaceholder&&!f.retired)){
+  const baseline=new Set(bot.humanProIdsAtCreation||[]);
+  const newcomer=humanProsInDivision(bot.division)
+   .find(f=>!baseline.has(f.id));
+  if(!newcomer)continue;
+  if(botBookedFutureBout(bot)){
+   if(!bot.botRemovalPending){bot.botRemovalPending=true;
+    bot.botRemovalReason='synced member '+newcomer.name+' joined '+bot.division;
+    changed=true;
+    audit('system','Bot placeholder '+bot.name+' removal pending: '
+     +newcomer.name+' joined '+bot.division
+     +'; already-booked bout stands, removal after the card');}
+   continue;}
+  if(removeBotPlaceholder(bot,'synced member '+newcomer.name
+   +' joined '+bot.division))changed=true;}
+ if(changed)saveDB();
+ return changed;}
+/* Spider Webb Wednesday (Jay, Dec 27): the lonely heavyweight
+   gets a bot placeholder moved up to Pro. One-time, idempotent,
+   one headline. Existing seven seeded bouts untouched; dynamic
+   order places it. */
+function maybeBookSpiderBotWednesday(){
+ db.settings=db.settings||{};
+ if(db.settings.spiderBotWednesdayBookedAt)return false;
+ const A=db.fighters.find(x=>x.name==='Spider Webb'&&!x.retired&&!x.cpu);
+ if(!A||!A.pro)return false;
+ const card=db.wednesdayCard;
+ if(!card||card.status==='complete'||card.orderFrozenAt||card.status==='locked')return false;
+ const lock=cardLockAt(card,'wednesday');
+ if(lock&&Date.now()>=lock){
+  db.settings.spiderBotWednesdayBookedAt=new Date().toISOString();
+  audit('system','Spider Webb bot placeholder booking skipped: approach lock already passed');
+  saveDB();return false;}
+ const existing=(card.bouts||[]).find(bt=>!bt.result
+  &&(bt.aId===A.id||bt.bId===A.id));
+ if(existing){
+  db.settings.spiderBotWednesdayBookedAt=new Date().toISOString();
+  db.settings.spiderBotWednesday={aId:A.id,bId:existing.aId===A.id?existing.bId:existing.aId,
+   slot:existing.slot||null,recovered:true,
+   at:db.settings.spiderBotWednesdayBookedAt};
+  saveDB();return true;}
+ const booked=new Set((card.bouts||[]).filter(bt=>!bt.result)
+  .flatMap(bt=>[bt.aId,bt.bId]).filter(Boolean));
+ const bot=ensureBotPlaceholderFor(A,booked);
+ if(!bot)return false;
+ const bt={aId:A.id,bId:bot.id,aName:A.name,bName:bot.name,result:null,
+  callout:false,level:'pro',focus:'lonely-pro-bot',division:A.division,
+  lonelyPro:true,botPlaceholderBout:true,initialSchedule:true,
+  commissionerBooked:true,seededFill:true,repOnLine:0,manual:false,
+  bookedByDirective:'Jay Dec 27, 2026',
+  repScore:(A.reputation||0)+(bot.reputation||0),
+  starScore:starPower(A)+starPower(bot),
+  mainEligible:repTier(A).mainEvent?1:0,
+  eloScore:(A.elo||1000)+(bot.elo||1000)};
+ annotateBoutDivision(bt,A,bot);
+ card.bouts.push(bt);
+ syncDynamicCardOrder(card,'wednesday');
+ const seeded=card.bouts.find(x=>x.botPlaceholderBout&&x.aId===A.id)||bt;
+ const now=new Date().toISOString();
+ db.settings.spiderBotWednesdayBookedAt=now;
+ db.settings.spiderBotWednesday={aId:A.id,bId:bot.id,botName:bot.name,
+  slot:seeded.slot||null,orderScore:seeded.orderScore??null,at:now};
+ wire(`🥊 FIGHT BOOKED — Spider Webb vs ${bot.name}, Wednesday Grind Dec 30. Bot placeholder moved up to Pro at the Independent Gym to fill the lonely heavyweight slot. /card`);
+ audit('system','Spider Webb vs bot placeholder '+bot.name
+  +' booked on Wednesday Grind ('+(seeded.slot||'dynamic slot')
+  +', score '+(seeded.orderScore??'n/a')
+  +', standard contract, Pro-vs-Pro Elo, no Rep stake)');
+ saveDB();return true;}
 const isCpuFighter=f=>!!f?.cpu;
 function championshipOf(division){
  return (db.championships||[]).filter(c=>c.division===division&&c.status==='crowned')
@@ -15930,11 +16140,12 @@ function createJourneymanCpu(division,season,tournamentId){
   approach:{pace:'Balanced',range:'Mixed',grappling:'Opportunistic'},
   look:null,trainDay:null,trainCount:0,lastPracticeDay:null,
   createdAt:new Date().toISOString(),
-  cpu:true,journeyman:true,championshipEligible:false,
+  cpu:true,journeyman:true,noTraining:true,championshipEligible:false,
   tournamentId:tournamentId||null,tournamentSeason:season,
   contract:{gymId:gym.id,fights:2,fightsLeft:99,fightsCompleted:0,
    cut:0,status:'tournament',source:'regional-journeyman-cpu',
    at:new Date().toISOString(),signingBonus:0}};
+ f.frozenBuild=botFrozenBuildOf(f);
  db.fighters.push(f);
  gym.roster=[...new Set([...(gym.roster||[]),f.id])];
  audit('system','Regional Journeyman CPU signed to Independent Gym for '+division+' tournament, Season '+season);
@@ -16883,7 +17094,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Phase caps pace the 4 seasons — nobody maxes early.</b> Attribute cap = your style max minus the phase offset: <b>The Climb (Season 1) −24, The Peak (Season 2) −12, The Craft (Season 3) −5, The Farewell (Season 4) full cap</b> (a 94-cap style trains to 70, then 82, then 89, then 94). <b>Gain rates bend with age:</b> Climb 75%, Peak 100% (prime — best gains), Craft 80% technique / 45% Conditioning, Farewell 55% / 30%. Fractional gains bank as progress toward the next point, so a slow phase still moves every session. Attributes already above a phase cap are grandfathered, never rolled back — they just wait for the next season's cap. Founding careers clock from Season 1 Week 1 (Sat Dec 26, 2026); later signings start their own Climb.</p>
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> in the training dropdown and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
-   ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Christmas Card, Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a division's Pro pool is odd, or a Pro is the only Pro in their gender/division, the <b>lowest-ranked Pro left without a Pro opponent still competes vs a same-division Regional</b>: standard contract paid ($10,000/$10,000, bonuses on top), Pro record for the Pro corner and Regional line for the Regional corner, no Elo move — rankings are Pro vs Pro only, and the Regional stays Regional. No same-division Regional available means no bout — never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
+   ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Christmas Card, Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
@@ -16935,7 +17146,8 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>📰 League Wire headlines + Sunday digest</h3><p>League Wire is headlines only: fight results, accepted callouts, press conference stakes, big gym upgrades, sponsors, champions, card lock and bell. One line plus a link. Card order shifts, tally changes and training minutiae never announce. Every <b>Sunday at 9:00 AM CT</b> one digest covers the past week: results, callouts, upgrades, sponsor moves, patches, bugs reported and resolved, and the week ahead.</p></div>
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. No exchange count shows during live cards, so a short fight or a shocking ending never spoils itself. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
    <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> stack winners across 3–9 fights on one card, stake once (minimum 2, maximum 10 FXP), every pick must hit — base 3/3 pays 3x total, 4/4 pays 3.5x, 5/5 pays 4x, 6/6 pays 4.5x, 7/7 pays 5x, 8/8 pays 6x, 9/9 pays 7x, then public odds adjust it: favorites pay less, underdogs pay more, locked off the favorite/underdog % when you submit (1.5x floor, 10x cap). Any 1 loss defeats the stack and loses the stake to the League; draw/cancel refunds it. When the card wraps, every stack and single settles in one distribution: winners paid, viewer bonuses paid to the fighters, losing stakes deducted to the League. Deselect stacked picks before placing, or clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands.</p></div>
-   <div class="card"><h3>🧭 What is a Lonely Pro Filler Fight?</h3><p>A signed Pro who never got their shot on a card runs one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card — just that fight. Result archives under <b>Lonely Pro Filler Fight</b> in the <a href="/archive">Archive</a>, and a win earns the winner's-callout mic. It pays purse, Rep and Fans, and because money is exchanged it <b>is a Pro bout — it counts on the Pro record</b>. Pro Elo still holds: that rating is a new path from the Christmas Card and only moves Pro vs Pro. Regional Elo stays separate on the Regional road.</p></div>
+   <div class="card"><h3>🤖 What is a bot placeholder Pro?</h3><p>When a Pro is left without a Pro opponent on a card, a bot fighter moves up to Pro to fill the lonely slot: Independent Gym, standard contract, Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in, no training and no changes between bouts. Bots rank below every human Pro, cannot call out, enter the tournament or hold a title, and step aside when a synced member joins that division as a human Pro.</p></div>
+  <div class="card"><h3>🧭 What is a Lonely Pro Filler Fight?</h3><p>A signed Pro who never got their shot on a card runs one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card — just that fight. Result archives under <b>Lonely Pro Filler Fight</b> in the <a href="/archive">Archive</a>, and a win earns the winner's-callout mic. It pays purse, Rep and Fans, and because money is exchanged it <b>is a Pro bout — it counts on the Pro record</b>. Pro Elo still holds: that rating is a new path from the Christmas Card and only moves Pro vs Pro. Regional Elo stays separate on the Regional road.</p></div>
    <div class="card"><h3>📊 How do finishes and bout time affect rankings?</h3><p><b>Ranking Elo = Base Pro Elo + Finish + Bout time</b>, Pro-vs-Pro only. Finish win +6, finish loss -6, capped at +/-24. Bout time adds up to +20: the lower your average bout time and the higher your win rate, the more you earn — fast losing earns nothing. Full distance (9:00 regular, 15:00 title) is the benchmark; decisions and draws count full distance. The breakdown shows on every <a href="/rankings">rankings</a> row and fighter profile. Regional Elo is separate and unchanged.</p></div>
    <div class="card gold"><h3>🔄 Do rankings, standings and callouts update together?</h3><p>Yes — <b>one live board</b>. Elo moves the moment a fight wraps; at card completion the <a href="/rankings">rankings</a>, <a href="/standings">Gym Wars standings</a> and <a href="/callouts">callouts</a> re-sync together, and Mason reads the same board: <code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>.</p></div>
    <div class="card"><h3>🎤 How do callouts work now?</h3><p><b>Only winners from the previous card can call someone out.</b> Win on the card, take the mic, guaranteed <b>+2 Rep</b> for posting. They accept and stake Rep, the match books; duck a fair one, −1 Rep. <b>Accepted?</b> That pair gets a press conference before the fight: one more Rep stake each, +1 hype per Rep (cap +10 each). Both stake and the winner takes both press stakes too; unmatched stake refunds. Rep on the line also moves your bout up the card: order shifts until approach lock, then freezes.</p></div>
@@ -17006,10 +17218,10 @@ const server=http.createServer(async(req,res)=>{
    const tab=(key,label)=>`<a class="btn${level===key?'':' ghost'}" href="/rankings?level=${key}${divFilter?'&division='+encodeURIComponent(divFilter):''}">${label}</a>`;
    const divChip=d=>`<a class="btn small${divFilter===d?'':' ghost'}" href="/rankings?level=${level}${d?'&division='+encodeURIComponent(d):''}">${d?esc(d):'All divisions'}</a>`;
    const recFor=f=>level==='pro'?proRecordOf(f)+' Pro':level==='amateur'?amateurRecordOf(f)+' Am':splitRecordText(f);
-   const sections=(divFilter?[divFilter]:DIVISIONS).map(d=>{const list=db.fighters.filter(f=>!f.retired&&!f.cpu&&f.division===d&&inLevel(f)).sort(level==='pro'?proRankSort:level==='amateur'?regionalEloSort:proRankSort);
+   const sections=(divFilter?[divFilter]:DIVISIONS).map(d=>{const list=db.fighters.filter(f=>!f.retired&&(!f.cpu||f.botPlaceholder)&&f.division===d&&inLevel(f)).sort(level==='pro'?proRankSort:level==='amateur'?regionalEloSort:proRankSort);
     const proj=level==='pro'?projectedTitleMatch(d):null;
-    return `<div class="card"><h3>${d}</h3>${proj?`<p class="muted">🏆 <b>Week 4 tournament seeds today:</b> top ${TITLE_PATH_SIZE} enter the division tournament, Week 5 final crowns the champion.</p>`:''}${list.length?list.map((f,i)=>`<div class="slotrow rank-row"><span class="rank-main"><span class="rank-name">#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a></span>${level==='pro'&&championshipOf(d)?.fighterId===f.id?' <span class="chip gold">👑 Champion</span>':''}${level==='pro'&&i<TITLE_PATH_SIZE?' <span class="chip gold">🏆 Tournament seed</span>':''}${level==='pro'&&!hasRankingBout(f)?' <span class="chip">Provisional — no Pro-vs-Pro bout yet</span>':''}<span class="muted rank-meta">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b class="rank-stats">${recFor(f)} · ${level==='amateur'?'Regional Elo '+regionalEloOf(f):'Ranking Elo '+rankingEloOf(f)+' · Regional Elo '+regionalEloOf(f)}${level!=='amateur'?`<br><span class="muted" style="font-size:.78em;font-weight:400">${rankingBreakdownTxt(f)}</span>`:''}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
-   const lead=level==='pro'?'Pros only. Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment. Base moves only Pro vs Pro, winner gains what loser loses. Finish: +6 per finish win, -6 per finish loss, capped at +/-24. Bout time: up to +20 for a low average bout time, scaled by win rate, so fast losing earns nothing. Paid filler/Lonely Pro bouts count on the Pro record but feed no Elo component. Provisional Pros sit below ranked Pros. Regional Elo stays separate. Top 4 = Week 4 tournament seeds.':level==='amateur'?'Regional only. Regional Elo ranks the road to Pro — its own rating, never carried into Pro Elo.':'Everybody. Both records, both Elo paths, side by side.';
+    return `<div class="card"><h3>${d}</h3>${proj?`<p class="muted">🏆 <b>Week 4 tournament seeds today:</b> top ${TITLE_PATH_SIZE} enter the division tournament, Week 5 final crowns the champion.</p>`:''}${list.length?list.map((f,i)=>`<div class="slotrow rank-row"><span class="rank-main"><span class="rank-name">#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a></span>${level==='pro'&&championshipOf(d)?.fighterId===f.id?' <span class="chip gold">👑 Champion</span>':''}${level==='pro'&&!f.cpu&&i<TITLE_PATH_SIZE?' <span class="chip gold">🏆 Tournament seed</span>':''}${f.botPlaceholder?' <span class="chip">🤖 Bot placeholder Pro — Independent Gym, no training, removed when a synced member joins the division</span>':''}${level==='pro'&&!hasRankingBout(f)?' <span class="chip">Provisional — no Pro-vs-Pro bout yet</span>':''}<span class="muted rank-meta">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b class="rank-stats">${recFor(f)} · ${level==='amateur'?'Regional Elo '+regionalEloOf(f):'Ranking Elo '+rankingEloOf(f)+' · Regional Elo '+regionalEloOf(f)}${level!=='amateur'?`<br><span class="muted" style="font-size:.78em;font-weight:400">${rankingBreakdownTxt(f)}</span>`:''}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
+   const lead=level==='pro'?'Pros only. Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment. Base moves only Pro vs Pro, winner gains what loser loses. Finish: +6 per finish win, -6 per finish loss, capped at +/-24. Bout time: up to +20 for a low average bout time, scaled by win rate, so fast losing earns nothing. Paid filler bouts vs a Regional count on the Pro record but feed no Elo component. A Lonely Pro instead faces a bot placeholder moved up to Pro, and that Pro-vs-Pro Elo moves normally; bots rank below every human Pro and cannot enter the tournament or hold a title. Provisional Pros sit below ranked Pros. Regional Elo stays separate. Top 4 = Week 4 tournament seeds.':level==='amateur'?'Regional only. Regional Elo ranks the road to Pro — its own rating, never carried into Pro Elo.':'Everybody. Both records, both Elo paths, side by side.';
    return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1>
    ${leagueSyncHtml()}
    <p class="lead">Live board — Pro Elo and Regional Elo move the moment a fight wraps, and the full table re-syncs with standings and callouts at card completion. Quick check in Discord: <code>!rankings</code> (add a division, like <code>!rankings lightweight</code>).</p>
@@ -17698,7 +17910,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    f.lastFxpPurchase={item,label:it.name,cost:it.cost,detail,at:new Date().toISOString()};
    f.fxpLedger=[{item,label:it.name,cost:it.cost,detail,at:new Date().toISOString()},...(f.fxpLedger||[])].slice(0,20);
    audit(user.email,'fxp shop '+item+' -'+it.cost+' '+f.name);await saveCritical();return redirect(res,'/dashboard#fxp-shop');}
-  if(p==='/practice'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+  if(p==='/practice'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');if(f.cpu||f.noTraining)return errPage(res,user,'Bot fighters do not train. Their build stays exactly as it came in.','/dashboard');
    /* Signed Pro / Owner with a gym partner: daily practice IS gym
       sparring now — solo practice only fills in for an empty room. */
    if(gymSparAccess(f)?.partners.length)return redirect(res,'/dashboard#gym-sparring');
@@ -17722,7 +17934,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     t.summary||'Gym sparring session',r,t.aSnapshot||{name:t.aName},t.bSnapshot||{name:t.bName},
     {spar:true,sparNote:'Worked '+(t.attribute||'')+': '+t.aName+' '+sparGainText(t.gains?.a)+(t.gains?.b?' · '+t.bName+' '+sparGainText(t.gains.b):'')+' · '+t.energyCost+' energy · session '+(t.sessionNumber||1)+' of '+SPAR_SESSIONS_PER_DAY+(t.practiceCredit?' · daily practice banked (streak + 2 FXP)':'')+'. Gym eyes only.'}));
   }
-  if(p==='/train'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+  if(p==='/train'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');if(f.cpu||f.noTraining)return errPage(res,user,'Bot fighters do not train. Their build stays exactly as it came in.','/dashboard');
    const b=await body(req),today=chicagoDay();
    if(f.trainDay!==today){f.trainDay=today;f.trainCount=0;}
    /* Training Credit = EXTRA session (Jay, Dec 25 night): first 3
@@ -17795,7 +18007,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(db.card?.scheduledAt&&(db.card.bouts||[]).some(bt=>!bt.result&&(bt.aId===f.id||bt.bId===f.id))&&Date.now()>=Date.parse(db.card.scheduledAt)-2*3600e3)
     return errPage(res,user,'Approaches locked 2 hours before first bell ('+fmtCT(Date.parse(db.card.scheduledAt)-2*3600e3)+'). Your saved approach rides into the fight.','/dashboard');
    const b=await body(req);f.approach={pace:b.pace,range:b.range,grappling:b.grappling};f.promoStake=[0,1,2,3,5].includes(parseInt(b.promoStake,10))?parseInt(b.promoStake,10):2;f.promoCallout='';f.approachSetAt=new Date().toISOString();saveDB();return redirect(res,'/dashboard');}
-  if(p==='/camp'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');const b=await body(req);
+  if(p==='/camp'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');if(f.cpu||f.noTraining)return errPage(res,user,'Bot fighters have no camp focus. Their build stays exactly as it came in.','/dashboard');const b=await body(req);
    if(CAMP_FOCI.includes(b.campFocus)){f.campFocus=b.campFocus;f.campWeek=db.settings.week;
      if(b.campFocus==='Media'){addFans(f,25,{activity:true});addRep(f,1);}}
    await saveCritical();return redirect(res,'/dashboard');}
@@ -18440,18 +18652,22 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
          vs Amateur record. No same-division Regional = no bout,
          never a cross-division catchweight. */
       const unmatchedLonely=[];
-      const lonelyLeftovers=[...proCand.leftovers]
-       .filter(f=>!booked.has(f.id))
+      /* Lonely Pros (Jay, Dec 27): a bot fighter moves up to Pro
+         to fill the slot. The bot becomes a Pro placeholder at
+         the Independent Gym on the standard contract, build
+         frozen exactly as it came in, no training ever, and is
+         removed when a synced member joins the division as a
+         human Pro. Every unbooked human Pro gets paired. */
+      const lonelyLeftovers=proPool
+       .filter(f=>!booked.has(f.id)&&!f.cpu)
        .sort((a,b)=>((focusRank.get(a.id)??2)-(focusRank.get(b.id)??2))
         ||((a.elo||1000)-(b.elo||1000)));
       for(const pro of lonelyLeftovers){
-       if(proPairs.length>=7)break;
        if(booked.has(pro.id))continue;
-       const reg=active.filter(f=>!f.pro&&!booked.has(f.id)&&f.division===pro.division)
-        .sort((a,b)=>Math.abs((a.elo||1000)-(pro.elo||1000))-Math.abs((b.elo||1000)-(pro.elo||1000)))[0];
-       if(!reg){unmatchedLonely.push(pro);continue;}
-       proPairs.push(boutFromPair(pro,reg,'pro','lonely-pro',
-        {lonelyPro:true,proRegional:true}));}
+       const bot=ensureBotPlaceholderFor(pro,booked);
+       if(!bot){unmatchedLonely.push(pro);continue;}
+       proPairs.push(boutFromPair(pro,bot,'pro','lonely-pro-bot',
+        {lonelyPro:true,botPlaceholderBout:true,commissionerBooked:true,seededFill:true}));}
       proPairs.sort((x,y)=>(x.repOnLine-y.repOnLine)||((x.mainEligible||0)-(y.mainEligible||0))||((x.starScore||0)-(y.starScore||0))||(x.eloScore-y.eloScore));
       const proSlots=proPairs.map((_,i)=>{
        const fromEnd=proPairs.length-1-i;
@@ -18460,6 +18676,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
         :i===0?'Pro Opening Bout':'Pro Bout '+(i+1);});
       proPairs.forEach((pr,i)=>{
        const base=proSlots[i];
+       if(pr.botPlaceholderBout){pr.slot=base+' — Lonely Pro vs Bot Placeholder';return;}
        if(pr.lonelyPro){pr.slot=base+' — Lonely Pro vs Regional';return;}
        const fa=db.fighters.find(f=>f.id===pr.aId),fb=db.fighters.find(f=>f.id===pr.bId);
        pr.slot=placementSlotLabel(base,fa,fb);pr.statusLabel=boutStatusLabel(fa,fb);});
@@ -18620,6 +18837,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
