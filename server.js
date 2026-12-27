@@ -7347,7 +7347,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-heavybag-fair-play';
+const SITE_VERSION='2026-12-27-heavybag-3d-overhaul';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -10275,6 +10275,1150 @@ function hbBoardHtml(title,rows,key,label){return `<section class="card"><h2>${t
  ${rows.length?`<div class="tablewrap"><table><tr><th>#</th><th>Fighter</th><th>Gym</th><th>${label}</th><th>Lifetime</th></tr>
  ${rows.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.gymName)}</td><td><b>${(x[key]||0).toLocaleString()}</b></td><td>${x.lifetime.toLocaleString()}</td></tr>`).join('')}</table></div>`
  :'<p class="muted">No punches on this board yet. First hands set the pace.</p>'}</section>`;}
+/* ---------- HEAVYBAG HEAVEN 3D (Jay, Dec 27 5:21 PM CT) ----------
+   Visual overhaul: the stage renders the member's ACTUAL official
+   customized UVC 3D fighter through the same pipeline as the
+   official 3D broadcast — embedded GLB pack, procedural skinning to
+   UVC pose joints, Studio look recolor (skin/hair/kit/gloves/build/
+   height/division), hair + facial attachments, exact pixel tattoos
+   painted into the body UV layer. No 2D sprites, no placeholder or
+   substitute fighter: guests see the gym and bag only. The blocks
+   marked OFFICIAL-3D-CORE below are the broadcast renderer's own
+   shaders/math/geometry/pose/GLB code, reused verbatim. */
+function heavybag3DScript(me){
+ const corner=me?threeDCornerOf(me):null;
+ const payload=JSON.stringify({look:me?threeDLookOf(me):null,
+  hasFighter:!!me,packUrl:'/studio/fighter-pack',
+  gym:corner?corner.gym:'',gymColor:corner?corner.color:'#f5c542'})
+  .replace(/</g,'\\u003c');
+ return `<script>(function(){try{
+ var HB=${payload};
+ var DATA={looks:[HB.look||{},HB.look||{}],packUrl:HB.packUrl};
+ ${TATTOO_PAINT_JS}
+ var cv=document.getElementById('hb-3d');
+ var modeEl=document.getElementById('hb-3d-mode');
+ var stageEl=document.getElementById('hb-stage');
+ var isMobile=(window.innerWidth||999)<820||
+  /Android|iPhone|iPad/i.test(navigator.userAgent||'');
+ var reduced=window.matchMedia&&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ var software=false,renderQuality=isMobile?'low':'auto',texScale=1;
+ var gl=null;
+ var glTries=isMobile?
+  [{antialias:false,alpha:false,depth:true,stencil:false,
+    powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
+   {antialias:false,alpha:false},null]:
+  [{antialias:true,alpha:false,depth:true,stencil:false,
+    powerPreference:'high-performance',failIfMajorPerformanceCaveat:false},
+   {antialias:false,alpha:false,depth:true,stencil:false,
+    powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
+   {antialias:false,alpha:false},null];
+ for(var gi=0;gi<glTries.length&&!gl;gi++){
+  try{gl=glTries[gi]?cv.getContext('webgl',glTries[gi])
+                     :cv.getContext('experimental-webgl');}
+  catch(e){gl=null;}}
+ function showFallback(){
+  if(modeEl)modeEl.textContent=
+   '3D could not start on this device — punches still count.';
+  var fb=document.getElementById('hb-3d-fallback');
+  if(fb){fb.hidden=false;fb.style.display='flex';}}
+ function enableSoftware(){return false;}
+ /* Punch input lands here from the counting script. Animation is
+    fire-and-forget: it never blocks, delays or gates a tap. */
+ var punchArm=[-1e9,-1e9],impulses=[],particles=[];
+ var bagSwing={ax:0,az:0,vx:0,vz:0,squash:0,hitSide:1};
+ var camShake=0,lastPunchAt=0;
+ window.__hbPunch=function(side){
+  var now=performance.now(),arm=side==='L'?0:1;
+  punchArm[arm]=now;lastPunchAt=now;
+  impulses.push({at:now+95,arm:arm});};
+ if(!gl){showFallback();return;}
+ /* ===== OFFICIAL-3D-CORE: shaders + math + geometry ===== */
+ /* ---------- shaders ---------- */
+ var VS='attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;'+
+ 'uniform mat4 mvp;uniform mat4 model;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
+ 'void main(){vec4 wp=model*vec4(p,1.0);vwp=wp.xyz;gl_Position=mvp*vec4(p,1.0);vn=normalize(mat3(model)*n);vc=c;vuv=uv;vz=gl_Position.w;}';
+ /* Sharpness pass (Jay Dec 26, beta only): highp where the GPU
+    offers it, true view vector for rim definition on fighter
+    silhouettes, wider texture-detail range, later fog. */
+ var fsPrec=(gl&&gl.getShaderPrecisionFormat&&
+  gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision>0)?
+  'highp':'mediump';
+ var FS='precision '+fsPrec+' float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
+ 'uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;uniform vec3 camPos;'+
+ 'void main(){vec4 base=vc;if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(0.299,0.587,0.114));float det=clamp(lum/max(vc.a,0.05),0.38,1.60);base=vec4(vc.rgb*det,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>0.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}'+
+ 'vec3 N=normalize(vn);vec3 L=normalize(vec3(0.35,0.9,0.45));vec3 L2=normalize(vec3(-0.6,0.5,-0.4));'+
+ 'float dif=max(dot(N,L),0.0)*0.85+max(dot(N,L2),0.0)*0.3;'+
+ 'vec3 V=normalize(camPos-vwp);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),42.0)*0.10;'+
+ 'float rim=pow(1.0-max(dot(N,V),0.0),3.0)*0.13;'+
+ 'vec3 col=base.rgb*(0.34+dif)+spec+rim*vec3(0.62,0.74,1.0);'+
+ 'float fog=smoothstep(20.0,48.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.65);'+
+ 'gl_FragColor=vec4(col,base.a);}';
+ var A=null,U=null,buf=null;
+ if(!software){
+  try{
+   var shader=function(type,src){var sh=gl.createShader(type);
+    gl.shaderSource(sh,src);gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))
+     throw new Error(gl.getShaderInfoLog(sh));return sh;};
+   var prog=gl.createProgram();
+   gl.attachShader(prog,shader(gl.VERTEX_SHADER,VS));
+   gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,FS));
+   gl.linkProgram(prog);
+   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))
+    throw new Error(gl.getProgramInfoLog(prog));
+   gl.useProgram(prog);
+   A={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),
+    c:gl.getAttribLocation(prog,'c'),uv:gl.getAttribLocation(prog,'uv')};
+   U={mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),
+    tex:gl.getUniformLocation(prog,'tex'),useTex:gl.getUniformLocation(prog,'useTex'),
+    camPos:gl.getUniformLocation(prog,'camPos'),
+     tat:gl.getUniformLocation(prog,'tat'),useTat:gl.getUniformLocation(prog,'useTat')};
+   buf=gl.createBuffer();
+  }catch(e){
+   if(!enableSoftware()){showFallback();return;}}}
+ /* ---------- math ---------- */
+ function ident(){return[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];}
+ function mul(a,b){var o=new Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++){
+  o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];}return o;}
+ function persp(fov,asp,n,f){var t=1/Math.tan(fov/2);return[t/asp,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0];}
+ function lookAt(e,c,up){var z=norm(sub(e,c)),x=norm(cross(up,z)),y=cross(z,x);
+  return[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,
+   -dot(x,e),-dot(y,e),-dot(z,e),1];}
+ function sub(a,b){return[a[0]-b[0],a[1]-b[1],a[2]-b[2]];}
+ function add(a,b){return[a[0]+b[0],a[1]+b[1],a[2]+b[2]];}
+ function scl(a,s){return[a[0]*s,a[1]*s,a[2]*s];}
+ function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+ function cross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+ function len(a){return Math.sqrt(dot(a,a))||1;}
+ function norm(a){var l=len(a);return[a[0]/l,a[1]/l,a[2]/l];}
+ function lerp(a,b,t){return a+(b-a)*t;}
+ function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+ function ease(t){return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;}
+ function hex(h){h=String(h||'#888888').replace('#','');
+  if(h.length===3)h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  var n=parseInt(h,16);if(isNaN(n))n=0x888888;
+  return[((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255];}
+ function shade(c,f){return[clamp(c[0]*f,0,1),clamp(c[1]*f,0,1),clamp(c[2]*f,0,1)];}
+ /* ---------- geometry batch ---------- */
+ var verts=[],alphaVerts=[],lines=[];
+ function vtx(arr,p,n,c,a,uv){arr.push(p[0],p[1],p[2],n[0],n[1],n[2],c[0],c[1],c[2],a==null?1:a,uv?uv[0]:0,uv?uv[1]:0);}
+ /* Jay Dec 26: fighters lost in lens flare. Transparent geometry
+    (spot cones, chain-link panels) was writing depth, so fighter
+    pixels behind a cone front face failed the depth test and got
+    washed out / erased. Route alpha tris to their own batch,
+    drawn last with depthMask off. */
+ function tri(a,b,c,n,col,alpha,uvs){
+  var arr=(alpha!=null&&alpha<1&&verts===sceneVerts)?alphaVerts:verts;
+  vtx(arr,a,n,col,alpha,uvs&&uvs[0]);vtx(arr,b,n,col,alpha,uvs&&uvs[1]);vtx(arr,c,n,col,alpha,uvs&&uvs[2]);}
+ var sceneVerts=verts;
+ function quad(a,b,c,d,col,alpha,uvs){var n=norm(cross(sub(b,a),sub(c,a)));
+  tri(a,b,c,n,col,alpha,uvs&&[uvs[0],uvs[1],uvs[2]]);
+  tri(a,c,d,n,col,alpha,uvs&&[uvs[0],uvs[2],uvs[3]]);}
+ function line(a,b,col,alpha){var n=[0,1,0];vtx(lines,a,n,col,alpha);vtx(lines,b,n,col,alpha);}
+ function rotY(p,yaw){var c=Math.cos(yaw),s=Math.sin(yaw);return[p[0]*c+p[2]*s,p[1],-p[0]*s+p[2]*c];}
+ function box(cx,cy,cz,sx,sy,sz,col,yaw,alpha){
+  yaw=yaw||0;var hx=sx/2,hy=sy/2,hz=sz/2;
+  var P=[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],
+         [-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]].map(function(p){
+          var q=rotY(p,yaw);return[cx+q[0],cy+q[1],cz+q[2]];});
+  var F=[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]];
+  for(var i=0;i<6;i++){var f=F[i];quad(P[f[0]],P[f[1]],P[f[2]],P[f[3]],shade(col,i===4?1.12:i===5?0.55:0.92),alpha);}}
+ function cylBetween(a,b,r1,r2,col,seg,alpha){
+  seg=software?Math.min(seg||10,6):renderQuality==='high'?Math.max(seg||10,14):renderQuality==='low'?Math.min(seg||10,8):Math.max(seg||10,11);var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
+  var x=norm(cross(up,axis)),z=norm(cross(axis,x));
+  for(var i=0;i<seg;i++){var t0=i/seg*Math.PI*2,t1=(i+1)/seg*Math.PI*2;
+   var d0=add(scl(x,Math.cos(t0)),scl(z,Math.sin(t0)));
+   var d1=add(scl(x,Math.cos(t1)),scl(z,Math.sin(t1)));
+   var n=norm(add(d0,d1));
+   tri(add(a,scl(d0,r1)),add(b,scl(d0,r2)),add(b,scl(d1,r2)),n,col,alpha);
+   tri(add(a,scl(d0,r1)),add(b,scl(d1,r2)),add(a,scl(d1,r1)),n,col,alpha);}
+  /* caps */
+  var na=norm(scl(axis,-1)),nb=norm(axis);
+  for(var j=0;j<seg;j++){var u0=j/seg*Math.PI*2,u1=(j+1)/seg*Math.PI*2;
+   var e0=add(scl(x,Math.cos(u0)),scl(z,Math.sin(u0)));
+   var e1=add(scl(x,Math.cos(u1)),scl(z,Math.sin(u1)));
+   tri(a,add(a,scl(e1,r1)),add(a,scl(e0,r1)),na,col,alpha);
+   tri(b,add(b,scl(e0,r2)),add(b,scl(e1,r2)),nb,col,alpha);}}
+ function sphere(c,r,col,sy,alpha){
+  var seg=software?7:renderQuality==='high'?18:renderQuality==='low'?9:14,rings=software?4:renderQuality==='high'?12:renderQuality==='low'?6:10;sy=sy||1;
+  for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
+   for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
+    function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
+     return{pos:[c[0]+d[0]*r,c[1]+d[1]*r*sy,c[2]+d[2]*r],n:norm([d[0],d[1]/sy,d[2]])};}
+    var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
+    tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
+ function ellipsoid(c,rx,ry,rz,col,yaw,alpha){
+  var seg=software?7:renderQuality==='high'?22:renderQuality==='low'?10:16,rings=software?4:renderQuality==='high'?14:renderQuality==='low'?7:11;var cy=Math.cos(yaw||0),sy2=Math.sin(yaw||0);
+  for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
+   for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
+    function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
+     var lx=d[0]*rx,lz=d[2]*rz;
+     return{pos:[c[0]+lx*cy+lz*sy2,c[1]+d[1]*ry,c[2]-lx*sy2+lz*cy],
+      n:norm([d[0]/Math.max(rx,0.01)*cy+d[2]/Math.max(rz,0.01)*sy2,d[1]/Math.max(ry,0.01),
+              -d[0]/Math.max(rx,0.01)*sy2+d[2]/Math.max(rz,0.01)*cy])};}
+    var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
+    tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
+ /* ===== OFFICIAL-3D-CORE: canvas textures ===== */
+ function makeTex(w,h,draw,solid){if(software)return null;
+  var c=document.createElement('canvas');c.width=w;c.height=h;
+  var g2=c.getContext('2d');draw(g2,w,h);
+  if(draw._ink){try{var id2=g2.getImageData(0,0,w,h),d2=id2.data,
+   r2=parseInt(draw._ink.slice(1,3),16),g3=parseInt(draw._ink.slice(3,5),16),b2=parseInt(draw._ink.slice(5,7),16);
+   for(var q2=0;q2<d2.length;q2+=4)if(d2[q2+3]<250){d2[q2]=r2;d2[q2+1]=g3;d2[q2+2]=b2;}
+   g2.putImageData(id2,0,0);}catch(e){}}
+  var t=gl.createTexture();
+  t._solid=solid||[0.05,0.05,0.1];t._canvas=c;t._draw=draw;
+  gl.bindTexture(gl.TEXTURE_2D,t);
+  /* flipY: without it every banner/mat texture rendered upside
+     down (Jay's video: apron text reversed). v=1 is canvas top. */
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+  var pot=(w&(w-1))===0&&(h&(h-1))===0;
+  if(pot){gl.generateMipmap(gl.TEXTURE_2D);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,
+    gl.LINEAR_MIPMAP_LINEAR);
+   var aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+   if(aniso)gl.texParameterf(gl.TEXTURE_2D,
+    aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+    Math.min(16,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));}
+  else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;}
+ /* ===== OFFICIAL-3D-CORE: fighter identity + base pose ===== */
+ /* ---------- fighter identity (Jay Dec 26: sharper, smoother,
+    archetype + attribute true). Style sets the stance/movement
+    vocabulary; the fighter's REAL 25 attributes scale timing,
+    commitment, defense and fatigue. Visual only — the sim stays
+    authority, no hidden gameplay advantage. ---------- */
+ var STYLE_PROF={
+  'Striking':{crouch:0.03,lean:0.06,guardY:0.05,guardW:0.9,bounce:0.8,
+   bounceRate:0.9,sway:0.7,slip:1.15,pressure:0.1,gap:-0.08,
+   stanceW:0.95,headFwd:0.03,label:'Knockout artist'},
+  'Kickboxing':{crouch:0.0,lean:0.02,guardY:0.07,guardW:1.0,bounce:1.15,
+   bounceRate:1.1,sway:0.9,slip:0.85,pressure:0.05,gap:0.1,
+   stanceW:1.1,headFwd:0,label:'Kickboxer'},
+  'Muay Thai':{crouch:-0.03,lean:0.0,guardY:0.13,guardW:0.8,bounce:0.55,
+   bounceRate:0.75,sway:0.55,slip:0.6,pressure:0.16,gap:-0.02,
+   stanceW:0.82,headFwd:0.01,label:'Muay Thai'},
+  'Clinch':{crouch:0.06,lean:0.1,guardY:0.02,guardW:1.1,bounce:0.6,
+   bounceRate:0.8,sway:0.8,slip:0.55,pressure:0.24,gap:-0.16,
+   stanceW:1.05,headFwd:0.06,label:'Clinch brawler'},
+  'Wrestling':{crouch:0.13,lean:0.12,guardY:-0.06,guardW:1.15,bounce:0.7,
+   bounceRate:0.95,sway:1.0,slip:0.7,pressure:0.2,gap:-0.1,
+   stanceW:1.2,headFwd:0.07,label:'Wrestler'},
+  'BJJ':{crouch:0.09,lean:0.08,guardY:-0.03,guardW:1.1,bounce:0.65,
+   bounceRate:0.85,sway:0.95,slip:0.8,pressure:0.06,gap:0.02,
+   stanceW:1.12,headFwd:0.04,label:'Submission specialist'},
+  'Sambo/Grappling':{crouch:0.1,lean:0.1,guardY:-0.02,guardW:1.12,
+   bounce:0.75,bounceRate:0.9,sway:0.9,slip:0.7,pressure:0.16,
+   gap:-0.06,stanceW:1.15,headFwd:0.05,label:'Sambo grappler'},
+  'Counter Fighting':{crouch:0.02,lean:-0.02,guardY:0.08,guardW:0.92,
+   bounce:1.0,bounceRate:1.05,sway:1.25,slip:1.4,pressure:-0.08,
+   gap:0.16,stanceW:0.98,headFwd:-0.02,label:'Counter striker'},
+  'Hybrid/Counter':{crouch:0.04,lean:0.04,guardY:0.05,guardW:1.0,
+   bounce:0.95,bounceRate:1.0,sway:1.0,slip:1.05,pressure:0.02,
+   gap:0.04,stanceW:1.0,headFwd:0.01,label:'Hybrid'}};
+ function profOf(side){
+  var look=DATA.looks[side]||{},at=look.attrs||{};
+  var base=STYLE_PROF[look.style]||STYLE_PROF['Hybrid/Counter'];
+  function av(names){var t=0;for(var i=0;i<names.length;i++)
+   t+=(typeof at[names[i]]==='number'?at[names[i]]:45);
+   return t/names.length;}
+  var n=function(v){return clamp((v-30)/55,0,1.25);}; /* 30->0, 85->1 */
+  var speed=n(av(['Explosiveness','Footwork','Combinations']));
+  var tech=n(av(['Punch Technique','Kick Technique','Counter Timing']));
+  var power=n(av(['Punch Power','Kick Power','Explosiveness']));
+  var foot=n(av(['Footwork','Energy Efficiency']));
+  var def=n(av(['Blocking','Head Movement','Counter Timing']));
+  var wrestle=n(av(['Takedowns','Top Control','Takedown Defense']));
+  var grapple=n(av(['Submissions','Ground Escapes','Top Control']));
+  var gas=n(av(['Endurance','Energy Efficiency','Recovery']));
+  var chin=n(av(['Head Resilience','Body Resilience','Leg Resilience']));
+  return{style:look.style||'Hybrid/Counter',label:base.label,
+   crouch:base.crouch,lean:base.lean,guardY:base.guardY,
+   guardW:base.guardW,bounce:base.bounce,bounceRate:base.bounceRate,
+   sway:base.sway,slip:base.slip,pressure:base.pressure,gap:base.gap,
+   stanceW:base.stanceW,headFwd:base.headFwd,
+   speed:speed,tech:tech,power:power,foot:foot,def:def,
+   wrestle:wrestle,grapple:grapple,gas:gas,chin:chin,
+   /* derived animation scales, all bounded and visual only */
+   strikeTempo:0.82+0.4*speed,        /* fast hands peak earlier */
+   commit:0.88+0.3*power,             /* power = deeper extension */
+   overshoot:0.03+0.07*power-0.035*tech, /* technique cleans it up */
+   recover:0.8+0.45*speed,            /* rechamber speed */
+   lateral:0.55+0.8*foot,             /* footwork travels more */
+   react:1.12-0.45*chin,              /* resilience shrugs shots off */
+   fatigueRate:1.15-0.75*gas};}       /* gas tank holds form late */
+ var PROFS=[profOf(0),profOf(0)];
+ function basePose(side,time,dist,opts){
+  opts=opts||{};
+  var dir=side===0?1:-1;
+  var yaw=side===0?0:Math.PI;
+  var P=opts.prof||PROFS[side]||{};
+  var fat=opts.fatigue||0;
+  var bounce=reduced?0:(0.5-0.5*Math.cos(time*6.2*(P.bounceRate||1)+
+   side*2.8))*0.035*(P.bounce==null?1:P.bounce)*(1-0.55*fat);
+  var sway=reduced?0:Math.sin(time*1.7+side*2.2)*0.05*
+   (P.sway==null?1:P.sway)*(P.lateral||1);
+  var crouch=(opts.crouch||0)+(P.crouch||0)+0.05*fat;
+  var hipY=0.92-crouch+bounce;
+  var x=dir*-dist/2+(opts.advance||0)*dir;
+  var z=sway+(opts.lateral||0);
+  var lead=opts.southpaw?1:0,rear=1-lead;
+  var hip=[[0,hipY,0.13],[0,hipY,-0.13]];
+  var knee=[[0.24,0.52-crouch*0.5,0.17],[-0.2,0.5-crouch*0.5,-0.2]];
+  var ankle=[[0.34,0.07,0.2*(P.stanceW||1)],[-0.38,0.07,-0.24*(P.stanceW||1)]];
+  knee[0][2]*=(P.stanceW||1);knee[1][2]*=(P.stanceW||1);
+  if(lead===1){knee=[knee[1],knee[0]];ankle=[ankle[1],ankle[0]];
+   knee[0][2]=-knee[0][2];knee[1][2]=-knee[1][2];
+   ankle[0][2]=-ankle[0][2];ankle[1][2]=-ankle[1][2];}
+  var lean=0.10+(opts.lean||0)+(P.lean||0)+0.05*fat;
+  var shoY=hipY+0.52;
+  var gw=P.guardW||1,gy=(P.guardY||0)-0.13*fat;
+  var sho=[[lean,shoY,0.24],[lean-0.06,shoY,-0.24]];
+  var head=[lean+0.08+(P.headFwd||0),shoY+0.27-0.04*fat,0];
+  var elbow=[[lean+0.16,shoY-0.34+gy*0.6,0.3*gw],
+             [lean+0.1,shoY-0.34+gy*0.6,-0.3*gw]];
+  var wrist=[[lean+0.34,shoY+0.02+gy,0.14*gw],
+             [lean+0.3,shoY+0.06+gy,-0.13*gw]];
+  if(!reduced){ /* living guard: hands pump, head slips, lead foot taps */
+   var gb=Math.sin(time*4.4+side*2.1);
+   wrist[0][1]+=gb*0.028;wrist[1][1]-=gb*0.028;
+   wrist[0][0]+=Math.sin(time*2.2+side)*0.02;
+   elbow[0][1]+=gb*0.015;elbow[1][1]-=gb*0.015;
+   head[2]+=Math.sin(time*1.9+side*1.7)*0.035*(P.slip||1)*
+    (0.6+0.6*(P.def==null?0.5:P.def))*(1-0.4*fat);
+   var tap=Math.max(0,Math.sin(time*3.4+side*2.6));
+   ankle[lead][1]+=tap*tap*0.045;
+   var heel=Math.max(0,Math.sin(time*3.4+side*2.6+Math.PI));
+   ankle[rear][1]+=heel*heel*0.025;
+   /* weight shift: pelvis and shoulders counter-rotate a hair,
+      chest breathes — a stance that lives between exchanges */
+   var shift=Math.sin(time*1.7+side*2.2)*(P.sway==null?1:P.sway);
+   hip[0][2]+=sway*0.25+shift*0.018;hip[1][2]+=sway*0.25-shift*0.018;
+   sho[0][2]-=shift*0.014;sho[1][2]+=shift*0.014;
+   var br=Math.sin(time*2.3+side*1.3)*0.008*(1-0.5*fat);
+   sho[0][1]+=br;sho[1][1]+=br;head[1]+=br*0.6;}
+  return{x:x,z:z,yaw:yaw+(reduced?0:Math.sin(time*1.35+side*2.0)*0.035*(P.sway==null?1:P.sway)),hip:hip,knee:knee,ankle:ankle,sho:sho,head:head,
+   elbow:elbow,wrist:wrist,lean:lean,
+   footDir:[[1,0,0.25],[0.4,0,-0.6]],lead:lead,rear:rear,hipY:hipY,shoY:shoY};}
+ /* ===== OFFICIAL-3D-CORE: strike curves + arm/body drive ===== */
+ function smooth01(t){t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);}
+ function easeOutQuint(t){t=clamp(t,0,1);return 1-Math.pow(1-t,5);}
+ function strikeCurve(prog,slow,P){
+  var tempo=P?P.strikeTempo:1,over=P?P.overshoot:0.07;
+  var loadEnd=(slow?0.24:0.17)/tempo,peak=(slow?0.56:0.44)/tempo;
+  peak=Math.min(peak,0.72);loadEnd=Math.min(loadEnd,peak*0.55);
+  if(prog<loadEnd)return -0.16*smooth01(prog/loadEnd);
+  if(prog<peak)return lerp(-0.16,1+over,
+   easeOutQuint((prog-loadEnd)/(peak-loadEnd)));
+  if(prog<peak+0.09)return lerp(1+over,1,smooth01((prog-peak)/0.09));
+  var rec=P?P.recover:1;
+  var r=clamp((prog-peak-0.09)*rec/(1-peak-0.09),0,1);
+  return (1-smooth01(r))-0.035*Math.sin(r*Math.PI)*(1-r);}
+ function driveCurve(prog){
+  if(prog<0.2)return -0.14*smooth01(prog/0.2);
+  return lerp(-0.14,1,easeOutQuint((prog-0.2)/0.42))+
+   0.12*smooth01((prog-0.62)/0.38);}
+ function reactCurve(prog){
+  if(prog<0.38)return 0;
+  var t=(prog-0.38)/0.62;
+  if(t<0.2)return easeOutQuint(t/0.2);
+  return 1-0.82*smooth01((t-0.2)/0.8);}
+ function impactPulse(prog,peak){peak=peak||0.44;
+  if(prog<peak-0.05||prog>peak+0.36)return 0;
+  return Math.sin(clamp((prog-peak+0.05)/0.41,0,1)*Math.PI);}
+ function followCurve(prog){
+  return Math.sin(clamp((prog-0.3)/0.7,0,1)*Math.PI);}
+ function setArm(pose,arm,target,ext){
+  pose.wrist[arm]=target;
+  var sh=pose.sho[arm],bend=clamp(1-Math.abs(ext),0,1);
+  var arc=Math.sin(clamp(Math.abs(ext),0,1)*Math.PI);
+  pose.elbow[arm]=[lerp(sh[0],target[0],0.46)-0.04,
+   lerp(sh[1],target[1],0.46)-0.2*bend-0.03+0.03*arc,
+   lerp(sh[2],target[2],0.46)+(arm===0?1:-1)*(0.13*bend+0.05*arc)];}
+ function setLeg(pose,leg,target,ext,lift){
+  pose.ankle[leg]=target;
+  var hp=pose.hip[leg],bend=clamp(1-Math.abs(ext),0,1);
+  var kArc=Math.sin(clamp(Math.abs(ext),0,1)*Math.PI);
+  pose.knee[leg]=[lerp(hp[0],target[0],0.5)+0.1+0.18*bend+0.06*kArc,
+   lerp(hp[1],target[1],0.5)+(lift||0)*bend+0.05*kArc,
+   lerp(hp[2],target[2],0.5)];}
+ function bodyDrive(pose,side,arm,ext,prog,step){
+  var dir=side===0?1:-1,f=followCurve(prog);
+  pose.x+=dir*((step==null?0.16:step)*Math.max(ext,0)+0.07*smooth01(prog));
+  pose.z+=(arm===pose.rear?-1:1)*0.05*f;
+  var dip=ext<0?ext*0.07:0.02*f;
+  pose.hip[0][1]+=dip;pose.hip[1][1]+=dip;
+  pose.sho[0][1]+=dip;pose.sho[1][1]+=dip;pose.head[1]+=dip;
+  if(arm!=null){
+   pose.sho[arm][0]+=0.15*ext;pose.sho[1-arm][0]-=0.11*ext;
+   pose.hip[arm][0]+=0.08*f;pose.hip[1-arm][0]-=0.06*f;
+   pose.head[0]+=0.05*f;pose.lean+=0.06*f;
+   pose.wrist[1-arm][0]-=0.09*f;pose.wrist[1-arm][1]-=0.05*f;}}
+ /* ===== OFFICIAL-3D-CORE: GLB fighter skinning + Studio look ===== */
+ /* ---------- GLB fighter (Jay Dec 26: uploaded model) ----------
+    Source: Mint "MMA Fighter Character" GLB, CC0 1.0 Universal
+    (commercial use + modification, no attribution required;
+    verified on the Mint model page, matching 1.4MB / 19,650
+    tris / 1 material). The file is a STATIC unrigged mesh: one
+    mesh, one material, no skin, no animation clips. So UVC
+    skins it procedurally: distance-based bone weights to the
+    same pose joints the procedural fighter uses, CPU-skinned
+    per frame, sim stays authority. Fighter Studio choices
+    recolor regions in the shader (skin / kit+accent / gloves /
+    hair), hair-style attachments + chest tattoo decal ride on
+    top, build bulk + height scale the body, women's divisions
+    get a kit top. WebGL only; software fallback and any load
+    failure keep the procedural studio fighter. Beta only. */
+ var glb=null,glbTex=null,glbBuf=null,glbIdxBuf=null,glbOut=null,glbTatTex=[null,null];
+ var GLB_BONES=[
+  [[0,0.93,0],[0.01,1.12,0]],[[0.01,1.12,0],[0.02,1.40,0]],
+  [[0.02,1.40,0],[0.01,1.62,0]],[[0.01,1.62,0],[0,1.92,0]],
+  [[0,1.50,0.21],[0.03,1.24,0.29]],[[0.03,1.24,0.29],[0.20,1.46,0.18]],
+  [[0.20,1.46,0.18],[0.27,1.50,0.17]],
+  [[0,1.50,-0.21],[0.03,1.24,-0.29]],[[0.03,1.24,-0.29],[0.20,1.46,-0.18]],
+  [[0.20,1.46,-0.18],[0.27,1.50,-0.17]],
+  [[0,0.93,0.10],[0.03,0.50,0.13]],[[0.03,0.50,0.13],[-0.02,0.10,0.14]],
+  [[-0.02,0.10,0.14],[0.16,0.04,0.14]],
+  [[0,0.93,-0.10],[0.03,0.50,-0.13]],[[0.03,0.50,-0.13],[-0.02,0.10,-0.14]],
+  [[-0.02,0.10,-0.14],[0.16,0.04,-0.14]]];
+ function segDist(p,a,b){
+  var ab=sub(b,a),t=clamp(dot(sub(p,a),ab)/Math.max(dot(ab,ab),1e-6),0,1);
+  return len(sub(p,add(a,scl(ab,t))));}
+ function glbWeights(pos,nv){
+  /* Anatomically restricted candidates (Jay Dec 26 stretch):
+     pure distance weights let chest/shoulder verts ride arm
+     bones and cross-side limbs pull on each other, so a sprawl
+     smeared the shoulder. Each vertex now only blends bones
+     that can own its rest region; measured on the real mesh
+     this cuts stretched limb edges ~25-45% across poses. */
+  var idx=new Uint8Array(nv*4),wgt=new Float32Array(nv*4);
+  for(var i=0;i<nv;i++){
+   var p=[pos[i*3],pos[i*3+1],pos[i*3+2]],sc=[];
+   var x=p[0],y=p[1],z=p[2],cand;
+   var dwL=Math.hypot(x-0.22,y-1.47,z-0.18),
+       dwR=Math.hypot(x-0.22,y-1.47,z+0.18);
+   if(Math.min(dwL,dwR)<0.19)cand=dwL<dwR?[4,5,6,2]:[7,8,9,2];
+   else if(y>=1.58)cand=[1,2,3];
+   else if(y>=1.06)cand=Math.abs(z)<=0.19?
+     (y>1.45?[0,1,2,3]:[0,1,2]):(z>0?[4,5,6,1,2]:[7,8,9,1,2]);
+   else cand=Math.abs(z)<=0.07?[0,10,13]:
+     (z>0?[10,11,12,0]:[13,14,15,0]);
+   for(var ci=0;ci<cand.length;ci++){
+    var b=cand[ci];
+    var d=segDist(p,GLB_BONES[b][0],GLB_BONES[b][1]);
+    sc.push([1/Math.pow(d+0.02,2.6),b]);}
+   sc.sort(function(u,v){return v[0]-u[0];});
+   var topK=Math.min(4,sc.length),sum=0;
+   for(var k=0;k<topK;k++)sum+=sc[k][0];
+   for(var k2=0;k2<4;k2++){
+    idx[i*4+k2]=sc[Math.min(k2,topK-1)][1];
+    wgt[i*4+k2]=k2<topK?sc[k2][0]/sum:0;}}
+  return{idx:idx,wgt:wgt};}
+ function glbTemplate(look){
+  /* per-vertex Studio region color + texture-luminance base
+     (alpha channel carries the base; GLB shader mode divides
+     the diffuse luminance by it to keep folds/shading) */
+  var skin=hex(look.skin),kit=hex(look.kit),
+      accent=hex(look.accent||'#f5c542'),gloves=hex(look.gloves),
+      hair=String(look.hairStyle||'').toLowerCase()==='bald'?skin:
+           hex(look.hairColor),ink=[0.07,0.07,0.11];
+  var women=String(look.division||'').indexOf('Women')===0;
+  var sleeveL=(look.tattoos||[]).some(function(t){return t.design==='sleeve'&&/left/.test(t.placement);})||String(look.tattoo||'')==='sleeve';
+  var sleeveR=(look.tattoos||[]).some(function(t){return t.design==='sleeve'&&/right/.test(t.placement);});
+  var nv=glb.nv,pos=glb.pos,col=new Float32Array(nv*4);
+  for(var i=0;i<nv;i++){
+   var x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2];
+   var c=skin,base=0.78;
+   if(y>0.55&&y<1.06&&Math.abs(z)<0.26){
+    c=(y>1.0||y<0.61||Math.abs(z)>0.20)?accent:kit;base=0.16;}
+   if(y<0.17&&(Math.abs(Math.abs(z)-0.14)<0.09)){
+    c=y>0.115?accent:kit;base=0.16;} /* ankle wraps */
+   if(women&&y>1.24&&y<1.56&&Math.abs(z)<0.24){
+    c=y<1.29?accent:kit;base=0.78;} /* kit top over skin texture */
+   if(sleeveL&&z>0.205&&y>1.17&&y<1.57&&x<0.165){c=((y*9)%1<0.16)?accent:ink;base=0.78;}
+   if(sleeveR&&z<-0.205&&y>1.17&&y<1.57&&x<0.165){c=((y*9)%1<0.16)?accent:ink;base=0.78;}
+   var dw0=Math.hypot(x-0.22,y-1.47,z-0.18),
+       dw1=Math.hypot(x-0.22,y-1.47,z+0.18);
+   if(Math.min(dw0,dw1)<0.175){c=gloves;base=0.12;}
+   if(y>1.80||(y>1.68&&x<-0.01)||(y>1.60&&x<-0.09)){
+    c=hair;base=0.10;}
+   col[i*4]=c[0];col[i*4+1]=c[1];col[i*4+2]=c[2];col[i*4+3]=base;}
+  return{col:col};}
+ function loadGLB(){
+  if(software||!gl||typeof fetch!=='function')return;
+  fetch(DATA.packUrl||'/admin/3d/fighter-pack',{credentials:'same-origin'})
+  .then(function(r){if(!r.ok)throw new Error('pack '+r.status);
+   return r.arrayBuffer();})
+  .then(function(buf){
+   var dv=new DataView(buf),hlen=dv.getUint32(0,true);
+   var head=JSON.parse(new TextDecoder().decode(
+    new Uint8Array(buf,4,hlen)));
+   var off=4+hlen,nv=head.nv,ni=head.ni;
+   var qp=new Int16Array(buf.slice(off,off+nv*6));off+=nv*6;
+   var qn=new Int8Array(buf.slice(off,off+nv*3));off+=nv*3;
+   var qu=new Uint16Array(buf.slice(off,off+nv*4));off+=nv*4;
+   var idx=new Uint16Array(buf.slice(off,off+ni*2));off+=ni*2;
+   var pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),
+       uv=new Float32Array(nv*2);
+   for(var i=0;i<nv;i++)for(var a=0;a<3;a++)
+    pos[i*3+a]=head.min[a]+(qp[i*3+a]+32767)/65534*
+     (head.max[a]-head.min[a]);
+   for(var j=0;j<nv*3;j++)nor[j]=qn[j]/127;
+   for(var k=0;k<nv*2;k++)uv[k]=qu[k]/65535;
+   glb={nv:nv,pos:pos,nor:nor,uv:uv,idx:idx};
+   var w=glbWeights(pos,nv);glb.wIdx=w.idx;glb.wgt=w.wgt;
+   glb.tpl=[glbTemplate(DATA.looks[0])];
+   /* Paint each fighter's exact 2D pixel tattoos into the body
+      texture UV layer once; ink then rides the skinning. */
+   glbTatTex=[0].map(function(sd){
+    var look=DATA.looks[sd]||{};
+    var slots=(look.tattoos&&look.tattoos.length)?look.tattoos:
+     (look.tattoo&&look.tattoo!=='none'?[{design:look.tattoo,placement:'chest',scale:1,rotation:0,color:'#14141e',mirror:false}]:[]);
+    var cv=uvcPaintTattooLayer(pos,nor,idx,uv,slots,look.accent||'#f5c542',1024);
+    var tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cv);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    var aniso2=gl.getExtension('EXT_texture_filter_anisotropic');
+     if(aniso2)gl.texParameterf(gl.TEXTURE_2D,
+     aniso2.TEXTURE_MAX_ANISOTROPY_EXT,
+     Math.min(16,gl.getParameter(aniso2.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    return tx;});
+   glbOut=new Float32Array(nv*12*2);
+   glbBuf=gl.createBuffer();
+   glbIdxBuf=gl.createBuffer();
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glbIdxBuf);
+   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+   var blob=new Blob([buf.slice(off,off+head.diffuseLen)],
+    {type:'image/jpeg'});
+   var im=new Image();
+   im.onload=function(){try{
+     glbTex=gl.createTexture();
+     gl.bindTexture(gl.TEXTURE_2D,glbTex);
+     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false); /* glTF UVs */
+     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,
+      gl.UNSIGNED_BYTE,im);
+     gl.generateMipmap(gl.TEXTURE_2D);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,
+      gl.LINEAR_MIPMAP_LINEAR);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+     var aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+     if(aniso)gl.texParameterf(gl.TEXTURE_2D,
+      aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(16,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+     var mode=document.getElementById('hb-3d-mode');
+     if(mode)mode.textContent='🧊 Your official 3D fighter';
+    }catch(e){glb=null;}};
+   im.onerror=function(){glb=null;};
+   im.src=URL.createObjectURL(blob);
+  }).catch(function(){glb=null;});}
+ function arcRot(rd,pd){
+  var ax=cross(rd,pd),s=len(ax),c=clamp(dot(rd,pd),-1,1);
+  if(s<1e-5)return c>0?[1,0,0,0,1,0,0,0,1]:
+   (function(){var a=Math.abs(rd[0])<0.9?[1,0,0]:[0,1,0];
+    var u=norm(cross(rd,a)),v=cross(rd,u);
+    return[2*u[0]*u[0]-1,2*u[0]*u[1],2*u[0]*u[2],
+           2*u[1]*u[0],2*u[1]*u[1]-1,2*u[1]*u[2],
+           2*u[2]*u[0],2*u[2]*u[1],2*u[2]*u[2]];})();
+  ax=scl(ax,1/s);var x=ax[0],y=ax[1],z=ax[2],C=c,S=s,t=1-c;
+  return[t*x*x+C,t*x*y-S*z,t*x*z+S*y,
+          t*x*y+S*z,t*y*y+C,t*y*z-S*x,
+          t*x*z-S*y,t*y*z+S*x,t*z*z+C];}
+ function glbBoneMats(pose){
+  /* No-stretch skinning (Jay Dec 26): pose joints are authored
+     for the procedural fighter, whose limbs draw joint-to-joint
+     at any length. The GLB has fixed anatomy, so first pull
+     elbows/wrists/knees/ankles to the model's real segment
+     lengths (direction preserved, parent anchored), then skin
+     with near-rigid bones below. Reach reads as full extension
+     instead of elastic limbs in sprawls, shots, kicks, ground. */
+  function restLen(b){return len(sub(GLB_BONES[b][1],GLB_BONES[b][0]));}
+  function fixJoint(parent,joint,targetLen){
+   var d=sub(joint,parent),l=len(d);
+   if(l<1e-5)return joint.slice();
+   return add(parent,scl(d,targetLen/l));}
+  var sho=pose.sho,elbow=[],wrist=[],hip=pose.hip,knee=[],ankle=[];
+  for(var s2=0;s2<2;s2++){
+   elbow[s2]=fixJoint(sho[s2],pose.elbow[s2],restLen(4+s2*3));
+   wrist[s2]=fixJoint(elbow[s2],pose.wrist[s2],restLen(5+s2*3));
+   knee[s2]=fixJoint(hip[s2],pose.knee[s2],restLen(10+s2*3));
+   ankle[s2]=fixJoint(knee[s2],pose.ankle[s2],restLen(11+s2*3));}
+  for(var s3=0;s3<2;s3++){
+   /* mid-transition chords shorten segments; restoring length
+      along the chord can push a foot through the mat */
+   knee[s3][1]=Math.max(knee[s3][1],0.05);
+   ankle[s3][1]=Math.max(ankle[s3][1],0.045);
+   wrist[s3][1]=Math.max(wrist[s3][1],0.05);}
+  pose=Object.assign({},pose,{elbow:elbow,wrist:wrist,
+   knee:knee,ankle:ankle});
+  var hipC=scl(add(pose.hip[0],pose.hip[1]),0.5);
+  var shoC=scl(add(pose.sho[0],pose.sho[1]),0.5);
+  var waist=add(hipC,scl(sub(shoC,hipC),0.35));
+  var neck=add(shoC,scl(sub(pose.head,shoC),0.45));
+  var headTop=add(pose.head,scl(norm(sub(pose.head,shoC)),0.24));
+  var posed=[[hipC,waist],[waist,shoC],[shoC,neck],[neck,headTop]];
+  for(var s=0;s<2;s++){
+   var hand=add(pose.wrist[s],
+    scl(norm(sub(pose.wrist[s],pose.elbow[s])),0.14));
+   posed.push([pose.sho[s],pose.elbow[s]],
+              [pose.elbow[s],pose.wrist[s]],
+              [pose.wrist[s],hand]);}
+  for(var l=0;l<2;l++){
+   var toe=add(pose.ankle[l],
+    [pose.footDir[l][0]*0.18,-0.03,pose.footDir[l][2]*0.18]);
+   posed.push([pose.hip[l],pose.knee[l]],
+              [pose.knee[l],pose.ankle[l]],
+              [pose.ankle[l],toe]);}
+  return posed.map(function(pr,b){
+   var ra=GLB_BONES[b][0],rb=GLB_BONES[b][1];
+   var rd=norm(sub(rb,ra)),pd=norm(sub(pr[1],pr[0]));
+   var R=arcRot(rd,pd);
+   /* Near-rigid: was clamp(0.65,1.5), which literally scaled
+      limbs up to 1.5x along the bone. Limbs now arrive at rest
+      length from the constraint above; torso/head keep a hair
+      of give so the taller authored torso doesn't pinch. */
+   var ratio=clamp(len(sub(pr[1],pr[0]))/
+    Math.max(len(sub(rb,ra)),1e-4),0.94,1.06);
+   var M=new Array(9);
+   /* M = R + (ratio-1) (R rd) rd^T */
+   var Rrd=[R[0]*rd[0]+R[1]*rd[1]+R[2]*rd[2],
+            R[3]*rd[0]+R[4]*rd[1]+R[5]*rd[2],
+            R[6]*rd[0]+R[7]*rd[1]+R[8]*rd[2]];
+   for(var r2=0;r2<3;r2++)for(var c3=0;c3<3;c3++)
+    M[r2*3+c3]=R[r2*3+c3]+(ratio-1)*Rrd[r2]*rd[c3];
+   var t=[pr[0][0]-(M[0]*ra[0]+M[1]*ra[1]+M[2]*ra[2]),
+          pr[0][1]-(M[3]*ra[0]+M[4]*ra[1]+M[5]*ra[2]),
+          pr[0][2]-(M[6]*ra[0]+M[7]*ra[1]+M[8]*ra[2])];
+   return{M:M,R:R,t:t,posed:pr};});}
+ function buildFacialAttach(look,pose){
+  if(pose.shoY<0.45)return;
+  var fh=String(look.facialHair||'clean');if(fh==='clean')return;
+  var hair=hex(look.hairColor),P=pose,FS=1.16,head=P.head;
+  function T(p){var c=Math.cos(P.yaw),s=Math.sin(P.yaw);
+   return[P.x+(p[0]*c+p[2]*s)*FS,p[1]*FS,P.z+(-p[0]*s+p[2]*c)*FS];}
+  function ell(p,rx,ry,rz,col,alpha){ellipsoid(T(p),rx*FS,ry*FS,rz*FS,col,-P.yaw,alpha);}
+  function bx(p,sx,sy,sz,col){var q=T(p);box(q[0],q[1],q[2],sx*FS,sy*FS,sz*FS,col,-P.yaw);}
+  if(fh==='stubble')ell(add(head,[0.01,-0.12,0]),0.07,0.055,0.075,hair,0.38);
+  else if(fh==='goatee'){ell(add(head,[0.04,-0.145,0]),0.045,0.052,0.04,hair);
+   bx(add(head,[0.085,-0.085,0]),0.03,0.02,0.075,hair);}
+  else if(fh==='mustache')bx(add(head,[0.085,-0.085,0]),0.03,0.022,0.085,hair);
+  else if(fh==='short'){ell(add(head,[0.005,-0.13,0]),0.08,0.07,0.085,hair,0.95);
+   bx(add(head,[0.085,-0.085,0]),0.03,0.02,0.08,hair);}
+  else if(fh==='full'){ell(add(head,[0,-0.16,0]),0.085,0.105,0.09,hair);
+   bx(add(head,[0.085,-0.085,0]),0.03,0.022,0.082,hair);
+   ell(add(head,[-0.02,-0.1,0.082]),0.055,0.09,0.03,hair);
+   ell(add(head,[-0.02,-0.1,-0.082]),0.055,0.09,0.03,hair);}}
+ function buildHairAttach(look,pose){
+  /* distinctive Studio hair on the GLB head; short/buzz/bald
+     use the baked hair tinted to the Studio color */
+  if(pose.shoY<0.45)return; /* ground/down: no floating hair */
+  var hs=String(look.hairStyle||'short').toLowerCase();
+  buildFacialAttach(look,pose);
+  if(['short','buzz','bald','fade','waves','cornrows','slick',
+      'undercut'].indexOf(hs)>=0)return;
+  var hair=hex(look.hairColor),hairL=shade(hair,1.25),
+      accent=hex(look.accent||'#f5c542');
+  var P=pose,FS=1.16,head=P.head;
+  function T(p){var c=Math.cos(P.yaw),s=Math.sin(P.yaw);
+   return[P.x+(p[0]*c+p[2]*s)*FS,p[1]*FS,P.z+(-p[0]*s+p[2]*c)*FS];}
+  function ball(p,r,col){sphere(T(p),r*FS,col,1);}
+  function ell(p,rx,ry,rz,col){ellipsoid(T(p),rx*FS,ry*FS,rz*FS,col,-P.yaw);}
+  function bx(p,sx,sy,sz,col){var q=T(p);
+   box(q[0],q[1],q[2],sx*FS,sy*FS,sz*FS,col,-P.yaw);}
+  function limb(a,b,r1,r2,col){cylBetween(T(a),T(b),r1*FS,r2*FS,col,10);}
+  if(hs==='mohawk'){for(var mk=0;mk<5;mk++)
+    bx(add(head,[0.07-mk*0.04,0.17+Math.sin(mk/4*Math.PI)*0.03,0]),
+       0.04,0.13,0.026,mk%2?hair:hairL);}
+  else if(hs==='afro'||hs==='curly'){
+   var cr=hs==='afro'?0.085:0.058,nb=hs==='afro'?14:11;
+   for(var ci=0;ci<nb;ci++){var ca=ci/nb*Math.PI*2;
+    ball(add(head,[Math.cos(ca)*0.075-0.02,0.085+Math.abs(Math.sin(ci*1.9))*0.05,
+                   Math.sin(ca)*0.078]),cr,ci%3?hair:hairL);}
+   ball(add(head,[-0.02,0.14,0]),cr*1.1,hair);}
+  else if(hs==='spiky'){for(var sk=0;sk<7;sk++){var sx=-0.09+sk*0.03;
+    limb(add(head,[sx,0.13,(sk%3-1)*0.05]),
+         add(head,[sx*1.3,0.28,(sk%3-1)*0.07]),0.032,0.006,hair);}}
+  else if(hs==='topknot'){ball(add(head,[-0.04,0.19,0]),0.046,hair);
+   limb(add(head,[-0.02,0.15,0]),add(head,[-0.02,0.18,0]),
+        0.045,0.045,accent);}
+  else if(hs==='ponytail'||hs==='braid'){
+   ball(add(head,[-0.12,0.10,0]),0.04,accent);
+   if(hs==='ponytail')
+    limb(add(head,[-0.13,0.09,0]),add(head,[-0.20,-0.38,0]),
+         0.055,0.028,hair);
+   else for(var br=0;br<6;br++)
+    ball(add(head,[-0.14-(br%2)*0.025,0.05-br*0.075,
+                   (br%2?0.025:-0.025)]),0.045,hair);}
+  else if(hs==='dreads'){for(var dr=0;dr<8;dr++){
+    var da=dr/8*Math.PI*2,dx=Math.cos(da)*0.1-0.03,dz=Math.sin(da)*0.1;
+    if(dx>0.07)continue;
+    limb(add(head,[dx,0.08,dz]),
+         add(head,[dx*1.15,-0.30-(dr%3)*0.05,dz*1.15]),
+         0.026,0.018,hair);
+    ball(add(head,[dx*1.15,-0.30-(dr%3)*0.05,dz*1.15]),0.024,accent);}}
+  else if(hs==='long'||hs==='mullet'){
+   ell(add(head,[-0.13,-0.12,0]),0.07,0.30,0.115,hair);
+   ell(add(head,[-0.04,-0.14,0.115]),0.08,0.26,0.045,hair);
+   ell(add(head,[-0.04,-0.14,-0.115]),0.08,0.26,0.045,hair);}}
+ function buildGLBFighter(sideIdx,pose){
+  var look=DATA.looks[sideIdx];
+  var mats=glbBoneMats(pose);
+  var bulk=look.build==='Chunky'?1.10:look.build==='Slim'?0.92:1;
+  if(String(look.division||'').indexOf('Women')===0)bulk*=0.94;
+  var FS=1.12*clamp((look.height||70)/70,0.92,1.08);
+  var cy=Math.cos(pose.yaw),sy=Math.sin(pose.yaw);
+  var nv=glb.nv,pos=glb.pos,nor=glb.nor;
+  if(!buildGLBFighter._sp||buildGLBFighter._sp.length<nv*3){
+   buildGLBFighter._sp=new Float32Array(nv*3);
+   buildGLBFighter._sn=new Float32Array(nv*3);}
+  var skinPos=buildGLBFighter._sp,skinNor=buildGLBFighter._sn;
+  for(var i=0;i<nv;i++){
+   var px=pos[i*3],py=pos[i*3+1],pz=pos[i*3+2];
+   var nx=nor[i*3],ny=nor[i*3+1],nz=nor[i*3+2];
+   var ox=0,oy=0,oz=0,tx=0,ty=0,tz=0;
+   for(var k=0;k<4;k++){
+    var b=glb.wIdx[i*4+k],w=glb.wgt[i*4+k],bm=mats[b],M=bm.M,R=bm.R;
+    ox+=w*(M[0]*px+M[1]*py+M[2]*pz+bm.t[0]);
+    oy+=w*(M[3]*px+M[4]*py+M[5]*pz+bm.t[1]);
+    oz+=w*(M[6]*px+M[7]*py+M[8]*pz+bm.t[2]);
+    tx+=w*(R[0]*nx+R[1]*ny+R[2]*nz);
+    ty+=w*(R[3]*nx+R[4]*ny+R[5]*nz);
+    tz+=w*(R[6]*nx+R[7]*ny+R[8]*nz);}
+   ox*=bulk;oz*=bulk;
+   skinPos[i*3]=pose.x+(ox*cy+oz*sy)*FS;
+   skinPos[i*3+1]=oy*FS;
+   skinPos[i*3+2]=pose.z+(-ox*sy+oz*cy)*FS;
+   var nl=Math.sqrt(tx*tx+ty*ty+tz*tz)||1;
+   tx/=nl;ty/=nl;tz/=nl;
+   skinNor[i*3]=tx*cy+tz*sy;
+   skinNor[i*3+1]=ty;
+   skinNor[i*3+2]=-tx*sy+tz*cy;}
+  var tpl=glb.tpl[sideIdx];
+  var base=sideIdx*nv*12;
+  for(var t=0;t<nv;t++){
+   var o=base+t*12;
+   glbOut[o]=skinPos[t*3];glbOut[o+1]=skinPos[t*3+1];
+   glbOut[o+2]=skinPos[t*3+2];
+   glbOut[o+3]=skinNor[t*3];glbOut[o+4]=skinNor[t*3+1];
+   glbOut[o+5]=skinNor[t*3+2];
+   glbOut[o+6]=tpl.col[t*4];glbOut[o+7]=tpl.col[t*4+1];
+   glbOut[o+8]=tpl.col[t*4+2];glbOut[o+9]=tpl.col[t*4+3];
+   glbOut[o+10]=glb.uv[t*2];glbOut[o+11]=glb.uv[t*2+1];}
+  buildHairAttach(look,pose);
+  /* Tattoos are painted into the GLB body texture UV layer at
+     load (glbTatTex) — no decal geometry over the body. */}
+ function drawGLB(mvp,eye){
+  if(!glb||!glbTex||software)return;
+  gl.bindBuffer(gl.ARRAY_BUFFER,glbBuf);
+  gl.bufferData(gl.ARRAY_BUFFER,glbOut,gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glbIdxBuf);
+  gl.uniformMatrix4fv(U.mvp,false,mvp);
+  gl.uniformMatrix4fv(U.model,false,ident());
+  gl.uniform1f(U.useTex,2);
+  gl.uniform3f(U.camPos,eye[0],eye[1],eye[2]);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,glbTex);
+  gl.uniform1i(U.tex,0);
+  var stride=12*4;
+  for(var side=0;side<1;side++){
+   var off=side*glb.nv*stride;
+   gl.enableVertexAttribArray(A.p);
+   gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,stride,off);
+   gl.enableVertexAttribArray(A.n);
+   gl.vertexAttribPointer(A.n,3,gl.FLOAT,false,stride,off+12);
+   gl.enableVertexAttribArray(A.c);
+   gl.vertexAttribPointer(A.c,4,gl.FLOAT,false,stride,off+24);
+   gl.enableVertexAttribArray(A.uv);
+   gl.vertexAttribPointer(A.uv,2,gl.FLOAT,false,stride,off+40);
+   gl.activeTexture(gl.TEXTURE1);
+   gl.bindTexture(gl.TEXTURE_2D,glbTatTex[side]);
+   gl.uniform1i(U.tat,1);gl.uniform1f(U.useTat,1);
+   gl.drawElements(gl.TRIANGLES,glb.idx.length,
+    gl.UNSIGNED_SHORT,0);}
+  gl.uniform1f(U.useTat,0);gl.activeTexture(gl.TEXTURE0);}
+ /* ---------- Heavybag gym textures ---------- */
+ var gymAccent=hex(HB.gymColor||'#f5c542');
+ var floorTex=makeTex(1024,1024,function(g,w,h){
+  g.fillStyle='#171a22';g.fillRect(0,0,w,h);
+  for(var i=0;i<8;i++)for(var j=0;j<8;j++){
+   g.fillStyle=(i+j)%2?'#1b1f29':'#14171f';
+   g.fillRect(i*w/8,j*h/8,w/8,h/8);}
+  g.strokeStyle='rgba(255,255,255,.07)';g.lineWidth=3;
+  for(var k=0;k<=8;k++){g.beginPath();g.moveTo(k*w/8,0);
+   g.lineTo(k*w/8,h);g.stroke();g.beginPath();g.moveTo(0,k*h/8);
+   g.lineTo(w,k*h/8);g.stroke();}
+  g.strokeStyle='#f5c542';g.lineWidth=12;
+  g.beginPath();g.arc(w/2,h/2,270,0,Math.PI*2);g.stroke();
+  g.strokeStyle='rgba(200,16,46,.9)';g.lineWidth=6;
+  g.beginPath();g.arc(w/2,h/2,232,0,Math.PI*2);g.stroke();
+  g.fillStyle='rgba(245,197,66,.92)';g.textAlign='center';
+  g.font='900 170px Arial,sans-serif';g.fillText('UVC',w/2,h/2+58);
+  g.font='800 40px Arial,sans-serif';g.fillStyle='rgba(255,255,255,.75)';
+  g.fillText('HEAVYBAG HEAVEN',w/2,h/2+128);});
+ var wallTex=makeTex(1024,512,function(g,w,h){
+  var grad=g.createLinearGradient(0,0,0,h);
+  grad.addColorStop(0,'#232838');grad.addColorStop(0.55,'#161a26');
+  grad.addColorStop(1,'#0c0e16');g.fillStyle=grad;g.fillRect(0,0,w,h);
+  g.strokeStyle='rgba(255,255,255,.06)';g.lineWidth=4;
+  for(var i=0;i<=6;i++){g.beginPath();g.moveTo(i*w/6,0);
+   g.lineTo(i*w/6,h);g.stroke();}
+  g.fillStyle='rgba(200,16,46,.85)';g.fillRect(0,h-70,w,16);
+  g.fillStyle='rgba(245,197,66,.9)';g.fillRect(0,h-46,w,8);
+  g.fillStyle='rgba(255,255,255,.05)';
+  for(var s=0;s<5;s++)g.fillRect(60+s*190,70,120,150);
+  g.strokeStyle='rgba(160,190,255,.20)';g.lineWidth=5;
+  for(var s2=0;s2<5;s2++)g.strokeRect(60+s2*190,70,120,150);});
+ var bannerTex=makeTex(1024,256,function(g,w,h){
+  g.fillStyle='#0b0e1a';g.fillRect(0,0,w,h);
+  g.fillStyle='#c8102e';g.fillRect(0,h-22,w,22);
+  g.fillStyle='#f5c542';g.fillRect(0,0,w,10);
+  g.textAlign='center';g.fillStyle='#f5c542';
+  g.font='900 118px Arial,sans-serif';g.fillText('UVC',w/2,128);
+  g.fillStyle='#ffffff';g.font='900 62px Arial,sans-serif';
+  g.fillText('HEAVYBAG HEAVEN',w/2,205);});
+ var bagTex=makeTex(1024,512,function(g,w,h){
+  for(var i=0;i<8;i++){g.fillStyle=i%2?'#8f0f22':'#c8102e';
+   g.fillRect(i*w/8,0,w/8,h);}
+  var grad=g.createLinearGradient(0,0,0,h);
+  grad.addColorStop(0,'rgba(0,0,0,.55)');
+  grad.addColorStop(0.25,'rgba(0,0,0,0)');
+  grad.addColorStop(0.8,'rgba(0,0,0,0)');
+  grad.addColorStop(1,'rgba(0,0,0,.6)');
+  g.fillStyle=grad;g.fillRect(0,0,w,h);
+  g.fillStyle='#111318';g.fillRect(0,0,w,44);g.fillRect(0,h-44,w,44);
+  g.fillStyle='#f5c542';g.fillRect(0,44,w,10);g.fillRect(0,h-54,w,10);
+  g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=3;
+  g.setLineDash([10,8]);
+  for(var s=0;s<8;s++){g.beginPath();g.moveTo(s*w/8,54);
+   g.lineTo(s*w/8,h-54);g.stroke();}
+  g.setLineDash([]);g.textAlign='center';
+  for(var t=0;t<4;t++){var cx=t*w/4+w/8;
+   g.fillStyle='#ffffff';g.font='900 104px Arial,sans-serif';
+   g.fillText('UVC',cx,225);
+   g.fillStyle='#f5c542';g.font='900 40px Arial,sans-serif';
+   g.fillText('HEAVYBAG',cx,292);
+   g.fillStyle='rgba(255,255,255,.9)';
+   g.font='800 34px Arial,sans-serif';
+   g.fillText('HEAVEN',cx,338);}});
+ /* ---------- draw batch (WebGL) ---------- */
+ var uploadBuf=null;
+ function drawBatch(arr,mode,useTex,tex,mvp,eye){
+  if(!arr.length)return;
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  if(!uploadBuf||uploadBuf.length<arr.length)
+   uploadBuf=new Float32Array(Math.ceil(arr.length*1.5));
+  uploadBuf.set(arr);
+  gl.bufferData(gl.ARRAY_BUFFER,uploadBuf.subarray(0,arr.length),
+   gl.DYNAMIC_DRAW);
+  var stride=12*4;
+  gl.enableVertexAttribArray(A.p);
+  gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,stride,0);
+  gl.enableVertexAttribArray(A.n);
+  gl.vertexAttribPointer(A.n,3,gl.FLOAT,false,stride,12);
+  gl.enableVertexAttribArray(A.c);
+  gl.vertexAttribPointer(A.c,4,gl.FLOAT,false,stride,24);
+  gl.enableVertexAttribArray(A.uv);
+  gl.vertexAttribPointer(A.uv,2,gl.FLOAT,false,stride,40);
+  gl.uniformMatrix4fv(U.mvp,false,mvp);
+  gl.uniformMatrix4fv(U.model,false,ident());
+  gl.uniform1f(U.useTex,useTex?1:0);gl.uniform1f(U.useTat,0);
+  gl.uniform3f(U.camPos,eye[0],eye[1],eye[2]);
+  if(useTex){gl.activeTexture(gl.TEXTURE0);
+   gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(U.tex,0);}
+  gl.drawArrays(mode===1?gl.LINES:gl.TRIANGLES,0,arr.length/12);}
+ /* ---------- dedicated left / right hook states ---------- */
+ function applyHook(pose,arm,prog,P){
+  var e=strikeCurve(prog,false,P)*(P?P.commit:1);
+  var f=followCurve(prog),dirZ=arm===0?1:-1;
+  bodyDrive(pose,0,arm,e,prog,0.10);
+  var w=pose.wrist[arm];
+  /* glove arcs across the bag face, elbow bent like a real hook */
+  setArm(pose,arm,[w[0]+0.42*e,w[1]+0.10*e,
+   w[2]*(1-1.85*Math.max(e,0))-dirZ*0.12*f],e);
+  /* shoulder + torso rotation, hip roll, weight transfer,
+     pivot heel lift, head slips off the center line */
+  pose.yaw+=(arm===0?1:-1)*0.30*f;
+  pose.z+=(arm===0?-1:1)*0.04*f;
+  pose.hip[arm][0]+=0.06*f;pose.hip[1-arm][0]-=0.05*f;
+  pose.ankle[1-arm][1]+=0.05*f;
+  pose.head[2]+=(arm===0?-1:1)*0.03*f;
+  pose.lean+=0.04*f;
+  return pose;}
+ /* ---------- gym scene ---------- */
+ var BAG={pivot:[0.62,2.62,0],len:1.42,r:0.30};
+ function bagFrame(time){
+  var down=norm([Math.sin(bagSwing.ax),
+   -Math.cos(bagSwing.ax)*Math.cos(bagSwing.az),
+   Math.sin(bagSwing.az)]);
+  var top=add(BAG.pivot,scl(down,0.52));
+  var u=norm(cross([0,0,1],down)),v=cross(down,u);
+  return{down:down,top:top,u:u,v:v};}
+ function buildBag(time,cooling){
+  var fr=bagFrame(time),seg=26,rings=12,bagVerts=[],shellVerts=[];
+  var keep=verts;verts=bagVerts;
+  function ringPoint(t,th){
+   var prof=0.82+0.18*Math.sin(Math.min(1,t*1.15)*Math.PI*0.62);
+   if(t>0.92)prof*=1-(t-0.92)*4.5;
+   var r=BAG.r*prof;
+   var ctr=add(fr.top,scl(fr.down,t*BAG.len));
+   var radial=add(scl(fr.u,Math.cos(th)),scl(fr.v,Math.sin(th)));
+   var sq=bagSwing.squash*
+    Math.exp(-Math.pow(t-0.42,2)/0.018);
+   var off=scl(radial,r);
+   off[0]*=1-0.20*sq;off[2]*=1+0.13*sq;off[1]*=1+0.05*sq;
+   return{pos:add(ctr,off),n:norm(radial),ctr:ctr};}
+  for(var i=0;i<rings;i++){
+   var t0=i/rings,t1=(i+1)/rings;
+   for(var j=0;j<seg;j++){
+    var a0=j/seg*Math.PI*2,a1=(j+1)/seg*Math.PI*2;
+    var p00=ringPoint(t0,a0),p01=ringPoint(t0,a1);
+    var p10=ringPoint(t1,a0),p11=ringPoint(t1,a1);
+    var u0=j/seg,u1=(j+1)/seg;
+    tri(p00.pos,p10.pos,p11.pos,p00.n,[1,1,1],1,
+     [[u0,1-t0],[u0,1-t1],[u1,1-t1]]);
+    tri(p00.pos,p11.pos,p01.pos,p00.n,[1,1,1],1,
+     [[u0,1-t0],[u1,1-t1],[u1,1-t0]]);}}
+  /* bottom cap */
+  var botCtr=add(fr.top,scl(fr.down,BAG.len));
+  for(var j2=0;j2<seg;j2++){
+   var b0=ringPoint(1,j2/seg*Math.PI*2);
+   var b1=ringPoint(1,(j2+1)/seg*Math.PI*2);
+   tri(botCtr,b1.pos,b0.pos,scl(fr.down,-1),[0.08,0.08,0.1],1,
+    [[0.5,0],[j2/seg,0],[(j2+1)/seg,0]]);}
+  verts=keep;
+  /* chains: mount plate to four bag-top straps */
+  var steel=[0.55,0.58,0.66],darkSteel=[0.16,0.17,0.22];
+  for(var c=0;c<4;c++){
+   var th=c/4*Math.PI*2+Math.PI/4;
+   var strap=add(add(fr.top,scl(fr.down,0.06)),
+    scl(add(scl(fr.u,Math.cos(th)),scl(fr.v,Math.sin(th))),BAG.r*0.8));
+   cylBetween(BAG.pivot,strap,0.016,0.016,steel,6);
+   cylBetween(strap,add(strap,scl(fr.down,0.16)),0.03,0.03,
+    darkSteel,6);}
+  sphere(BAG.pivot,0.055,steel,1);
+  return bagVerts;}
+ function buildGym(time,cooling){
+  var steel=[0.20,0.22,0.28],dark=[0.10,0.11,0.15];
+  var gold=[0.96,0.77,0.26],red=[0.78,0.06,0.18];
+  /* steel stand: twin back posts, crossbeam, cantilever arm */
+  box(0.05,1.38,-1.35,0.11,2.76,0.11,steel);
+  box(1.19,1.38,-1.35,0.11,2.76,0.11,steel);
+  box(0.62,2.78,-1.35,1.36,0.12,0.12,steel);
+  box(0.62,2.72,-0.68,0.12,0.11,1.45,steel);
+  box(0.62,2.62,0,0.30,0.07,0.30,dark);
+  box(0.05,0.05,-0.95,0.16,0.10,1.05,dark);
+  box(1.19,0.05,-0.95,0.16,0.10,1.05,dark);
+  cylBetween([0.05,2.55,-1.35],[0.62,2.70,-0.35],0.035,0.035,steel,8);
+  cylBetween([1.19,2.55,-1.35],[0.62,2.70,-0.35],0.035,0.035,steel,8);
+  cylBetween([0.05,0.25,-1.35],[1.19,1.15,-1.35],0.028,0.028,dark,8);
+  box(0.62,2.86,-1.35,0.5,0.09,0.05,gold);
+  /* overhead light fixtures + glow cones */
+  var lightX=[-2.2,0.1,2.4];
+  for(var li=0;li<3;li++){
+   box(lightX[li],3.42,-0.4,0.9,0.09,0.34,dark);
+   box(lightX[li],3.36,-0.4,0.78,0.035,0.24,[1,0.95,0.82]);
+   cylBetween([lightX[li]-0.3,3.46,-0.4],[lightX[li]-0.3,3.9,-0.4],
+    0.02,0.02,steel,6);
+   cylBetween([lightX[li]+0.3,3.46,-0.4],[lightX[li]+0.3,3.9,-0.4],
+    0.02,0.02,steel,6);
+   if(!reduced)cylBetween([lightX[li],3.34,-0.4],
+    [lightX[li],0.02,-0.4],0.34,1.25,[1,0.9,0.62],18,0.045);}
+  /* distant bags for depth, gentle idle sway */
+  var farBags=[[-2.9,-2.3,0.24],[3.1,-2.5,0.27],[-4.1,-1.2,0.2]];
+  for(var fb=0;fb<farBags.length;fb++){
+   var sway=reduced?0:Math.sin(time*0.7+fb*2.1)*0.05;
+   var bx2=farBags[fb][0]+sway,bz2=farBags[fb][1],br=farBags[fb][2];
+   cylBetween([bx2,3.6,bz2],[bx2,2.35,bz2],0.018,0.018,steel,6);
+   cylBetween([bx2,2.35,bz2],[bx2,0.75,bz2],br,br*0.92,
+    fb===1?[0.16,0.18,0.30]:[0.30,0.10,0.16],14);
+   sphere([bx2,0.75,bz2],br*0.92,fb===1?[0.16,0.18,0.30]:
+    [0.30,0.10,0.16],0.55);}
+  /* kettlebell row + crates along the back wall */
+  for(var kb=0;kb<5;kb++){
+   var kx=-2.6+kb*0.42;
+   sphere([kx,0.16,-2.85],0.16,kb%2?red:dark,0.92);
+   cylBetween([kx-0.11,0.30,-2.85],[kx+0.11,0.30,-2.85],
+    0.028,0.028,steel,8);}
+  box(2.75,0.32,-2.8,0.85,0.64,0.6,[0.14,0.15,0.20]);
+  box(2.75,0.86,-2.8,0.65,0.44,0.5,[0.18,0.16,0.13]);
+  box(-3.6,0.45,-2.75,0.7,0.9,0.55,[0.12,0.14,0.20]);
+  /* soft contact shadows */
+  function shadow(cx,cz,r,alpha){
+   var seg=22,ctr=[cx,0.012,cz];
+   for(var i=0;i<seg;i++){
+    var a0=i/seg*Math.PI*2,a1=(i+1)/seg*Math.PI*2;
+    tri(ctr,[cx+Math.cos(a0)*r,0.012,cz+Math.sin(a0)*r*0.72],
+     [cx+Math.cos(a1)*r,0.012,cz+Math.sin(a1)*r*0.72],
+     [0,1,0],[0,0,0],alpha);}}
+  shadow(-0.55,0,0.62,0.38);
+  var fr=bagFrame(time);
+  var bagCtr=add(fr.top,scl(fr.down,BAG.len*0.55));
+  shadow(bagCtr[0],bagCtr[2],0.52,0.34);
+  /* drifting dust in the light */
+  if(!reduced)for(var d=0;d<16;d++){
+   var dx=Math.sin(d*12.9898)*2.6+Math.sin(time*0.22+d)*0.14;
+   var dy=0.7+((d*0.37+time*0.045)%2.4);
+   var dz=-1.6+((d*0.61)%2.6);
+   sphere([dx,dy,dz],0.014,[1,0.92,0.7],1,0.28);}}
+ function buildParticles(dt){
+  for(var i=particles.length-1;i>=0;i--){
+   var p=particles[i];p.life-=dt;
+   if(p.life<=0){particles.splice(i,1);continue;}
+   p.v[1]-=3.4*dt;p.pos=add(p.pos,scl(p.v,dt));
+   var a=clamp(p.life/0.42,0,1)*0.9;
+   sphere(p.pos,0.02+0.025*(1-p.life/0.42),p.col,1,a);
+   line(p.pos,sub(p.pos,scl(p.v,0.045)),p.col,a);}}
+ function spawnImpact(arm){
+  var fr=bagFrame(performance.now()/1000);
+  var ctr=add(fr.top,scl(fr.down,BAG.len*0.42));
+  var origin=[ctr[0]-BAG.r*0.85,ctr[1]+0.08,
+   ctr[2]+(arm===0?0.17:-0.17)];
+  var n=reduced?4:12;
+  for(var i=0;i<n;i++){
+   var ang=Math.random()*Math.PI*2,sp=0.7+Math.random()*1.5;
+   particles.push({pos:origin.slice(),
+    v:[-0.5-Math.random()*0.8,Math.cos(ang)*sp*0.7,
+       Math.sin(ang)*sp+(arm===0?-0.5:0.5)],
+    life:0.32+Math.random()*0.18,
+    col:i%3?[1,0.85,0.35]:[1,0.55,0.25]});}
+  if(particles.length>90)particles.splice(0,particles.length-90);}
+ /* ---------- resize: capped pixel ratio + pixel budget ---------- */
+ var renderScale=1,frameCostEma=12,lastScaleAdj=0,framesDrawn=0;
+ function resize(){
+  var dpr=Math.min(window.devicePixelRatio||1,isMobile?1.75:2)*
+   renderScale;
+  var w=cv.clientWidth||960,h=cv.clientHeight||640;
+  var nw=Math.max(280,Math.round(w*dpr));
+  var nh=Math.max(320,Math.round(h*dpr));
+  var maxPx=isMobile?2200000:3200000;
+  if(nw*nh>maxPx){var ps=Math.sqrt(maxPx/(nw*nh));
+   nw=Math.round(nw*ps);nh=Math.round(nh*ps);}
+  if(cv.width!==nw||cv.height!==nh){cv.width=nw;cv.height=nh;}
+  gl.viewport(0,0,cv.width,cv.height);}
+ /* ---------- frame ---------- */
+ var onScreen=true,lastTs=0,startedAt=performance.now();
+ if(window.IntersectionObserver){
+  new IntersectionObserver(function(es){
+   onScreen=es[0].isIntersecting;},{rootMargin:'80px'}).observe(cv);}
+ function frame(ts){
+  requestAnimationFrame(frame);
+  if(document.hidden||!onScreen)return;
+  var costT0=performance.now();
+  try{frameBody(ts);framesDrawn++;
+   var cost=performance.now()-costT0;
+   frameCostEma=frameCostEma*0.85+cost*0.15;
+   if(framesDrawn>30&&ts-lastScaleAdj>1400){
+    if(frameCostEma>19&&renderScale>0.68){
+     renderScale=Math.max(0.68,renderScale-0.12);lastScaleAdj=ts;}
+    else if(frameCostEma<10&&renderScale<1){
+     renderScale=Math.min(1,renderScale+0.06);lastScaleAdj=ts;}}
+  }catch(e){
+   if(modeEl)modeEl.textContent=
+    '3D hit a snag — punches still count. Refresh to retry.';}}
+ function frameBody(ts){
+  var dt=Math.min(0.05,lastTs?(ts-lastTs)/1000:0.016);lastTs=ts;
+  var time=ts/1000;
+  resize();
+  var cooling=!!(stageEl&&stageEl.classList.contains('cooling'));
+  /* bag pendulum physics + queued contact impulses */
+  for(var ii=impulses.length-1;ii>=0;ii--){
+   if(ts>=impulses[ii].at){
+    var arm=impulses[ii].arm;impulses.splice(ii,1);
+    bagSwing.vx+=1.55;bagSwing.vz+=(arm===0?-0.95:0.95);
+    bagSwing.squash=1;bagSwing.hitSide=arm===0?1:-1;
+    camShake=Math.min(1,camShake+0.55);
+    spawnImpact(arm);}}
+  var idle=reduced?0:Math.sin(time*0.9)*0.012;
+  bagSwing.vx+=(-30*bagSwing.ax-1.7*bagSwing.vx)*dt;
+  bagSwing.vz+=(-30*bagSwing.az-1.7*bagSwing.vz)*dt;
+  bagSwing.ax=clamp(bagSwing.ax+bagSwing.vx*dt+idle*dt,-0.42,0.42);
+  bagSwing.az=clamp(bagSwing.az+bagSwing.vz*dt,-0.42,0.42);
+  bagSwing.squash*=Math.exp(-dt*9);
+  camShake*=Math.exp(-dt*10);
+  /* fighter pose: living guard + overlapping hook states */
+  var pose=null;
+  if(HB.hasFighter){
+   pose=basePose(0,time,1.15);
+   pose.yaw-=0.22;
+   var P=PROFS[0];
+   for(var a=0;a<2;a++){
+    var prog=(ts-punchArm[a])/230;
+    if(prog>=0&&prog<=1)pose=applyHook(pose,a,prog,P);}}
+  verts=[];alphaVerts=[];lines=[];sceneVerts=verts;
+  buildGym(time,cooling);
+  var bagVerts=buildBag(time,cooling);
+  buildParticles(dt);
+  var useGLB=!!(HB.hasFighter&&glb&&glbTex);
+  if(useGLB)buildGLBFighter(0,pose);
+  else if(HB.hasFighter&&modeEl&&ts-startedAt>9000&&
+   modeEl.textContent.indexOf('could not')<0)
+   modeEl.textContent=
+    'Your 3D fighter could not load — punches still count, refresh to retry.';
+  /* textured room surfaces */
+  var floorVerts=[],wallVerts=[],bannerVerts=[];
+  var keep=verts;
+  verts=floorVerts;
+  quad([-7,0,7],[7,0,7],[7,0,-7],[-7,0,-7],[1,1,1],1,
+   [[0,0],[1,0],[1,1],[0,1]]);
+  verts=wallVerts;
+  quad([-7,0,-3.4],[7,0,-3.4],[7,4.4,-3.4],[-7,4.4,-3.4],
+   [1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);
+  quad([-4.9,0,4.5],[-4.9,0,-3.4],[-4.9,4.4,-3.4],[-4.9,4.4,4.5],
+   [0.85,0.85,0.9],1,[[0,0],[1,0],[1,1],[0,1]]);
+  verts=bannerVerts;
+  quad([-2.5,2.95,-3.32],[2.5,2.95,-3.32],[2.5,4.05,-3.32],
+   [-2.5,4.05,-3.32],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);
+  verts=keep;
+  /* three-quarter camera, portrait pulls back, impact response */
+  var asp=cv.width/Math.max(1,cv.height);
+  var pull=asp<0.65?0.82:asp<0.9?0.95:asp<1.2?1.05:1.12;
+  var shake=reduced?0:camShake*camShake*0.035;
+  var target=[-0.02+Math.sin(time*47)*shake,
+   1.12+Math.cos(time*53)*shake*0.7,0];
+  var eye=[3.2*pull,2.15*pull,target[2]+4.05*pull];
+  eye[0]+=Math.sin(time*41)*shake;eye[1]+=Math.cos(time*43)*shake;
+  var mvp=mul(persp(asp<0.85?0.88:0.76,asp,0.1,60),
+   lookAt(eye,target,[0,1,0]));
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0.03,0.035,0.06,1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  drawBatch(wallVerts,0,true,wallTex,mvp,eye);
+  drawBatch(bannerVerts,0,true,bannerTex,mvp,eye);
+  drawBatch(floorVerts,0,true,floorTex,mvp,eye);
+  drawBatch(bagVerts,0,true,bagTex,mvp,eye);
+  drawBatch(verts,0,false,null,mvp,eye);
+  if(useGLB)drawGLB(mvp,eye);
+  gl.depthMask(false);
+  drawBatch(alphaVerts,0,false,null,mvp,eye);
+  drawBatch(lines,1,false,null,mvp,eye);
+  gl.depthMask(true);}
+ if(HB.hasFighter){
+  if(modeEl)modeEl.textContent='🧊 Loading your official 3D fighter…';
+  loadGLB();
+ }else if(modeEl)modeEl.textContent='🥊 Heavybag Heaven gym';
+ cv.addEventListener('webglcontextlost',function(e){
+  e.preventDefault();showFallback();});
+ requestAnimationFrame(frame);
+}catch(e){
+ var fb2=document.getElementById('hb-3d-fallback');
+ if(fb2){fb2.hidden=false;fb2.style.display='flex';}
+ var md2=document.getElementById('hb-3d-mode');
+ if(md2)md2.textContent=
+  '3D could not start on this device — punches still count.';}})();</script>`;
+}
+
 function heavybagPageHtml(user){
  const me=fighterOf(user);
  const canPlay=!!(me&&!me.cpu&&!me.botPlaceholder);
@@ -10285,77 +11429,96 @@ function heavybagPageHtml(user){
  const dailyPos=me?boards.daily.findIndex(x=>x.fighterId===me.id)+1:0;
  const cd=canPlay?hbCooldownInfo(r):{active:false,remainingSeconds:0,until:0};
  const m=pub?{available:pub.milestonesAvailable,progress:pub.progress}:null;
- const claimHtml=canPlay&&m.available>0?`<section class="card gold" id="hb-claim">
-  <h2>🎉 HEAVYBAG MILESTONE UNLOCKED!</h2>
-  <p><b>${(pub.milestonesClaimed+1)*HB_MILESTONE}</b> punches completed. Choose your <b>+1 attribute improvement</b>.
+ const corner=me?threeDCornerOf(me):null;
+ const claimHtml=canPlay&&m.available>0?`<section class="card gold hb-claim" id="hb-claim">
+  <div class="hb-claim-burst" aria-hidden="true">🎉🥊🎉</div>
+  <h2>🏆 HEAVYBAG MILESTONE UNLOCKED!</h2>
+  <p class="hb-claim-big"><b>${(pub.milestonesClaimed+1)*HB_MILESTONE}</b> punches completed.
+  Choose your <b>+1 attribute improvement</b>.
   ${m.available>1?'You have '+m.available+' milestones banked. Claim them one at a time.':''}</p>
   <form method="post" action="/heavybag-heaven/claim"><label>Attribute
   <select name="attribute" required>${Object.entries(ATTRS).map(([g,list])=>
    `<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${me.attrs[a]>=attrCapOf(me)?'disabled':''}>${esc(a)} — ${me.attrs[a]}/${attrCapOf(me)}${me.attrs[a]>=attrCapOf(me)?' (at cap, banked)':''}</option>`).join('')}</optgroup>`).join('')}
   </select></label><button class="btn big">Claim +1 attribute</button></form>
   <p class="muted">Phase and archetype caps still apply. At-cap attributes stay banked for a later phase or another pick.</p></section>`:'';
- const fighterHtml=me?pixelSVG(me,420)
-  :pixelSVG({name:'Fighter',build:'Athletic',division:"Men's Lightweight",
-    look:{skin:'#e0aa72',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}},420);
  return `<style>
- .hb-stage{position:relative;overflow:hidden;border-radius:18px;background:radial-gradient(ellipse at 50% 20%,#3a2b12,#14100a 55%,#0a0a0f);border:1px solid #f5c54255;min-height:min(78dvh,760px);touch-action:manipulation;user-select:none;-webkit-user-select:none}
- .hb-scene{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;gap:2vw;padding:64px 12px 120px;pointer-events:none}
- .hb-fighter{height:min(58dvh,520px);display:flex;align-items:flex-end;transform-origin:50% 85%;transition:transform .07s ease-out}
- .hb-fighter svg{height:100%;width:auto;max-width:46vw}
- .hb-fighter.punch-l{transform:rotate(-7deg) translateX(14px) scale(1.03)}
- .hb-fighter.punch-r{transform:rotate(7deg) translateX(-14px) scale(1.03)}
- .hb-bagwrap{height:min(62dvh,560px);display:flex;flex-direction:column;align-items:center;transform-origin:50% 0;transition:transform .09s ease-out}
- .hb-chain{width:6px;height:52px;background:repeating-linear-gradient(#888 0 6px,#444 6px 12px)}
- .hb-bag{width:min(24vw,150px);flex:1;border-radius:46% 46% 48% 48%/12% 12% 10% 10%;background:linear-gradient(90deg,#5a0d16,#c8102e 35%,#e33 50%,#8f0f22 75%,#4a0a12);border:3px solid #20060a;box-shadow:inset 0 -30px 40px #0009,0 18px 30px #000a;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;letter-spacing:.12em;writing-mode:vertical-rl;font-size:clamp(18px,4vw,30px);text-shadow:0 2px 4px #000}
- .hb-bagwrap.hit-l{transform:rotate(5deg) translateX(10px)}
- .hb-bagwrap.hit-r{transform:rotate(-5deg) translateX(-10px)}
- .hb-hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:8px;padding:10px 12px;z-index:3;pointer-events:none}
- .hb-count{background:#000a;border:1px solid #f5c54266;border-radius:14px;padding:6px 14px;text-align:center}
- .hb-count b{font-size:clamp(26px,6vw,44px);color:#f5c542;line-height:1}
- .hb-count span{display:block;font-size:.68rem;letter-spacing:.14em;color:#ddd}
+ .hb-stage{position:relative;overflow:hidden;border-radius:18px;background:#07080f;border:1px solid #f5c54255;height:min(84dvh,840px);min-height:560px;touch-action:manipulation;user-select:none;-webkit-user-select:none;box-shadow:0 22px 60px rgba(0,0,0,.55)}
+ #hb-3d{position:absolute;inset:0;width:100%;height:100%;display:block}
+ .hb-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 14px;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.72),transparent)}
+ .hb-who{min-width:0;color:#fff;text-shadow:0 2px 8px #000}
+ .hb-who b{display:block;font-size:clamp(19px,4.6vw,30px);line-height:1.05;overflow-wrap:anywhere}
+ .hb-who span{display:block;color:#f5c542;font-size:clamp(.78rem,2.6vw,.95rem);font-weight:700;letter-spacing:.04em}
+ .hb-counts{display:flex;gap:8px;flex:none}
+ .hb-count{background:rgba(0,0,0,.68);border:1px solid #f5c54266;border-radius:14px;padding:6px 13px;text-align:center;min-width:78px}
+ .hb-count b{font-size:clamp(24px,6vw,42px);color:#f5c542;line-height:1;display:inline-block}
+ .hb-count span{display:block;font-size:.64rem;letter-spacing:.15em;color:#eee}
+ .hb-count.pop b{animation:hbpop .16s ease-out}
+ @keyframes hbpop{40%{transform:scale(1.22);color:#fff}}
  .hb-half{position:absolute;top:0;bottom:0;width:50%;z-index:2;background:transparent;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
  .hb-half.left{left:0}.hb-half.right{right:0}
- .hb-fists{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:space-between;padding:0 18px;z-index:4;pointer-events:none}
- .hb-fist{pointer-events:auto;width:min(34vw,170px);height:92px;border-radius:24px;border:3px solid #f5c542;background:linear-gradient(180deg,#2a2a35,#101016);color:#fff;font-size:clamp(30px,7vw,46px);font-weight:900;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+ .hb-bottom{position:absolute;left:0;right:0;bottom:0;z-index:5;padding:10px 14px 14px;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent);pointer-events:none}
+ .hb-stage-progress{max-width:640px;margin:0 auto 10px;color:#fff;text-align:center;font-size:.82rem;font-weight:700;text-shadow:0 1px 5px #000}
+ .hb-stage-progress .hb-progress{margin-top:5px;border:1px solid rgba(245,197,66,.55)}
+ .hb-fists{display:flex;justify-content:space-between;gap:14px}
+ .hb-fist{pointer-events:auto;flex:1;max-width:300px;height:96px;border-radius:24px;border:3px solid #f5c542;background:linear-gradient(180deg,rgba(42,42,53,.94),rgba(16,16,22,.94));color:#fff;font-size:clamp(21px,5.4vw,34px);font-weight:900;letter-spacing:.03em;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;box-shadow:0 10px 26px rgba(0,0,0,.5)}
  .hb-fist:active{transform:scale(.94);background:#c8102e}
- .hb-fist small{display:block;font-size:.72rem;letter-spacing:.16em;color:#f5c542}
- .hb-shake{animation:hbshake .12s}
- .hb-steam{position:absolute;top:74px;left:50%;transform:translateX(-50%);z-index:5;font-size:clamp(30px,7vw,54px);display:none;pointer-events:none;animation:hbsteam 1.1s ease-in-out infinite alternate}
+ .hb-fist small{display:block;font-size:.78rem;letter-spacing:.18em;color:#f5c542;margin-top:3px}
+ .hb-fist kbd{background:#f5c542;color:#111;border-radius:6px;padding:1px 8px;font-family:inherit}
+ .hb-mode{position:absolute;left:12px;bottom:176px;z-index:5;color:#f5c542;background:rgba(0,0,0,.62);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.18rem .65rem;font-size:.76rem;font-weight:700;pointer-events:none}
+ .hb-join{position:absolute;left:50%;bottom:176px;transform:translateX(-50%);z-index:6;text-align:center;width:min(92%,460px)}
+ .hb-join p{background:rgba(0,0,0,.72);border:1px solid rgba(245,197,66,.6);border-radius:16px;color:#fff;padding:12px 16px;margin:0 0 10px}
+ .hb-3d-fallback{position:absolute;inset:0;z-index:4;display:none;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:rgba(7,8,15,.72);pointer-events:none}
+ .hb-steam{position:absolute;top:86px;left:50%;transform:translateX(-50%);z-index:6;font-size:clamp(30px,7vw,54px);display:none;pointer-events:none;animation:hbsteam 1.1s ease-in-out infinite alternate}
  .hb-stage.cooling .hb-steam{display:block}
- .hb-stage.cooling .hb-bag{filter:grayscale(.55) brightness(.75)}
  @keyframes hbsteam{from{transform:translateX(-58%) translateY(4px) scale(.94);opacity:.65}to{transform:translateX(-42%) translateY(-8px) scale(1.06);opacity:1}}
- .hb-cooldown{position:absolute;top:86px;left:50%;transform:translateX(-50%);z-index:6;background:#1a0d05ee;border:2px solid #f5c542;border-radius:16px;padding:10px 18px;text-align:center;color:#fff;max-width:min(92%,520px);pointer-events:none}
+ .hb-cooldown{position:absolute;top:96px;left:50%;transform:translateX(-50%);z-index:7;background:#1a0d05ee;border:2px solid #f5c542;border-radius:16px;padding:10px 18px;text-align:center;color:#fff;max-width:min(92%,520px);pointer-events:none}
  .hb-cooldown b{color:#f5c542;font-size:clamp(22px,5vw,34px)}
  .hb-cooldown span{display:block;font-size:.86rem;color:#ffe9b0}
- @keyframes hbshake{25%{transform:translate(3px,-2px)}75%{transform:translate(-3px,2px)}}
  .hb-progress{height:14px;background:#222;border-radius:99px;overflow:hidden}
- .hb-progress i{display:block;height:100%;background:linear-gradient(90deg,#c8102e,#f5c542)}
- @media(max-width:640px){.hb-scene{padding-bottom:118px}.hb-fighter svg{max-width:52vw}.hb-bag{width:26vw}}
+ .hb-progress i{display:block;height:100%;background:linear-gradient(90deg,#c8102e,#f5c542);transition:width .18s ease-out}
+ .hb-claim{position:relative;overflow:hidden;text-align:center;background:radial-gradient(circle at 50% 0%,rgba(245,197,66,.34),transparent 62%),linear-gradient(180deg,rgba(245,197,66,.16),rgba(200,16,46,.10))}
+ .hb-claim-burst{font-size:clamp(34px,8vw,58px);animation:hbpop .7s ease-in-out infinite alternate}
+ .hb-claim-big{font-size:1.12rem}
+ @media(max-width:640px){.hb-stage{height:min(86dvh,780px);min-height:540px}.hb-count{min-width:64px;padding:5px 9px}.hb-fist{height:88px}.hb-mode{bottom:164px}.hb-join{bottom:150px}}
  </style>
  <h1 class="page-title">🥊 Heavybag Heaven</h1>
  <p class="lead">Tap. Punch. Count. Compete. Progress. Every 10,000 lifetime punches = +1 attribute. Zero energy.</p>
  ${claimHtml}
- <section class="hb-stage${cd.active?' cooling':''}" id="hb-stage" aria-label="Heavybag Heaven game">
+ <section class="hb-stage${cd.active?' cooling':''}" id="hb-stage" aria-label="Heavybag Heaven 3D game">
+  <canvas id="hb-3d" role="img" aria-label="${me?'Your official customized UVC 3D fighter working the heavy bag in the UVC gym':'The UVC heavybag gym'}"></canvas>
+  <div class="hb-3d-fallback" id="hb-3d-fallback" hidden>
+   <p><b>3D could not start on this device.</b><br>The bag still counts every punch below.</p>
+  </div>
   <div class="hb-steam" aria-hidden="true">♨️💨</div>
   <div class="hb-cooldown" id="hb-cooldown" ${cd.active?'':'hidden'}>
    <b>🔥 Bag's smoking</b>
    <span>Gloves off for a breather — <b id="hb-cd-clock">--:--</b></span>
    <span>Punches still animate, counting resumes when the bag cools down. No ban, no penalty.</span>
   </div>
-  <div class="hb-hud">
-   <div class="hb-count"><b id="hb-today">${pub?pub.today.toLocaleString():'0'}</b><span>TODAY</span></div>
-   <div class="hb-count"><b id="hb-life">${pub?pub.lifetime.toLocaleString():'0'}</b><span>LIFETIME</span></div>
-   <div class="hb-count"><b id="hb-next">${pub?(HB_MILESTONE-pub.progress).toLocaleString():'10,000'}</b><span>TO +1</span></div>
+  <div class="hb-top">
+   <div class="hb-who"><b>${me?esc(me.name):'Heavybag Heaven'}</b>
+    <span>${me?esc(corner.gym):'UVC Arcade · spectators welcome'}</span></div>
+   <div class="hb-counts">
+    <div class="hb-count" id="hb-count-today"><b id="hb-today">${pub?pub.today.toLocaleString():'0'}</b><span>TODAY</span></div>
+    <div class="hb-count" id="hb-count-life"><b id="hb-life">${pub?pub.lifetime.toLocaleString():'0'}</b><span>LIFETIME</span></div>
+   </div>
   </div>
-  <div class="hb-scene" id="hb-scene">
-   <div class="hb-fighter" id="hb-fighter">${fighterHtml}</div>
-   <div class="hb-bagwrap" id="hb-bagwrap"><div class="hb-chain"></div><div class="hb-bag">UVC</div></div>
-  </div>
+  <span class="hb-mode" id="hb-3d-mode" ${me?'':'style="display:none"'}>🧊 Loading 3D…</span>
+  ${me?'':`<div class="hb-join">
+   <p><b>Your fighter belongs on this bag.</b><br>Sign in and create your fighter to step into the gym in 3D.</p>
+   <p style="background:none;border:0;padding:0">${user?'<a class="btn big" href="/create-fighter">Create your fighter</a>':'<a class="btn big" href="/auth/discord">Sign in with Discord</a>'}</p>
+  </div>`}
   ${canPlay?`<button class="hb-half left" id="hb-half-l" aria-label="Left hook"></button>
   <button class="hb-half right" id="hb-half-r" aria-label="Right hook"></button>
-  <div class="hb-fists">
-   <button class="hb-fist" id="hb-btn-l">🥊 A<small>LEFT HOOK</small></button>
-   <button class="hb-fist" id="hb-btn-r">🥊 B<small>RIGHT HOOK</small></button>
+  <div class="hb-bottom">
+   <div class="hb-stage-progress">
+    <span><b id="hb-next">${(HB_MILESTONE-pub.progress).toLocaleString()}</b> punches to your next +1 attribute</span>
+    <div class="hb-progress"><i id="hb-stage-bar" style="width:${Math.round(pub.progress/HB_MILESTONE*100)}%"></i></div>
+   </div>
+   <div class="hb-fists">
+    <button class="hb-fist" id="hb-btn-l">🥊 LEFT HOOK<small><kbd>A</kbd> · tap left</small></button>
+    <button class="hb-fist" id="hb-btn-r">🥊 RIGHT HOOK<small><kbd>B</kbd> · tap right</small></button>
+   </div>
   </div>`:''}
  </section>
  ${canPlay?`<section class="card"><h2>${esc(me.name)} — your bag record</h2>
@@ -10378,14 +11541,14 @@ function heavybagPageHtml(user){
  ${hbBoardHtml('🏛️ All-time lifetime leaders',boards.lifetime,'lifetime','Lifetime punches')}
  ${hbBoardHtml('🔥 Highest single-day totals',boards.bestDay,'bestDay','Best day')}
  ${hbBoardHtml('📆 Most consistent — active days',boards.consistency,'activeDays','Active days')}
+ ${heavybag3DScript(me)}
  ${canPlay?`<script>
 (function(){
  var session=${JSON.stringify(session)},seq=0,queue=[],batchStart=0,flushing=false;
  var today=${pub.today},life=${pub.lifetime},left=${pub.left},right=${pub.right};
  var cooldownUntil=${cd.active?cd.until:0};
  var muted=localStorage.getItem('hb-muted')==='1',audio=null;
- var stage=document.getElementById('hb-stage'),fighter=document.getElementById('hb-fighter'),
- bag=document.getElementById('hb-bagwrap'),scene=document.getElementById('hb-scene'),
+ var stage=document.getElementById('hb-stage'),
  status=document.getElementById('hb-status'),muteBtn=document.getElementById('hb-mute');
  function fmt(n){return n.toLocaleString();}
  function paint(){document.getElementById('hb-today').textContent=fmt(today);
@@ -10396,6 +11559,7 @@ function heavybagPageHtml(user){
   document.getElementById('hb-stat-left').textContent=fmt(left);
   document.getElementById('hb-stat-right').textContent=fmt(right);
   document.getElementById('hb-bar').style.width=Math.round((life%10000)/100)+'%';
+  document.getElementById('hb-stage-bar').style.width=Math.round((life%10000)/100)+'%';
   document.getElementById('hb-prog-text').textContent=fmt(life%10000)+' / 10,000';}
  function thump(side){if(muted)return;try{
   audio=audio||new (window.AudioContext||window.webkitAudioContext)();
@@ -10406,14 +11570,15 @@ function heavybagPageHtml(user){
   g.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.1);
   o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+0.11);
  }catch(e){}}
+ var popTimer=null;
  function animate(side){
-  fighter.classList.remove('punch-l','punch-r');bag.classList.remove('hit-l','hit-r');
-  void fighter.offsetWidth;
-  fighter.classList.add(side==='L'?'punch-l':'punch-r');
-  bag.classList.add(side==='L'?'hit-l':'hit-r');
-  scene.classList.remove('hb-shake');void scene.offsetWidth;scene.classList.add('hb-shake');
-  setTimeout(function(){fighter.classList.remove('punch-l','punch-r');
-   bag.classList.remove('hit-l','hit-r');},110);}
+  if(window.__hbPunch)window.__hbPunch(side);
+  var boxes=[document.getElementById('hb-count-today'),
+   document.getElementById('hb-count-life')];
+  boxes.forEach(function(b){if(b)b.classList.add('pop');});
+  clearTimeout(popTimer);
+  popTimer=setTimeout(function(){
+   boxes.forEach(function(b){if(b)b.classList.remove('pop');});},170);}
  function cdRemaining(){return Math.max(0,cooldownUntil-Date.now());}
  function fmtClock(ms){var sec=Math.ceil(ms/1000),h=Math.floor(sec/3600),
   m=Math.floor((sec%3600)/60),ss=sec%60;
@@ -18454,7 +19619,7 @@ const server=http.createServer(async(req,res)=>{
      ['🏋️ Training','/dashboard#training','3 sessions a day · core skills x3 OVR'],
      ['🎲 Showdown','/showdown','Draft. Bet. Earn FXP.'],
      ['🧑‍⚖️ Judge the Judges','/judge-the-judges','Arcade · score rounds · zero crossover'],
-     ['🥊 Heavybag Heaven','/heavybag-heaven','Arcade · tap hooks · 10,000 punches = +1 attribute'],
+     ['🥊 Heavybag Heaven','/heavybag-heaven','3D Arcade · your fighter on the bag · 10,000 punches = +1 attribute'],
      ['🎲 FXP Shop','/dashboard#fxp-shop','Own/sign to spend FXP'],
      ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, star draw boost, title edge']])}
    ${group('📖 Learn',[
@@ -18545,7 +19710,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Daily ranked set: 3 rounds.</b> Exact score 100 points, right winner with margin off by one 70, off by two 40, wrong winner 0. Optional confidence adds or costs 5 (medium) or 10 (high). Your own fights are excluded from ranked assignments and a ranked round can never repeat. Endless practice is unranked and can include your own fights.</p>
    <p><b>Judge the Community:</b> weekly and all-time member leaderboards, plus a dedicated gym judging board ranked by average points with a 3-round minimum. You represent your current gym when you submit. Independent and spectator judges are unaffiliated.</p>
    <p><b>Zero crossover:</b> no energy, attributes, XP, rankings, Gym Wars standing, records, outcomes, contract, salary, Rep, Market Value, FXP or purse changes. No fight advantage and never required. Points, streaks, badges and bragging rights only. Discord: <code>!judge</code>.</p>`)}
-   ${ch('heavybag-heaven','7.6 · Heavybag Heaven Arcade',`<p><b>🥊 Heavybag Heaven</b> is the Hub Arcade heavy bag. Tap. Punch. Count. Compete. Progress. Left half of the screen or <b>A</b> throws the left hook, right half or <b>B</b> throws the right hook. Big fist buttons work one-handed or two-handed, desktop clicks and keys work too. Your saved fighter look is on the bag.</p>
+   ${ch('heavybag-heaven','7.6 · Heavybag Heaven Arcade',`<p><b>🥊 Heavybag Heaven</b> is the Hub Arcade heavy bag. Tap. Punch. Count. Compete. Progress. Left half of the screen or <b>A</b> throws the left hook, right half or <b>B</b> throws the right hook. Big fist buttons work one-handed or two-handed, desktop clicks and keys work too. Your actual official customized UVC 3D fighter is on the bag, in the 3D gym.</p>
    <p><b>Zero energy.</b> No training session, no recovery, no daily limit. Daily punches reset <b>5:00 AM CT</b>. Lifetime punches never reset. Daily, all-time, best single-day and consistency leaderboards are server-validated.</p>
    <p><b>Every 10,000 lifetime punches unlocks one +1 attribute claim.</b> You pick the attribute explicitly on the claim screen. Each milestone claims once, permanently recorded. Phase and archetype caps still apply: an at-cap attribute cannot be picked, the milestone stays banked until a later phase or another attribute. No other rewards, multipliers or hidden bonuses. Discord: <code>!heavybag</code>.</p>
    <p><b>Fair play, kept fun.</b> Human hands vary. If punch timing turns metronome-perfect for a long stretch — near-identical intervals, perfect alternating, sustained machine rate — the bag starts smoking and counting pauses for a breather: <b>2 minutes</b> the first time that day, <b>5 minutes</b> if it happens again, <b>15 minutes</b> after that, capped there. Punches still animate during the breather, they just do not count toward daily, lifetime, milestones or leaderboards. No bans, no account penalties, no attribute loss, no public marks. Private notice only, counting resumes automatically. Rapid human tapping is welcome; scripts get a rest, not a punishment.</p>`)}
