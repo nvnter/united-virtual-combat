@@ -1275,7 +1275,15 @@ function mondayDigestText(now=Date.now()){
  const bugs=seedBugLog().filter(b=>Date.parse(b.resolvedAt||b.at||0)>=weekAgo||b.status==='open');
  const open=(db.callouts||[]).filter(c=>c.status==='open');
  const info=typeof leagueScheduleInfo==='function'?leagueScheduleInfo(now):null;
- const lines=['📰 MONDAY UVC DIGEST — the week in headlines, then what is next.'];
+ const resolvedBugs=[...seedBugLog()].filter(b=>b.status==='resolved').sort((a,b)=>Date.parse(b.resolvedAt||b.at||0)-Date.parse(a.resolvedAt||a.at||0));
+ const spamBug=resolvedBugs.find(b=>/announcement spam|card labels/i.test(b.title)&&Date.parse(b.resolvedAt||b.at||0)>=weekAgo);
+ const recentBug=spamBug||resolvedBugs[0];
+ const joke=spamBug
+  ?'First off, thank you to everyone who still has notifications on after the CARD LABELS FIXED era. Y\'all survived 152 pings. That bug is patched, League Wire is headlines only now.'
+  :recentBug
+   ?'First off, thank you to everyone who still has notifications on. Latest patch: '+recentBug.title+'. We fixed it, we swear.'
+   :'First off, thank you to everyone who still has notifications on. No bug patch to apologize for this week.';
+ const lines=['📰 MONDAY UVC DIGEST',joke];
  if(headlines.length)lines.push('**Headlines:** '+headlines.slice(0,10).map(w=>w.text).join(' · '));
  if(items.length)lines.push('**Around the league:** '+items.slice(-12).map(x=>x.text).join(' · '));
  if(open.length)lines.push('**Open mics:** '+open.length+' winner callout'+(open.length===1?'':'s')+' waiting on an answer: /callouts');
@@ -6779,7 +6787,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-league-wire-headlines';
+const SITE_VERSION='2026-12-27-monday-digest-joke';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
