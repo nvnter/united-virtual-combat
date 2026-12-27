@@ -6093,7 +6093,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-callout-accept-top';
+const SITE_VERSION='2026-12-26-how-to-play-simple';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -15264,6 +15264,7 @@ const server=http.createServer(async(req,res)=>{
      ['🎲 FXP Shop','/dashboard#fxp-shop','Own/sign to spend FXP'],
      ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, purse bonus, title edge']])}
    ${group('📖 Learn',[
+     ['▶️ How to Play','/how-to-play','Simple steps. Start here.'],
      ['📖 Game Manual','/manual','Every system, plain numbers'],
      ['❓ FAQ','/faq','Quick answers'],
      ['🏆 League','/league','The season loop']])}
@@ -15275,12 +15276,27 @@ const server=http.createServer(async(req,res)=>{
    </section>`));}
   if(p==='/archive'&&req.method==='GET'){
    return send(res,200,layout('Archive — Past Cards & Results',user,archivePageHtml(user,url)));}
+  if(p==='/how-to-play'){
+   const step=(n,t,b)=>`<section class="card"><h2>${n} · ${t}</h2><p>${b}</p></section>`;
+   return send(res,200,layout('How to Play',user,`<h1 class="page-title">▶️ How to Play UVC</h1>
+   <p class="lead">Simple version. Make a fighter. Train. Fight Wednesdays and Saturdays. Win, talk, climb.</p>
+   <div class="card gold"><h2>Start here</h2><p>Open <a href="/">Home</a>. Do your <b>Next Move</b> first. That is always your next real step.</p></div>
+   ${step(1,'Make your fighter','Sign in with Discord. One Discord = one fighter. Pick your division and fighting style. Make your look in Fighter Studio.')}
+   ${step(2,'Train every day','You get <b>3 free training sessions a day</b>. Train your style core skills first. They raise your OVR fastest. Extra sessions cost Training Credits.')}
+   ${step(3,'Watch your energy','Training spends energy. It comes back <b>+5% an hour</b>. Do not grind right before a fight. Low energy at the bell cuts your attributes. Fresh is 90 or more.')}
+   ${step(4,'Fight','Cards are <b>Wednesday and Saturday</b>. Set your approach before <b>6:00 PM CT</b>. First bell is <b>8:00 PM CT</b>. Watch Live on the <a href="/card">Card</a> tab. No spoilers.')}
+   ${step(5,'Bet predictions','Pick winners on the Card tab. Stake <b>1, 2, 5, or 10 FXP</b>. Win pays <b>2x</b>. Lose and the stake goes to the League. Stack 3 to 9 picks for bigger pay. One loss kills the stack.')}
+   ${step(6,'Win and call somebody out','Win your fight, you get the mic. Post a callout for <b>+2 Rep</b>. They accept, the fight books. They duck a fair callout, they lose 1 Rep. Booked already? Toss a random Rep gamble at your opponent before the fight. Winner takes the pot.')}
+   ${step(7,'Join or own a gym','Gyms hold <b>2 fighters</b>: owner plus one signed. Signed fighters give the gym <b>10%</b> of purse. Gym specialty makes that training faster. Owners upgrade the gym and see roster energy.')}
+   ${step(8,'Climb','Rankings are Elo. Beat better fighters, climb faster. <b>Top 4</b> is the title path. Week 6 is title week. Gyms fight for the Gym Wars Final Four.')}
+   ${step(9,'Play Showdown','Discord drafts at <b>11:30 AM and 6:00 PM CT</b>. Vote picks, bet FXP, earn more FXP. Mason helps in Discord: <code>!mason help</code>, <code>!rankings</code>, <code>!gymwars</code>, <code>!callouts</code>.')}
+   <section class="card gold"><h2>Daily checklist</h2><p>✅ Next Move &nbsp; ✅ Train 3x &nbsp; ✅ Check energy &nbsp; ✅ Showdown &nbsp; ✅ Card picks before 6 PM CT fight night</p><p class="muted">Full numbers: <a href="/manual">Manual</a> · Quick answers: <a href="/faq">FAQ</a></p></section>`));}
   if(p==='/manual'){
    const ch=(id,title,body)=>`<section class="card" id="${id}"><h2>${title}</h2>${body}</section>`;
    return send(res,200,layout('Game Manual',user,`<h1 class="page-title">📖 UVC Game Manual</h1>
    <p class="lead">One living manual. Every system, plain numbers. Updated ${MANUAL_UPDATED} · Version ${SITE_VERSION}. When a rule changes, this page changes — if Discord and this page disagree, this page wins.</p>
    <div class="card gold"><h2>Chapters</h2><p>${[['current','0 Current UVC'],['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['moves','3.5 Move Dictionary'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['standings','5.5 Gym Season'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
-   <p class="muted">Quick answers: <a href="/faq">FAQ</a> · Everything else: <a href="/hub">UVC Hub</a> · Discord: <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">join the server</a></p></div>
+   <p class="muted">New? <a href="/how-to-play">▶️ How to Play, simple version</a> · Quick answers: <a href="/faq">FAQ</a> · Everything else: <a href="/hub">UVC Hub</a> · Discord: <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">join the server</a></p></div>
    ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
