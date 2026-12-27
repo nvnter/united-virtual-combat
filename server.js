@@ -6827,7 +6827,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-lord-elvis-independent-pro';
+const SITE_VERSION='2026-12-27-wednesday-fill-booked';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -15761,6 +15761,115 @@ function maybeGraduateLordElvis(){
  db.settings.lordElvisIndependentProAt=now;
  db.settings.lordElvisIndependentPro={fighterId:f.id,gymId:gym.id,at:now};
  saveDB();return true;}
+/* Schaefer vs Elvis booked (Jay, Dec 27, 2026): "Book him and
+   Shaefer in a reasonable place based on rankings and records."
+   Steve Schaefer (#2 Men's Flyweight, 1-1 Pro, Ranking Elo 1006)
+   vs Lord Elvis (#4 provisional, 0-0 Pro debut, Independent Gym)
+   joins the forming Wednesday Grind Dec 30 as a sixth seeded
+   bout. Fresh pairing (rematch rule N/A), standard contract
+   $10k/$10k, no Rep stake and no press conference (builder/manual
+   pair, neither holds a winner's mic callout). Paid Pro sponsor
+   appearance settles by the normal path: Steve's Hero's Mat
+   counts once per card, Elvis's local-flagged Independent Gym
+   never counts. Placement is NOT pinned: the dynamic formula
+   slots it (no Rep, flyweight, debut record = low card) and it
+   keeps shifting until approach lock Dec 30 6:00 PM CT like
+   every other bout. Existing seeded bouts, stakes, press
+   stakes, bets and hype are untouched. One-time,
+   settings-guarded, idempotent; one headline wire line. */
+function maybeBookSchaeferElvisWednesday(){
+ db.settings=db.settings||{};
+ if(db.settings.schaeferElvisWednesdayBookedAt)return false;
+ const A=db.fighters.find(x=>x.name==='Steve Schaefer'&&!x.retired&&!x.cpu);
+ const B=db.fighters.find(x=>x.name==='Lord Elvis'&&!x.retired&&!x.cpu);
+ if(!A||!B||!A.pro||!B.pro)return false; /* Elvis graduation runs first; retry next tick */
+ const card=db.wednesdayCard;
+ if(!card||card.status==='complete'||card.orderFrozenAt||card.status==='locked')return false;
+ const lock=cardLockAt(card,'wednesday');
+ if(lock&&Date.now()>=lock){
+  db.settings.schaeferElvisWednesdayBookedAt=new Date().toISOString();
+  audit('system','Schaefer vs Elvis Wednesday booking skipped: approach lock already passed');
+  saveDB();return false;}
+ const pairBt=(card.bouts||[]).find(bt=>!bt.result
+  &&((bt.aId===A.id&&bt.bId===B.id)||(bt.aId===B.id&&bt.bId===A.id)));
+ if(pairBt){ /* already booked (recovery): guard without a second headline */
+  db.settings.schaeferElvisWednesdayBookedAt=new Date().toISOString();
+  db.settings.schaeferElvisWednesday={aId:A.id,bId:B.id,slot:pairBt.slot||null,
+   recovered:true,at:db.settings.schaeferElvisWednesdayBookedAt};
+  saveDB();return true;}
+ if((card.bouts||[]).some(bt=>!bt.result&&[bt.aId,bt.bId].some(id=>id===A.id||id===B.id)))
+  return false; /* one of them is booked vs somebody else; never double-book */
+ if(!sameDivision(A,B)||pairFoughtBefore(A.id,B.id)){
+  db.settings.schaeferElvisWednesdayBookedAt=new Date().toISOString();
+  audit('system','Schaefer vs Elvis Wednesday booking skipped: division/rematch check failed');
+  saveDB();return false;}
+ const built=buildManualBouts([['f:'+A.id,'f:'+B.id]],'wednesday',card.overallWeek||1);
+ if(built.error){console.error('schaefer elvis booking',built.error);return false;}
+ const bt=built.bouts[0];
+ bt.callout=false;delete bt.calloutId;
+ bt.initialSchedule=true;bt.commissionerBooked=true;bt.seededFill=true;
+ bt.repOnLine=0;bt.bookedByDirective='Jay Dec 27, 2026';
+ card.bouts.push(bt);
+ syncDynamicCardOrder(card,'wednesday');
+ const seeded=card.bouts.find(x=>x.commissionerBooked&&x.aId===A.id&&x.bId===B.id)||bt;
+ const now=new Date().toISOString();
+ db.settings.schaeferElvisWednesdayBookedAt=now;
+ db.settings.schaeferElvisWednesday={aId:A.id,bId:B.id,slot:seeded.slot||null,
+  orderScore:seeded.orderScore??null,at:now};
+ wire(`🥊 FIGHT BOOKED — Steve Schaefer vs Lord Elvis, Wednesday Grind Dec 30. Elvis makes his Pro debut against the #2 Flyweight. /card`);
+ audit('system','Steve Schaefer vs Lord Elvis booked on Wednesday Grind ('+(seeded.slot||'dynamic slot')+', score '+(seeded.orderScore??'n/a')+', standard contract, no Rep stake)');
+ saveDB();return true;}
+/* Tee Bonez vs Bobby Bangers booked (Jay, Dec 27, 2026): second
+   Wednesday fill bout. Tee #3 Men's Heavyweight 1-1 vs Bobby #4
+   0-2, fresh pairing (rematch rule N/A), standard contract
+   $10k/$10k, no Rep stake, no press conference (builder/manual
+   pair). Dynamic formula places it, no pin; shifts until
+   approach lock Dec 30 6:00 PM CT. Spider Webb stays unbooked
+   holding his winner's mic. Existing bouts/stakes/press/bets/
+   hype untouched. One-time, settings-guarded, idempotent; one
+   headline wire line. */
+function maybeBookTeeBobbyWednesday(){
+ db.settings=db.settings||{};
+ if(db.settings.teeBobbyWednesdayBookedAt)return false;
+ const A=db.fighters.find(x=>x.name==='Tee Bonez'&&!x.retired&&!x.cpu);
+ const B=db.fighters.find(x=>x.name==='Bobby Bangers'&&!x.retired&&!x.cpu);
+ if(!A||!B||!A.pro||!B.pro)return false;
+ const card=db.wednesdayCard;
+ if(!card||card.status==='complete'||card.orderFrozenAt||card.status==='locked')return false;
+ const lock=cardLockAt(card,'wednesday');
+ if(lock&&Date.now()>=lock){
+  db.settings.teeBobbyWednesdayBookedAt=new Date().toISOString();
+  audit('system','Tee Bonez vs Bobby Bangers Wednesday booking skipped: approach lock already passed');
+  saveDB();return false;}
+ const pairBt=(card.bouts||[]).find(bt=>!bt.result
+  &&((bt.aId===A.id&&bt.bId===B.id)||(bt.aId===B.id&&bt.bId===A.id)));
+ if(pairBt){
+  db.settings.teeBobbyWednesdayBookedAt=new Date().toISOString();
+  db.settings.teeBobbyWednesday={aId:A.id,bId:B.id,slot:pairBt.slot||null,
+   recovered:true,at:db.settings.teeBobbyWednesdayBookedAt};
+  saveDB();return true;}
+ if((card.bouts||[]).some(bt=>!bt.result&&[bt.aId,bt.bId].some(id=>id===A.id||id===B.id)))
+  return false; /* never double-book */
+ if(!sameDivision(A,B)||pairFoughtBefore(A.id,B.id)){
+  db.settings.teeBobbyWednesdayBookedAt=new Date().toISOString();
+  audit('system','Tee Bonez vs Bobby Bangers Wednesday booking skipped: division/rematch check failed');
+  saveDB();return false;}
+ const built=buildManualBouts([['f:'+A.id,'f:'+B.id]],'wednesday',card.overallWeek||1);
+ if(built.error){console.error('tee bobby booking',built.error);return false;}
+ const bt=built.bouts[0];
+ bt.callout=false;delete bt.calloutId;
+ bt.initialSchedule=true;bt.commissionerBooked=true;bt.seededFill=true;
+ bt.repOnLine=0;bt.bookedByDirective='Jay Dec 27, 2026';
+ card.bouts.push(bt);
+ syncDynamicCardOrder(card,'wednesday');
+ const seeded=card.bouts.find(x=>x.commissionerBooked&&x.aId===A.id&&x.bId===B.id)||bt;
+ const now=new Date().toISOString();
+ db.settings.teeBobbyWednesdayBookedAt=now;
+ db.settings.teeBobbyWednesday={aId:A.id,bId:B.id,slot:seeded.slot||null,
+  orderScore:seeded.orderScore??null,at:now};
+ wire(`🥊 FIGHT BOOKED — Tee Bonez vs Bobby Bangers, Wednesday Grind Dec 30. #3 vs #4 Heavyweight. /card`);
+ audit('system','Tee Bonez vs Bobby Bangers booked on Wednesday Grind ('+(seeded.slot||'dynamic slot')+', score '+(seeded.orderScore??'n/a')+', standard contract, no Rep stake)');
+ saveDB();return true;}
 const isCpuFighter=f=>!!f?.cpu;
 function championshipOf(division){
  return (db.championships||[]).filter(c=>c.division===division&&c.status==='crowned')
@@ -18198,7 +18307,10 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
         &&x.status==='accepted'&&x.escrowMatched&&!x.settledAt
         &&((x.fromId===bt.aId&&x.toId===bt.bId)||(x.fromId===bt.bId&&x.toId===bt.aId)));
        if(c){bt.callout=true;bt.calloutId=c.id;bt.repOnLine=calloutPot(c);
-        bt.focus='callout';bt.initialSchedule=true;c.bookedFor=kind+'-card';c.cardSlot=bt.slot;}}
+        bt.focus='callout';bt.initialSchedule=true;c.bookedFor=kind+'-card';c.cardSlot=bt.slot;}
+       const prevBt=(cardObj.bouts||[]).find(x=>x.commissionerBooked&&!x.result
+        &&((x.aId===bt.aId&&x.bId===bt.bId)||(x.aId===bt.bId&&x.bId===bt.aId)));
+       if(prevBt){bt.commissionerBooked=true;bt.seededFill=true;bt.initialSchedule=true;}}
       const manual={status:'built',kind,day,season:info.season,week:info.week,
        overallWeek:cardObj.overallWeek||info.overall,bouts:built.bouts,at:new Date().toISOString(),
        manual:true,manualEditedAt:new Date().toISOString(),manualEditedBy:user.email,
@@ -18223,8 +18335,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
          the fill builds around them, never over them. Fighters who
          fought the prior card (Sat -> Wed) fight again on the next;
          only a result on THIS card kind this week takes them out. */
-      const initialBouts=(cardObj.bouts||[]).filter(bt=>!bt.result&&bt.calloutId
-       &&(db.callouts||[]).some(c=>c.id===bt.calloutId&&c.status==='accepted'&&c.escrowMatched&&!c.settledAt));
+      const initialBouts=(cardObj.bouts||[]).filter(bt=>!bt.result&&(bt.commissionerBooked
+       ||(bt.calloutId&&(db.callouts||[]).some(c=>c.id===bt.calloutId&&c.status==='accepted'&&c.escrowMatched&&!c.settledAt))));
       for(const bt of initialBouts){booked.add(bt.aId);booked.add(bt.bId);}
       for(const bout of db.bouts||[])
        if(bout.overallWeek===(cardObj.overallWeek||info.overall)&&bout.kind===day&&bout.fighterId)
@@ -18508,6 +18620,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
