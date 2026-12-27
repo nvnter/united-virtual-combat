@@ -6354,7 +6354,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-project-infinity-3dv2-declutter';
+const SITE_VERSION='2026-12-27-project-infinity-3dv2-realtime-clock';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -6549,6 +6549,7 @@ code{white-space:normal;overflow-wrap:anywhere}
    vmin sizing so it reads the same in page and flipped fullscreen. */
 #d3Stage:fullscreen{border-radius:0;background:#000}
 #d3Stage:fullscreen canvas{width:100%!important;height:100%!important;aspect-ratio:auto!important}
+#d3Stage:fullscreen #v2FsPlay{display:block!important}
 .nv-tape{width:min(700px,100%);margin:0 auto;color:#fff;background:linear-gradient(180deg,rgba(10,14,28,.94),rgba(5,8,18,.92));border:1px solid rgba(94,168,255,.6);border-radius:16px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.65);animation:nvTapeIn .55s cubic-bezier(.2,.9,.25,1) both}
 @keyframes nvTapeIn{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
 .nv-tape-title{text-align:center;font-weight:900;letter-spacing:.28em;color:#f5c542;font-size:clamp(.72rem,2.4vmin,.9rem);padding:.5rem .6rem .35rem}
@@ -7555,6 +7556,11 @@ const swapRoundCards=cards=>Array.isArray(cards)?cards.map(c=>({...c,
  initial:swapPair(c.initial),score:swapPair(c.score),points:swapPair(c.points)})):cards;
 const swapDeductions=ded=>Array.isArray(ded)?ded.map(d=>({...d,fighter:1-d.fighter})):ded;
 function simBout(me,opp,opts={}){
+ /* Rounds parameterised for the 3DV2 title beta (Jay Dec 27):
+    opts.rounds===5 is the ONLY non-default, used solely by the
+    quarantined Control Room title sim. Every official caller
+    passes nothing and gets the exact old 3-round fight. */
+ const maxRounds=opts.rounds===5?5:3;
  const F=[me,opp];F.forEach(f=>refreshEnergy(f));
  /* No catchweight: same-division frames only, natural size/reach
     edges stand as built. */
@@ -7577,7 +7583,7 @@ function simBout(me,opp,opts={}){
     controlSec:Math.round(sum('controlSec')),activeControlSec:Math.round(sum('activeControlSec'))};});
   const e={round,clock:Math.round(clock),clockFmt:clockFmt(clock),state,side,text,kind,hud};
   events.push(e);return e;};
- for(let round=1;round<=3&&!finish;round++){
+ for(let round=1;round<=maxRounds&&!finish;round++){
   const crit=[blankCriteria(),blankCriteria()];curCrit=crit;let ded=[0,0];const dedEvents=[];
   const lines=[];let state='distance',topSide=null,clock=0;
   const say=(side,text,kind)=>{const e=ev(round,clock,state,side,text,kind);
@@ -7850,7 +7856,7 @@ function simBout(me,opp,opts={}){
     groundStrikes:c.groundStrikes,subAtt:c.subAtt,kd:c.kd}))});
   say(null,finish?`Finish in round ${round} at ${clockFmt(finish.clock)}.`:
    `End of round ${round}. Judges' cards stay sealed — scorecards reveal at the final bell.`,'round');
-  if(!finish&&round<3){
+  if(!finish&&round<maxRounds){
    const gassed=[0,1].filter(i=>rt[i].stamina<38);
    if(gassed.length)ev(round,300,'corner',gassed[0],
     `Cutman and corner work fast — ${gassed.map(i=>F[i].name).join(' and ')} breathing heavy, cardio becoming the story.`,'corner');
@@ -7890,7 +7896,7 @@ function simBout(me,opp,opts={}){
  /* Legacy single total = median judge's card, for close-fight bonuses and
     old displays. The official result is the three cards above. */
  const total=[...scorecards].sort((x,y)=>(x.total[0]-x.total[1])-(y.total[0]-y.total[1]))[1].total;
- return{rounds,total,scorecards,decision,winner,pokes,finish,events,
+ return{rounds,roundsScheduled:maxRounds,total,scorecards,decision,winner,pokes,finish,events,
   deductions:rounds.flatMap(r=>r.deductions||[]),
   validation:{ok:validationErrors.length===0,errors:validationErrors},
   endStamina:rt.map(x=>Math.round(x.stamina)),
@@ -9438,7 +9444,7 @@ function threeDCornerOf(f){
    beta test, else one in-memory sim on clones (never stored, no
    record/economy/wire). Result package is served separately so the
    initial page payload carries no summary or scorecards. */
-let infinityCache=null;
+let infinityCache=null,infinityTitleCache=null;
 function infinityTFromBout(b){
  const me=db.fighters.find(x=>x.id===b.fighterId),opp=db.fighters.find(x=>x.id===b.opponentId);
  const meF=b.meSnapshot||me||{name:b.fighterName||'Fighter',look:b.meLook,build:b.meBuild,style:b.meStyle||null};
@@ -9450,7 +9456,27 @@ function infinityTFromBout(b){
   rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,
   decision:b.decision||null,deductions:b.deductions||[],stats:b.stats||null,
   events:b.events||[],kind:b.kind||b.level||'pro',division:b.division||meF.division||'Open weight'};}
-function infinitySlice(){
+/* 3DV2 broadcast clock: sim rounds are 300s of fight time shown
+   as 3:00 real-time rounds (Jay Dec 27). Remaining time scales
+   300->180; official records keep the old clock untouched. */
+const betaClockFmt=sec=>{const rem=Math.max(0,(300-Math.min(300,sec))*0.6);
+ return `${Math.floor(rem/60)}:${String(Math.floor(rem%60)).padStart(2,'0')}`;};
+function infinitySlice(roundsWanted){
+ /* Title beta: always a fresh quarantined 5-round sim on clones,
+    never a stored bout, never stored itself. */
+ if(roundsWanted===5){
+  if(!infinityTitleCache){
+   const active=db.fighters.filter(f=>!f.retired);
+   const A=active.find(f=>/jay spacely/i.test(f.name||''))||active[0];
+   const B=active.find(f=>f!==A&&(f.division===A?.division))||active.find(f=>f!==A);
+   if(A&&B){const ca=betaClone(A),cb=betaClone(B),r=simBout(ca,cb,{rounds:5});
+    infinityTitleCache={id:'infinity-title5',aName:ca.name,bName:cb.name,aSnapshot:ca,bSnapshot:cb,
+     summary:r.finish?betaSummary(ca,cb,r).replace(clockFmt(r.finish.clock),betaClockFmt(r.finish.clock)):betaSummary(ca,cb,r),winner:r.winner,method:r.method,finish:r.finish||null,
+     rounds:r.rounds,roundsScheduled:5,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,
+     deductions:r.deductions||[],stats:r.stats||null,events:r.events||[],
+     kind:'beta-title5',division:ca.division||'Open weight'};}}
+  return{t:infinityTitleCache,key:'title5',source:'in-memory quarantined 5-round title sim on clones (never stored)',
+   classification:'Project Infinity · TITLE FIGHT beta · 5 rounds · 3:00 real-time clock'};}
  const b=(db.bouts||[]).find(x=>x.events&&x.events.length);
  if(b){const t=infinityTFromBout(b);
   return{t,key:'bout:'+b.id,source:'stored official bout #'+b.id+' (read only, nothing moves)',
@@ -9473,12 +9499,13 @@ function infinitySlice(){
 function infinityResult(key){
  let t=null;
  if(key==='slice')t=infinitySlice().t;
+ else if(key==='title5')t=infinitySlice(5).t;
  else if(key.startsWith('bout:')){const b=(db.bouts||[]).find(x=>x.id===+key.slice(5));
   if(b)t=infinityTFromBout(b);}
  else if(key.startsWith('beta:'))t=(db.betaTests||[]).find(x=>x.id===+key.slice(5))||null;
  if(!t)return null;
  return{summary:t.summary||'',winner:t.winner||null,method:t.method||null,
-  methodLine:t.finish?(t.finish.method+' · Round '+t.finish.round+' · '+clockFmt(t.finish.clock))
+  methodLine:t.finish?(t.finish.method+' · Round '+t.finish.round+' · '+betaClockFmt(t.finish.clock)+' on the 3:00 clock')
    :(t.decision?decisionText(t):'Decision'),
   scorecards:(t.scorecards||[]).map(c=>(c.judge?c.judge+' ':'')+c.total[0]+'-'+c.total[1]),
   stats:t.stats||null,
@@ -9564,6 +9591,7 @@ function threeDBetaPage(user,t,opts={}){
   scorecards:v2?[]:(t?(t.scorecards||[]).map(c=>c.total[0]+'-'+c.total[1]):[]),
   v2:v2?{classification:opts.classification||'Project Infinity vertical slice',
    source:opts.source||'stored bout',
+   roundsScheduled:opts.title5?5:3,title5:!!opts.title5,
    resultUrl:opts.resultUrl||null}:null,
   standalone,officialPace:official||v2,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
@@ -9594,6 +9622,7 @@ function threeDBetaPage(user,t,opts={}){
   ${v2?`<div id="v2Hud" hidden style="position:absolute;left:.55rem;right:.55rem;bottom:.55rem;pointer-events:none;background:rgba(5,6,12,.78);border:1px solid rgba(245,197,66,.5);border-radius:12px;padding:.4rem .6rem;color:#fff;font-size:.82rem;line-height:1.3">
    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.5rem;align-items:center"><b style="color:#ff5a5a;overflow-wrap:anywhere">🔴 ${aName}</b><b id="v2HudMid" style="color:#f5c542;white-space:nowrap">BELL</b><b style="color:#5ab0ff;text-align:right;overflow-wrap:anywhere">${bName} 🔵</b></div>
    <div id="v2HudStats" class="muted" style="text-align:center;font-size:.74rem;margin-top:.15rem;overflow-wrap:anywhere">Sig 0/0 · TD 0/0 · Sub 0 · Ctrl 0:00 · KD 0</div></div>`:''}
+  ${v2?'<button id="v2FsPlay" type="button" aria-label="Play or pause" style="display:none;position:absolute;top:.6rem;right:.6rem;z-index:30;width:3.2rem;height:3.2rem;border-radius:999px;border:1px solid rgba(245,197,66,.7);background:rgba(5,6,12,.72);color:#fff;font-size:1.35rem;line-height:1;cursor:pointer">▶</button>':''}
   ${nextV?'<div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem '+(v2?'.6rem':'1.9rem')+';pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent)"></div>':''}
   <div id="d3Fallback" hidden style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
    <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. Tap 🎬 2D V8 above — it works everywhere.</p>
@@ -9610,6 +9639,8 @@ function threeDBetaPage(user,t,opts={}){
   <button class="btn small gold" id="d3Full" type="button">⛶ Full screen</button>
   <label>Speed <select id="d3Speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
   <label>Quality <select id="d3Quality"><option value="auto" selected>Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
+  ${v2?`<label>Clock <select id="v2ClockMode"><option value="realtime" selected>⏱️ Real-time 3:00 rounds</option><option value="compressed">⏩ Compressed (old pace)</option></select></label>
+  <span role="group" aria-label="Beta fight length"><a class="btn small ${opts.title5?'ghost':'gold'}" href="/admin/3dv2">🥊 Regular · 3 rounds</a> <a class="btn small ${opts.title5?'gold':'ghost'}" href="/admin/3dv2?rounds=5">👑 Title · 5 rounds</a></span>`:''}
  </div>
  <section aria-label="Official text broadcast" style="margin-top:.6rem;background:rgba(255,255,255,.04);border:1px solid rgba(245,197,66,.45);border-radius:14px;padding:.6rem .7rem">
   <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><b>📋 ${official?'OFFICIAL TEXT BROADCAST — PRIMARY SOURCE':standalone?'DEMO TEXT BROADCAST':'TEXT BROADCAST'}</b><span class="muted" id="d3FeedState">sealed until the bell — no spoilers</span></div>
@@ -11463,6 +11494,40 @@ function threeDBetaPage(user,t,opts={}){
  /* ---------- playback + camera ---------- */
 
  var idx=-1,playing=false,prog=0,lastTs=0;
+ /* 3DV2 real-time clock (Jay Dec 27): rounds run a true 3:00 at
+    1x. Sim fight time is 300s/round; each event lands at its sim
+    clock remapped onto 180s, rounds separated by a 30s corner
+    break. Compressed mode is the old exchange pace for A/B feel.
+    Official/Next V have no DATA.v2 and never enter this path. */
+ var RT_ROUND=180,RT_BREAK=30;
+ var clockMode=DATA.v2?'realtime':'compressed',rtTime=0;
+ function rtClockOf(ev){
+  if(ev&&typeof ev.clock==='number')return Math.min(300,Math.max(0,ev.clock));
+  var m=/^(\d+):(\d+)$/.exec((ev&&ev.clockFmt)||'');
+  return m?Math.min(300,Math.max(0,300-(+m[1]*60+ +m[2]))):0;}
+ function rtStartOf(ev){
+  var r=(ev&&ev.round)||1;
+  return (r-1)*(RT_ROUND+RT_BREAK)+rtClockOf(ev)*RT_ROUND/300;}
+ var rtStarts=events.map(rtStartOf);
+ for(var rti=1;rti<rtStarts.length;rti++)
+  if(rtStarts[rti]<rtStarts[rti-1])rtStarts[rti]=rtStarts[rti-1];
+ function rtFmt(sec){sec=Math.max(0,Math.ceil(sec));
+  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+ function v2ClockText(){
+  if(idx<0||!events[idx])return 'BELL';
+  var ev=events[idx],r=ev.round||1,state=String(ev.state||'').toUpperCase();
+  if(clockMode!=='realtime')
+   return 'R'+r+' '+rtFmt(RT_ROUND-rtClockOf(ev)*RT_ROUND/300)+' · '+state;
+  var t=rtTime;
+  if(idx>=events.length-1)t=Math.min(t,rtStarts[idx]);
+  var roundStart=(r-1)*(RT_ROUND+RT_BREAK),into=t-roundStart;
+  if(into>RT_ROUND&&r<(DATA.v2.roundsScheduled||3))
+   return 'R'+r+' BREAK '+rtFmt(RT_BREAK-(into-RT_ROUND))+' · CORNER';
+  return 'R'+r+' '+rtFmt(RT_ROUND-Math.min(RT_ROUND,Math.max(0,into)))+' · '+state;}
+ function v2ClockTick(){
+  if(!DATA.v2||idx<0)return;
+  var mid=document.getElementById('v2HudMid');
+  if(mid)mid.textContent=v2ClockText();}
  /* NEXT V intro (Control Room beta only): arena -> walkup A ->
     walkup B (equal clocks, Jay's rule) -> tale of the tape ->
     faceoff -> bell. Official 3D never sets DATA.nextV. */
@@ -11494,7 +11559,7 @@ function threeDBetaPage(user,t,opts={}){
     html+='<div style="border:1px solid '+(cur?'rgba(245,197,66,.8)':'rgba(255,255,255,.1)')+
      ';background:'+(cur?'rgba(245,197,66,.1)':'rgba(255,255,255,.03)')+
      ';border-radius:10px;padding:.45rem .6rem;line-height:1.4">'+
-     '<b style="color:#f5c542">R'+(e.round||1)+' '+escT(e.clockFmt||'')+'</b> '+
+      '<b style="color:#f5c542">R'+(e.round||1)+' '+escT(DATA.v2?rtFmt(RT_ROUND-rtClockOf(e)*RT_ROUND/300):(e.clockFmt||''))+'</b> '+
      '<span class="muted">'+escT(String(e.state||'').toUpperCase())+(DATA.hideCount?'':' \u00b7 '+(i+1)+'/'+events.length)+'</span><br>'+
      escT(e.text||'')+'</div>';}
    if(upto>=events.length-1&&DATA.summary){
@@ -11711,7 +11776,7 @@ function threeDBetaPage(user,t,opts={}){
    if(!DATA.v2)return;
    var hud=document.getElementById('v2Hud');if(hud)hud.hidden=false;
    var mid=document.getElementById('v2HudMid'),st=document.getElementById('v2HudStats');
-   if(mid)mid.textContent='R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase();
+   if(mid)mid.textContent=v2ClockText();
    if(st&&ev.hud&&ev.hud[0]&&ev.hud[1]){
     var h=ev.hud;
     st.textContent='Sig '+h[0].sigLand+'/'+h[0].sigAtt+' vs '+h[1].sigLand+'/'+h[1].sigAtt+
@@ -11731,11 +11796,11 @@ function threeDBetaPage(user,t,opts={}){
    if(hl){hl.innerHTML='';
     var marks=[];
     events.forEach(function(e,i){
-     if(e.kind==='knockdown')marks.push([i,'💥 Knockdown R'+e.round+' '+e.clockFmt]);
-     else if(e.kind==='finish')marks.push([i,'🏁 Finish R'+e.round+' '+e.clockFmt]);
-     else if(e.kind==='takedown')marks.push([i,'🤼 Takedown R'+e.round+' '+e.clockFmt]);
-     else if(e.kind==='sub')marks.push([i,'🥋 Sub threat R'+e.round+' '+e.clockFmt]);
-     else if(e.kind==='wobble')marks.push([i,'⚡ Wobble R'+e.round+' '+e.clockFmt]);});
+     if(e.kind==='knockdown')marks.push([i,'💥 Knockdown R'+e.round+' '+rtFmt(RT_ROUND-rtClockOf(e)*RT_ROUND/300)]);
+     else if(e.kind==='finish')marks.push([i,'🏁 Finish R'+e.round+' '+rtFmt(RT_ROUND-rtClockOf(e)*RT_ROUND/300)]);
+     else if(e.kind==='takedown')marks.push([i,'🤼 Takedown R'+e.round+' '+rtFmt(RT_ROUND-rtClockOf(e)*RT_ROUND/300)]);
+     else if(e.kind==='sub')marks.push([i,'🥋 Sub threat R'+e.round+' '+rtFmt(RT_ROUND-rtClockOf(e)*RT_ROUND/300)]);
+     else if(e.kind==='wobble')marks.push([i,'⚡ Wobble R'+e.round+' '+rtFmt(RT_ROUND-rtClockOf(e)*RT_ROUND/300)]);});
     marks.slice(0,10).forEach(function(m){
      var b=document.createElement('button');b.type='button';
      b.className='btn small ghost';b.textContent=m[1];
@@ -11765,8 +11830,32 @@ function threeDBetaPage(user,t,opts={}){
   var v2RefT=document.getElementById('v2RefToggle');
   if(v2RefT)v2RefT.onchange=function(){
    if(v2PostLoaded){v2PostLoaded=false;v2LoadPost();}};
+  var v2ClockSel=document.getElementById('v2ClockMode');
+  if(v2ClockSel)v2ClockSel.onchange=function(){
+   clockMode=v2ClockSel.value==='compressed'?'compressed':'realtime';
+   if(clockMode==='realtime'&&idx>=0)rtTime=rtStarts[idx]||0;
+   prog=0;v2ClockTick();};
+  /* Fullscreen play/pause (Jay Dec 27): overlay button inside the
+     stage, visible only in fullscreen via CSS, top-right clear of
+     the HUD. Tap on the stage itself toggles too, but only a true
+     tap (small movement, short press) so drag-orbit/pinch never
+     pause by accident. Pause freezes exchanges, the real-time
+     clock and camera-director timing; resume continues in place. */
+  var v2FsBtn=document.getElementById('v2FsPlay');
+  if(v2FsBtn)v2FsBtn.onclick=function(e){e.stopPropagation();togglePlay();};
+  var fsTap=null;
+  var stageEl=document.getElementById('d3Stage');
+  if(DATA.v2&&stageEl){
+   stageEl.addEventListener('pointerdown',function(e){
+    fsTap={x:e.clientX,y:e.clientY,t:Date.now()};});
+   stageEl.addEventListener('pointerup',function(e){
+    if(!fsTap||!document.fullscreenElement){fsTap=null;return;}
+    var moved=Math.hypot(e.clientX-fsTap.x,e.clientY-fsTap.y);
+    var held=Date.now()-fsTap.t;fsTap=null;
+    if(moved<12&&held<400&&e.target!==v2FsBtn)togglePlay();});}
  function showEvent(i){
   idx=clamp(i,-1,events.length-1);prog=0;
+  if(DATA.v2)rtTime=idx>=0?(rtStarts[idx]||0):0;
   if(idx>=0){introActive=false;
    if(introOverlay)introOverlay.hidden=true;}
   if(idx<0){
@@ -11785,7 +11874,10 @@ function threeDBetaPage(user,t,opts={}){
    (DATA.hideCount?'':' · '+(idx+1)+'/'+events.length);
   renderFeed(idx);v2OnEvent(idx,ev);}
  function setPlaying(p){playing=p&&(events.length>0||introActive);
-  playBtn.textContent=playing?'⏸ Pause':'▶ Play';}
+  playBtn.textContent=playing?'⏸ Pause':'▶ Play';
+  var fsb=document.getElementById('v2FsPlay');
+  if(fsb){fsb.textContent=playing?'⏸':'▶';
+   fsb.setAttribute('aria-label',playing?'Pause':'Play');}}
  /* Android touch hardening (Jay Dec 26: tapped Play, nothing
     started). Standalone had zero events, and Play from faceoff
     also waited ~2s before the first exchange showed, so a tap
@@ -12051,11 +12143,22 @@ function threeDBetaPage(user,t,opts={}){
       ['power','counter','knockdown','wobble','finish'].indexOf(curEv.kind)>=0){
     hitstopFor=idx;hitstopUntil=ts+(DATA.officialPace?55:95);}
    var slowmo=ts<hitstopUntil?0.22:1;
-   if(!introActive){prog+=dt*speed*slowmo/exchangeDur(curEv);
+   if(!introActive&&DATA.v2&&clockMode==='realtime'){
+    /* True real time: no hitstop slow-mo, the clock never lies.
+       Speed selector scales it (2x = 90s round, 0.5x = 6:00). */
+    rtTime+=dt*speed;
+    while(idx<events.length-1&&rtStarts[idx+1]<=rtTime){
+     var keepT=rtTime;showEvent(idx+1);rtTime=keepT;}
+    var segStart=idx>=0?(rtStarts[idx]||0):0;
+    prog=clamp((rtTime-segStart)/exchangeDur(curEv),0,1);
+    if(idx>=events.length-1&&rtTime>=segStart+exchangeDur(curEv)){
+     prog=1;setPlaying(false);}
+   }else if(!introActive){prog+=dt*speed*slowmo/exchangeDur(curEv);
    if(prog>=1){if(idx<events.length-1)showEvent(idx+1);
     else{prog=1;setPlaying(false);}}}}
-  if(camMode==='orbit'&&!reduced)yaw+=dt*0.25;
-   directorTick(introActive?null:(idx>=0?events[idx]:null),introActive?'distance':((idx>=0&&events[idx])?events[idx].state||'distance':'distance'),ts);
+  if(camMode==='orbit'&&!reduced&&(!DATA.v2||playing))yaw+=dt*0.25;
+   if(!DATA.v2||playing)directorTick(introActive?null:(idx>=0?events[idx]:null),introActive?'distance':((idx>=0&&events[idx])?events[idx].state||'distance':'distance'),ts);
+   v2ClockTick();
   if(!dragging&&!reduced&&(Math.abs(yawVel)>0.01||Math.abs(pitchVel)>0.01)){
    yaw+=yawVel*dt;pitch=clamp(pitch+pitchVel*dt,0.08,1.35);
    var decay=Math.exp(-dt*3.2);yawVel*=decay;pitchVel*=decay;}
@@ -15968,8 +16071,9 @@ const server=http.createServer(async(req,res)=>{
     return res.end(JSON.stringify(d));}
    if(p==='/admin/3dv2'&&req.method==='GET'){
     if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3DV2 beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">Project Infinity 3DV2 stays in the Control Room and is never shared public.</p></div>'));
-    const sl=infinitySlice();
-    return send(res,200,threeDBetaPage(user,sl.t,{v2:true,classification:sl.classification,
+    const title5=url.searchParams.get('rounds')==='5';
+    const sl=infinitySlice(title5?5:3);
+    return send(res,200,threeDBetaPage(user,sl.t,{v2:true,title5,classification:sl.classification,
      source:sl.source,resultUrl:'/admin/3dv2/result?key='+encodeURIComponent(sl.key)}));}
   if(p==='/admin/3d'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3D beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The standalone 3D proof stays in the Control Room. Official 3D replays open from any fight.</p></div>'));
