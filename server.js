@@ -6275,7 +6275,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-pro-regional-elo-paths';
+const SITE_VERSION='2026-12-26-rankings-mobile-layout';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -6380,6 +6380,17 @@ main{width:100%;max-width:1180px;margin:0 auto}
 .prize-row{grid-template-columns:minmax(0,1fr) auto;align-items:start}
 .prize-row>span{min-width:0;overflow-wrap:break-word;word-break:normal}
 .prize-row>b{white-space:nowrap;text-align:right}
+/* Rankings rows: name/chips/meta left, record+Elo right. The old
+   generic slotrow let the long nowrap stats <b> claim the auto grid
+   column at max-content, squeezing the name span (overflow-wrap:
+   anywhere) to one letter per line on phones. Cap the stats column,
+   let it wrap, and stack it under the name on small screens. */
+.rank-row{grid-template-columns:minmax(0,1fr) minmax(0,42%);align-items:start;gap:.35rem .8rem}
+.rank-row>.rank-main{min-width:0;overflow-wrap:break-word;word-break:normal}
+.rank-name{font-weight:800}
+.rank-meta{display:block;margin-top:.15rem}
+.rank-row>.rank-stats{min-width:0;white-space:normal;overflow-wrap:break-word;word-break:normal;text-align:right}
+.rank-row .chip{overflow-wrap:break-word;word-break:normal}
 form{min-width:0}
 select{min-width:0}
 .fighter-name{display:block;font-size:1.25rem;line-height:1.15;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
@@ -6435,6 +6446,8 @@ code{white-space:normal;overflow-wrap:anywhere}
  .prize-row{grid-template-columns:minmax(0,1fr) auto}
  .prize-row>b{white-space:nowrap}
  .slotrow>form{min-width:0;max-width:100%}
+ .rank-row{grid-template-columns:minmax(0,1fr);gap:.2rem}
+ .rank-row>.rank-stats{text-align:left}
 }
 @media(max-width:380px){
  .statgrid,.hub-actions{grid-template-columns:minmax(0,1fr)}
@@ -15645,7 +15658,7 @@ const server=http.createServer(async(req,res)=>{
    const recFor=f=>level==='pro'?proRecordOf(f)+' Pro':level==='amateur'?amateurRecordOf(f)+' Am':splitRecordText(f);
    const sections=(divFilter?[divFilter]:DIVISIONS).map(d=>{const list=db.fighters.filter(f=>!f.retired&&f.division===d&&inLevel(f)).sort(level==='pro'?proRankSort:level==='amateur'?regionalEloSort:proRankSort);
     const proj=level==='pro'?projectedTitleMatch(d):null;
-    return `<div class="card"><h3>${d}</h3>${proj?`<p class="muted">🏆 <b>Week 6 title match today:</b> #1 <b>${esc(proj.top.name)}</b> vs <b>${esc(proj.contender.name)}</b> — top ${TITLE_PATH_SIZE} is the title path, Week 5 is contender/callout week.</p>`:''}${list.length?list.map((f,i)=>`<div class="slotrow"><span>#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a>${level==='pro'&&i<TITLE_PATH_SIZE?' <span class="chip gold">🏆 Title path</span>':''}${level==='pro'&&!hasRankingBout(f)?' <span class="chip">Provisional — no Pro-vs-Pro bout yet</span>':''} <span class="muted">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b>${recFor(f)} · ${level==='amateur'?'Regional Elo '+regionalEloOf(f):'Pro Elo '+proEloOf(f)+' · Regional Elo '+regionalEloOf(f)}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
+    return `<div class="card"><h3>${d}</h3>${proj?`<p class="muted">🏆 <b>Week 6 title match today:</b> #1 <b>${esc(proj.top.name)}</b> vs <b>${esc(proj.contender.name)}</b> — top ${TITLE_PATH_SIZE} is the title path, Week 5 is contender/callout week.</p>`:''}${list.length?list.map((f,i)=>`<div class="slotrow rank-row"><span class="rank-main"><span class="rank-name">#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a></span>${level==='pro'&&i<TITLE_PATH_SIZE?' <span class="chip gold">🏆 Title path</span>':''}${level==='pro'&&!hasRankingBout(f)?' <span class="chip">Provisional — no Pro-vs-Pro bout yet</span>':''}<span class="muted rank-meta">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b class="rank-stats">${recFor(f)} · ${level==='amateur'?'Regional Elo '+regionalEloOf(f):'Pro Elo '+proEloOf(f)+' · Regional Elo '+regionalEloOf(f)}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
    const lead=level==='pro'?'Pros only. Pro Elo ranks — a new path from the Christmas Card, moved only Pro vs Pro, winner gains what loser loses. Paid filler/Lonely Pro bouts count on the Pro record but hold Pro Elo. Provisional Pros (no Pro-vs-Pro bout yet) sit below ranked Pros. Regional Elo stays separate. Top 4 = title path.':level==='amateur'?'Regional only. Regional Elo ranks the road to Pro — its own rating, never carried into Pro Elo.':'Everybody. Both records, both Elo paths, side by side.';
    return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1>
    ${leagueSyncHtml()}
