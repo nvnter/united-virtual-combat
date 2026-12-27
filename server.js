@@ -7347,7 +7347,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-cornerman-ahc';
+const SITE_VERSION='2026-12-27-judge-the-judges';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9798,9 +9798,9 @@ function frontdeskPayload(){
    faq:SITE_URL+'/faq',join:SITE_URL+'/auth/discord',
    createFighter:SITE_URL+'/create-fighter',archive:SITE_URL+'/archive',
    schedule:SITE_URL+'/schedule',standings:SITE_URL+'/standings',callouts:SITE_URL+'/callouts',
-   showdown:SITE_URL+'/showdown',dashboard:SITE_URL+'/dashboard',
+   showdown:SITE_URL+'/showdown',judge:SITE_URL+'/judge-the-judges',dashboard:SITE_URL+'/dashboard',
    league:SITE_URL+'/league'},
-  counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,
+  counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,judgeGame:{url:SITE_URL+'/judge-the-judges',dailyCap:JUDGE_DAILY_CAP,rules:'Pure skill arcade. Daily 3 ranked rounds, endless practice. Exact 100, right winner margin off by one 70, off by two 40, wrong winner 0. Zero crossover: no energy, attributes, XP, rankings, records, Rep, salary, Market Value or FXP.',leaderboards:judgeLeaderboards()},
   schedule:{label:info.label,season:info.season,week:info.week,
    phase:info.phase,type:info.type,
    saturday:cardBrief(db.card,'saturday','Saturday Beef',nextSaturdayBell()),
@@ -9810,6 +9810,171 @@ function frontdeskPayload(){
    founding:db.fighters.filter(f=>f.founding).length,
    pastChampions:(db.championships||[]).filter(c=>c.status==='crowned').map(c=>({division:c.division,name:c.fighterName,season:c.season,method:c.method,at:c.at})),url:SITE_URL+'/archive'}};
 }
+
+/* ---------- JUDGE THE JUDGES (Jay, Dec 27 4:51 PM CT) ----------
+   Pure skill-based side game. ZERO crossover by construction:
+   the only writes are db.judgeGame. No energy, attributes, XP,
+   rankings, gym competitive standing, records, outcomes, contract,
+   salary, Rep, Market Value, FXP or purse is read for rewards or
+   written. Recognition only: points, streaks, badges, leaderboards. */
+const JUDGE_DAILY_CAP=3;
+function judgeGame(){if(!db.judgeGame||typeof db.judgeGame!=='object')db.judgeGame={submissions:[]};
+ if(!Array.isArray(db.judgeGame.submissions))db.judgeGame.submissions=[];return db.judgeGame;}
+function judgeCtDate(now=Date.now()){const p=new Intl.DateTimeFormat('en-US',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(now));
+ const o={};p.forEach(x=>o[x.type]=x.value);return `${o.year}-${o.month}-${o.day}`;}
+const judgeHash=s=>{let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+function judgePool(){const seen=new Set(),out=[];
+ for(const b of db.bouts||[]){if(!b||!Array.isArray(b.rounds))continue;
+  for(const r of b.rounds){if(!r||r.completed===false||!Array.isArray(r.judges)||r.judges[0]===r.judges[1])continue;
+   if(![9,8,7].includes(Math.min(r.judges[0],r.judges[1]))||Math.max(r.judges[0],r.judges[1])!==10)continue;
+   const key=(b.fightKey||[b.fighterId,b.opponentId].sort().join('-'))+':'+r.round;
+   if(seen.has(key))continue;seen.add(key);
+   out.push({key,boutId:b.id,round:r.round,b,r});}}
+ return out.sort((a,b)=>judgeHash(a.key)-judgeHash(b.key));}
+function judgeDailySet(user,date=judgeCtDate()){const pool=judgePool();if(!pool.length)return[];
+ const me=fighterOf(user);
+ const start=judgeHash('judge-daily:'+date)%pool.length;const rotated=[...pool.slice(start),...pool.slice(0,start)];
+ const out=[];for(const item of rotated){if(me&&(item.b.fighterId===me.id||item.b.opponentId===me.id))continue;
+  out.push(item);if(out.length>=JUDGE_DAILY_CAP)break;}
+ return out;}
+function judgeSubs(user){return judgeGame().submissions.filter(s=>s.userId===(user&&user.id));}
+function judgeRankedToday(user){const d=judgeCtDate();return judgeSubs(user).filter(s=>s.ranked&&s.ctDate===d);}
+function judgeScrubText(t){return String(t||'')
+ .replace(/Judges lean [^.]*\./gi,'').replace(/scorecards?[^.]*\./gi,'')
+ .replace(/\b(def\.|wins by|won by|winner is)\b[^.]*\./gi,'').trim();}
+function judgeRoundEvents(item){return (item.b.events||[]).filter(e=>e&&e.round===item.round&&e.kind!=='finish'&&e.kind!=='round')
+ .map(e=>judgeScrubText(e.text)).filter(Boolean).slice(0,40);}
+function judgeStatsHtml(item){const st=item.r.stats;if(!Array.isArray(st)||st.length<2)return'';
+ const row=(label,k,fmt)=>`<tr><td>${esc(item.b.fighterName)}</td><td>${label}</td><td>${esc(item.b.opponentName)}</td></tr>
+  <tr><td><b>${fmt?fmt(st[0][k]):(st[0][k]??0)}</b></td><td class="muted">${label}</td><td><b>${fmt?fmt(st[1][k]):(st[1][k]??0)}</b></td></tr>`;
+ const ctl=s=>Math.floor((s||0)/60)+':'+String(Math.round((s||0)%60)).padStart(2,'0');
+ return `<div class="tablewrap"><table><tr><th>${esc(item.b.fighterName)}</th><th>Round stat</th><th>${esc(item.b.opponentName)}</th></tr>
+ ${[['Significant strikes landed','sigLand'],['Significant strikes thrown','sigAtt'],['Knockdowns','kd'],
+    ['Takedowns','tdLand'],['Submission attempts','subAtt']].map(([l,k])=>`<tr><td><b>${st[0][k]??0}</b></td><td class="muted">${l}</td><td><b>${st[1][k]??0}</b></td></tr>`).join('')}
+ <tr><td><b>${ctl(st[0].controlSec)}</b></td><td class="muted">Control time</td><td><b>${ctl(st[1].controlSec)}</b></td></tr>
+ </table></div>`;}
+function judgeAssignmentHtml(user,item,mode){const done=judgeSubs(user).find(s=>s.ranked&&s.key===item.key);
+ const events=judgeRoundEvents(item);
+ const lines=events.length?events:(item.r.lines||[]).map(judgeScrubText).filter(Boolean);
+ return `<section class="card" id="judge-${esc(item.key)}">
+ <p class="eyebrow">${mode==='ranked'?'🏆 Ranked daily assignment':'🎯 Practice round (unranked)'} · Round ${item.round}</p>
+ <h2>${esc(item.b.fighterName)} <span class="muted">(${esc(item.b.meStyle||item.b.meSnapshot?.style||'style on file')})</span>
+ vs ${esc(item.b.opponentName)} <span class="muted">(${esc(item.b.opponentStyle||item.b.oppSnapshot?.style||'style on file')})</span></h2>
+ <p class="muted">Score this round only. Official cards, winner and method stay sealed until you submit. No 10-10 rounds exist. Plan A effective striking/grappling first, then aggressiveness, then area control.</p>
+ ${judgeStatsHtml(item)}
+ <details ${lines.length<=14?'open':''}><summary><b>Exchange by exchange — Round ${item.round}</b></summary>
+ <ol>${lines.map(l=>`<li>${esc(l)}</li>`).join('')||'<li class="muted">Exchange text was not stored for this older round. Judge from the round stats.</li>'}</ol></details>
+ ${done&&mode==='ranked'?`<p class="muted">✅ Ranked card already submitted for this round: you scored it ${done.pick[0]}-${done.pick[1]} for ${done.points} points.</p>`
+ :user?`<form method="post" action="/judge-the-judges/submit">
+  <input type="hidden" name="key" value="${esc(item.key)}"><input type="hidden" name="mode" value="${mode}">
+  <label>Round winner <select name="corner" required>
+   <option value="0">${esc(item.b.fighterName)}</option><option value="1">${esc(item.b.opponentName)}</option></select></label>
+  <label>Score <select name="margin" required><option value="9">10-9 close</option>
+   <option value="8">10-8 clear</option><option value="7">10-7 dominant</option></select></label>
+  <label>Confidence <select name="confidence"><option value="">No call</option>
+   <option value="medium">Medium (+5 exact / −5 wrong)</option>
+   <option value="high">High (+10 exact / −10 wrong)</option></select></label>
+  <button class="btn">Submit scorecard</button></form>`
+ :'<p><a class="btn" href="/auth/discord">Sign in to judge</a></p>'}
+ </section>`;}
+function judgeScore(pick,official,confidence){const pickWinner=pick[0]>pick[1]?0:1;
+ const offWinner=official[0]>official[1]?0:1;const exact=pick[0]===official[0]&&pick[1]===official[1];
+ const winnerCorrect=pickWinner===offWinner;
+ const marginError=Math.abs(Math.min(pick[0],pick[1])-Math.min(official[0],official[1]));
+ let points=exact?100:winnerCorrect?(marginError===1?70:40):0;
+ if(confidence==='high')points+=exact?10:!winnerCorrect?-10:0;
+ if(confidence==='medium')points+=exact?5:!winnerCorrect?-5:0;
+ return{points,exact,winnerCorrect,marginError};}
+function judgeAggregate(subs){const ranked=subs.filter(s=>s.ranked).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+ let streak=0,best=0;for(const s of ranked){streak=s.winnerCorrect?streak+1:0;best=Math.max(best,streak);}
+ const n=ranked.length;
+ return{assignments:n,points:ranked.reduce((t,s)=>t+s.points,0),
+  exact:n?Math.round(100*ranked.filter(s=>s.exact).length/n):0,
+  winner:n?Math.round(100*ranked.filter(s=>s.winnerCorrect).length/n):0,
+  avgMarginError:n?Math.round(100*ranked.reduce((t,s)=>t+s.marginError,0)/n)/100:0,
+  streak,bestStreak:best,practice:subs.filter(s=>!s.ranked).length};}
+function judgeBadges(agg,subs){const exact=subs.filter(s=>s.ranked&&s.exact).length;const out=[];
+ const add=(ok,label)=>{if(ok)out.push(label);};
+ add(agg.assignments>=1,'🧑‍⚖️ First Card');add(exact>=1,'🎯 Exact Eye');add(exact>=5,'🎯🎯 Five Exact');
+ add(exact>=10,'👑 Ten Exact');add(agg.bestStreak>=3,'🔥 Streak 3');add(agg.bestStreak>=5,'🔥🔥 Streak 5');
+ add(agg.bestStreak>=10,'🌋 Streak 10');add(agg.assignments>=10,'📋 10 Assignments');
+ add(agg.assignments>=25,'📋📋 25 Assignments');add(agg.assignments>=50,'🏛️ 50 Assignments');
+ add(agg.assignments>=10&&agg.winner>=80,'🦅 Sharp Eye 80%');return out;}
+function judgeLeaderboards(){const now=Date.now(),week=now-7*86400e3;
+ const build=since=>{const byUser=new Map(),byGym=new Map();
+  for(const s of judgeGame().submissions){if(!s.ranked||Date.parse(s.at)<since)continue;
+   if(!byUser.has(s.userId))byUser.set(s.userId,[]);byUser.get(s.userId).push(s);
+   if(s.gymId){if(!byGym.has(s.gymId))byGym.set(s.gymId,[]);byGym.get(s.gymId).push(s);}}
+  const members=[...byUser.entries()].map(([userId,subs])=>({userId,
+    name:subs[subs.length-1].memberName,...judgeAggregate(subs)}))
+   .sort((a,b)=>b.points-a.points||b.winner-a.winner||b.assignments-a.assignments).slice(0,25);
+  const gyms=[...byGym.entries()].map(([gymId,subs])=>{const agg=judgeAggregate(subs);
+    return{gymId,name:subs[subs.length-1].gymName,members:new Set(subs.map(s=>s.userId)).size,
+     assignments:agg.assignments,points:agg.points,
+     avgPoints:agg.assignments?Math.round(10*agg.points/agg.assignments)/10:0,
+     exact:agg.exact,winner:agg.winner};})
+   .filter(g=>g.assignments>=3).sort((a,b)=>b.avgPoints-a.avgPoints||b.points-a.points).slice(0,15);
+  return{members,gyms};};
+ return{weekly:build(week),allTime:build(0)};}
+function judgeBoardHtml(title,board){return `<section class="card"><h2>${title}</h2>
+ <h3>Members</h3>${board.members.length?`<div class="tablewrap"><table><tr><th>#</th><th>Judge</th><th>Points</th><th>Rounds</th><th>Exact</th><th>Winner</th><th>Streak</th></tr>
+ ${board.members.map((m,i)=>`<tr><td>${i+1}</td><td><b>${esc(m.name)}</b></td><td>${m.points}</td><td>${m.assignments}</td><td>${m.exact}%</td><td>${m.winner}%</td><td>${m.streak}</td></tr>`).join('')}</table></div>`
+ :'<p class="muted">No ranked scorecards yet. First judge on the board sets the pace.</p>'}
+ <h3>Gyms — judging only</h3>${board.gyms.length?`<div class="tablewrap"><table><tr><th>#</th><th>Gym</th><th>Avg pts</th><th>Total</th><th>Rounds</th><th>Judges</th><th>Winner</th></tr>
+ ${board.gyms.map((g,i)=>`<tr><td>${i+1}</td><td><b>${esc(g.name)}</b></td><td>${g.avgPoints}</td><td>${g.points}</td><td>${g.assignments}</td><td>${g.members}</td><td>${g.winner}%</td></tr>`).join('')}</table></div>
+ <p class="muted">Gym board needs 3 ranked rounds and ranks by average points. It never touches Gym Wars.</p>`
+ :'<p class="muted">No gym has 3 ranked rounds yet.</p>'}</section>`;}
+function judgePageHtml(user,url){const me=fighterOf(user);const daily=judgeDailySet(user);
+ const subs=user?judgeSubs(user):[];const agg=judgeAggregate(subs);const badges=judgeBadges(agg,subs);
+ const boards=judgeLeaderboards();const practiceKey=url.searchParams.get('practice');
+ const pool=judgePool();const practice=practiceKey?pool.find(x=>x.key===practiceKey)
+  :pool.length?pool[judgeHash('practice:'+(user?user.id:'guest')+':'+Date.now())%pool.length]:null;
+ const recent=[...subs].sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,10);
+ return `<h1 class="page-title">🧑‍⚖️ Judge the Judges</h1>
+ <p class="lead">Your fighter's attributes decide what happens in the cage. Your knowledge decides how well you judge it.</p>
+ <div class="card gold"><h2>🎮 Arcade — pure skill, zero crossover</h2>
+ <p>Score real UVC rounds against the official judging engine and the community. <b>Daily ranked set: ${JUDGE_DAILY_CAP} rounds.</b>
+ Exact score 100 points · right winner, margin off by one 70 · off by two 40 · wrong winner 0. Confidence can add or cost 5 or 10.</p>
+ <p class="muted">No energy. No attributes. No XP. No rankings, records, Rep, salary, Market Value or FXP. No fight advantage. Never required. Badges, streaks and bragging rights only.</p></div>
+ ${user?`<section class="card"><h2>📋 Your judging record</h2>
+ <p><b>${agg.assignments}</b> ranked rounds · <b>${agg.points}</b> points · exact <b>${agg.exact}%</b> ·
+ winner <b>${agg.winner}%</b> · average margin error <b>${agg.avgMarginError}</b> ·
+ streak <b>${agg.streak}</b> (best ${agg.bestStreak}) · practice rounds ${agg.practice}</p>
+ <p>${badges.length?badges.map(esc).join(' · '):'No badges yet. Your first ranked card earns First Card.'}</p>
+ <p class="muted">Ranked today: ${judgeRankedToday(user).length}/${JUDGE_DAILY_CAP}. Your own fights are excluded from ranked assignments. Practice can include them.</p></section>`
+ :'<div class="card"><p>Spectators welcome. Sign in to submit scorecards and represent your gym.</p><p><a class="btn" href="/auth/discord">Sign in with Discord</a></p></div>'}
+ <h2>🏆 Today's ranked set</h2>
+ ${daily.length?daily.map(item=>judgeAssignmentHtml(user,item,'ranked')).join('')
+  :'<div class="card"><p class="muted">No completed rounds are available to judge yet.</p></div>'}
+ <h2>🎯 Endless practice</h2>
+ <p><a class="btn ghost" href="/judge-the-judges?practice=${pool.length?esc(pool[Math.floor(Math.random()*pool.length)].key):''}">New practice round</a></p>
+ ${practice?judgeAssignmentHtml(user,practice,'practice'):''}
+ ${judgeBoardHtml('📅 Weekly leaderboards (last 7 days)',boards.weekly)}
+ ${judgeBoardHtml('🏛️ All-time leaderboards',boards.allTime)}
+ ${recent.length?`<section class="card"><h2>🧾 Recent scorecards</h2><ul>
+ ${recent.map(s=>`<li>${s.ranked?'🏆 Ranked':'🎯 Practice'} · ${esc(s.matchup)} R${s.round} · you ${s.pick[0]}-${s.pick[1]} · official ${s.official[0]}-${s.official[1]} · <b>${s.points} pts</b></li>`).join('')}
+ </ul></section>`:''}`;}
+function judgeRevealHtml(user,sub,item){const cards=item.r.cards||[];
+ const crit=item.r.criteria||[];const agg=judgeAggregate(judgeSubs(user));
+ return `<h1 class="page-title">🧑‍⚖️ Scorecard in</h1>
+ <section class="card gold"><h2>${sub.exact?'🎯 Exact score!':sub.winnerCorrect?'✅ Right winner':'❌ Engine saw it the other way'}</h2>
+ <p>${esc(item.b.fighterName)} vs ${esc(item.b.opponentName)} · Round ${item.round}</p>
+ <p>Your card: <b>${sub.pick[0]}-${sub.pick[1]}</b> · Official consensus: <b>${sub.official[0]}-${sub.official[1]}</b> ·
+ <b>${sub.points} points</b>${sub.ranked?'':' (practice, unranked)'}</p>
+ <p class="muted">Margin error ${sub.marginError}. Ranked streak now ${agg.streak}. Nothing on your fighter changed.</p></section>
+ <section class="card"><h2>Official judges — Round ${item.round}</h2>
+ ${cards.length?`<div class="tablewrap"><table><tr><th>Judge</th><th>Card</th><th>Basis</th></tr>
+ ${cards.map(c=>`<tr><td>${esc(c.judge)}</td><td><b>${c.score[0]}-${c.score[1]}</b></td><td>${esc(c.basis||'')}</td></tr>`).join('')}
+ </table></div>`:'<p class="muted">Individual judge cards were not stored for this older round. Consensus card above is official.</p>'}
+ <p><b>Engine criteria:</b> ${esc(item.r.basis||'Plan A effective striking/grappling, then aggressiveness, then area control.')}</p>
+ ${crit.length>=2?`<p class="muted">Plan A points: ${esc(item.b.fighterName)} ${item.r.judgePoints?.[0]??'—'} ·
+ ${esc(item.b.opponentName)} ${item.r.judgePoints?.[1]??'—'}. Knockdowns ${crit[0].kd||0}-${crit[1].kd||0} ·
+ significant strikes ${crit[0].sigLand||0}-${crit[1].sigLand||0} ·
+ takedowns ${crit[0].takedowns||0}-${crit[1].takedowns||0} ·
+ sub threats ${crit[0].subThreats||0}-${crit[1].subThreats||0}.</p>`:''}
+ </section>
+ <p><a class="btn" href="/judge-the-judges">Next assignment</a> <a class="btn ghost" href="/hub">UVC Hub</a></p>`;}
+
 function bracketPreview(){
  const plan=bracketPlan();
  const mk=(slot,round,a,b,heat,cardLabel)=>({slot,round,cardLabel:cardLabel||null,
@@ -17713,6 +17878,37 @@ const server=http.createServer(async(req,res)=>{
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/callouts/press'&&req.method==='POST'){
    return errPage(res,user,'No open press trash talk. Only previous-card winners call someone out. Booked pairs stake Rep at their press conference on Callouts. Nothing was posted.','/callouts');}
+
+  if(p==='/judge-the-judges'&&req.method==='GET'){
+   return send(res,200,layout('Judge the Judges',user,judgePageHtml(user,url)));}
+  if(p==='/judge-the-judges/submit'&&req.method==='POST'){
+   if(!user)return redirect(res,'/auth/discord');
+   const b=await body(req);const mode=b.mode==='practice'?'practice':'ranked';
+   const item=judgePool().find(x=>x.key===b.key);
+   if(!item)return errPage(res,user,'That round is not available to judge.','/judge-the-judges');
+   const me=fighterOf(user);
+   if(mode==='ranked'){
+    if(me&&(item.b.fighterId===me.id||item.b.opponentId===me.id))
+     return errPage(res,user,'Your own fights are excluded from ranked judging. Practice mode can include them.','/judge-the-judges');
+    if(!judgeDailySet(user).some(x=>x.key===item.key))
+     return errPage(res,user,'That round is not in today\'s ranked set.','/judge-the-judges');
+    if(judgeSubs(user).some(s=>s.ranked&&s.key===item.key))
+     return errPage(res,user,'You already submitted a ranked card for that round.','/judge-the-judges');
+    if(judgeRankedToday(user).length>=JUDGE_DAILY_CAP)
+     return errPage(res,user,'Daily ranked cap reached: '+JUDGE_DAILY_CAP+' rounds. Practice stays open.','/judge-the-judges');}
+   const corner=b.corner==='1'?1:0;const margin=[9,8,7].includes(+b.margin)?+b.margin:9;
+   const pick=corner===0?[10,margin]:[margin,10];
+   const confidence=['medium','high'].includes(b.confidence)?b.confidence:null;
+   const scored=judgeScore(pick,item.r.judges,confidence);
+   const gym=me?gymOf(me):null;
+   const affiliated=gym&&!gym.local&&!gym.independentGym?gym:null;
+   const sub={id:nid(),userId:user.id,memberName:me?me.name:(user.name||user.discord||'Member'),
+    fighterId:me?me.id:null,gymId:affiliated?affiliated.id:null,gymName:affiliated?affiliated.name:null,
+    key:item.key,boutId:item.boutId,round:item.round,matchup:item.b.fighterName+' vs '+item.b.opponentName,
+    ranked:mode==='ranked',pick,official:[...item.r.judges],confidence,...scored,
+    ctDate:judgeCtDate(),at:new Date().toISOString()};
+   judgeGame().submissions.push(sub);saveDB();
+   return send(res,200,layout('Judge the Judges',user,judgeRevealHtml(user,sub,item)));}
   if(p==='/hub'){const me=fighterOf(user);
    const cardLink=x=>`<a class="card hub-tile" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`;
    const group=(title,items)=>`<h2 class="hub-group">${title}</h2><section class="grid">${items.map(cardLink).join('')}</section>`;
@@ -17737,6 +17933,7 @@ const server=http.createServer(async(req,res)=>{
    ${group('🎲 Play &amp; Earn',[
      ['🏋️ Training','/dashboard#training','3 sessions a day · core skills x3 OVR'],
      ['🎲 Showdown','/showdown','Draft. Bet. Earn FXP.'],
+     ['🧑‍⚖️ Judge the Judges','/judge-the-judges','Arcade · score rounds · zero crossover'],
      ['🎲 FXP Shop','/dashboard#fxp-shop','Own/sign to spend FXP'],
      ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, star draw boost, title edge']])}
    ${group('📖 Learn',[
@@ -17823,6 +18020,10 @@ const server=http.createServer(async(req,res)=>{
    ${fighterShopManualHtml()}<p>The loop: <b>win → Elo + Rep heat + Fans → bigger card spot, purse, merch and sponsor value → gym treasury → upgrades → better training and scouting → win again.</b></p>`)}
    ${ch('showdown','7 · Showdown & FXP',`<p><b>Showdown is Discord-only.</b> Draft. Bet. Compete. Earn FXP. Daily drafts 11:30 AM and 6:00 PM CT: community drafts 3 active fighters, counter-picks answer, 3 fights of 3 rounds, 10 attribute dice turns per fighter per round. Bet the card winner (win 2 of 3) at 2x, fold between fights for half back. Draft votes get 90 seconds a pick (clear leader closes early at 45s; board is top 9 by OVR, tap the 1️⃣-9️⃣ number reaction on the pick post or use !sd draft &lt;n&gt;, one vote per member, tally at lock), betting 1 minute. Active fighters only, no CPU journeymen. Weekly FXP pays Mondays 5:00 AM CT to positive records. Bot commands: <b>!uvc card</b> for the upcoming card, <b>!website</b> for the game link, <b>!sd help</b> for Showdown.</p>
    <p><b>FXP is Fighter Exposure</b> — earned in Showdown, fights, practice, PPV viewers and events. The <b>FXP Shop is locked until you own or sign with a gym</b>; FXP banks meanwhile. Prices: Training Credit 6 (+1 credit = one EXTRA session past your free 3 if energy allows; free +1/6h), Training Boost 8 (+1 extra gain on your next session), Deep Scout Report 8 (+1 Film Room level on one target), Merch Drop 10, Gym Upgrade Fund 10 ($1,000 to treasury), Sponsor Spotlight 12 (+25 sponsor score, +15 Fans).</p>`)}
+   ${ch('judge-the-judges','7.5 · Judge the Judges Arcade',`<p><b>🧑‍⚖️ Judge the Judges</b> is a pure skill side game in the Hub Arcade. Score one stored UVC round at a time against the official engine. Official cards stay sealed until you submit. Pick the round winner and 10-9, 10-8 or 10-7. No 10-10 rounds exist.</p>
+   <p><b>Daily ranked set: 3 rounds.</b> Exact score 100 points, right winner with margin off by one 70, off by two 40, wrong winner 0. Optional confidence adds or costs 5 (medium) or 10 (high). Your own fights are excluded from ranked assignments and a ranked round can never repeat. Endless practice is unranked and can include your own fights.</p>
+   <p><b>Judge the Community:</b> weekly and all-time member leaderboards, plus a dedicated gym judging board ranked by average points with a 3-round minimum. You represent your current gym when you submit. Independent and spectator judges are unaffiliated.</p>
+   <p><b>Zero crossover:</b> no energy, attributes, XP, rankings, Gym Wars standing, records, outcomes, contract, salary, Rep, Market Value, FXP or purse changes. No fight advantage and never required. Points, streaks, badges and bragging rights only. Discord: <code>!judge</code>.</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, Christmas Card counts Pro; cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
@@ -17837,6 +18038,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🗓️ When are cards?</h3><p><b>Wednesday Grind + Saturday Beef.</b> Approaches lock <b>6:00 PM CT</b>. First bell <b>8:00 PM CT</b>. Five minutes before the bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — that's your cue to get in. Countdowns read hours:minutes:seconds. Future matchups: <b>Matchups TBD.</b></p></div>
    <div class="card"><h3>💰 How does Fighter Market Value work?</h3><p>First contract is $10,000 show / $10,000 win for everybody. Finish your 3 fights and Rep plus ranking set your Market Value. Gyms must offer at least that minimum show/win money for your next 3-fight term. Current pay never changes mid-contract.</p></div>
    <div class="card"><h3>🛍️ What is the Fighter Shop?</h3><p>Purse-money tiers for your Merch Line, Entourage / Lifestyle, Legacy Room and Fan Experiences — five tiers each, bought in order on the Fighter tab. No walkout packages. Grind caps stay law: no attributes, no OVR cap bypass, no extra training, energy cap stays 100, wins are never for sale. Full prices and perks in the Manual.</p></div>
+   <div class="card"><h3>🧑‍⚖️ What is Judge the Judges?</h3><p>Arcade side game in the Hub. Score stored UVC rounds against the official engine, 3 ranked rounds a day plus endless practice. Exact 100, right winner 70 or 40 by margin, wrong winner 0. Pure skill: zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Badges and leaderboards only. <a href="/judge-the-judges">Play</a> or type <code>!judge</code> in Discord.</p></div>
    <div class="card"><h3>🤝 What happens when my contract ends?</h3><p>Your gym owner gets first say for 12 hours from your final contract fight wrapping. They submit a renewal offer and you accept or decline inside that same 12 hours. No offer, a decline, or no answer by the deadline means free agency. Gyms are max 2 fighters. With no contract you stay Pro at the Independent Gym on reduced benefits: minimum purse at 0% gym cut, ranking and tournament eligibility stay, but no gym specialty training boost, sponsor boost, sparring partner benefit or coach view.</p></div>
    <div class="card"><h3>📰 League Wire headlines + Sunday digest</h3><p>League Wire is headlines only: fight results, accepted callouts, press conference stakes, big gym upgrades, sponsors, champions, card lock and bell. One line plus a link. Card order shifts, tally changes and training minutiae never announce. Every <b>Sunday at 9:00 AM CT</b> one digest covers the past week: results, callouts, upgrades, sponsor moves, patches, bugs reported and resolved, and the week ahead.</p></div>
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. No exchange count shows during live cards, so a short fight or a shocking ending never spoils itself. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
