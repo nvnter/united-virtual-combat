@@ -7347,7 +7347,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-heavybag-hook-sides';
+const SITE_VERSION='2026-12-27-heavybag-milestone-explosion';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -10164,8 +10164,16 @@ function hbPublic(r,me){if(!r)return null;const m=hbMilestones(r);
   activeDays:Object.values(r.days||{}).filter(x=>x>0).length,
   milestonesEarned:m.earned,milestonesClaimed:m.claimed,
   milestonesAvailable:m.available,progress:m.progress,nextAt:m.nextAt,
+  claimGate:m.available>0,pendingMilestone:m.available>0?m.claimed+1:null,
   claimed:r.claimed||[],
   ...(me?{cooldown:hbCooldownInfo(r)}:{})};}
+function hbPending(r){const m=hbMilestones(r);
+ return m.available>0?{milestone:m.claimed+1,available:m.available,
+  earned:m.earned,claimed:m.claimed,
+  punchesAt:(m.claimed+1)*HB_MILESTONE}:null;}
+function hbAttrOptions(f){const cap=attrCapOf(f);
+ return Object.entries(ATTRS).flatMap(([group,list])=>list.map(name=>({
+  name,group,value:f.attrs[name]??30,cap,atCap:(f.attrs[name]??30)>=cap})));}
 function hbLeaderboards(){const recs=Object.values(heavybagGame().records)
   .filter(r=>r&&(r.lifetime||0)>0);
  const base=r=>({fighterId:r.fighterId,name:r.name,gymName:r.gymName||'Independent Gym',
@@ -10202,12 +10210,24 @@ function hbApplyBatch(f,payload,now=Date.now()){
    return{error:'Invalid punch timestamps.',code:'time'};
   lastT=t;if(p.s==='L')left++;else right++;}
  const fp=hbFair(r);
+ /* Milestone claim gate (Jay Dec 27 5:33 PM CT): the bag exploded.
+    Until the +1 is claimed, no further punches count. The batch is
+    acknowledged (seq advances) so the client stays in sync, counts
+    nothing, and the breather cooldown clock keeps running under it. */
+ const pendingBefore=hbPending(r);
+ if(pendingBefore){sess.seq=seq;sess.lastBatchAt=now;
+  return{ok:true,accepted:0,left:0,right:0,claimGate:true,
+   milestonePending:pendingBefore,milestoneUnlocked:false,
+   cooldown:hbCooldownInfo(r,now),
+   message:'🏆 Milestone complete — claim your +1 attribute increase before the next bag drops.',
+   record:hbPublic(r,true)};}
  /* Breather cooldown: punches animate client-side, counting pauses.
     Batch is acknowledged (seq advances) but never counted toward
     daily, lifetime, milestones or leaderboards. No ban, no penalty. */
  const cdNow=hbCooldownInfo(r,now);
  if(cdNow.active){sess.seq=seq;sess.lastBatchAt=now;
-  return{ok:true,accepted:0,left:0,right:0,cooldown:cdNow,
+  return{ok:true,accepted:0,left:0,right:0,cooldown:cdNow,claimGate:false,
+   milestonePending:null,
    message:cdNow.message,record:hbPublic(r,true),milestoneUnlocked:false};}
  if(fp.cooldownUntil&&fp.cooldownUntil<=now){
   fp.cooldownUntil=0;fp.cooldownSeconds=0;fp.recent=[];}
@@ -10241,6 +10261,7 @@ function hbApplyBatch(f,payload,now=Date.now()){
   audit('Heavybag fair play',f.name+' breather cooldown '+(priorToday+1)+' today, '+seconds+'s, suspicion '+analysis.score+' ('+analysis.reasons.join(', ')+')');
   const cd=hbCooldownInfo(r,now);
   return{ok:true,accepted:0,left:0,right:0,cooldown:cd,cooldownTriggered:true,
+   claimGate:false,milestonePending:null,
    message:cd.message,record:hbPublic(r,true),milestoneUnlocked:false};}
  fp.recent=trimmed;
  const before=hbMilestones(r);
@@ -10253,12 +10274,24 @@ function hbApplyBatch(f,payload,now=Date.now()){
   for(const d of dates.slice(0,dates.length-400))delete r.days[d];
  sess.seq=seq;sess.lastBatchAt=now;
  const after=hbMilestones(r);
+ const pendingAfter=hbPending(r);
  return{ok:true,accepted:punches.length,left,right,record:hbPublic(r,true),
-  cooldown:hbCooldownInfo(r,now),
+  cooldown:hbCooldownInfo(r,now),claimGate:!!pendingAfter,
+  milestonePending:pendingAfter,
   milestoneUnlocked:after.available>before.available};}
-function hbClaimMilestone(f,attribute){
+function hbClaimMilestone(f,attribute,milestoneN){
  if(!f||f.retired||f.cpu||f.botPlaceholder)return{error:'An active fighter is required to claim a milestone.'};
  const r=hbRecord(f,true),m=hbMilestones(r);
+ /* Idempotent settle: a retry / double-tap carrying an already-settled
+    milestone index returns that same claim, never a second +1. */
+ const wantN=Math.floor(+milestoneN||0);
+ if(wantN>0&&wantN<=m.claimed){
+  const prior=(r.claimed||[]).find(c=>c.n===wantN);
+  return{ok:true,alreadyClaimed:true,claim:prior||null,
+   record:hbPublic(r,true),milestonePending:hbPending(r),
+   claimGate:!!hbPending(r),attributes:hbAttrOptions(f)};}
+ if(wantN>0&&wantN!==m.claimed+1)
+  return{error:'That milestone is not the one waiting. Refresh Heavybag Heaven and claim the pending +1.',code:'stale-milestone'};
  if(m.available<1)return{error:'No Heavybag milestone available yet. '+(HB_MILESTONE-m.progress).toLocaleString()+' punches to the next one.'};
  if(!ALL_ATTRS.includes(attribute))return{error:'Pick one eligible attribute for your +1.'};
  const cap=attrCapOf(f),before=f.attrs[attribute]??30;
@@ -10270,7 +10303,9 @@ function hbClaimMilestone(f,attribute){
  r.claimed.push(claim);
  audit(f.name,'heavybag milestone '+n+' claimed: +1 '+attribute+' '+before+'->'+claim.after+' at '+r.lifetime+' lifetime punches');
  wire('🥊 HEAVYBAG MILESTONE — '+f.name+' hit '+(n*HB_MILESTONE).toLocaleString()+' lifetime punches and claimed +1 '+attribute+'. /heavybag-heaven');
- return{ok:true,claim,ovrBefore:oldOvr,ovrAfter:f.ovr,record:hbPublic(r,true)};}
+ return{ok:true,claim,ovrBefore:oldOvr,ovrAfter:f.ovr,record:hbPublic(r,true),
+  milestonePending:hbPending(r),claimGate:!!hbPending(r),
+  attributes:hbAttrOptions(f)};}
 function hbBoardHtml(title,rows,key,label){return `<section class="card"><h2>${title}</h2>
  ${rows.length?`<div class="tablewrap"><table><tr><th>#</th><th>Fighter</th><th>Gym</th><th>${label}</th><th>Lifetime</th></tr>
  ${rows.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.gymName)}</td><td><b>${(x[key]||0).toLocaleString()}</b></td><td>${x.lifetime.toLocaleString()}</td></tr>`).join('')}</table></div>`
@@ -10325,9 +10360,27 @@ function heavybag3DScript(me){
  function enableSoftware(){return false;}
  /* Punch input lands here from the counting script. Animation is
     fire-and-forget: it never blocks, delays or gates a tap. */
- var punchArm=[-1e9,-1e9],impulses=[],particles=[];
+ var punchArm=[-1e9,-1e9],impulses=[],particles=[],debris=[];
  var bagSwing={ax:0,az:0,vx:0,vz:0,squash:0,hitSide:1};
  var camShake=0,lastPunchAt=0;
+ /* Milestone explosion (Jay Dec 27 5:33 PM CT): at 10,000 the bag
+    EXPLODES and stays gone behind the claim gate. A fresh bag drops
+    and swings in only after the +1 settles. */
+ var bagState={mode:'up',at:0,dropAt:0};
+ window.__hbExplode=function(){
+  if(bagState.mode==='exploding'||bagState.mode==='gone')return;
+  bagState.mode='exploding';bagState.at=performance.now();
+  impulses=[];camShake=1.9;
+  if(stageEl)stageEl.classList.add('exploded');
+  try{spawnExplosion();}catch(e){}
+  setTimeout(function(){
+   if(bagState.mode==='exploding')bagState.mode='gone';},160);};
+ window.__hbNewBag=function(){
+  bagState.mode='dropping';bagState.dropAt=performance.now();
+  bagSwing.ax=0.18;bagSwing.az=0.38;bagSwing.vx=-0.6;
+  bagSwing.vz=-1.3;bagSwing.squash=0;camShake=Math.max(camShake,0.5);
+  if(stageEl)stageEl.classList.remove('exploded');};
+ window.__hbBagMode=function(){return bagState.mode;};
  /* Hook sides (Jay Dec 27 5:27 PM CT: hooks were swapped).
     The fighter faces +x toward the bag, so in pose space the
     fighter's anatomical LEFT arm is arm 1 (shoulder z=-0.24)
@@ -11174,15 +11227,35 @@ function heavybag3DScript(me){
    -Math.cos(bagSwing.ax)*Math.cos(bagSwing.az),
    Math.sin(bagSwing.az)]);
   var top=add(BAG.pivot,scl(down,0.52));
+  if(bagState.mode==='dropping'){
+   var dropT=(performance.now()-bagState.dropAt)/900;
+   if(dropT>=1){bagState.mode='up';}
+   else top[1]+=1.35*Math.pow(1-dropT,2);}
   var u=norm(cross([0,0,1],down)),v=cross(down,u);
   return{down:down,top:top,u:u,v:v};}
  function buildBag(time,cooling){
   var fr=bagFrame(time),seg=26,rings=12,bagVerts=[],shellVerts=[];
+  var boomAge=bagState.mode==='exploding'?
+   (performance.now()-bagState.at)/1000:0;
+  if(bagState.mode==='gone'||boomAge>0.14){
+   /* exploded: bare chains dangle and sway from the mount */
+   var steelD=[0.55,0.58,0.66];
+   for(var dc=0;dc<4;dc++){
+    var dth=dc/4*Math.PI*2+Math.PI/4;
+    var swayD=reduced?0:Math.sin(time*1.6+dc*1.7)*0.05;
+    var hook=[BAG.pivot[0]+Math.cos(dth)*0.16+swayD,
+     BAG.pivot[1]-0.52,BAG.pivot[2]+Math.sin(dth)*0.16];
+    cylBetween(BAG.pivot,hook,0.016,0.016,steelD,6);
+    sphere(hook,0.035,steelD,1);}
+   sphere(BAG.pivot,0.055,steelD,1);
+   return [];}
+  var boomScale=bagState.mode==='exploding'?
+   1+Math.min(1,boomAge/0.14)*1.1:1;
   var keep=verts;verts=bagVerts;
   function ringPoint(t,th){
    var prof=0.82+0.18*Math.sin(Math.min(1,t*1.15)*Math.PI*0.62);
    if(t>0.92)prof*=1-(t-0.92)*4.5;
-   var r=BAG.r*prof;
+   var r=BAG.r*prof*boomScale;
    var ctr=add(fr.top,scl(fr.down,t*BAG.len));
    var radial=add(scl(fr.u,Math.cos(th)),scl(fr.v,Math.sin(th)));
    var sq=bagSwing.squash*
@@ -11288,8 +11361,9 @@ function heavybag3DScript(me){
    var p=particles[i];p.life-=dt;
    if(p.life<=0){particles.splice(i,1);continue;}
    p.v[1]-=3.4*dt;p.pos=add(p.pos,scl(p.v,dt));
-   var a=clamp(p.life/0.42,0,1)*0.9;
-   sphere(p.pos,0.02+0.025*(1-p.life/0.42),p.col,1,a);
+   var ml=p.maxLife||0.42;
+   var a=clamp(p.life/ml,0,1)*0.9;
+   sphere(p.pos,0.02+0.025*(1-p.life/ml),p.col,1,a);
    line(p.pos,sub(p.pos,scl(p.v,0.045)),p.col,a);}}
  function spawnImpact(arm){
   var fr=bagFrame(performance.now()/1000);
@@ -11302,9 +11376,43 @@ function heavybag3DScript(me){
    particles.push({pos:origin.slice(),
     v:[-0.5-Math.random()*0.8,Math.cos(ang)*sp*0.7,
        Math.sin(ang)*sp+(arm===0?-0.5:0.5)],
-    life:0.32+Math.random()*0.18,
+    life:0.32+Math.random()*0.18,maxLife:0.5,
     col:i%3?[1,0.85,0.35]:[1,0.55,0.25]});}
   if(particles.length>90)particles.splice(0,particles.length-90);}
+ function spawnExplosion(){
+  var fr=bagFrame(performance.now()/1000);
+  var ctr=add(fr.top,scl(fr.down,BAG.len*0.45));
+  var cols=[[0.78,0.06,0.18],[0.96,0.77,0.26],[1,0.9,0.6],
+   [0.16,0.16,0.2],[1,0.45,0.15]];
+  var n=reduced?18:80;
+  for(var i=0;i<n;i++){
+   var th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1);
+   var sp=1.2+Math.random()*3.2,life=0.5+Math.random()*0.55;
+   particles.push({pos:[ctr[0]+(Math.random()-0.5)*0.3,
+     ctr[1]+(Math.random()-0.5)*0.9,ctr[2]+(Math.random()-0.5)*0.3],
+    v:[Math.sin(ph)*Math.cos(th)*sp,Math.cos(ph)*sp*0.9+1.2,
+       Math.sin(ph)*Math.sin(th)*sp],
+    life:life,maxLife:life,col:cols[i%cols.length]});}
+  var dn=reduced?6:26;
+  for(var d=0;d<dn;d++){
+   var dth2=Math.random()*Math.PI*2,dsp=0.8+Math.random()*2.2;
+   debris.push({pos:[ctr[0]+(Math.random()-0.5)*0.35,
+     ctr[1]+(Math.random()-0.5)*1.0,ctr[2]+(Math.random()-0.5)*0.35],
+    v:[Math.cos(dth2)*dsp,1.4+Math.random()*2.2,Math.sin(dth2)*dsp],
+    rot:Math.random()*3,vr:(Math.random()-0.5)*14,
+    life:1.5+Math.random()*1.1,size:0.07+Math.random()*0.13,
+    col:cols[d%3]});}
+  if(particles.length>220)particles.splice(0,particles.length-220);}
+ function buildDebris(dt){
+  for(var i=debris.length-1;i>=0;i--){
+   var d=debris[i];d.life-=dt;
+   if(d.life<=0){debris.splice(i,1);continue;}
+   d.v[1]-=5.2*dt;d.pos=add(d.pos,scl(d.v,dt));d.rot+=d.vr*dt;
+   if(d.pos[1]<d.size/2){d.pos[1]=d.size/2;
+    d.v[1]*=-0.38;d.v[0]*=0.7;d.v[2]*=0.7;d.vr*=0.6;}
+   var a=clamp(d.life/0.45,0,1);
+   box(d.pos[0],d.pos[1],d.pos[2],d.size,d.size*1.7,d.size*0.35,
+    d.col,d.rot,a);}}
  /* ---------- resize: capped pixel ratio + pixel budget ---------- */
  var renderScale=1,frameCostEma=12,lastScaleAdj=0,framesDrawn=0;
  function resize(){
@@ -11347,6 +11455,7 @@ function heavybag3DScript(me){
   for(var ii=impulses.length-1;ii>=0;ii--){
    if(ts>=impulses[ii].at){
     var arm=impulses[ii].arm;impulses.splice(ii,1);
+    if(bagState.mode==='gone'||bagState.mode==='exploding')continue;
     bagSwing.vx+=1.55;bagSwing.vz+=(arm===0?-0.95:0.95);
     bagSwing.squash=1;bagSwing.hitSide=arm===0?1:-1;
     camShake=Math.min(1,camShake+0.55);
@@ -11370,7 +11479,7 @@ function heavybag3DScript(me){
   verts=[];alphaVerts=[];lines=[];sceneVerts=verts;
   buildGym(time,cooling);
   var bagVerts=buildBag(time,cooling);
-  buildParticles(dt);
+  buildParticles(dt);buildDebris(dt);
   var useGLB=!!(HB.hasFighter&&glb&&glbTex);
   if(useGLB)buildGLBFighter(0,pose);
   else if(HB.hasFighter&&modeEl&&ts-startedAt>9000&&
@@ -11442,17 +11551,25 @@ function heavybagPageHtml(user){
  const cd=canPlay?hbCooldownInfo(r):{active:false,remainingSeconds:0,until:0};
  const m=pub?{available:pub.milestonesAvailable,progress:pub.progress}:null;
  const corner=me?threeDCornerOf(me):null;
- const claimHtml=canPlay&&m.available>0?`<section class="card gold hb-claim" id="hb-claim">
-  <div class="hb-claim-burst" aria-hidden="true">🎉🥊🎉</div>
-  <h2>🏆 HEAVYBAG MILESTONE UNLOCKED!</h2>
-  <p class="hb-claim-big"><b>${(pub.milestonesClaimed+1)*HB_MILESTONE}</b> punches completed.
-  Choose your <b>+1 attribute improvement</b>.
-  ${m.available>1?'You have '+m.available+' milestones banked. Claim them one at a time.':''}</p>
-  <form method="post" action="/heavybag-heaven/claim"><label>Attribute
-  <select name="attribute" required>${Object.entries(ATTRS).map(([g,list])=>
-   `<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${me.attrs[a]>=attrCapOf(me)?'disabled':''}>${esc(a)} — ${me.attrs[a]}/${attrCapOf(me)}${me.attrs[a]>=attrCapOf(me)?' (at cap, banked)':''}</option>`).join('')}</optgroup>`).join('')}
-  </select></label><button class="btn big">Claim +1 attribute</button></form>
-  <p class="muted">Phase and archetype caps still apply. At-cap attributes stay banked for a later phase or another pick.</p></section>`:'';
+ const pending0=canPlay?hbPending(r):null;
+ const overlayHtml=canPlay?`<div class="hb-gate" id="hb-gate" ${pending0?'':'hidden'} role="dialog" aria-modal="true" aria-label="Milestone complete, claim your plus one attribute increase">
+  <div class="hb-gate-card">
+   <div class="hb-gate-burst" aria-hidden="true">💥🏆💥</div>
+   <h2>🏆 MILESTONE COMPLETE</h2>
+   <p id="hb-gate-text">${pending0?(pending0.punchesAt).toLocaleString()+' lifetime punches. The bag did not survive.':''}</p>
+   <button class="hb-claim-btn" id="hb-claim-btn" type="button">CLAIM +1 ATTRIBUTE INCREASE</button>
+   <div id="hb-picker" hidden>
+    <label>Pick your +1 attribute
+    <select id="hb-claim-attr">${Object.entries(ATTRS).map(([g,list])=>
+     `<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${me.attrs[a]>=attrCapOf(me)?'disabled':''}>${esc(a)} — ${me.attrs[a]}/${attrCapOf(me)}${me.attrs[a]>=attrCapOf(me)?' (at cap)':''}</option>`).join('')}</optgroup>`).join('')}
+    </select></label>
+    <p class="hb-gate-note">Phase and archetype caps still apply. At-cap attributes cannot be picked.</p>
+    <button class="hb-settle-btn" id="hb-settle-btn" type="button">SETTLE +1 ATTRIBUTE</button>
+   </div>
+   <div class="hb-gate-success" id="hb-gate-success" hidden></div>
+   <p class="hb-gate-status" id="hb-gate-status"></p>
+  </div>
+ </div>`:'';
  return `<style>
  .hb-stage{position:relative;overflow:hidden;border-radius:18px;background:#07080f;border:1px solid #f5c54255;height:min(84dvh,840px);min-height:560px;touch-action:manipulation;user-select:none;-webkit-user-select:none;box-shadow:0 22px 60px rgba(0,0,0,.55)}
  #hb-3d{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -11488,15 +11605,31 @@ function heavybagPageHtml(user){
  .hb-cooldown span{display:block;font-size:.86rem;color:#ffe9b0}
  .hb-progress{height:14px;background:#222;border-radius:99px;overflow:hidden}
  .hb-progress i{display:block;height:100%;background:linear-gradient(90deg,#c8102e,#f5c542);transition:width .18s ease-out}
- .hb-claim{position:relative;overflow:hidden;text-align:center;background:radial-gradient(circle at 50% 0%,rgba(245,197,66,.34),transparent 62%),linear-gradient(180deg,rgba(245,197,66,.16),rgba(200,16,46,.10))}
- .hb-claim-burst{font-size:clamp(34px,8vw,58px);animation:hbpop .7s ease-in-out infinite alternate}
- .hb-claim-big{font-size:1.12rem}
+ .hb-gate{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(circle at 50% 42%,rgba(245,197,66,.30),rgba(0,0,0,.55) 62%,rgba(0,0,0,.78))}
+ .hb-gate[hidden]{display:none}
+ .hb-gate-card{text-align:center;color:#fff;max-width:min(94%,520px);background:rgba(10,10,18,.88);border:2px solid #f5c542;border-radius:22px;padding:22px 20px;box-shadow:0 24px 70px rgba(0,0,0,.7),0 0 44px rgba(245,197,66,.35);animation:hbgatein .35s ease-out}
+ @keyframes hbgatein{from{transform:scale(.82);opacity:0}60%{transform:scale(1.04)}to{transform:scale(1);opacity:1}}
+ .hb-gate-burst{font-size:clamp(36px,9vw,60px);animation:hbpop .7s ease-in-out infinite alternate}
+ .hb-gate-card h2{margin:.1em 0;font-size:clamp(26px,6.4vw,42px);letter-spacing:.02em;color:#f5c542;text-shadow:0 3px 14px #000}
+ .hb-gate-card p{font-size:1.05rem;margin:.45em 0}
+ .hb-claim-btn{display:block;width:100%;margin:14px 0 4px;padding:18px 14px;border-radius:18px;border:3px solid #fff2c4;background:linear-gradient(180deg,#ffd94d,#f5a623);color:#1a1000;font-size:clamp(19px,5vw,27px);font-weight:900;letter-spacing:.02em;cursor:pointer;box-shadow:0 12px 34px rgba(245,197,66,.45);animation:hbclaimpulse 1s ease-in-out infinite alternate;touch-action:manipulation}
+ .hb-claim-btn:disabled{opacity:.55;animation:none;cursor:wait}
+ @keyframes hbclaimpulse{from{transform:scale(1)}to{transform:scale(1.035)}}
+ .hb-settle-btn{display:block;width:100%;margin:12px 0 4px;padding:16px 14px;border-radius:16px;border:3px solid #f5c542;background:linear-gradient(180deg,#e01a3c,#9c0c24);color:#fff;font-size:clamp(18px,4.6vw,24px);font-weight:900;cursor:pointer;touch-action:manipulation}
+ .hb-settle-btn:disabled{opacity:.55;cursor:wait}
+ #hb-picker label{display:block;text-align:left;font-weight:800;color:#ffe9b0}
+ #hb-claim-attr{display:block;width:100%;margin-top:7px;padding:13px;border-radius:12px;border:2px solid #f5c542;background:#14141f;color:#fff;font-size:1.05rem;font-weight:700}
+ .hb-gate-note{color:#d8d8e2;font-size:.88rem}
+ .hb-gate-status{color:#ffb3c0;min-height:1.2em;font-weight:700}
+ .hb-gate-success{font-size:clamp(22px,5.6vw,34px);font-weight:900;color:#7dff9a;text-shadow:0 3px 14px #000;animation:hbpop .5s ease-out}
+ .hb-stage.gated .hb-half,.hb-stage.gated .hb-fist{pointer-events:none}
+ .hb-stage.gated .hb-fist{opacity:.32;filter:grayscale(.7)}
+ .hb-stage.gated .hb-cooldown{display:none}
  @media(max-width:640px){.hb-stage{height:min(86dvh,780px);min-height:540px}.hb-count{min-width:64px;padding:5px 9px}.hb-fist{height:88px}.hb-mode{bottom:164px}.hb-join{bottom:150px}}
  </style>
  <h1 class="page-title">🥊 Heavybag Heaven</h1>
  <p class="lead">Tap. Punch. Count. Compete. Progress. Every 10,000 lifetime punches = +1 attribute. Zero energy.</p>
- ${claimHtml}
- <section class="hb-stage${cd.active?' cooling':''}" id="hb-stage" aria-label="Heavybag Heaven 3D game">
+ <section class="hb-stage${cd.active?' cooling':''}${canPlay&&m.available>0?' gated exploded':''}" id="hb-stage" aria-label="Heavybag Heaven 3D game">
   <canvas id="hb-3d" role="img" aria-label="${me?'Your official customized UVC 3D fighter working the heavy bag in the UVC gym':'The UVC heavybag gym'}"></canvas>
   <div class="hb-3d-fallback" id="hb-3d-fallback" hidden>
    <p><b>3D could not start on this device.</b><br>The bag still counts every punch below.</p>
@@ -11507,6 +11640,7 @@ function heavybagPageHtml(user){
    <span>Gloves off for a breather — <b id="hb-cd-clock">--:--</b></span>
    <span>Punches still animate, counting resumes when the bag cools down. No ban, no penalty.</span>
   </div>
+  ${overlayHtml}
   <div class="hb-top">
    <div class="hb-who"><b>${me?esc(me.name):'Heavybag Heaven'}</b>
     <span>${me?esc(corner.gym):'UVC Arcade · spectators welcome'}</span></div>
@@ -11538,13 +11672,13 @@ function heavybagPageHtml(user){
   Lifetime <b id="hb-stat-life">${pub.lifetime.toLocaleString()}</b> ·
   Left <b id="hb-stat-left">${pub.left.toLocaleString()}</b> · Right <b id="hb-stat-right">${pub.right.toLocaleString()}</b> ·
   Personal best day <b>${pub.bestDay.count.toLocaleString()}</b>${pub.bestDay.date?' ('+esc(pub.bestDay.date)+')':''}</p>
-  <p>Milestones earned <b>${pub.milestonesEarned}</b> · claimed <b>${pub.milestonesClaimed}</b> · available <b>${pub.milestonesAvailable}</b></p>
+  <p>Milestones earned <b id="hb-stat-earned">${pub.milestonesEarned}</b> · claimed <b id="hb-stat-claimed">${pub.milestonesClaimed}</b> · available <b id="hb-stat-available">${pub.milestonesAvailable}</b></p>
   <div class="hb-progress"><i id="hb-bar" style="width:${Math.round(pub.progress/HB_MILESTONE*100)}%"></i></div>
   <p class="muted"><span id="hb-prog-text">${pub.progress.toLocaleString()} / 10,000</span> toward your next +1 attribute.
   Daily count resets 5:00 AM CT. Lifetime never resets. No energy, no training session. Fair play: auto-clicker timing patterns earn a short breather cooldown where counting pauses. No bans, no penalties.</p>
   <p><button class="btn small ghost" id="hb-mute" type="button">🔊 Sound on</button>
   <span class="muted" id="hb-status">Left half / A = left hook · Right half / B = right hook</span></p>
-  ${pub.claimed.length?'<p class="muted">Claimed: '+pub.claimed.map(c=>'#'+c.n+' +1 '+esc(c.attribute)).join(' · ')+'</p>':''}
+  <p class="muted" id="hb-claimed-list" ${pub.claimed.length?'':'hidden'}>Claimed: ${pub.claimed.map(c=>'#'+c.n+' +1 '+esc(c.attribute)).join(' · ')}</p>
  </section>`
  :`<section class="card"><h2>👀 Spectators welcome</h2>
   <p>Leaderboards are public. Punching for the record and claiming +1 attribute milestones needs an active fighter.</p>
@@ -11559,6 +11693,9 @@ function heavybagPageHtml(user){
  var session=${JSON.stringify(session)},seq=0,queue=[],batchStart=0,flushing=false;
  var today=${pub.today},life=${pub.lifetime},left=${pub.left},right=${pub.right};
  var cooldownUntil=${cd.active?cd.until:0};
+ var claimedCount=${pub.milestonesClaimed},availableCount=${pub.milestonesAvailable};
+ var gated=availableCount>0,gateConfirmed=gated,claiming=false;
+ var pendingMilestone=gated?claimedCount+1:null;
  var muted=localStorage.getItem('hb-muted')==='1',audio=null;
  var stage=document.getElementById('hb-stage'),
  status=document.getElementById('hb-status'),muteBtn=document.getElementById('hb-mute');
@@ -11599,14 +11736,154 @@ function heavybagPageHtml(user){
   var rem=cdRemaining(),box=document.getElementById('hb-cooldown');
   if(rem>0){stage.classList.add('cooling');box.hidden=false;
    document.getElementById('hb-cd-clock').textContent=fmtClock(rem);}
-  else{if(cooldownUntil){cooldownUntil=0;status.textContent='✅ Bag cooled down — counting is back on. Hands up!';}
+  else{if(cooldownUntil){cooldownUntil=0;if(!gated)status.textContent='✅ Bag cooled down — counting is back on. Hands up!';}
    stage.classList.remove('cooling');box.hidden=true;}}
  function setCooldown(cd){
   if(cd&&cd.active){cooldownUntil=Date.now()+(cd.remainingSeconds*1000);
-   status.textContent=cd.message||"🔥 Bag's smoking — gloves off for a breather.";}
+   if(!gated)status.textContent=cd.message||"🔥 Bag's smoking — gloves off for a breather.";}
   paintCooldown();}
  setInterval(paintCooldown,250);
+
+ /* ---- milestone explosion + claim gate (Jay Dec 27 5:33 PM CT) ---- */
+ var gateEl=document.getElementById('hb-gate'),
+  gateText=document.getElementById('hb-gate-text'),
+  gateStatus=document.getElementById('hb-gate-status'),
+  gateSuccess=document.getElementById('hb-gate-success'),
+  claimBtn=document.getElementById('hb-claim-btn'),
+  pickerEl=document.getElementById('hb-picker'),
+  attrSel=document.getElementById('hb-claim-attr'),
+  settleBtn=document.getElementById('hb-settle-btn');
+ function boom(){if(muted)return;try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  var t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();
+  o.type='sine';o.frequency.setValueAtTime(160,t);
+  o.frequency.exponentialRampToValueAtTime(32,t+0.55);
+  g.gain.setValueAtTime(0.6,t);
+  g.gain.exponentialRampToValueAtTime(0.001,t+0.6);
+  o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+0.65);
+  var len=Math.floor(audio.sampleRate*0.35),
+   buf=audio.createBuffer(1,len,audio.sampleRate),
+   ch=buf.getChannelData(0);
+  for(var i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len);
+  var src=audio.createBufferSource(),ng=audio.createGain(),
+   fl=audio.createBiquadFilter();
+  src.buffer=buf;fl.type='lowpass';fl.frequency.value=900;
+  ng.gain.setValueAtTime(0.5,t);
+  ng.gain.exponentialRampToValueAtTime(0.001,t+0.38);
+  src.connect(fl);fl.connect(ng);ng.connect(audio.destination);src.start(t);
+ }catch(e){}}
+ function chime(){if(muted)return;try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  [523,659,784,1047].forEach(function(fr,i){
+   var t=audio.currentTime+i*0.11,o=audio.createOscillator(),
+    g=audio.createGain();
+   o.type='triangle';o.frequency.value=fr;
+   g.gain.setValueAtTime(0.22,t);
+   g.gain.exponentialRampToValueAtTime(0.001,t+0.32);
+   o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+0.35);});
+ }catch(e){}}
+ function setControls(on){
+  ['hb-half-l','hb-half-r','hb-btn-l','hb-btn-r'].forEach(function(id){
+   var el=document.getElementById(id);if(el)el.disabled=!on;});}
+ function paintMilestones(rec){
+  if(!rec)return;
+  claimedCount=rec.milestonesClaimed;availableCount=rec.milestonesAvailable;
+  document.getElementById('hb-stat-earned').textContent=rec.milestonesEarned;
+  document.getElementById('hb-stat-claimed').textContent=rec.milestonesClaimed;
+  document.getElementById('hb-stat-available').textContent=rec.milestonesAvailable;
+  var cl=document.getElementById('hb-claimed-list');
+  if(cl&&rec.claimed&&rec.claimed.length){cl.hidden=false;
+   cl.textContent='Claimed: '+rec.claimed.map(function(c){
+    return '#'+c.n+' +1 '+c.attribute;}).join(' · ');}}
+ function showClaimStage(){
+  pickerEl.hidden=true;gateSuccess.hidden=true;claimBtn.hidden=false;
+  gateStatus.textContent='';
+  claimBtn.disabled=!gateConfirmed;
+  claimBtn.textContent=gateConfirmed?
+   'CLAIM +1 ATTRIBUTE INCREASE':'💥 SETTLING PUNCHES…';
+  if(pendingMilestone)gateText.textContent=
+   fmt(pendingMilestone*10000)+' lifetime punches. The bag did not survive.'+
+   (availableCount>1?' '+availableCount+' milestones banked — claim them one at a time.':'');}
+ function enterGate(pending,confirmed,explode){
+  var was=gated;
+  gated=true;gateConfirmed=!!confirmed;
+  if(pending&&pending.milestone)pendingMilestone=pending.milestone;
+  if(pending&&pending.available)availableCount=pending.available;
+  stage.classList.add('gated');setControls(false);
+  gateEl.hidden=false;showClaimStage();
+  if(explode&&!was){if(window.__hbExplode)window.__hbExplode();boom();}
+  status.textContent='🏆 MILESTONE COMPLETE — claim your +1 attribute increase before the next bag drops.';}
+ function exitGate(newBag){
+  gated=false;gateConfirmed=false;pendingMilestone=null;
+  stage.classList.remove('gated');setControls(true);
+  gateEl.hidden=true;
+  if(newBag&&window.__hbNewBag)window.__hbNewBag();
+  paintCooldown();}
+ function rebuildAttrs(attrs){
+  if(!attrs||!attrs.length)return;
+  var groups={},order=[];
+  attrs.forEach(function(a){
+   if(!groups[a.group]){groups[a.group]=[];order.push(a.group);}
+   groups[a.group].push(a);});
+  attrSel.innerHTML='';
+  order.forEach(function(gname){
+   var og=document.createElement('optgroup');og.label=gname;
+   groups[gname].forEach(function(a){
+    var op=document.createElement('option');
+    op.value=a.name;op.disabled=!!a.atCap;
+    op.textContent=a.name+' — '+a.value+'/'+a.cap+(a.atCap?' (at cap)':'');
+    og.appendChild(op);});
+   attrSel.appendChild(og);});}
+ claimBtn.addEventListener('click',function(){
+  if(!gated||!gateConfirmed)return;
+  claimBtn.hidden=true;pickerEl.hidden=false;gateStatus.textContent='';
+  var first=attrSel.querySelector('option:not([disabled])');
+  if(first)attrSel.value=first.value;
+  try{attrSel.focus();}catch(e){}});
+ settleBtn.addEventListener('click',function(){
+  if(!gated||claiming)return;
+  var attribute=attrSel.value;
+  if(!attribute){gateStatus.textContent='Pick an attribute first.';return;}
+  claiming=true;settleBtn.disabled=true;
+  settleBtn.textContent='SETTLING…';gateStatus.textContent='';
+  fetch('/heavybag-heaven/claim',{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({attribute:attribute,milestone:pendingMilestone})})
+  .then(function(r){return r.json().then(function(d){
+    return{status:r.status,d:d};});})
+  .then(function(out){
+   claiming=false;settleBtn.disabled=false;
+   settleBtn.textContent='SETTLE +1 ATTRIBUTE';
+   var d=out.d;
+   if(d&&d.ok&&d.claim){
+    today=d.record.today;life=d.record.lifetime;
+    left=d.record.left;right=d.record.right;
+    paint();paintMilestones(d.record);rebuildAttrs(d.attributes);
+    pickerEl.hidden=true;claimBtn.hidden=true;
+    gateSuccess.hidden=false;
+    gateSuccess.textContent='✅ +1 '+d.claim.attribute+' — '+
+     d.claim.before+' → '+d.claim.after;
+    gateText.textContent='Milestone #'+d.claim.n+' settled. '+
+     fmt(d.record.lifetime)+' lifetime punches.';
+    chime();
+    setTimeout(function(){
+     if(d.milestonePending){
+      /* another banked milestone: explode again, claim the next */
+      gated=false;
+      enterGate(d.milestonePending,true,true);}
+     else{exitGate(true);
+      status.textContent='🥊 New bag up! '+fmt(10000-(life%10000))+
+       ' punches to your next +1 attribute.';}},1500);}
+   else{
+    gateStatus.textContent=(d&&d.error)||
+     'Claim did not settle. Stay gated — tap SETTLE to retry.';}})
+  .catch(function(){
+   claiming=false;settleBtn.disabled=false;
+   settleBtn.textContent='SETTLE +1 ATTRIBUTE';
+   gateStatus.textContent=
+    'Connection hiccup — nothing settled twice. Tap SETTLE to retry.';});});
  function punch(side){
+  if(gated){status.textContent='🏆 Claim your +1 attribute increase first — then the next bag drops.';return;}
   animate(side);thump(side);
   if(cdRemaining()>0){paintCooldown();
    status.textContent="🔥 Bag's smoking — breather "+fmtClock(cdRemaining())+" left. That punch animated but did not count.";
@@ -11616,6 +11893,11 @@ function heavybagPageHtml(user){
   queue.push({s:side,t:Math.round(now-batchStart)});
   today++;life++;if(side==='L')left++;else right++;
   paint();
+  if(life>=(claimedCount+1)*10000){
+   /* crossing punch: bag explodes NOW, claim button up, gate shut.
+      The batch flushes immediately to confirm + settle server-side. */
+   enterGate({milestone:claimedCount+1,available:1},false,true);
+   flush();return;}
   if(queue.length>=40)flush();}
  function flush(){
   if(flushing||!queue.length)return;flushing=true;
@@ -11626,11 +11908,20 @@ function heavybagPageHtml(user){
    flushing=false;
    if(d&&d.ok){today=d.record.today;life=d.record.lifetime;
     left=d.record.left;right=d.record.right;paint();
+    paintMilestones(d.record);
     if(d.cooldown&&d.cooldown.active)setCooldown(d.cooldown);
-    else if(d.message)status.textContent=d.message;
-    if(d.milestoneUnlocked){status.textContent='🎉 Milestone unlocked! Reloading claim screen…';
-     setTimeout(function(){location.reload();},600);}}
-   else{status.textContent=(d&&d.error)||'Punch batch rejected. Refresh to resync.';
+    if(d.milestonePending){
+     if(gated){gateConfirmed=true;pendingMilestone=d.milestonePending.milestone;
+      availableCount=d.milestonePending.available;showClaimStage();}
+     else enterGate(d.milestonePending,true,true);}
+    else if(gated&&!gateConfirmed){
+     /* crossing batch did not count (breather/rejected): fresh bag,
+        gate lifts, counters already resynced from the server */
+     exitGate(true);
+     if(d.message)status.textContent=d.message;}
+    else if(!gated&&d.message)status.textContent=d.message;}
+   else{if(gated&&!gateConfirmed)exitGate(true);
+    status.textContent=(d&&d.error)||'Punch batch rejected. Refresh to resync.';
     if(d&&d.code==='session')setTimeout(function(){location.reload();},1200);}
    if(queue.length)flush();
   }).catch(function(){flushing=false;queue=batch.concat(queue);seq--;
@@ -11642,7 +11933,9 @@ function heavybagPageHtml(user){
   el.addEventListener('pointerdown',function(e){e.preventDefault();punch(side);});}
  bind('hb-half-l','L');bind('hb-half-r','R');bind('hb-btn-l','L');bind('hb-btn-r','R');
  document.addEventListener('keydown',function(e){
-  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||gated)return;
+  var tg=e.target&&e.target.tagName;
+  if(tg==='SELECT'||tg==='INPUT'||tg==='TEXTAREA')return;
   var k=e.key.toLowerCase();
   if(k==='a'){e.preventDefault();punch('L');}
   else if(k==='b'){e.preventDefault();punch('R');}});
@@ -11650,6 +11943,7 @@ function heavybagPageHtml(user){
  muteBtn.addEventListener('click',function(){muted=!muted;
   localStorage.setItem('hb-muted',muted?'1':'0');paintMute();});
  paintMute();paint();paintCooldown();
+ if(gated){enterGate({milestone:pendingMilestone,available:availableCount},true,true);}
 })();
 </script>`:''}`;}
 
@@ -19571,11 +19865,13 @@ const server=http.createServer(async(req,res)=>{
    saveDB();return json(res,200,out);}
   if(p==='/heavybag-heaven/claim'&&req.method==='POST'){
    const me=fighterOf(user);
-   if(!me)return redirect(res,'/auth/discord');
-   const b=await body(req);
-   const out=hbClaimMilestone(me,String(b.attribute||''));
-   if(out.error)return errPage(res,user,out.error,'/heavybag-heaven');
-   saveDB();return redirect(res,'/heavybag-heaven');}
+   const wantsJson=String(req.headers['content-type']||'').includes('application/json');
+   if(!me)return wantsJson?json(res,401,{error:'Sign in with an active fighter to claim.'}):redirect(res,'/auth/discord');
+   const b=wantsJson?await jsonBody(req):await body(req);
+   const out=hbClaimMilestone(me,String(b.attribute||''),b.milestone);
+   if(out.error)return wantsJson?json(res,400,out):errPage(res,user,out.error,'/heavybag-heaven');
+   saveDB();
+   return wantsJson?json(res,200,out):redirect(res,'/heavybag-heaven');}
   if(p==='/judge-the-judges'&&req.method==='GET'){
    return send(res,200,layout('Judge the Judges',user,judgePageHtml(user,url)));}
   if(p==='/judge-the-judges/submit'&&req.method==='POST'){
@@ -19724,7 +20020,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Zero crossover:</b> no energy, attributes, XP, rankings, Gym Wars standing, records, outcomes, contract, salary, Rep, Market Value, FXP or purse changes. No fight advantage and never required. Points, streaks, badges and bragging rights only. Discord: <code>!judge</code>.</p>`)}
    ${ch('heavybag-heaven','7.6 · Heavybag Heaven Arcade',`<p><b>🥊 Heavybag Heaven</b> is the Hub Arcade heavy bag. Tap. Punch. Count. Compete. Progress. Left half of the screen or <b>A</b> throws the left hook, right half or <b>B</b> throws the right hook. Big fist buttons work one-handed or two-handed, desktop clicks and keys work too. Your actual official customized UVC 3D fighter is on the bag, in the 3D gym.</p>
    <p><b>Zero energy.</b> No training session, no recovery, no daily limit. Daily punches reset <b>5:00 AM CT</b>. Lifetime punches never reset. Daily, all-time, best single-day and consistency leaderboards are server-validated.</p>
-   <p><b>Every 10,000 lifetime punches unlocks one +1 attribute claim.</b> You pick the attribute explicitly on the claim screen. Each milestone claims once, permanently recorded. Phase and archetype caps still apply: an at-cap attribute cannot be picked, the milestone stays banked until a later phase or another attribute. No other rewards, multipliers or hidden bonuses. Discord: <code>!heavybag</code>.</p>
+   <p><b>Every 10,000 lifetime punches, the heavy bag EXPLODES.</b> 🏆 MILESTONE COMPLETE — tap <b>CLAIM +1 ATTRIBUTE INCREASE</b>, pick the attribute, settle it, and a fresh bag drops in. No punches count until you claim. Each milestone claims once, permanently recorded. Phase and archetype caps still apply: an at-cap attribute cannot be picked, pick another. No other rewards, multipliers or hidden bonuses. Discord: <code>!heavybag</code>.</p>
    <p><b>Fair play, kept fun.</b> Human hands vary. If punch timing turns metronome-perfect for a long stretch — near-identical intervals, perfect alternating, sustained machine rate — the bag starts smoking and counting pauses for a breather: <b>2 minutes</b> the first time that day, <b>5 minutes</b> if it happens again, <b>15 minutes</b> after that, capped there. Punches still animate during the breather, they just do not count toward daily, lifetime, milestones or leaderboards. No bans, no account penalties, no attribute loss, no public marks. Private notice only, counting resumes automatically. Rapid human tapping is welcome; scripts get a rest, not a punishment.</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, Christmas Card counts Pro; cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
@@ -19741,7 +20037,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>💰 How does Fighter Market Value work?</h3><p>First contract is $10,000 show / $10,000 win for everybody. Finish your 3 fights and Rep plus ranking set your Market Value. Gyms must offer at least that minimum show/win money for your next 3-fight term. Current pay never changes mid-contract.</p></div>
    <div class="card"><h3>🛍️ What is the Fighter Shop?</h3><p>Purse-money tiers for your Merch Line, Entourage / Lifestyle, Legacy Room and Fan Experiences — five tiers each, bought in order on the Fighter tab. No walkout packages. Grind caps stay law: no attributes, no OVR cap bypass, no extra training, energy cap stays 100, wins are never for sale. Full prices and perks in the Manual.</p></div>
    <div class="card"><h3>🧑‍⚖️ What is Judge the Judges?</h3><p>Arcade side game in the Hub. Score stored UVC rounds against the official engine, 3 ranked rounds a day plus endless practice. Exact 100, right winner 70 or 40 by margin, wrong winner 0. Pure skill: zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Badges and leaderboards only. <a href="/judge-the-judges">Play</a> or type <code>!judge</code> in Discord.</p></div>
-   <div class="card"><h3>🥊 What is Heavybag Heaven?</h3><p>Arcade heavy bag in the Hub. Tap left and right hooks, or hit A and B. Zero energy, no training session, no daily limit. Daily punches reset 5:00 AM CT, lifetime never resets. Auto-clicker timing patterns earn a breather cooldown (2, then 5, then 15 minutes max) where counting pauses — no bans or penalties. Every <b>10,000 lifetime punches</b> unlocks one explicit <b>+1 attribute</b> claim, caps still apply. <a href="/heavybag-heaven">Hit the bag</a> or type <code>!heavybag</code> in Discord.</p></div>
+   <div class="card"><h3>🥊 What is Heavybag Heaven?</h3><p>Arcade heavy bag in the Hub. Tap left and right hooks, or hit A and B. Zero energy, no training session, no daily limit. Daily punches reset 5:00 AM CT, lifetime never resets. Auto-clicker timing patterns earn a breather cooldown (2, then 5, then 15 minutes max) where counting pauses — no bans or penalties. Every <b>10,000 lifetime punches</b> the bag <b>explodes</b> and you claim one explicit <b>+1 attribute</b> before the next bag drops, caps still apply. <a href="/heavybag-heaven">Hit the bag</a> or type <code>!heavybag</code> in Discord.</p></div>
    <div class="card"><h3>🤝 What happens when my contract ends?</h3><p>Your gym owner gets first say for 12 hours from your final contract fight wrapping. They submit a renewal offer and you accept or decline inside that same 12 hours. No offer, a decline, or no answer by the deadline means free agency. Gyms are max 2 fighters. With no contract you stay Pro at the Independent Gym on reduced benefits: minimum purse at 0% gym cut, ranking and tournament eligibility stay, but no gym specialty training boost, sponsor boost, sparring partner benefit or coach view.</p></div>
    <div class="card"><h3>📰 League Wire headlines + Sunday digest</h3><p>League Wire is headlines only: fight results, accepted callouts, press conference stakes, big gym upgrades, sponsors, champions, card lock and bell. One line plus a link. Card order shifts, tally changes and training minutiae never announce. Every <b>Sunday at 9:00 AM CT</b> one digest covers the past week: results, callouts, upgrades, sponsor moves, patches, bugs reported and resolved, and the week ahead.</p></div>
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. No exchange count shows during live cards, so a short fight or a shocking ending never spoils itself. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
