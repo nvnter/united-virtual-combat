@@ -7347,7 +7347,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-heavybag-3d-overhaul';
+const SITE_VERSION='2026-12-27-heavybag-hook-sides';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -10328,8 +10328,20 @@ function heavybag3DScript(me){
  var punchArm=[-1e9,-1e9],impulses=[],particles=[];
  var bagSwing={ax:0,az:0,vx:0,vz:0,squash:0,hitSide:1};
  var camShake=0,lastPunchAt=0;
+ /* Hook sides (Jay Dec 27 5:27 PM CT: hooks were swapped).
+    The fighter faces +x toward the bag, so in pose space the
+    fighter's anatomical LEFT arm is arm 1 (shoulder z=-0.24)
+    and the RIGHT arm is arm 0 (shoulder z=+0.24) — the left
+    arm appears on the viewer's right in the three-quarter
+    camera, which is correct for a fighter facing the bag.
+    LEFT HOOK / A must swing arm 1, RIGHT HOOK / B arm 0.
+    The impulse carries the same arm, so bag displacement and
+    impact particles follow the corrected glove: a left hook
+    drives the bag toward +z, a right hook toward -z.
+    Counting is untouched: the counting script records the
+    pressed side ('L'/'R') exactly as before. */
  window.__hbPunch=function(side){
-  var now=performance.now(),arm=side==='L'?0:1;
+  var now=performance.now(),arm=side==='L'?1:0;
   punchArm[arm]=now;lastPunchAt=now;
   impulses.push({at:now+95,arm:arm});};
  if(!gl){showFallback();return;}
