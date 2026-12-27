@@ -3797,12 +3797,22 @@ function launchGymFromTemplate(f,opts={}){
   tail:opts.tail||(auctionPaused()?'You are an OFFICIAL owner now — auction resets and resumes '+auctionResumeText()+' (all previous bids wiped, escrow refunded, fresh 12 hours). Official owners only, $500 minimum, first $5,000 max bid wins outright.':auctionOpen()?'You are an OFFICIAL owner now — bidding is unlocked in the 12-hour silent auction at /auction. First $5,000 max bid instantly claims a fighter; one fighter at a time, beaten bid escrow returns immediately, leaders settle at close. One fighter per gym, no free agency.':auctionSettle.signed.length?'Auction fighter signed on handover.':'Recruiting open.')});
  activateSponsorWars('first pro gym keys handed over',f);
  return g;}
-function runSponsorWars(){ /* automatic only: sponsors battle, nobody assigns.
+function runSponsorWars(card){ /* automatic only: sponsors battle, nobody assigns.
+   $2,500 per CARD + one term decrement per card (Jay, Dec 26 live
+   check): this used to run inside EVERY Saturday bout, so a
+   3-fight term burned out and paid 3x inside one card. Guarded by
+   card instance — first bout of the card settles, rest are no-ops.
    Standby until winners are announced / first pro gym exists, then it
    activates itself — no manual switch to forget on rollout night. */
  if(!sponsorWarsActive()){
   if(db.gyms.some(g=>!g.local))activateSponsorWars('pro gyms live');
   else return{standby:true};}
+ if(card){
+  db.settings=db.settings||{};
+  const paid=db.settings.sponsorPaidCards=db.settings.sponsorPaidCards||{};
+  const inst=card.cardInstanceId||cardViewerKey(card,'saturday');
+  if(paid[inst])return{alreadyPaid:true,instance:inst};
+  paid[inst]=new Date().toISOString();}
  for(const g of db.gyms.filter(g=>!g.local&&g.sponsor)){
   g.treasury=(g.treasury||0)+2500;g.sponsorFightsLeft=Math.max(0,(g.sponsorFightsLeft||3)-1);
   wire(`🤝 SPONSOR — ${g.sponsor} paid ${g.name} $2,500 camp support (${g.sponsorFightsLeft} fights left on term).`);
@@ -4806,6 +4816,29 @@ function settleCardViewerFxp(card,kind,label){
  card.engagementResetAt=new Date().toISOString();
  audit('system',`viewer FXP settled ${label||cardKey}: ${views} unique viewers (${surfaceBreakdownText(counts)}), +${paid} FXP top-up across ${fighters} fighter slots, viewership reset for upcoming card`);
  return{views,paid,fighters,cardKey};}
+/* Rewards automatic at fight end (Jay, Dec 26 live check): purse,
+   bonuses, promo Rep, FXP bets/stacks, gate and viewer FXP already
+   settle inside runNextCardFight the moment the bout wraps. The
+   gap was viewer FXP tier growth AFTER a bout wrapped but before
+   the card completed — early bouts waited for card-end settle.
+   Now every new unique viewer immediately tops up every completed
+   bout on that card through the ledger (delta only, never double),
+   so the reward lands when the audience grows, not at card end. */
+function topUpCompletedBoutViewerFxp(card,kind,label){
+ if(!card||!(card.bouts||[]).length)return 0;
+ const views=viewershipCounts(card).unique;let paid=0;
+ for(const bt of card.bouts||[]){
+  if(!bt.result||bt.cancelled||!bt.aId)continue;
+  const A=db.fighters.find(f=>f.id===bt.aId);
+  const B=bt.bId?db.fighters.find(f=>f.id===bt.bId):null;
+  if(!A||(!B&&!bt.proWalkon))continue;
+  const r=awardViewerFxp({cardKey:cardViewerKey(card,kind),
+   boutKey:bt.slot+'-'+bt.aId+'-'+(bt.bId||('w'+bt.bWalkon)),
+   label:label||kind,A,B:B||{name:bt.bName,fans:0},
+   fighters:bt.proWalkon?[A]:undefined,views});
+  if(r&&r.delta>0){bt.viewers=views;bt.ppvBonus=r.bonus;paid+=r.delta;
+   if(bt.rewards)bt.rewards.viewerFxp=r.bonus;}}
+ return paid;}
 function christmasEvidenceViewers(matches){
  /* Bracket/replay page views were never tracked before Dec 25, so
     the Christmas audience on file is: unique users who predicted a
@@ -4926,7 +4959,7 @@ function recordReplayView(b,vk){
   if(!bt)continue;
   recordSurfaceView(card,'replay',vk);
   bt.replayViewers=bt.replayViewers||{};bt.replayViewers[vk]=Date.now();
-  if(bt.result&&card.viewerFxpSettledAt){
+  if(bt.result&&!bt.cancelled&&card.viewerFxpSettledAt){
    const A=db.fighters.find(f=>f.id===bt.aId),B=bt.bId?db.fighters.find(f=>f.id===bt.bId):null;
    if(A&&(B||bt.proWalkon)){
     const views=(card.viewershipArchive?.views||0)
@@ -4935,6 +4968,8 @@ function recordReplayView(b,vk){
      boutKey:bt.slot+'-'+bt.aId+'-'+(bt.bId||('w'+bt.bWalkon)),label,A,
      B:B||{name:bt.bName,fans:0},fighters:bt.proWalkon?[A]:undefined,views});
     if(r&&r.delta>0){bt.viewers=views;bt.ppvBonus=r.bonus;}}}
+  else if(bt.result&&!bt.cancelled)
+   topUpCompletedBoutViewerFxp(card,kind,label);
   return{unique,bucket:kind};}
  /* Regional / older replay: its own card already settled (or it
     was never a card bout) — watching it does NOT inflate the
@@ -5119,7 +5154,7 @@ function runNextCardFightInner(card,opts={}){
    const g=gymOf(A);
    if(g&&!g.local&&gate){g.treasury=(g.treasury||0)+gate;
     wire(`🎟️ GATE — ${g.name} +${money(gate)} gate share (${A.name} ${A.fans||0} Fans; pool ${money(gate)} = views + fan draw).`);}
-   if(kind==='saturday')runSponsorWars();}
+   if(kind==='saturday')runSponsorWars(card);}
   bt.boutId=db.bouts.find(x=>x.fightKey===fightKey&&x.fighterId===A.id)?.id||null;
   bt.at=new Date().toISOString();card.nextFightAt=null;
   if(card.bouts.every(x=>x.result)){
@@ -5221,7 +5256,7 @@ function runNextCardFightInner(card,opts={}){
    if(g&&!g.local){const share=Math.round(gate*((F.fans||0)/totalFans));
     g.treasury=(g.treasury||0)+share;
     if(share)wire(`🎟️ GATE — ${g.name} +${money(share)} gate share (${F.name} ${F.fans||0} Fans of ${totalFansRaw}; pool ${money(gate)} = views + fan draw).`);}}
-  if(kind==='saturday')runSponsorWars(); /* sponsors settle Saturday, not twice a week */}
+  if(kind==='saturday')runSponsorWars(card); /* sponsors settle once per Saturday card, not per bout, not twice a week */}
  bt.boutId=db.bouts.find(x=>x.fightKey===fightKey&&x.fighterId===A.id)?.id||null;
  bt.at=new Date().toISOString();
  card.nextFightAt=null;
@@ -5250,7 +5285,8 @@ function watchButtonsHtml(kind,bt){
 function spoilerSafeBoutHtml(kind,bt){
  if(!bt||!bt.result)return '';
  if(bt.cancelled)return `<p class="muted">${esc(bt.result)}</p>`;
- return `<p><b>🥊 Fight complete — no spoilers.</b></p>${watchButtonsHtml(kind,bt)}<details><summary>Reveal result</summary><p class="muted">${esc(bt.result)}</p></details>`;}
+ const rw=bt.rewards?`<p class="muted">💰 Rewards settled automatically at fight end${bt.rewards.viewerFxp?' · viewer FXP +'+bt.rewards.viewerFxp+' each corner':''}${bt.rewards.bonuses&&(bt.rewards.bonuses.A||bt.rewards.bonuses.B)?' · bonuses '+money(bt.rewards.bonuses.A||0)+' / '+money(bt.rewards.bonuses.B||0):''}${bt.rewards.fxpBets?' · FXP bets paid '+bt.rewards.fxpBets.paid:''}.</p>`:'';
+ return `<p><b>🥊 Fight complete — no spoilers.</b></p>${watchButtonsHtml(kind,bt)}<details><summary>Reveal result</summary><p class="muted">${esc(bt.result)}</p>${rw}</details>`;}
 function runNextCardFight(card,opts={}){
  const bt=(card.bouts||[]).find(x=>!x.result);if(!bt)return null;
  const kind=opts.kind||card.kind||'saturday';
@@ -5259,6 +5295,12 @@ function runNextCardFight(card,opts={}){
  try{out=runNextCardFightInner(card,opts);}
  finally{const held=cardSpoilerCtx?cardSpoilerCtx.held:[];cardSpoilerCtx=null;
   if(bt.result&&!bt.cancelled){
+   bt.rewardsSettledAt=bt.rewardsSettledAt||new Date().toISOString();
+   bt.rewards=bt.rewards||{at:bt.rewardsSettledAt,
+    bonuses:bt.bonuses||null,viewerFxp:bt.ppvBonus||null,
+    viewers:bt.viewers||null,fxpBets:bt.fxpBets||null,
+    promo:bt.promo?{stake:bt.promo.stake,gained:bt.promo.gained,
+     lost:bt.promo.lost}:null};
    bt.liveStartsAt=bt.at||new Date().toISOString();
    bt.liveEndsAt=new Date(Date.parse(bt.liveStartsAt)+LIVE_WINDOW_MS).toISOString();
    bt.spoilerHeld=held;
@@ -5419,7 +5461,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-energy-fatigue-tiers';
+const SITE_VERSION='2026-12-26-hide-exchange-count-live';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7986,7 +8028,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
    <div class="replay-center"><div class="replay-clock" id="rpClock">R1 5:00</div>
    <div class="replay-state" id="rpState">distance</div>
    <p class="muted" style="margin:.3rem 0 0">Momentum</p><div class="momentum"><i id="rpMomentum" style="width:50%"></i></div>
-   <p class="muted" id="rpProgress">Exchange 0 / ${(r.events||[]).length}</p>
+   <p class="muted" id="rpProgress">${opts.hideExchangeCount?'🔴 Live card — exchange count hidden, no spoilers':'Exchange 0 / '+(r.events||[]).length}</p>
    <div class="replay-controls">
     <button class="btn small ghost" id="rpPrev" type="button">⏮ Prev exchange</button>
     <button class="btn small red" id="rpPlay" type="button">▶ Play</button>
@@ -8011,7 +8053,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
   </div>
   <div class="replay-feed" id="rpFeed" style="max-height:320px;overflow:auto"><p class="muted">Press ▶ Play or step exchange by exchange. Nothing spoils ahead — rounds reveal as they happen.</p></div>
  </section>
- <script>(function(){var events=${replayData};var i=0,timer=null,momentum=50,lastRound=0,crowd=20,finishIdx=-1;
+ <script>(function(){var events=${replayData};var hideCount=${opts.hideExchangeCount?'true':'false'};var i=0,timer=null,momentum=50,lastRound=0,crowd=20,finishIdx=-1;
  var feed=document.getElementById('rpFeed'),clock=document.getElementById('rpClock'),stateEl=document.getElementById('rpState'),
  bar=document.getElementById('rpMomentum'),play=document.getElementById('rpPlay'),prog=document.getElementById('rpProgress'),
  speedEl=document.getElementById('rpSpeed'),me=document.getElementById('replayMe'),opp=document.getElementById('replayOpp'),
@@ -8062,12 +8104,12 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
   p.appendChild(document.createTextNode(e.text));feed.appendChild(p);
   if(crowdLine[e.kind]){var cp=document.createElement('p');cp.className='crowd';cp.textContent=crowdLine[e.kind];feed.appendChild(cp);}
   feed.scrollTop=feed.scrollHeight;
-  prog.textContent='Exchange '+i+' / '+events.length+' · Round '+e.round;}
+  prog.textContent=hideCount?('Round '+e.round+' · '+e.clockFmt):('Exchange '+i+' / '+events.length+' · Round '+e.round);}
  function reveal(){var d=document.getElementById('rpSpoiler');if(d){d.open=true;d.classList.add('revealed');}
   if(finishIdx>=0)finishBtn.hidden=false;}
  function rebuild(){feed.innerHTML='';momentum=50;lastRound=0;crowd=20;finishIdx=-1;counts=[blank(),blank()];finishBtn.hidden=true;paintHud();
   var target=i;i=0;
-  if(!target){feed.innerHTML='<p class="muted">Press ▶ Play or step exchange by exchange. Walkouts done, tale of the tape read — bell next.</p>';prog.textContent='Exchange 0 / '+events.length;clock.textContent='R1 5:00';return;}
+  if(!target){feed.innerHTML='<p class="muted">Press ▶ Play or step exchange by exchange. Walkouts done, tale of the tape read — bell next.</p>';prog.textContent=hideCount?'🔴 Live card — exchange count hidden, no spoilers':'Exchange 0 / '+events.length;clock.textContent='R1 5:00';return;}
   while(i<target){i++;render(events[i-1]);}}
  function pause(){if(timer)clearTimeout(timer);timer=null;play.textContent=i>=events.length?'↻ Replay again':'▶ Play';}
  function step(){if(i>=events.length){pause();reveal();return;}
@@ -8284,6 +8326,7 @@ function threeDBetaPage(user,t,opts={}){
   scorecards:t?(t.scorecards||[]).map(c=>c.total[0]+'-'+c.total[1]):[],
   standalone,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
+  hideCount:!!opts.hideExchangeCount,
   watch:opts.watchMode?{mode:opts.watchMode,card:opts.watchCard||null,
    startsAt:opts.liveStartsAt?Date.parse(opts.liveStartsAt):null,
    windowMs:LIVE_WINDOW_MS}:null}).replace(/</g,'\\u003c');
@@ -8310,7 +8353,7 @@ function threeDBetaPage(user,t,opts={}){
    <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. Tap 🎬 2D V8 above — it works everywhere.</p>
   </div>
  </div>
- <div aria-hidden="true" style="height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.45rem 0 0"><i id="d3Progress" style="display:block;height:100%;width:0;background:#f5c542;border-radius:99px;transition:width .4s ease"></i></div>
+ ${opts.hideExchangeCount?'':`<div aria-hidden="true" style="height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.45rem 0 0"><i id="d3Progress" style="display:block;height:100%;width:0;background:#f5c542;border-radius:99px;transition:width .4s ease"></i></div>`}
  <p id="d3Caption" aria-live="polite" style="min-height:5.2em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> ${standalone?'Press ▶ Play — demo exhibition, every exchange animated. Drag to orbit.':'Press ▶ Play — every exchange animates as the sim called it.'}</p>
  <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
   <button class="btn small ghost" id="d3Prev" type="button">⏮ Prev</button>
@@ -8326,9 +8369,10 @@ function threeDBetaPage(user,t,opts={}){
   <div id="d3Feed" style="margin-top:.45rem;display:flex;flex-direction:column;gap:.4rem">
    <p class="muted" style="margin:.2rem 0">Press ▶ Play — the official call lands here exchange by exchange, in sync with the cage. Nothing ahead of the bell ever shows.</p>
   </div>
-  ${official&&t?`<p style="margin:.5rem 0 0"><a href="/replay/${t.id}/text">Full text page + scorecards</a> <span class="muted">— same call, this feed is the live one.</span></p>`:''}
+  ${official&&t?`<p style="margin:.5rem 0 0"><a href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">Full text page + scorecards</a> <span class="muted">— same call, this feed is the live one.</span></p>`:''}
  </section>
- <details style="margin-top:.5rem"><summary><b>🎥 Camera angles</b> <span class="muted">(Broadcast is the default)</span></summary>
+ <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-start;margin-top:.5rem">
+ <details style="flex:1 1 260px"><summary><b>🎥 Camera angles</b> <span class="muted">(Broadcast is the default)</span></summary>
  <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem" role="group" aria-label="Camera">
   <button class="btn small gold" type="button" data-cam="broadcast">🎥 Broadcast</button>
   <button class="btn small ghost" type="button" data-cam="wide">🏟️ Wide arena</button>
@@ -8336,9 +8380,11 @@ function threeDBetaPage(user,t,opts={}){
   <button class="btn small ghost" type="button" data-cam="top">🦅 Top</button>
   <button class="btn small ghost" type="button" data-cam="orbit">🌀 Auto-orbit</button>
  </div></details>
+ ${official&&t?livePresenceHtml('bout:'+t.id,'this fight together'):''}
+ </div>
  <p class="muted" style="font-size:.82rem">Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter's Studio look. ${official?'Official 3D broadcast.':'Private beta only.'}</p>
  ${t?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
- ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
+ ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
  :`<p style="margin-top:1rem"><a class="btn gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}`
  :`<p style="margin-top:1rem"><a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
  </div>
@@ -10138,14 +10184,14 @@ function threeDBetaPage(user,t,opts={}){
      ';background:'+(cur?'rgba(245,197,66,.1)':'rgba(255,255,255,.03)')+
      ';border-radius:10px;padding:.45rem .6rem;line-height:1.4">'+
      '<b style="color:#f5c542">R'+(e.round||1)+' '+escT(e.clockFmt||'')+'</b> '+
-     '<span class="muted">'+escT(String(e.state||'').toUpperCase())+' \u00b7 '+(i+1)+'/'+events.length+'</span><br>'+
+     '<span class="muted">'+escT(String(e.state||'').toUpperCase())+(DATA.hideCount?'':' \u00b7 '+(i+1)+'/'+events.length)+'</span><br>'+
      escT(e.text||'')+'</div>';}
    if(upto>=events.length-1&&DATA.summary){
     html+='<div style="border:1px solid rgba(245,197,66,.9);background:rgba(245,197,66,.14);border-radius:10px;padding:.55rem .6rem;line-height:1.45">'+
      '<b>\u{1F3C1} Official result:</b> '+escT(DATA.summary)+
      (DATA.scorecards&&DATA.scorecards.length?'<br><b>\u{1F9D1}\u200D\u2696\uFE0F Scorecards:</b> '+escT(DATA.scorecards.join(', ')):'')+'</div>';}
    feed.innerHTML=html;
-   if(feedState)feedState.textContent=upto>=events.length-1?'final \u2014 result in':'live call \u00b7 exchange '+(upto+1)+' of '+events.length;}
+   if(feedState)feedState.textContent=upto>=events.length-1?'final \u2014 result in':(DATA.hideCount?'live call \u00b7 no spoilers':'live call \u00b7 exchange '+(upto+1)+' of '+events.length);}
   if(progBar)progBar.style.width=(events.length?Math.max(0,(upto+1)/events.length*100):0)+'%';
 }
  var fullBtn=document.getElementById('d3Full');
@@ -10166,7 +10212,7 @@ function threeDBetaPage(user,t,opts={}){
   caption.textContent=(ev.text||'')+
    (mvTags.length?'  ['+mvTags.join(' · ')+']':'');
   clockEl.textContent='R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase()+
-   ' · '+(idx+1)+'/'+events.length;
+   (DATA.hideCount?'':' · '+(idx+1)+'/'+events.length);
   renderFeed(idx);}
  function setPlaying(p){playing=p&&events.length>0;
   playBtn.textContent=playing?'⏸ Pause':'▶ Play';}
@@ -10579,6 +10625,56 @@ function threeDBetaPage(user,t,opts={}){
 }
 
 
+/* ---------- Live presence: watch together (Jay, Dec 26) ----------
+   Viewers on the same fight see each other in real time: an eye
+   button beside the camera angles (3D), in the 2D controls, on
+   the Card and in the Watch waiting room. Heartbeat every 5s,
+   in-memory only (never DB, never counts toward viewer FXP —
+   opening the fight already counted once). Names are fighter
+   names for signed-in members, Guest otherwise. No result data
+   ever rides presence, so Watch Live stays spoiler-safe. */
+const livePresence=new Map(); /* key -> Map(viewerKey -> {name,mode,view,at}) */
+function presenceTouch(key,vk,name,mode,view){
+ const now=Date.now();
+ let room=livePresence.get(key);
+ if(!room){room=new Map();livePresence.set(key,room);}
+ room.set(vk,{name:name||'Guest',mode:mode||'',view:view||'',at:now});
+ for(const[k,v]of room)if(now-v.at>15000)room.delete(k);
+ if(!room.size)livePresence.delete(key);
+ return[...room.values()].sort((a,b)=>a.name.localeCompare(b.name));}
+function livePresenceHtml(key,label){
+ const id='eye'+Math.abs([...key].reduce((a,c)=>a*31+c.charCodeAt(0)|0,7));
+ return `<span style="display:inline-flex;flex-direction:column;gap:.35rem;vertical-align:top">
+  <button class="btn small ghost" type="button" id="${id}Btn" aria-expanded="false" aria-controls="${id}Panel">👁️ <span id="${id}Count">1</span> watching together</button>
+  <span id="${id}Panel" hidden style="background:rgba(255,255,255,.05);border:1px solid rgba(245,197,66,.45);border-radius:12px;padding:.55rem .7rem;min-width:220px">
+   <b>👁️ Watching ${esc(label||'together')} now</b>
+   <span id="${id}List" style="display:block;margin-top:.3rem" class="muted">Connecting…</span>
+   <span class="muted" style="display:block;margin-top:.3rem;font-size:.82rem">Same bell, same exchange — Watch Live keeps everybody synced. No spoilers here.</span>
+  </span></span>
+ <script>(function(){
+  var btn=document.getElementById('${id}Btn'),panel=document.getElementById('${id}Panel'),
+   list=document.getElementById('${id}List'),count=document.getElementById('${id}Count');
+  if(!btn)return;
+  btn.onclick=function(){panel.hidden=!panel.hidden;
+   btn.setAttribute('aria-expanded',String(!panel.hidden));};
+  function escH(s){return String(s).replace(/[&<>"']/g,function(c){
+   return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function beat(){
+   var q=new URLSearchParams(location.search);
+   fetch('/api/presence?key='+encodeURIComponent(${JSON.stringify(key)})
+    +'&mode='+encodeURIComponent(q.get('mode')||'')
+    +'&view='+encodeURIComponent(q.get('view')||''),
+    {headers:{'Accept':'application/json'}})
+   .then(function(r){return r.json();})
+   .then(function(d){
+    count.textContent=d.count;
+    list.innerHTML=d.viewers.map(function(v){
+     return '👁️ '+escH(v.name)+(v.mode==='live'?' · 🔴 live':v.view?' · '+escH(v.view):'');
+    }).join('<br>')||'Just you so far — share the fight.';})
+   .catch(function(){});}
+  beat();setInterval(beat,5000);
+ })();</script>`;}
+
 /* ---------- Official replay view switch (Jay Dec 26) ----------
    NO nested scroll window: the replay is ONE normal page in the
    2D V8 layout style. 3D is the initial official view rendered
@@ -10664,6 +10760,7 @@ function actionReplayBetaPage(user,t,opts={}){
   walkoutTier:[repTier(A).walkout,repTier(B).walkout],
   division:[A.division||'Open weight',B.division||'Open weight'],
   corners:[cornerOf(A),cornerOf(B)],
+  hideCount:!!opts.hideExchangeCount,
   watch:opts.watchMode?{mode:opts.watchMode,card:opts.watchCard||null,
    startsAt:opts.liveStartsAt?Date.parse(opts.liveStartsAt):null,windowMs:LIVE_WINDOW_MS}:null,
   tape:[tapeRow('Pro record',f=>typeof f.wins==='number'?proRecordOf(f):'walk-on'),
@@ -10683,7 +10780,7 @@ function actionReplayBetaPage(user,t,opts={}){
  ${opts.watchMode?`<p style="text-align:center"><b id="aWatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell':'▶ WATCHING FROM BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🎬 2D V8 VIEW — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord</b></p>`}
- ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a></p>`
+ ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a></p>`
  :`<p style="text-align:center" class="muted">Control Room preview build — V8 quality beta (native-resolution stage, LED ribbon, chain-link fence, broadcast finish) plus full-octagon movement beta (the pair travels the whole cage: fence pressure, circling, escapes to center, sidesteps, backing up, feints, no referee in the cage) lives here only; the public replay stays on the old V8 until Jay approves promotion. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
@@ -10692,7 +10789,7 @@ function actionReplayBetaPage(user,t,opts={}){
    <label>Stamina <span id="ast0Txt">100</span></label><div class="hudbar st"><i id="ast0" style="width:100%"></i></div></div>
   <div class="hud-mid"><div class="replay-clock" id="aClock">R1 5:00</div>
    <div class="replay-state" id="aState">distance</div>
-   <p class="muted" id="aProgress">Exchange 0 / ${(t.events||[]).length}</p></div>
+   <p class="muted" id="aProgress">${opts.hideExchangeCount?'🔴 Live card — exchange count hidden, no spoilers':'Exchange 0 / '+(t.events||[]).length}</p></div>
   <div class="hud-side"><b>${bName}<br><small style="color:#f5c542">${esc(B.style||'')}</small></b> <span class="kd-lights" id="akd1">○○○</span>
    <label>Health <span id="ahp1Txt">100</span></label><div class="hudbar hp"><i id="ahp1" style="width:100%"></i></div>
    <label>Stamina <span id="ast1Txt">100</span></label><div class="hudbar st"><i id="ast1" style="width:100%"></i></div></div>
@@ -10715,10 +10812,11 @@ function actionReplayBetaPage(user,t,opts={}){
   <button class="btn small ghost" id="aSound" type="button" aria-pressed="false">🔇 Crowd sound</button>
   <button class="btn small ghost" id="aFlashes" type="button" aria-pressed="true">📸 Flashes on</button>
   <label>Speed <select id="aSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+  ${official?livePresenceHtml('bout:'+t.id,'this fight together'):''}
  </div>
  <details id="aSpoiler" style="margin-top:1rem"><summary><b>🏁 Result (spoiler — opens when the replay finishes)</b></summary>
  <p><b>${esc(t.summary||'')}</b></p></details>
- ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text">📋 Text broadcast + scorecards</a>
+ ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a>
  <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
  :`<p style="margin-top:1rem"><a class="btn" href="/admin/beta-test/${t.id}">📋 Text broadcast replay</a>
  <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
@@ -12333,7 +12431,7 @@ function actionReplayBetaPage(user,t,opts={}){
   var e=cur();
   document.getElementById('aClock').textContent=e?('R'+e.round+' '+e.clockFmt):'R1 5:00';
   document.getElementById('aState').textContent=e?e.state:'distance';
-  document.getElementById('aProgress').textContent='Exchange '+idx+' / '+events.length+(e?' · Round '+e.round:'');
+  document.getElementById('aProgress').textContent=meta.hideCount?(e?('Round '+e.round+' · '+e.clockFmt):'🔴 Live card — exchange count hidden, no spoilers'):('Exchange '+idx+' / '+events.length+(e?' · Round '+e.round:''));
   [0,1].forEach(function(s){
    var h=e&&e.hud&&e.hud[s]?e.hud[s]:{health:100,stamina:100,kd:0};
    document.getElementById('ahp'+s).style.width=h.health+'%';
@@ -13354,6 +13452,18 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/style.css'){res.writeHead(200,{'Content-Type':'text/css','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','style.css')));}
   if(p==='/app.js'){res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'public,max-age=300'});return res.end(fs.readFileSync(path.join(__dirname,'public','app.js')));}
 
+  if(p==='/api/presence'&&req.method==='GET'){
+   const key=String(url.searchParams.get('key')||'').slice(0,80);
+   if(!/^(bout:\d+|card:(saturday|wednesday|callout)|watch:(saturday|wednesday|callout))$/.test(key))
+    return json(res,400,{error:'bad presence key'});
+   const me=fighterOf(user);
+   const mode=url.searchParams.get('mode')==='live'?'live':'';
+   const viewers=presenceTouch(key,viewerKeyFor(req,user),
+    me?me.name:(user?(user.name||('@'+(user.discord||'member'))):'Guest'),
+    mode,String(url.searchParams.get('view')||'').slice(0,12));
+   res.setHeader('Cache-Control','no-store');
+   return json(res,200,{ok:true,count:viewers.length,viewers,
+    at:new Date().toISOString()});}
   /* bot sync API (BOT_SYNC_SECRET bearer; 503 until host sets it) */
   if(p.startsWith('/api/bot/')){
    if(!BOT_SYNC_SECRET)return json(res,503,{error:'BOT_SYNC_SECRET not set on host'});
@@ -13706,7 +13816,8 @@ const server=http.createServer(async(req,res)=>{
    :'<p class="muted">Bell time lands when the card is submitted.</p>'}
    <p class="muted">Stay on this page. The fight opens here at the bell — no result anywhere before you watch it.</p>`
    :'<p class="lead">Card complete. Watch it from the first bell, spoiler-free.</p>'}
-   <p>${watchButtonsHtml(kind,done[0]||null)} <a class="btn ghost" href="/card">🥊 Card</a></p></div>`));
+   <p>${watchButtonsHtml(kind,done[0]||null)} <a class="btn ghost" href="/card">🥊 Card</a></p>
+   <p>${livePresenceHtml('watch:'+kind,'the '+label+' bell together')}</p></div>`));
   }
   if(p==='/card'){
    try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore card',e.message);}
@@ -13717,6 +13828,7 @@ const server=http.createServer(async(req,res)=>{
       audience is archived — page views after settle inflate nothing. */
    const cardOpen=(card.bouts||[]).some(bt=>!bt.result);
    const cardCounts=cardOpen?recordSurfaceView(card,'card',vk):viewershipCounts(card);
+   if(cardOpen)try{topUpCompletedBoutViewerFxp(card,'saturday','Saturday Beef');}catch(e){console.error('viewer fxp topup card',e.message);}
    const liveViewers=cardOpen?Object.values(card.viewership.unique).filter(t=>Date.now()-t<120000).length:0;
    if(db.wednesdayCard&&(db.wednesdayCard.bouts||[]).some(bt=>!bt.result)){ensureCardInstance(db.wednesdayCard,'wednesday');recordSurfaceView(db.wednesdayCard,'card',vk);}
    if(db.midweekCard&&(db.midweekCard.bouts||[]).some(bt=>!bt.result)){ensureCardInstance(db.midweekCard,'callout');recordSurfaceView(db.midweekCard,'card',vk);}
@@ -13732,6 +13844,7 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,layout('Fight Card',user,`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1 class="card-headline">🔥 Sat Beef<br>⚙️ Wed Grind</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
    <p class="lead">Regional undercard opens. <b>Pros are the meat.</b> Records split <b>Pro / Regional</b>, both corners.</p>
    <div class="quick-actions"><a class="btn" href="/dashboard#training">🏋️ Train now</a><a class="btn ghost" href="/callouts">🎤 Callouts</a><a class="btn ghost" href="/schedule">🗓️ Schedule</a></div>
+   <p>${livePresenceHtml('card:saturday','Saturday Beef together')}</p>
    <p><b>👀 ${liveViewers} live · ${cardCounts.unique} unique</b> · Viewer FXP tier: <b>${cardCounts.unique>=100?'10 FXP':cardCounts.unique>=25?'5 FXP':'1 FXP'}</b>${cardCounts.unique<100?' · '+(cardCounts.unique>=25?100-cardCounts.unique:25-cardCounts.unique)+' more viewers to the next tier':''}</p>
    <p class="sub-tight">Swipe fights. Bet FXP: win 2x, lose to League.</p>${hypeHtml(scopedReactKey(card),liveViewers,card)}${reactHtml(scopedReactKey(card),user,'/card')}<p class="sub-tight">Submitted = final. Fight by fight. Lock <b>6 PM CT</b>.</p>${(()=>{const nx=(card.bouts||[]).find(bt=>!bt.result),done=(card.bouts||[]).filter(bt=>bt.result),last=done[done.length-1];
      const nm=bt=>bt?[db.fighters.find(f=>f.id===bt.aId)?.name||bt.aName||'TBA',db.fighters.find(f=>f.id===bt.bId)?.name||bt.bName||'TBA'].join(' vs '):'';
@@ -14031,7 +14144,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Rankings protected slightly — title matches stay major.</b> Elo moves by opponent strength: beat somebody ranked above you and it jumps big (<b>up to +34</b>, finish +2 more inside that cap); farm somebody far below and it barely moves (<b>+10 floor</b>), so nobody climbs picking on the bottom; lose to somebody above you and the drop is small (<b>−8 floor</b>); lose to somebody below you and it costs (<b>to −26</b>). Equal Elo is about <b>+24 / −18</b>; a draw nudges toward the underdog. <b>Top 4 in each division is the title path:</b> Weeks 1–4 regular, <b>Week 5 contender/callout</b> (title-path callouts run through the top 4 above you), <b>Week 6 title card</b> — #1 vs the top contender, Rep breaking only near ties (within 25 Elo). Admin can hand-set any Wed/Sat card bout by bout in the Control Room manual editor; Submit remains the final approve. Projected Week 6 title matches show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
-   <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid as each fight wraps from THAT card's unique viewers, topped up to the final tier when the card completes, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view anytime — walkouts, tale of the tape, crowd factor, ceremony — same fight, same bell. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout.</p>`)}
+   <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view anytime — walkouts, tale of the tape, crowd factor, ceremony — same fight, same bell. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout.</p>`)}
    ${ch('moves','3.5 · Archetype Move Dictionary',`<p><b>Every style fights like itself.</b> The fight engine calls real sequences exchange by exchange, and the sequence depends on the archetype throwing it — a Muay Thai fighter lives in the plum clinch, a BJJ fighter hunts triangles and omoplatas, a Sambo fighter attacks the legs, a Counter Fighting fighter waits and makes you pay for reaching. Same mechanics for everybody; the vocabulary is yours. Pick a style whose dictionary you want to hear called.</p>
    ${Object.entries(ARCHETYPE_MOVES).map(([style,m])=>`<p><b>${esc(style)} — ${esc(m.identity)}.</b> Hands: ${esc(m.strike.slice(0,2).join('; '))}. Kicks: ${esc(m.kick.slice(0,2).join('; '))}. Clinch: ${esc(m.clinch.slice(0,2).join('; '))}. Takedowns: ${esc(m.takedown.concat(m.clinchTd).slice(0,2).join('; '))}. Submissions: ${esc(m.sub.concat(m.subBottom).slice(0,2).join('; '))}.</p>`).join('')}
    <p><b>🎬 The 25-move archetype loadouts.</b> Every fighter shares the Universal Core, then signature moves unlock by style category. The Action replay triggers the exact animation when play-by-play calls the move — same pixel fighter, same saved look and gear slots, every time.</p>
@@ -14073,7 +14186,7 @@ const server=http.createServer(async(req,res)=>{
    <section class="grid">
    <div class="card gold"><h3>▶️ What do I do first?</h3><p>Open <a href="/">Home</a>. Your <b>Next Move</b> is first. Train, talk, fight.</p></div>
    <div class="card"><h3>🗓️ When are cards?</h3><p><b>Wednesday Grind + Saturday Beef.</b> Approaches lock <b>6:00 PM CT</b>. First bell <b>8:00 PM CT</b>. Countdowns read hours:minutes:seconds. Future matchups: <b>Matchups TBD.</b></p></div>
-   <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
+   <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. No exchange count shows during live cards, so a short fight or a shocking ending never spoils itself. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
    <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> stack winners across 3–9 fights on one card, stake once (minimum 2, maximum 10 FXP), every pick must hit — base 3/3 pays 3x total, 4/4 pays 3.5x, 5/5 pays 4x, 6/6 pays 4.5x, 7/7 pays 5x, 8/8 pays 6x, 9/9 pays 7x, then public odds adjust it: favorites pay less, underdogs pay more, locked off the favorite/underdog % when you submit (1.5x floor, 10x cap). Any 1 loss defeats the stack and loses the stake to the League; draw/cancel refunds it. Deselect stacked picks before placing, or clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands.</p></div>
    <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
    <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>official 3D</b>, same page layout as the 2D view — one page, no scroll window inside the page. The <b>official text broadcast runs under the cage</b> — that feed is the primary call, exchange by exchange, no spoilers ahead of the bell. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view, tap <b>🧊 3D official</b> to come back — same fight, same bell. Full screen is one tap in the 3D controls.</p></div>
@@ -14087,7 +14200,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>✍️ How long am I tied to a gym?</h3>
    <p><b>${PRO_CONTRACT_FIGHTS} fights.</b> Sign with a gym and you are theirs for ${PRO_CONTRACT_FIGHTS} official Pro card fights — Wednesday Grind or Saturday Beef both burn one; Regional undercard and legacy smoke never do. After fight ${PRO_CONTRACT_FIGHTS}, re-sign with that gym, sign somewhere else, or head back into the independent free-agent market. Gym owners are not tied down by a fighter contract — it is their gym.</p></div>
    <div class="card"><h3>🏆 How do I own a gym?</h3>
-   <p>Win a gifted-gym match, earn it in the invitational, or bank <b>${money(75000)}</b> in earned purse money (${money(50000)} founding stake into treasury + ${money(25000)} league founding fee) and apply.</p>
+   <p><b>👁️ Watch together:</b> the eye button beside the camera angles (and on Card / Watch Live) shows who is watching the same fight right now — tap it for names. Watch Live syncs everybody to the same exchange at the same bell.</p><p>Win a gifted-gym match, earn it in the invitational, or bank <b>${money(75000)}</b> in earned purse money (${money(50000)} founding stake into treasury + ${money(25000)} league founding fee) and apply.</p>
    <p>Win keys, brand it yours, elect your specialty. $50,000 treasury.</p></div>
    <div class="card"><h3>⚔️ When do Sponsor Wars start?</h3>
    <p><b>One sponsor per club.</b> When partnerships are open, Sponsor Wars runs a <b>5-minute live market</b> at <a href="/sponsors">/sponsors</a> — probability lines per club, stock-chart style, driven by tendency, Fans, Rep and star rating. Watch them move; when the clock hits zero the partnerships <b>secure</b> one-to-one. 3-fight terms, $2,500 treasury camp support per card, camp boost for signed fighters. Nobody assigns a sponsor by hand.</p></div>
@@ -14188,9 +14301,19 @@ const server=http.createServer(async(req,res)=>{
    const meF=b.meSnapshot||me||{name:b.fighterName||'Fighter',look:b.meLook,build:b.meBuild,style:b.meStyle||null};
    const opp=db.fighters.find(x=>x.id===b.opponentId);
    const oppF=b.oppSnapshot||opp||{name:b.opponentName||'Opponent',look:b.oppLook,build:b.oppBuild,style:b.opponentStyle||null};
+   /* Jay Dec 26: NO exchange count during live cards -- the
+      total spoils short fights and shocking endings. Hidden in
+      Watch Live / Watch from Beginning, on any plain replay or
+      text link while its card is still pacing, and through the
+      main event's live window. Round + clock still show. */
+   const watchModeEarly=['live','beginning'].includes(url.searchParams.get('mode'))?url.searchParams.get('mode'):null;
+   const onLiveCard=[[db.card,'saturday'],[db.wednesdayCard,'wednesday'],[db.midweekCard,'callout']]
+    .some(([c])=>c&&(c.bouts||[]).some(x=>x.boutId===b.id&&
+     (c.status==='live'||(x.liveEndsAt&&Date.now()<Date.parse(x.liveEndsAt)))));
+   const hideExchangeCount=!!watchModeEarly||onLiveCard;
    if(p.split('/')[3]==='text'||!(b.events&&b.events.length)){
     const r={rounds:b.rounds||[],total:b.total||[0,0],scorecards:b.scorecards||null,decision:b.decision||null,deductions:b.deductions||[],finish:b.finish||null,stats:b.stats||null,events:b.events||[],winner:b.winner,method:b.method,boutId:b.id};
-    return send(res,200,boutPage(user,`${boutLevelLabel(b)} replay${b.at?' · '+new Date(b.at).toLocaleDateString():''}`,b.summary||'Fight result',r,meF,oppF,{replayViewers:replayView?.unique||0}));}
+    return send(res,200,boutPage(user,`${boutLevelLabel(b)} replay${b.at?' · '+new Date(b.at).toLocaleDateString():''}`,b.summary||'Fight result',r,meF,oppF,{replayViewers:replayView?.unique||0,hideExchangeCount}));}
    /* 🧊 3D is the INITIAL official viewing experience (Jay,
       Dec 26): every official replay opens as the 3D page in the
       normal 2D V8 layout style -- one page, one scroll, NO
@@ -14214,7 +14337,7 @@ const server=http.createServer(async(req,res)=>{
     if(wi>=0){liveStartsAt=wb[wi].liveStartsAt||wb[wi].at||null;
      const nb=wb.slice(wi+1).find(x=>x.result&&x.boutId&&!x.cancelled);
      nextBoutId=nb?nb.boutId:null;}}
-   const viewOpts={official:true,watchMode,watchCard,liveStartsAt,nextBoutId};
+   const viewOpts={official:true,watchMode,watchCard,liveStartsAt,nextBoutId,hideExchangeCount};
    if(replayViewParam==='2d')return send(res,200,actionReplayBetaPage(user,t,viewOpts));
    return send(res,200,threeDBetaPage(user,t,viewOpts));
   }
