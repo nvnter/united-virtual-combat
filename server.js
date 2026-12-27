@@ -7347,7 +7347,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-judge-teach-reveal';
+const SITE_VERSION='2026-12-27-heavybag-heaven';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9798,9 +9798,9 @@ function frontdeskPayload(){
    faq:SITE_URL+'/faq',join:SITE_URL+'/auth/discord',
    createFighter:SITE_URL+'/create-fighter',archive:SITE_URL+'/archive',
    schedule:SITE_URL+'/schedule',standings:SITE_URL+'/standings',callouts:SITE_URL+'/callouts',
-   showdown:SITE_URL+'/showdown',judge:SITE_URL+'/judge-the-judges',dashboard:SITE_URL+'/dashboard',
+   showdown:SITE_URL+'/showdown',judge:SITE_URL+'/judge-the-judges',heavybag:SITE_URL+'/heavybag-heaven',dashboard:SITE_URL+'/dashboard',
    league:SITE_URL+'/league'},
-  counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,judgeGame:{url:SITE_URL+'/judge-the-judges',dailyCap:JUDGE_DAILY_CAP,rules:'Pure skill arcade. Daily 3 ranked rounds, endless practice. Exact 100, right winner margin off by one 70, off by two 40, wrong winner 0. Zero crossover: no energy, attributes, XP, rankings, records, Rep, salary, Market Value or FXP.',leaderboards:judgeLeaderboards()},
+  counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,judgeGame:{url:SITE_URL+'/judge-the-judges',dailyCap:JUDGE_DAILY_CAP,rules:'Pure skill arcade. Daily 3 ranked rounds, endless practice. Exact 100, right winner margin off by one 70, off by two 40, wrong winner 0. Zero crossover: no energy, attributes, XP, rankings, records, Rep, salary, Market Value or FXP.',leaderboards:judgeLeaderboards()},heavybag:{url:SITE_URL+'/heavybag-heaven',milestone:HB_MILESTONE,rules:'Arcade heavy bag. Tap left/right hooks, A/B keys. Zero energy, no training session. Every 10,000 lifetime punches unlocks one explicit +1 attribute claim, phase/archetype caps still apply. Daily resets 5:00 AM CT, lifetime never resets.',leaderboards:hbLeaderboards()},
   schedule:{label:info.label,season:info.season,week:info.week,
    phase:info.phase,type:info.type,
    saturday:cardBrief(db.card,'saturday','Saturday Beef',nextSaturdayBell()),
@@ -10068,6 +10068,280 @@ function judgeRevealHtml(user,sub,item){const cards=item.r.cards||[];
  sub threats ${crit[0].subThreats||0}-${crit[1].subThreats||0}.</p>`:''}
  </section>
  <p><a class="btn" href="/judge-the-judges">Next assignment</a> <a class="btn ghost" href="/hub">UVC Hub</a></p>`;}
+
+/* ---------- HEAVYBAG HEAVEN (Jay, Dec 27 5:09 PM CT) ----------
+   Arcade mini-game. Tap. Punch. Count. Compete. Progress.
+   ZERO energy, no training session, no cooldown, no limits.
+   Only progression: every 10,000 lifetime punches unlocks one
+   explicit +1 attribute claim, phase/archetype caps still law.
+   Server-side validated batched punches only; client counters
+   are display, never truth. */
+const HB_MILESTONE=10000,HB_MAX_RATE=20,HB_BURST=12,HB_MAX_BATCH=240;
+function heavybagGame(){if(!db.heavybag||typeof db.heavybag!=='object')db.heavybag={records:{}};
+ if(!db.heavybag.records||typeof db.heavybag.records!=='object')db.heavybag.records={};return db.heavybag;}
+function hbRecord(f,create){if(!f)return null;const g=heavybagGame();let r=g.records[f.id];
+ if(!r&&create){r={fighterId:f.id,userId:f.userId||null,name:f.name,lifetime:0,left:0,right:0,
+   days:{},bestDay:{date:null,count:0},claimed:[],session:null,createdAt:new Date().toISOString()};
+  g.records[f.id]=r;}
+ if(r){r.name=f.name;const gym=gymOf(f);r.gymId=gym&&!gym.local?gym.id:null;
+  r.gymName=gym&&!gym.local?gym.name:'Independent Gym';
+  if(!r.days)r.days={};if(!Array.isArray(r.claimed))r.claimed=[];}
+ return r||null;}
+function hbTodayCount(r,date=chicagoDay()){return r?((r.days||{})[date]||0):0;}
+function hbMilestones(r){const earned=r?Math.floor((r.lifetime||0)/HB_MILESTONE):0;
+ const claimed=r?(r.claimed||[]).length:0;
+ return{earned,claimed,available:Math.max(0,earned-claimed),
+  progress:r?(r.lifetime%HB_MILESTONE):0,
+  nextAt:(earned+1)*HB_MILESTONE};}
+function hbPublic(r,me){if(!r)return null;const m=hbMilestones(r);
+ return{fighterId:r.fighterId,name:r.name,gymName:r.gymName||'Independent Gym',
+  lifetime:r.lifetime||0,left:r.left||0,right:r.right||0,
+  today:hbTodayCount(r),bestDay:r.bestDay||{date:null,count:0},
+  activeDays:Object.values(r.days||{}).filter(x=>x>0).length,
+  milestonesEarned:m.earned,milestonesClaimed:m.claimed,
+  milestonesAvailable:m.available,progress:m.progress,nextAt:m.nextAt,
+  claimed:r.claimed||[]};}
+function hbLeaderboards(){const recs=Object.values(heavybagGame().records)
+  .filter(r=>r&&(r.lifetime||0)>0);
+ const base=r=>({fighterId:r.fighterId,name:r.name,gymName:r.gymName||'Independent Gym',
+  today:hbTodayCount(r),lifetime:r.lifetime||0,left:r.left||0,right:r.right||0,
+  bestDay:(r.bestDay||{}).count||0,bestDayDate:(r.bestDay||{}).date||null,
+  activeDays:Object.values(r.days||{}).filter(x=>x>0).length,
+  milestones:Math.floor((r.lifetime||0)/HB_MILESTONE)});
+ const rows=recs.map(base);
+ return{date:chicagoDay(),
+  daily:[...rows].filter(x=>x.today>0).sort((a,b)=>b.today-a.today||b.lifetime-a.lifetime).slice(0,25),
+  lifetime:[...rows].sort((a,b)=>b.lifetime-a.lifetime).slice(0,25),
+  bestDay:[...rows].sort((a,b)=>b.bestDay-a.bestDay||b.lifetime-a.lifetime).slice(0,10),
+  consistency:[...rows].sort((a,b)=>b.activeDays-a.activeDays||b.lifetime-a.lifetime).slice(0,10)};}
+function hbIssueSession(f){const r=hbRecord(f,true);
+ r.session={id:crypto.randomBytes(12).toString('hex'),seq:0,issuedAt:Date.now(),lastBatchAt:0};
+ return r.session.id;}
+/* Validate one batched submission. punches = [{s:'L'|'R',t:offsetMs}].
+   Sequence + session nonce kills duplicates/replays; timestamp span
+   enforces a generous human ceiling (20/sec sustained + burst 12)
+   without frustrating legit rapid alternating taps. */
+function hbApplyBatch(f,payload,now=Date.now()){
+ if(!f||f.retired||f.cpu||f.botPlaceholder)return{error:'An active fighter is required to punch for the record.'};
+ const r=hbRecord(f,true),sess=r.session;
+ if(!sess||!payload||payload.session!==sess.id)
+  return{error:'Session expired. Refresh Heavybag Heaven and keep punching.',code:'session'};
+ const seq=Math.floor(+payload.seq||0);
+ if(seq!==sess.seq+1)return{error:'Duplicate or out-of-order punch batch rejected.',code:'duplicate',expectedSeq:sess.seq+1};
+ const punches=Array.isArray(payload.punches)?payload.punches:[];
+ if(!punches.length||punches.length>HB_MAX_BATCH)
+  return{error:'Punch batch size invalid.',code:'batch'};
+ let left=0,right=0,lastT=-1;
+ for(const p of punches){if(!p||(p.s!=='L'&&p.s!=='R'))return{error:'Invalid punch side.',code:'side'};
+  const t=+p.t;if(!Number.isFinite(t)||t<0||t<lastT||t>120000)
+   return{error:'Invalid punch timestamps.',code:'time'};
+  lastT=t;if(p.s==='L')left++;else right++;}
+ const spanSec=Math.max(0,(lastT-(+punches[0].t||0))/1000);
+ const allowed=Math.floor(HB_BURST+HB_MAX_RATE*spanSec);
+ if(punches.length>allowed)
+  return{error:'Punches faster than humanly possible were rejected. Slow the script, keep the hands.',code:'rate',allowed};
+ /* Server clock guard: batches cannot arrive faster than the punches
+    they claim, beyond the same burst allowance. */
+ if(sess.lastBatchAt){const elapsed=(now-sess.lastBatchAt)/1000;
+  const serverAllowed=Math.floor(HB_BURST+HB_MAX_RATE*Math.max(elapsed,spanSec));
+  if(punches.length>serverAllowed)
+   return{error:'Punch rate rejected by server validation.',code:'rate',allowed:serverAllowed};}
+ const before=hbMilestones(r);
+ const date=chicagoDay(); /* daily reset 5:00 AM CT, lifetime never resets */
+ r.lifetime=(r.lifetime||0)+punches.length;r.left=(r.left||0)+left;r.right=(r.right||0)+right;
+ r.days[date]=(r.days[date]||0)+punches.length;
+ if(r.days[date]>((r.bestDay||{}).count||0))r.bestDay={date,count:r.days[date]};
+ /* keep a year of daily history for consistency boards */
+ const dates=Object.keys(r.days).sort();if(dates.length>400)
+  for(const d of dates.slice(0,dates.length-400))delete r.days[d];
+ sess.seq=seq;sess.lastBatchAt=now;
+ const after=hbMilestones(r);
+ return{ok:true,accepted:punches.length,left,right,record:hbPublic(r),
+  milestoneUnlocked:after.available>before.available};}
+function hbClaimMilestone(f,attribute){
+ if(!f||f.retired||f.cpu||f.botPlaceholder)return{error:'An active fighter is required to claim a milestone.'};
+ const r=hbRecord(f,true),m=hbMilestones(r);
+ if(m.available<1)return{error:'No Heavybag milestone available yet. '+(HB_MILESTONE-m.progress).toLocaleString()+' punches to the next one.'};
+ if(!ALL_ATTRS.includes(attribute))return{error:'Pick one eligible attribute for your +1.'};
+ const cap=attrCapOf(f),before=f.attrs[attribute]??30;
+ if(before>=cap)return{error:attribute+' is at your '+phaseInfoOf(f).name+' cap of '+cap+'. Milestone banked — pick another attribute or claim it in a later phase. Grind caps stay law.'};
+ const n=m.claimed+1,oldOvr=f.ovr;
+ f.attrs[attribute]=Math.min(cap,before+1);recalcOvr(f);
+ const claim={n,attribute,before,after:f.attrs[attribute],cap,
+  lifetimeAtClaim:r.lifetime,at:new Date().toISOString()};
+ r.claimed.push(claim);
+ audit(f.name,'heavybag milestone '+n+' claimed: +1 '+attribute+' '+before+'->'+claim.after+' at '+r.lifetime+' lifetime punches');
+ wire('🥊 HEAVYBAG MILESTONE — '+f.name+' hit '+(n*HB_MILESTONE).toLocaleString()+' lifetime punches and claimed +1 '+attribute+'. /heavybag-heaven');
+ return{ok:true,claim,ovrBefore:oldOvr,ovrAfter:f.ovr,record:hbPublic(r)};}
+function hbBoardHtml(title,rows,key,label){return `<section class="card"><h2>${title}</h2>
+ ${rows.length?`<div class="tablewrap"><table><tr><th>#</th><th>Fighter</th><th>Gym</th><th>${label}</th><th>Lifetime</th></tr>
+ ${rows.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.gymName)}</td><td><b>${(x[key]||0).toLocaleString()}</b></td><td>${x.lifetime.toLocaleString()}</td></tr>`).join('')}</table></div>`
+ :'<p class="muted">No punches on this board yet. First hands set the pace.</p>'}</section>`;}
+function heavybagPageHtml(user){
+ const me=fighterOf(user);
+ const canPlay=!!(me&&!me.cpu&&!me.botPlaceholder);
+ const r=canPlay?hbRecord(me,true):null;
+ const pub=r?hbPublic(r):null;
+ const session=canPlay?hbIssueSession(me):'';
+ const boards=hbLeaderboards();
+ const dailyPos=me?boards.daily.findIndex(x=>x.fighterId===me.id)+1:0;
+ const m=pub?{available:pub.milestonesAvailable,progress:pub.progress}:null;
+ const claimHtml=canPlay&&m.available>0?`<section class="card gold" id="hb-claim">
+  <h2>🎉 HEAVYBAG MILESTONE UNLOCKED!</h2>
+  <p><b>${(pub.milestonesClaimed+1)*HB_MILESTONE}</b> punches completed. Choose your <b>+1 attribute improvement</b>.
+  ${m.available>1?'You have '+m.available+' milestones banked. Claim them one at a time.':''}</p>
+  <form method="post" action="/heavybag-heaven/claim"><label>Attribute
+  <select name="attribute" required>${Object.entries(ATTRS).map(([g,list])=>
+   `<optgroup label="${esc(g)}">${list.map(a=>`<option value="${esc(a)}" ${me.attrs[a]>=attrCapOf(me)?'disabled':''}>${esc(a)} — ${me.attrs[a]}/${attrCapOf(me)}${me.attrs[a]>=attrCapOf(me)?' (at cap, banked)':''}</option>`).join('')}</optgroup>`).join('')}
+  </select></label><button class="btn big">Claim +1 attribute</button></form>
+  <p class="muted">Phase and archetype caps still apply. At-cap attributes stay banked for a later phase or another pick.</p></section>`:'';
+ const fighterHtml=me?pixelSVG(me,420)
+  :pixelSVG({name:'Fighter',build:'Athletic',division:"Men's Lightweight",
+    look:{skin:'#e0aa72',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}},420);
+ return `<style>
+ .hb-stage{position:relative;overflow:hidden;border-radius:18px;background:radial-gradient(ellipse at 50% 20%,#3a2b12,#14100a 55%,#0a0a0f);border:1px solid #f5c54255;min-height:min(78dvh,760px);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+ .hb-scene{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;gap:2vw;padding:64px 12px 120px;pointer-events:none}
+ .hb-fighter{height:min(58dvh,520px);display:flex;align-items:flex-end;transform-origin:50% 85%;transition:transform .07s ease-out}
+ .hb-fighter svg{height:100%;width:auto;max-width:46vw}
+ .hb-fighter.punch-l{transform:rotate(-7deg) translateX(14px) scale(1.03)}
+ .hb-fighter.punch-r{transform:rotate(7deg) translateX(-14px) scale(1.03)}
+ .hb-bagwrap{height:min(62dvh,560px);display:flex;flex-direction:column;align-items:center;transform-origin:50% 0;transition:transform .09s ease-out}
+ .hb-chain{width:6px;height:52px;background:repeating-linear-gradient(#888 0 6px,#444 6px 12px)}
+ .hb-bag{width:min(24vw,150px);flex:1;border-radius:46% 46% 48% 48%/12% 12% 10% 10%;background:linear-gradient(90deg,#5a0d16,#c8102e 35%,#e33 50%,#8f0f22 75%,#4a0a12);border:3px solid #20060a;box-shadow:inset 0 -30px 40px #0009,0 18px 30px #000a;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;letter-spacing:.12em;writing-mode:vertical-rl;font-size:clamp(18px,4vw,30px);text-shadow:0 2px 4px #000}
+ .hb-bagwrap.hit-l{transform:rotate(5deg) translateX(10px)}
+ .hb-bagwrap.hit-r{transform:rotate(-5deg) translateX(-10px)}
+ .hb-hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:8px;padding:10px 12px;z-index:3;pointer-events:none}
+ .hb-count{background:#000a;border:1px solid #f5c54266;border-radius:14px;padding:6px 14px;text-align:center}
+ .hb-count b{font-size:clamp(26px,6vw,44px);color:#f5c542;line-height:1}
+ .hb-count span{display:block;font-size:.68rem;letter-spacing:.14em;color:#ddd}
+ .hb-half{position:absolute;top:0;bottom:0;width:50%;z-index:2;background:transparent;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+ .hb-half.left{left:0}.hb-half.right{right:0}
+ .hb-fists{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:space-between;padding:0 18px;z-index:4;pointer-events:none}
+ .hb-fist{pointer-events:auto;width:min(34vw,170px);height:92px;border-radius:24px;border:3px solid #f5c542;background:linear-gradient(180deg,#2a2a35,#101016);color:#fff;font-size:clamp(30px,7vw,46px);font-weight:900;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+ .hb-fist:active{transform:scale(.94);background:#c8102e}
+ .hb-fist small{display:block;font-size:.72rem;letter-spacing:.16em;color:#f5c542}
+ .hb-shake{animation:hbshake .12s}
+ @keyframes hbshake{25%{transform:translate(3px,-2px)}75%{transform:translate(-3px,2px)}}
+ .hb-progress{height:14px;background:#222;border-radius:99px;overflow:hidden}
+ .hb-progress i{display:block;height:100%;background:linear-gradient(90deg,#c8102e,#f5c542)}
+ @media(max-width:640px){.hb-scene{padding-bottom:118px}.hb-fighter svg{max-width:52vw}.hb-bag{width:26vw}}
+ </style>
+ <h1 class="page-title">🥊 Heavybag Heaven</h1>
+ <p class="lead">Tap. Punch. Count. Compete. Progress. Every 10,000 lifetime punches = +1 attribute. Zero energy.</p>
+ ${claimHtml}
+ <section class="hb-stage" id="hb-stage" aria-label="Heavybag Heaven game">
+  <div class="hb-hud">
+   <div class="hb-count"><b id="hb-today">${pub?pub.today.toLocaleString():'0'}</b><span>TODAY</span></div>
+   <div class="hb-count"><b id="hb-life">${pub?pub.lifetime.toLocaleString():'0'}</b><span>LIFETIME</span></div>
+   <div class="hb-count"><b id="hb-next">${pub?(HB_MILESTONE-pub.progress).toLocaleString():'10,000'}</b><span>TO +1</span></div>
+  </div>
+  <div class="hb-scene" id="hb-scene">
+   <div class="hb-fighter" id="hb-fighter">${fighterHtml}</div>
+   <div class="hb-bagwrap" id="hb-bagwrap"><div class="hb-chain"></div><div class="hb-bag">UVC</div></div>
+  </div>
+  ${canPlay?`<button class="hb-half left" id="hb-half-l" aria-label="Left hook"></button>
+  <button class="hb-half right" id="hb-half-r" aria-label="Right hook"></button>
+  <div class="hb-fists">
+   <button class="hb-fist" id="hb-btn-l">🥊 A<small>LEFT HOOK</small></button>
+   <button class="hb-fist" id="hb-btn-r">🥊 B<small>RIGHT HOOK</small></button>
+  </div>`:''}
+ </section>
+ ${canPlay?`<section class="card"><h2>${esc(me.name)} — your bag record</h2>
+  <p>Today <b id="hb-stat-today">${pub.today.toLocaleString()}</b>${dailyPos?' · daily rank <b>#'+dailyPos+'</b>':''} ·
+  Lifetime <b id="hb-stat-life">${pub.lifetime.toLocaleString()}</b> ·
+  Left <b id="hb-stat-left">${pub.left.toLocaleString()}</b> · Right <b id="hb-stat-right">${pub.right.toLocaleString()}</b> ·
+  Personal best day <b>${pub.bestDay.count.toLocaleString()}</b>${pub.bestDay.date?' ('+esc(pub.bestDay.date)+')':''}</p>
+  <p>Milestones earned <b>${pub.milestonesEarned}</b> · claimed <b>${pub.milestonesClaimed}</b> · available <b>${pub.milestonesAvailable}</b></p>
+  <div class="hb-progress"><i id="hb-bar" style="width:${Math.round(pub.progress/HB_MILESTONE*100)}%"></i></div>
+  <p class="muted"><span id="hb-prog-text">${pub.progress.toLocaleString()} / 10,000</span> toward your next +1 attribute.
+  Daily count resets 5:00 AM CT. Lifetime never resets. No energy, no training session, no cooldown.</p>
+  <p><button class="btn small ghost" id="hb-mute" type="button">🔊 Sound on</button>
+  <span class="muted" id="hb-status">Left half / A = left hook · Right half / B = right hook</span></p>
+  ${pub.claimed.length?'<p class="muted">Claimed: '+pub.claimed.map(c=>'#'+c.n+' +1 '+esc(c.attribute)).join(' · ')+'</p>':''}
+ </section>`
+ :`<section class="card"><h2>👀 Spectators welcome</h2>
+  <p>Leaderboards are public. Punching for the record and claiming +1 attribute milestones needs an active fighter.</p>
+  <p>${user?'<a class="btn" href="/create-fighter">Create your fighter</a>':'<a class="btn" href="/auth/discord">Sign in with Discord</a>'}</p></section>`}
+ ${hbBoardHtml('📅 Daily leaderboard — today',boards.daily,'today','Punches today')}
+ ${hbBoardHtml('🏛️ All-time lifetime leaders',boards.lifetime,'lifetime','Lifetime punches')}
+ ${hbBoardHtml('🔥 Highest single-day totals',boards.bestDay,'bestDay','Best day')}
+ ${hbBoardHtml('📆 Most consistent — active days',boards.consistency,'activeDays','Active days')}
+ ${canPlay?`<script>
+(function(){
+ var session=${JSON.stringify(session)},seq=0,queue=[],batchStart=0,flushing=false;
+ var today=${pub.today},life=${pub.lifetime},left=${pub.left},right=${pub.right};
+ var muted=localStorage.getItem('hb-muted')==='1',audio=null;
+ var stage=document.getElementById('hb-stage'),fighter=document.getElementById('hb-fighter'),
+ bag=document.getElementById('hb-bagwrap'),scene=document.getElementById('hb-scene'),
+ status=document.getElementById('hb-status'),muteBtn=document.getElementById('hb-mute');
+ function fmt(n){return n.toLocaleString();}
+ function paint(){document.getElementById('hb-today').textContent=fmt(today);
+  document.getElementById('hb-life').textContent=fmt(life);
+  document.getElementById('hb-next').textContent=fmt(10000-(life%10000));
+  document.getElementById('hb-stat-today').textContent=fmt(today);
+  document.getElementById('hb-stat-life').textContent=fmt(life);
+  document.getElementById('hb-stat-left').textContent=fmt(left);
+  document.getElementById('hb-stat-right').textContent=fmt(right);
+  document.getElementById('hb-bar').style.width=Math.round((life%10000)/100)+'%';
+  document.getElementById('hb-prog-text').textContent=fmt(life%10000)+' / 10,000';}
+ function thump(side){if(muted)return;try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  var o=audio.createOscillator(),g=audio.createGain();
+  o.type='sine';o.frequency.setValueAtTime(side==='L'?90:75,audio.currentTime);
+  o.frequency.exponentialRampToValueAtTime(40,audio.currentTime+0.09);
+  g.gain.setValueAtTime(0.25,audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.1);
+  o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+0.11);
+ }catch(e){}}
+ function animate(side){
+  fighter.classList.remove('punch-l','punch-r');bag.classList.remove('hit-l','hit-r');
+  void fighter.offsetWidth;
+  fighter.classList.add(side==='L'?'punch-l':'punch-r');
+  bag.classList.add(side==='L'?'hit-l':'hit-r');
+  scene.classList.remove('hb-shake');void scene.offsetWidth;scene.classList.add('hb-shake');
+  setTimeout(function(){fighter.classList.remove('punch-l','punch-r');
+   bag.classList.remove('hit-l','hit-r');},110);}
+ function punch(side){
+  var now=performance.now();
+  if(!queue.length)batchStart=now;
+  queue.push({s:side,t:Math.round(now-batchStart)});
+  today++;life++;if(side==='L')left++;else right++;
+  animate(side);thump(side);paint();
+  if(queue.length>=40)flush();}
+ function flush(){
+  if(flushing||!queue.length)return;flushing=true;
+  var batch=queue;queue=[];seq++;
+  fetch('/heavybag-heaven/punch',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({session:session,seq:seq,punches:batch}),keepalive:true})
+  .then(function(r){return r.json();}).then(function(d){
+   flushing=false;
+   if(d&&d.ok){today=d.record.today;life=d.record.lifetime;
+    left=d.record.left;right=d.record.right;paint();
+    if(d.milestoneUnlocked){status.textContent='🎉 Milestone unlocked! Reloading claim screen…';
+     setTimeout(function(){location.reload();},600);}}
+   else{status.textContent=(d&&d.error)||'Punch batch rejected. Refresh to resync.';
+    if(d&&d.code==='session')setTimeout(function(){location.reload();},1200);}
+   if(queue.length)flush();
+  }).catch(function(){flushing=false;queue=batch.concat(queue);seq--;
+   status.textContent='Connection hiccup — punches queued, retrying…';
+   setTimeout(flush,1500);});}
+ setInterval(flush,800);
+ document.addEventListener('visibilitychange',function(){if(document.hidden)flush();});
+ function bind(id,side){var el=document.getElementById(id);
+  el.addEventListener('pointerdown',function(e){e.preventDefault();punch(side);});}
+ bind('hb-half-l','L');bind('hb-half-r','R');bind('hb-btn-l','L');bind('hb-btn-r','R');
+ document.addEventListener('keydown',function(e){
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+  var k=e.key.toLowerCase();
+  if(k==='a'){e.preventDefault();punch('L');}
+  else if(k==='b'){e.preventDefault();punch('R');}});
+ function paintMute(){muteBtn.textContent=muted?'🔇 Sound off':'🔊 Sound on';}
+ muteBtn.addEventListener('click',function(){muted=!muted;
+  localStorage.setItem('hb-muted',muted?'1':'0');paintMute();});
+ paintMute();paint();
+})();
+</script>`:''}`;}
+
 
 function bracketPreview(){
  const plan=bracketPlan();
@@ -17973,6 +18247,24 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/callouts/press'&&req.method==='POST'){
    return errPage(res,user,'No open press trash talk. Only previous-card winners call someone out. Booked pairs stake Rep at their press conference on Callouts. Nothing was posted.','/callouts');}
 
+  if(p==='/heavybag-heaven'&&req.method==='GET'){
+   return send(res,200,layout('Heavybag Heaven',user,heavybagPageHtml(user)));}
+  if(p==='/heavybag-heaven/punch'&&req.method==='POST'){
+   const me=fighterOf(user);
+   if(!me)return json(res,401,{error:'Sign in with an active fighter to punch for the record.'});
+   const b=await jsonBody(req);
+   const energyBefore=me.energy;
+   const out=hbApplyBatch(me,b);
+   if(out.error)return json(res,out.code==='rate'?429:400,out);
+   if(me.energy!==energyBefore)me.energy=energyBefore; /* zero energy, always */
+   saveDB();return json(res,200,out);}
+  if(p==='/heavybag-heaven/claim'&&req.method==='POST'){
+   const me=fighterOf(user);
+   if(!me)return redirect(res,'/auth/discord');
+   const b=await body(req);
+   const out=hbClaimMilestone(me,String(b.attribute||''));
+   if(out.error)return errPage(res,user,out.error,'/heavybag-heaven');
+   saveDB();return redirect(res,'/heavybag-heaven');}
   if(p==='/judge-the-judges'&&req.method==='GET'){
    return send(res,200,layout('Judge the Judges',user,judgePageHtml(user,url)));}
   if(p==='/judge-the-judges/submit'&&req.method==='POST'){
@@ -18028,6 +18320,7 @@ const server=http.createServer(async(req,res)=>{
      ['🏋️ Training','/dashboard#training','3 sessions a day · core skills x3 OVR'],
      ['🎲 Showdown','/showdown','Draft. Bet. Earn FXP.'],
      ['🧑‍⚖️ Judge the Judges','/judge-the-judges','Arcade · score rounds · zero crossover'],
+     ['🥊 Heavybag Heaven','/heavybag-heaven','Arcade · tap hooks · 10,000 punches = +1 attribute'],
      ['🎲 FXP Shop','/dashboard#fxp-shop','Own/sign to spend FXP'],
      ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, star draw boost, title edge']])}
    ${group('📖 Learn',[
@@ -18118,6 +18411,9 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Daily ranked set: 3 rounds.</b> Exact score 100 points, right winner with margin off by one 70, off by two 40, wrong winner 0. Optional confidence adds or costs 5 (medium) or 10 (high). Your own fights are excluded from ranked assignments and a ranked round can never repeat. Endless practice is unranked and can include your own fights.</p>
    <p><b>Judge the Community:</b> weekly and all-time member leaderboards, plus a dedicated gym judging board ranked by average points with a 3-round minimum. You represent your current gym when you submit. Independent and spectator judges are unaffiliated.</p>
    <p><b>Zero crossover:</b> no energy, attributes, XP, rankings, Gym Wars standing, records, outcomes, contract, salary, Rep, Market Value, FXP or purse changes. No fight advantage and never required. Points, streaks, badges and bragging rights only. Discord: <code>!judge</code>.</p>`)}
+   ${ch('heavybag-heaven','7.6 · Heavybag Heaven Arcade',`<p><b>🥊 Heavybag Heaven</b> is the Hub Arcade heavy bag. Tap. Punch. Count. Compete. Progress. Left half of the screen or <b>A</b> throws the left hook, right half or <b>B</b> throws the right hook. Big fist buttons work one-handed or two-handed, desktop clicks and keys work too. Your saved fighter look is on the bag.</p>
+   <p><b>Zero energy.</b> No training session, no cooldown, no recovery, no daily limit. Daily punches reset <b>5:00 AM CT</b>. Lifetime punches never reset. Daily, all-time, best single-day and consistency leaderboards are server-validated.</p>
+   <p><b>Every 10,000 lifetime punches unlocks one +1 attribute claim.</b> You pick the attribute explicitly on the claim screen. Each milestone claims once, permanently recorded. Phase and archetype caps still apply: an at-cap attribute cannot be picked, the milestone stays banked until a later phase or another attribute. No other rewards, multipliers or hidden bonuses. Discord: <code>!heavybag</code>.</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, Christmas Card counts Pro; cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
@@ -18133,6 +18429,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>💰 How does Fighter Market Value work?</h3><p>First contract is $10,000 show / $10,000 win for everybody. Finish your 3 fights and Rep plus ranking set your Market Value. Gyms must offer at least that minimum show/win money for your next 3-fight term. Current pay never changes mid-contract.</p></div>
    <div class="card"><h3>🛍️ What is the Fighter Shop?</h3><p>Purse-money tiers for your Merch Line, Entourage / Lifestyle, Legacy Room and Fan Experiences — five tiers each, bought in order on the Fighter tab. No walkout packages. Grind caps stay law: no attributes, no OVR cap bypass, no extra training, energy cap stays 100, wins are never for sale. Full prices and perks in the Manual.</p></div>
    <div class="card"><h3>🧑‍⚖️ What is Judge the Judges?</h3><p>Arcade side game in the Hub. Score stored UVC rounds against the official engine, 3 ranked rounds a day plus endless practice. Exact 100, right winner 70 or 40 by margin, wrong winner 0. Pure skill: zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Badges and leaderboards only. <a href="/judge-the-judges">Play</a> or type <code>!judge</code> in Discord.</p></div>
+   <div class="card"><h3>🥊 What is Heavybag Heaven?</h3><p>Arcade heavy bag in the Hub. Tap left and right hooks, or hit A and B. Zero energy, no training session, no daily limit. Daily punches reset 5:00 AM CT, lifetime never resets. Every <b>10,000 lifetime punches</b> unlocks one explicit <b>+1 attribute</b> claim, caps still apply. <a href="/heavybag-heaven">Hit the bag</a> or type <code>!heavybag</code> in Discord.</p></div>
    <div class="card"><h3>🤝 What happens when my contract ends?</h3><p>Your gym owner gets first say for 12 hours from your final contract fight wrapping. They submit a renewal offer and you accept or decline inside that same 12 hours. No offer, a decline, or no answer by the deadline means free agency. Gyms are max 2 fighters. With no contract you stay Pro at the Independent Gym on reduced benefits: minimum purse at 0% gym cut, ranking and tournament eligibility stay, but no gym specialty training boost, sponsor boost, sparring partner benefit or coach view.</p></div>
    <div class="card"><h3>📰 League Wire headlines + Sunday digest</h3><p>League Wire is headlines only: fight results, accepted callouts, press conference stakes, big gym upgrades, sponsors, champions, card lock and bell. One line plus a link. Card order shifts, tally changes and training minutiae never announce. Every <b>Sunday at 9:00 AM CT</b> one digest covers the past week: results, callouts, upgrades, sponsor moves, patches, bugs reported and resolved, and the week ahead.</p></div>
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. No exchange count shows during live cards, so a short fight or a shocking ending never spoils itself. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
