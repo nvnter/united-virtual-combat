@@ -2376,6 +2376,25 @@ function regionalJourney(f){const bouts=db.bouts.filter(b=>b.fighterId===f.id&&b
  const wins=bouts.filter(b=>b.result==='W').length;
  return{bouts:bouts.length,wins,complete:bouts.length>=REGIONAL_JOURNEY_BOUTS&&wins>=REGIONAL_JOURNEY_WINS};}
 const ownsGym=f=>db.gyms.some(g=>!g.local&&g.ownerFighterId===f.id);
+/* Coach callout answer (Jay, Dec 26 night): a gym owner/coach can
+   Accept or Decline an open callout aimed at their signed fighter.
+   The answer is the fighter's answer — escrow, gamble roll, Fans
+   and any duck penalty all land on the fighter, never the coach.
+   Official owner of record only (one owner per gym). */
+function coachGymFor(fighter){
+ if(!fighter||fighter.retired)return null;
+ const gym=db.gyms.find(g=>!g.local&&g.id===fighter.gymId&&g.ownerFighterId&&g.ownerFighterId!==fighter.id);
+ if(!gym)return null;
+ const coach=db.fighters.find(f=>f.id===gym.ownerFighterId&&!f.retired);
+ return coach?{gym,coach}:null;}
+function canAnswerCallout(actor,c){
+ if(!actor||!c||c.status!=='open')return false;
+ if(+c.toId===actor.id)return true;
+ const target=db.fighters.find(f=>f.id===+c.toId);
+ const cg=coachGymFor(target);
+ return !!cg&&cg.coach.id===actor.id;}
+function incomingCalloutsFor(actor){
+ return (db.callouts||[]).filter(c=>(c.kind||'callout')==='callout'&&c.status==='open'&&canAnswerCallout(actor,c));}
 /* ---------- Rep structure / economics ----------
    Rep is earned (wins, callouts, press stakes, media, gifts) and can be
    staked/lost at press conference. Tiers convert Rep into money and
@@ -6275,7 +6294,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-rankings-mobile-layout';
+const SITE_VERSION='2026-12-26-coach-callout-answer';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -6695,8 +6714,9 @@ function nextMoveFor(user){
  if(!user)return{icon:'🥊',title:'Start your career',sub:'One Discord. One fighter. Earn your gym.',href:'/auth/discord',cta:'Continue with Discord'};
  if(!me)return{icon:'🥊',title:'Create your fighter',sub:'Name, division, style. About a minute.',href:'/create-fighter',cta:'Create my fighter'};
  if(me.giftedGym&&!me.giftedGymClaimed)return{icon:'🔑',title:'Claim your gym',sub:'Keys are ready. Name it, brand it, elect your specialty.',href:'/dashboard#claim-gym',cta:'Claim keys',urgent:true};
- const incoming=(db.callouts||[]).find(c=>(c.kind||'callout')==='callout'&&c.status==='open'&&+c.toId===me.id);
- if(incoming)return{icon:'📣',title:esc(incoming.fromName)+' called you out',sub:'⭐ '+calloutEscrowFrom(incoming)+' Rep in escrow. '+(incoming.mode==='booked'?'Accept and toss your random gamble — winner takes the pot.':'Accept, stake Rep and book it, or duck for −1 Rep.'),href:'/callouts#answer-callout',cta:'Answer the callout',urgent:true};
+ const incoming=incomingCalloutsFor(me)[0];
+ if(incoming){const forFighter=+incoming.toId!==me.id;
+  return{icon:'📣',title:esc(incoming.fromName)+(forFighter?' called out your fighter '+esc(incoming.toName):' called you out'),sub:'⭐ '+calloutEscrowFrom(incoming)+' Rep in escrow. '+(forFighter?'Coach answer: ':'')+(incoming.mode==='booked'?'Accept and toss the random gamble — winner takes the pot.':'Accept, stake Rep and book it, or duck for −1 Rep.'),href:'/callouts#answer-callout',cta:forFighter?'Answer for your fighter':'Answer the callout',urgent:true};}
  const booked=bookedBoutFor(me),info=leagueScheduleInfo();
  if(booked&&!me.approachSetAt)return{icon:'🎯',title:'Set your approach + promo',sub:'Booked: '+booked.label+' vs '+esc(booked.opp.name)+'. Locks 6 PM CT fight night.',href:'/dashboard#approach',cta:'Set approach'};
  const today=chicagoDay(),trainUsed=me.trainDay===today?me.trainCount||0:0;
@@ -15240,7 +15260,7 @@ const server=http.createServer(async(req,res)=>{
      <b>${esc(from)}</b> ${verb} <b>${esc(to)}</b> <span class="muted">${esc(c.status||'open')} · ${new Date(c.at).toLocaleString('en-US',{timeZone:TZ,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} CT</span>
      ${meta?`<p class="muted">${esc(meta)}</p>`:''}
      ${c.message?`<p>${esc(c.message)}</p>`:''}${c.detail?`<p class="muted">${esc(c.detail)}</p>`:''}
-     ${me&&kind==='callout'&&c.toId===me.id&&c.status==='open'?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:56px">✅ Accept — ${c.mode==='booked'?'toss my random Rep gamble':'stake '+calloutEscrowFrom(c)+' Rep and book it'}</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? '+(c.mode==='booked'?'The fight is booked either way — declining the gamble costs nothing and refunds their toss.':'A fair winner callout costs 1 Rep and refunds their stake.')+' Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:56px">🦆 Decline${c.mode==='booked'?' (no penalty)':' (-1 Rep if fair)'}</button></form></div>`:''}</div>`;}).join('');
+     ${me&&kind==='callout'&&canAnswerCallout(me,c)?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:56px">✅ Accept${+c.toId!==me.id?' for '+esc(to):''} — ${c.mode==='booked'?'toss the random Rep gamble':'stake '+calloutEscrowFrom(c)+' Rep and book it'}</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? '+(c.mode==='booked'?'The fight is booked either way — declining the gamble costs nothing and refunds their toss.':'A fair winner callout costs 1 Rep and refunds their stake.')+' Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:56px">🦆 Decline${c.mode==='booked'?' (no penalty)':' (-1 Rep if fair)'}</button></form></div>`:''}</div>`;}).join('');
    const openMine=me?openCalloutFor(me.id):null;
    const bookedSlot=me?bookedCalloutSlot(me):null;
    const bookedUsed=bookedSlot?bookedCalloutUsed(bookedSlot):null;
@@ -15274,12 +15294,12 @@ const server=http.createServer(async(req,res)=>{
       Decline used to live only inside the closed callout-log fold at
       the very bottom, so ANSWER THE CALLOUT landed with no button in
       sight. The answer card now sits at the top of the page. */
-   const incomingMine=me?feed.filter(c=>(c.kind||'callout')==='callout'&&c.status==='open'&&+c.toId===me.id):[];
-   const answerHtml=incomingMine.map((c,i)=>`<div class="card gold" id="${i===0?'answer-callout':'callout-'+c.id}" style="border:2px solid #f5c542;scroll-margin-top:90px"><p class="eyebrow">📣 YOU WERE CALLED OUT — ANSWER HERE</p>
-   <h2 style="margin:.2em 0">${esc(c.fromName)} called you out</h2>
-   <p>⭐ <b>${calloutEscrowFrom(c)} Rep in escrow</b>${c.mode==='booked'?' — pre-fight gamble: accept and toss your own random Rep gamble, winner takes the pot. Declining costs nothing.':' — accept, stake '+calloutEscrowFrom(c)+' Rep and the match books. Duck a fair one: -1 Rep.'}${c.expiresAt?' Expires '+esc(new Date(c.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'}))+' CT.':''}</p>
+   const incomingMine=me?feed.filter(c=>(c.kind||'callout')==='callout'&&canAnswerCallout(me,c)):[];
+   const answerHtml=incomingMine.map((c,i)=>{const coachAnswer=+c.toId!==me.id;const targetName=c.toName||'your fighter';return `<div class="card gold" id="${i===0?'answer-callout':'callout-'+c.id}" style="border:2px solid #f5c542;scroll-margin-top:90px"><p class="eyebrow">${coachAnswer?'🧑‍🏫 YOUR FIGHTER WAS CALLED OUT — COACH, ANSWER HERE':'📣 YOU WERE CALLED OUT — ANSWER HERE'}</p>
+   <h2 style="margin:.2em 0">${esc(c.fromName)} called out ${coachAnswer?esc(targetName):'you'}</h2>
+   <p>⭐ <b>${calloutEscrowFrom(c)} Rep in escrow</b>${c.mode==='booked'?' — pre-fight gamble: accept and toss '+(coachAnswer?esc(targetName)+"'s":'your own')+' random Rep gamble, winner takes the pot. Declining costs nothing.':' — accept, stake '+calloutEscrowFrom(c)+' Rep'+(coachAnswer?' from '+esc(targetName):'')+' and the match books. Duck a fair one: -1 Rep'+(coachAnswer?' to '+esc(targetName):'')+'.'}${coachAnswer?' You are answering as coach — the Rep, the booking and any penalty are '+esc(targetName)+"'s, same as if they tapped it.":''}${c.expiresAt?' Expires '+esc(new Date(c.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'}))+' CT.':''}</p>
    ${c.message?`<p>${esc(c.message)}</p>`:''}
-   <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:60px;font-size:1.05em">✅ Accept — ${c.mode==='booked'?'toss my random Rep gamble':'stake '+calloutEscrowFrom(c)+' Rep and book it'}</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? '+(c.mode==='booked'?'The fight is booked either way — declining the gamble costs nothing and refunds their toss.':'A fair winner callout costs 1 Rep and refunds their stake.')+' Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:60px">🦆 Decline${c.mode==='booked'?' (no penalty)':' (-1 Rep if fair)'}</button></form></div></div>`).join('');
+   <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:60px;font-size:1.05em">✅ Accept${coachAnswer?' for '+esc(targetName):''} — ${c.mode==='booked'?'toss the random Rep gamble':'stake '+calloutEscrowFrom(c)+' Rep and book it'}</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? '+(c.mode==='booked'?'The fight is booked either way — declining the gamble costs nothing and refunds their toss.':'A fair winner callout costs 1 Rep and refunds their stake.')+' Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:60px">🦆 Decline${coachAnswer?' for '+esc(targetName):''}${c.mode==='booked'?' (no penalty)':' (-1 Rep if fair)'}</button></form></div></div>`;}).join('');
    return send(res,200,layout('Callouts',user,`<h1 class="page-title">📣 Callouts</h1>${answerHtml}<div class="card gold"><h2>🎤 Earn the mic</h2><p><b>Win?</b> Post-fight callout — guaranteed <b>+${WINNER_MIC_BONUS_REP} Rep</b> for the moment; they accept and stake Rep, the match books; duck a fair one, −1 Rep. <b>Booked?</b> Pre-fight conference vs your opponent — both toss a <b>random Rep gamble</b>, winner takes the pot. Nobody calls out a fighter they are not booked against.</p><p class="sub-tight">Rep is selling the fight. Best man wins. One open callout at a time.</p></div>
    ${leagueSyncHtml()}<p class="lead">Pre-fight gamble. Post-fight mic. That's it.</p>
    ${me?(openMine?`<div class="card"><h3>📣 Your open callout</h3><p><b>${esc(openMine.fromName)}</b> vs <b>${esc(openMine.toName)}</b> · ⭐ ${esc(calloutPotText(openMine))} · ${openMine.mode==='booked'?'pre-fight gamble':'winner callout'} · expires ${openMine.expiresAt?esc(new Date(openMine.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT'):'soon'}. One at a time — it resolves on accept, decline or expiry.</p></div>`:'')+bookedHtml+winnerHtml
@@ -15357,65 +15377,73 @@ const server=http.createServer(async(req,res)=>{
    wire(`🎤 WINNER'S CALLOUT — ${me.name} took the mic (+${WINNER_MIC_BONUS_REP} Rep guaranteed) and called out ${target.name} for ${tc.label}: "${message}"`);
    discordEvent('major_fight',me,`🎤 WINNER'S CALLOUT — ${me.name} won, took the mic (+${WINNER_MIC_BONUS_REP} Rep guaranteed), and called out ${target.name} (${CALLOUT_REASONS[reason]}) for ${tc.label} with ${stake} Rep in escrow. Accept and stake Rep on Callouts to book the match — duck a fair one, -1 Rep. Expires in 48 hours, escrow refunded.`,[]);
    await saveCritical();return redirect(res,'/callouts');}
-  if(p==='/callouts/respond'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+  if(p==='/callouts/respond'&&req.method==='POST'){const actor=fighterOf(user);if(!actor)return redirect(res,'/create-fighter');const b=await body(req);
    if(b.action!=='accept'&&b.action!=='decline')return errPage(res,user,'Pick Accept or Decline — nothing was changed.','/callouts');
    ensureRealCallouts();
-   const c=(db.callouts||[]).find(x=>x.id===+b.id&&x.toId===me.id&&x.status==='open');
-   if(!c)return errPage(res,user,'Callout not found, already answered, or expired (escrow refunded).','/callouts');
+   const c=(db.callouts||[]).find(x=>x.id===+b.id&&(x.kind||'callout')==='callout'&&x.status==='open');
+   if(!c||!canAnswerCallout(actor,c))return errPage(res,user,'Callout not found, already answered, or expired (escrow refunded). Only the called-out fighter or their coach can answer it.','/callouts');
+   /* me = the called-out fighter from here down: every Rep, Fans
+      and booking effect lands on them, coach or self alike. */
+   const me=db.fighters.find(f=>f.id===+c.toId);
+   if(!me||me.retired)return errPage(res,user,'The called-out fighter is no longer active.','/callouts');
+   const coachAnswered=actor.id!==me.id;
+   const coachNote=coachAnswered?` Answered by coach ${actor.name} for ${me.name}.`:'';
+   const stampAnswer=()=>{c.answeredById=actor.id;c.answeredByName=actor.name;c.answeredByCoach=coachAnswered;};
    const from=db.fighters.find(f=>f.id===c.fromId);
    if(!from||from.retired)return errPage(res,user,'The fighter who called you out is no longer active.','/callouts');
    if(b.action==='accept'&&c.mode==='booked'){
      if(!bookedCalloutStillLive(c))return errPage(res,user,'That booked fight is no longer on the card — the callout escrow refunds at expiry. Nothing changed.','/callouts');
      const gamble=prefightGambleRoll(me);
-     if(!gamble)return errPage(res,user,'You need at least 1 Rep to toss your pre-fight gamble. Earn Rep first — the callout stays open until the bell, or decline it for free.','/callouts');
+     if(!gamble)return errPage(res,user,me.name+' needs at least 1 Rep to toss the pre-fight gamble. Earn Rep first — the callout stays open until the bell, or decline it for free.','/callouts');
      addRep(me,-gamble.escrow,{activity:false});touchActivity(me);touchActivity(from);
-     c.status='accepted';c.escrowMatched=gamble.escrow;c.gambleTo=gamble.roll;c.gambleCapTo=gamble.cap;
+     c.status='accepted';stampAnswer();c.escrowMatched=gamble.escrow;c.gambleTo=gamble.roll;c.gambleCapTo=gamble.cap;
      c.pot=calloutPot(c);c.acceptedAt=new Date().toISOString();
      c.bookedFor=(c.bookedCardKind||'saturday')+'-card';
      const slot=bookedCalloutSlot(from);
      if(slot&&slot.slotKey===c.bookedSlotKey){slot.bt.callout=true;slot.bt.calloutId=c.id;slot.bt.repOnLine=calloutPot(c);}
      const fanGain=25+calloutPot(c)*10;addFans(me,fanGain);addFans(from,fanGain);
-     c.detail=`Gambles tossed. ${calloutEscrowFrom(c)}+${gamble.escrow} Rep escrowed on the booked fight (${c.bookedLabel||c.targetLabel}) — winner takes the ${calloutPot(c)} Rep pot when the fight settles, draw refunds each toss. +${fanGain} Fans each for the smoke. Rep is selling the fight.`;
-     logCallout({direct:true,kind:'accepted',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,
-       message:'Accepted the pre-fight callout — gambles are on.',status:'accepted',
+     c.detail=`Gambles tossed.${coachNote} ${calloutEscrowFrom(c)}+${gamble.escrow} Rep escrowed on the booked fight (${c.bookedLabel||c.targetLabel}) — winner takes the ${calloutPot(c)} Rep pot when the fight settles, draw refunds each toss. +${fanGain} Fans each for the smoke. Rep is selling the fight.`;
+     logCallout({direct:true,kind:'accepted',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,answeredById:actor.id,answeredByName:actor.name,answeredByCoach:coachAnswered,
+       message:(coachAnswered?'Coach '+actor.name+' accepted for '+me.name:'Accepted')+' the pre-fight callout — gambles are on.',status:'accepted',
        detail:`Tossed a random ${gamble.escrow} Rep gamble. Pot is ${calloutPot(c)} Rep — winner takes it all.`});
-     wire(`🎲 PRE-FIGHT GAMBLE ON — ${me.name} accepted ${from.name}'s callout and tossed ${gamble.escrow} Rep. Pot: ${calloutPot(c)} Rep, settles in the fight.`);
-     discordEvent('major_fight',me,`🎲 PRE-FIGHT GAMBLE ON — ${from.name} vs ${me.name} has ${calloutEscrowFrom(c)}+${gamble.escrow} Rep escrowed on their booked fight (${c.bookedLabel||c.targetLabel}). Winner takes the ${calloutPot(c)} Rep pot.`,[]);
+     wire(`🎲 PRE-FIGHT GAMBLE ON — ${coachAnswered?'coach '+actor.name+' accepted for '+me.name:me.name+' accepted'} ${from.name}'s callout and tossed ${gamble.escrow} Rep. Pot: ${calloutPot(c)} Rep, settles in the fight.`);
+     discordEvent('major_fight',me,`🎲 PRE-FIGHT GAMBLE ON —${coachNote} ${from.name} vs ${me.name} has ${calloutEscrowFrom(c)}+${gamble.escrow} Rep escrowed on their booked fight (${c.bookedLabel||c.targetLabel}). Winner takes the ${calloutPot(c)} Rep pot.`,[]);
      await saveCritical();return redirect(res,'/callouts');}
    if(b.action==='accept'){
      /* Winner's callout queues for the next unbooked card. */
      const queued=queuedNextCardCallouts().find(x=>x.id!==c.id&&(x.fromId===me.id||x.toId===me.id||x.fromId===from.id||x.toId===from.id));
      if(queued)return errPage(res,user,`Cannot accept — an accepted callout is already queued for ${queued.targetLabel||'the next card'} (${queued.fromName} vs ${queued.toName}). One next-card fight at a time. The callout stays open until it expires.`,'/callouts');
-     if((me.reputation||0)<(c.stake||0))return errPage(res,user,`Matching takes ${c.stake} Rep in escrow and you have ${me.reputation||0}. Earn Rep first — the callout stays open until it expires.`,'/callouts');
+     if((me.reputation||0)<(c.stake||0))return errPage(res,user,`Matching takes ${c.stake} Rep in escrow and ${me.name} has ${me.reputation||0}. Earn Rep first — the callout stays open until it expires.`,'/callouts');
      addRep(me,-(c.stake||0),{activity:false});touchActivity(me);touchActivity(from); /* matched escrow, no Rep paid for accepting */
      const tc=calloutTargetCard();
-     c.status='accepted';c.escrowMatched=c.stake||0;c.acceptedAt=new Date().toISOString();
+     c.status='accepted';stampAnswer();c.escrowMatched=c.stake||0;c.acceptedAt=new Date().toISOString();
      c.bookedFor='next-card';c.targetOverallWeek=c.targetOverallWeek||tc.overall;c.targetDay=c.targetDay||tc.day;
      c.targetLabel=c.targetLabel||tc.label;c.targetBellAt=c.targetBellAt||new Date(tc.bellAt).toISOString();
      const fanGain=25+(c.stake||0)*10;addFans(me,fanGain);addFans(from,fanGain);
      const seededCard=seedCalloutOnInitialCard(c);
      c.detail=seededCard
-      ?`Booked on the ${c.targetLabel} initial schedule — ${c.cardSlot||'seeded bout'}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. Post-fight callouts make the schedule. ${calloutEscrowFrom(c)}+${calloutEscrowTo(c)} Rep escrowed, winner takes ${calloutPot(c)}, draw refunds both. +${fanGain} Fans each for the smoke.`
+      ?`Booked on the ${c.targetLabel} initial schedule — ${c.cardSlot||'seeded bout'}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. Post-fight callouts make the schedule. ${calloutEscrowFrom(c)}+${calloutEscrowTo(c)} Rep escrowed, winner takes ${calloutPot(c)}, draw refunds both. +${fanGain} Fans each for the smoke.${coachNote}`
       :`Queued for the NEXT card — ${c.targetLabel}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. It cannot jump a booked card; the pair seeds first when that card is built. ${calloutEscrowFrom(c)}+${calloutEscrowTo(c)} Rep escrowed, winner takes ${calloutPot(c)}, draw refunds both. +${fanGain} Fans each for the smoke.`;
-     logCallout({direct:true,kind:'accepted',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,
-       message:'Accepted the callout — rivalry is on.',status:'accepted',
-       detail:`Staked ${calloutEscrowTo(c)} Rep and booked it. ${c.initialSchedule?'Booked on the initial schedule':'Queued for '+c.targetLabel+' (next card) — seeds first when that card is built'}. Winner takes ${calloutPot(c)} Rep.`});
-     wire(`🔥 RIVALRY ACCEPTED — ${me.name} accepted ${from.name}'s callout for ${c.targetLabel}${c.initialSchedule?' — booked on the initial schedule: /card':''}.`);
-     discordEvent('major_fight',me,`🔥 RIVALRY ACCEPTED — ${from.name} vs ${me.name} is ON for the NEXT card, ${c.targetLabel}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. ${calloutEscrowFrom(c)}+${calloutEscrowTo(c)} Rep escrowed, winner takes ${calloutPot(c)}.`,[]);}
+     logCallout({direct:true,kind:'accepted',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,answeredById:actor.id,answeredByName:actor.name,answeredByCoach:coachAnswered,
+       message:(coachAnswered?'Coach '+actor.name+' accepted for '+me.name:'Accepted')+' the callout — rivalry is on.',status:'accepted',
+       detail:`Staked ${calloutEscrowTo(c)} Rep and booked it. ${c.initialSchedule?'Booked on the initial schedule':'Queued for '+c.targetLabel+' (next card) — seeds first when that card is built'}. Winner takes ${calloutPot(c)} Rep.${coachNote}`});
+     wire(`🔥 RIVALRY ACCEPTED — ${coachAnswered?'coach '+actor.name+' accepted for '+me.name:me.name+' accepted'} ${from.name}'s callout for ${c.targetLabel}${c.initialSchedule?' — booked on the initial schedule: /card':''}.`);
+     discordEvent('major_fight',me,`🔥 RIVALRY ACCEPTED —${coachNote} ${from.name} vs ${me.name} is ON for the NEXT card, ${c.targetLabel}, first bell ${fmtCT(Date.parse(c.targetBellAt))}. ${calloutEscrowFrom(c)}+${calloutEscrowTo(c)} Rep escrowed, winner takes ${calloutPot(c)}.`,[]);}
    else{
      const fair=calloutFairness(from,me);
      /* Booked callout decline: fight is on either way, no penalty.
         Winner's callout decline: fair duck costs 1 Rep. */
      const penalty=c.mode==='booked'?0:(fair.ok?1:0);
-     c.status='declined';c.resolvedAt=new Date().toISOString();
+     c.status='declined';stampAnswer();c.resolvedAt=new Date().toISOString();
      refundCalloutEscrow(c,'declined');
      if(penalty)addRep(me,-1,{activity:false}); /* ducking a fair callout cools heat */
      c.detail=c.mode==='booked'?`Declined the gamble — the booked fight is on either way. No penalty. ${c.escrowFrom||0} Rep toss refunded to ${from.name}.`
        :penalty?`Declined a fair callout. -1 Rep. ${c.escrowFrom||0} Rep escrow refunded to ${from.name}.`
        :`Declined with no penalty (no longer a fair matchup). ${c.escrowFrom||0} Rep escrow refunded to ${from.name}.`;
-     logCallout({direct:true,kind:'declined',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,
-       message:penalty?'Declined the callout. -1 Rep.':'Declined the callout. No penalty.',status:'declined',detail:c.detail});
-     wire(`🦆 ${me.name} declined ${from.name}'s callout.${penalty?' -1 Rep.':' No penalty.'}`);}
+     c.detail+=coachNote;
+     logCallout({direct:true,kind:'declined',fromId:me.id,toId:from.id,fromName:me.name,toName:from.name,answeredById:actor.id,answeredByName:actor.name,answeredByCoach:coachAnswered,
+       message:(coachAnswered?'Coach '+actor.name+' declined for '+me.name+'. ':'Declined the callout. ')+(penalty?'-1 Rep.':'No penalty.'),status:'declined',detail:c.detail});
+     wire(`🦆 ${coachAnswered?'Coach '+actor.name+' declined for '+me.name:me.name+' declined'} ${from.name}'s callout.${penalty?' -1 Rep to '+me.name+'.':' No penalty.'}`);}
    await saveCritical();return redirect(res,'/callouts');}
 
   if(p==='/callouts/press'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
@@ -15556,7 +15584,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fight-night words.</b> <b>Walkout music/gear</b>, the <b>cage announcer</b>, <b>weigh-in</b> (miss and it costs show money — see Daily Grind), the <b>fight card</b> and its <b>main card / main event</b>, <b>matchmaker</b> booking, <b>open workouts</b>, <b>press conference</b> trash talk and <b>call outs</b>, the <b>cutman</b> working between rounds, <b>post-fight interview</b> promo stakes, and <b>Fight Night bonuses</b> for the standout performances. Our pay-per-view is viewer FXP: the crowd watching pays both fighters.</p>
    <p><b>Rules words, UVC edition.</b> Unified Rules judging (Plan A/B/C, 10-9/10-8/10-7, never 10-10) is in Fight Night. <b>Rankings</b> are Elo; a <b>title contender</b> earns it through the top-4 path and a Week 5 <b>title eliminator</b> feel; a <b>title defense</b> only exists once a belt is won in Week 6 — interim belts and champion clauses are not UVC systems, belts stay vacant until somebody takes one. A <b>doctor stoppage</b> is a TKO, a <b>decision</b> is the judges, a <b>no contest</b> is not in our engine — fouls warn, then deduct. <b>Fish hooks</b> and eye pokes are fouls, never moves. <b>Free agents</b> sign where they fit; contracts run 3 fights. Divisions are UVC's own: <b>Flyweight, Lightweight, Heavyweight — men and women</b>, ceilings in Daily Grind, and <b>no catchweight, ever</b>: same gender, same division, or the division change waits for the season wrap. Nobody wears a gi in the cage; fight camp is your training week, and pound-for-pound talk is for the Discord.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, purse bonus, poster price, sponsor score.</p>
-   <p><b>Rankings, standings and callouts sync together</b> — one live board on the site and in Mason (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>); every card wrap moves all three at once. <b>Every day at 5:00 AM CT, Mason posts the fresh board to #rankings in Discord — Gym Wars standings plus every Pro division with active fighters.</b> <b>Post-fight winner's callout:</b> win your latest official card bout, take the mic, post one callout — <b>guaranteed +2 Rep for the moment</b>, paid on posting whatever the answer (one per win, so it cannot farm). Same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Opponent <b>accepts = stakes Rep in escrow and the match books</b> straight onto the next card's initial schedule; winner takes both escrows, draw refunds both. <b>Declining a fair winner's callout costs 1 Rep.</b> Unanswered winner's callouts expire in 48 hours with escrow refunded (the +2 mic Rep stays). Lose, draw, or spend it and the mic is gone until you win again. <b>Pre-fight callout:</b> once a card is booked, each matchup gets <b>one press-conference callout</b> aimed at the booked opponent — nobody calls out a fighter they are not booked against. Both sides <b>toss a random Rep gamble</b> into escrow (1 up to tier cap, never more Rep than held; the rolls do not have to match) and the <b>pot is determined by the match result</b>: winner takes the whole pot, draw refunds each toss. Declining the gamble costs nothing — the booked fight is on either way — and unanswered at the bell the toss refunds. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. Cooldown: 48 hours same pair after a decline or expiry. Rep is selling the fight. Best man wins. <b>Called out?</b> Your Accept / Decline buttons sit at the very top of the Callouts page — tap ANSWER THE CALLOUT on Home and you land right on them.</p>
+   <p><b>Rankings, standings and callouts sync together</b> — one live board on the site and in Mason (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>); every card wrap moves all three at once. <b>Every day at 5:00 AM CT, Mason posts the fresh board to #rankings in Discord — Gym Wars standings plus every Pro division with active fighters.</b> <b>Post-fight winner's callout:</b> win your latest official card bout, take the mic, post one callout — <b>guaranteed +2 Rep for the moment</b>, paid on posting whatever the answer (one per win, so it cannot farm). Same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Opponent <b>accepts = stakes Rep in escrow and the match books</b> straight onto the next card's initial schedule; winner takes both escrows, draw refunds both. <b>Declining a fair winner's callout costs 1 Rep.</b> Unanswered winner's callouts expire in 48 hours with escrow refunded (the +2 mic Rep stays). Lose, draw, or spend it and the mic is gone until you win again. <b>Pre-fight callout:</b> once a card is booked, each matchup gets <b>one press-conference callout</b> aimed at the booked opponent — nobody calls out a fighter they are not booked against. Both sides <b>toss a random Rep gamble</b> into escrow (1 up to tier cap, never more Rep than held; the rolls do not have to match) and the <b>pot is determined by the match result</b>: winner takes the whole pot, draw refunds each toss. Declining the gamble costs nothing — the booked fight is on either way — and unanswered at the bell the toss refunds. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. Cooldown: 48 hours same pair after a decline or expiry. Rep is selling the fight. Best man wins. <b>Called out?</b> Your Accept / Decline buttons sit at the very top of the Callouts page — tap ANSWER THE CALLOUT on Home and you land right on them. <b>Coaches can answer too:</b> a gym owner can Accept or Decline a callout aimed at their signed fighter — the Rep escrow, gamble, booking and any duck penalty land on the fighter, same as if the fighter tapped it.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% purse) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning, Counter Fighting or Submission. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
