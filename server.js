@@ -5461,7 +5461,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-hide-exchange-count-live';
+const SITE_VERSION='2026-12-26-live-beta-715';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8203,6 +8203,125 @@ function runBetaTest(aToken,bToken,actor,opts={}){
  db.betaTests=db.betaTests.slice(0,25);
  audit(actor||'admin','beta fight test '+test.aName+' vs '+test.bName+' (private, no record)');
  return{test};}
+/* ---------- LIVE BETA 7:15 PM CT (Jay, Dec 26) ----------
+   One private live run in the Control Room before tonight's
+   8:00 PM CT Saturday Beef bell, so Jay can prove the actual
+   live experience end to end: waiting room opens itself at
+   7:15, 3D initial view synced to the bell, official text
+   broadcast primary under the cage, tap 🎬 2D, 👁️ eye beside
+   camera angles, NO exchange count. Same quarantine as every
+   beta test: clones at full energy, stored only in
+   db.betaTests, no record/Elo/purse/Rep/Fans/FXP/energy moves,
+   no League Wire, no Discord. Default corners are Jay's own
+   bout tonight (Jay Spacely vs James Carpenter) — a preview
+   sim only, tonight's real bout is untouched; Jay can re-pick
+   corners at the top of the Control Room before the bell.
+   Auto-start is idempotent (settings guard + test flag) and
+   only fires 7:15-8:00 PM CT Dec 26; a late deploy inside
+   that window starts a full live window on arrival instead
+   of joining a half-gone one. After 8:00 it never auto-runs
+   over the card — manual Run now only. */
+const LIVE_BETA_AT=chicagoWallToUtc(2026,12,26,19,15);
+const LIVE_BETA_CARD_AT=chicagoWallToUtc(2026,12,26,20,0);
+function liveBetaDefaultTokens(){
+ const active=db.fighters.filter(f=>!f.retired);
+ const jay=active.find(f=>/jay spacely/i.test(f.name||''));
+ const james=active.find(f=>/james carpenter/i.test(f.name||''));
+ if(jay&&james)return{aToken:'f:'+jay.id,bToken:'f:'+james.id};
+ const a=jay||active[0],b=active.find(f=>f!==a&&(a?f.division===a.division:true))||active.find(f=>f!==a);
+ return{aToken:a?'f:'+a.id:'w:0',bToken:b?'f:'+b.id:'w:1'};}
+function liveBetaSettings(){
+ db.settings=db.settings||{};
+ if(!db.settings.liveBetaDec26)
+  db.settings.liveBetaDec26={...liveBetaDefaultTokens(),
+   scheduledAt:new Date(LIVE_BETA_AT).toISOString(),
+   testId:null,startedAt:null,liveStartsAt:null};
+ return db.settings.liveBetaDec26;}
+function liveBetaTest(){
+ const st=liveBetaSettings();
+ return (db.betaTests||[]).find(t=>t.id===st.testId)
+  ||(db.betaTests||[]).find(t=>t.liveBetaDec26)||null;}
+function liveBetaNames(){
+ const t=liveBetaTest();if(t)return[t.aName,t.bName];
+ const st=liveBetaSettings();
+ const name=tok=>{const r=betaResolvePick(tok);return r?r.clone.name:'TBA';};
+ return[name(st.aToken),name(st.bToken)];}
+function startLiveBeta(actor,now=Date.now(),force=false){
+ const existing=liveBetaTest();
+ if(existing&&!force)return existing;
+ const st=liveBetaSettings();
+ let out=runBetaTest(st.aToken,st.bToken,actor||'Live beta 7:15 PM CT',
+  {stakeA:2,stakeB:2});
+ if(out.error){const d=liveBetaDefaultTokens();
+  st.aToken=d.aToken;st.bToken=d.bToken;
+  out=runBetaTest(st.aToken,st.bToken,actor||'Live beta 7:15 PM CT',
+   {stakeA:2,stakeB:2});}
+ if(out.error||!out.test)return null;
+ /* On-time auto-start syncs to the 7:15 bell exactly; a late
+    arrival (or manual start) gets a full live window from now. */
+ const startsAt=(!force&&now-LIVE_BETA_AT<=60000)?LIVE_BETA_AT:now;
+ out.test.liveBetaDec26=true;
+ out.test.liveStartsAt=new Date(startsAt).toISOString();
+ out.test.scheduledAt=new Date(LIVE_BETA_AT).toISOString();
+ st.testId=out.test.id;
+ st.startedAt=new Date(now).toISOString();
+ st.liveStartsAt=out.test.liveStartsAt;
+ return out.test;}
+function maybeStartLiveBeta(now=Date.now()){
+ const existing=liveBetaTest();if(existing)return existing;
+ if(now<LIVE_BETA_AT||now>=LIVE_BETA_CARD_AT)return null;
+ const t=startLiveBeta('Live beta 7:15 PM CT (auto)',now,false);
+ if(t)saveDB();
+ return t;}
+function liveBetaPickOptions(sel){
+ return betaPickOptions().replace(`value="${sel}"`,`value="${sel}" selected`);}
+function liveBetaPanelHtml(now=Date.now()){
+ const st=liveBetaSettings(),t=liveBetaTest(),names=liveBetaNames();
+ const startsAt=t?Date.parse(t.liveStartsAt||st.liveStartsAt||t.at):null;
+ const live=!!t&&now>=startsAt&&now<startsAt+LIVE_WINDOW_MS;
+ const done=!!t&&now>=startsAt+LIVE_WINDOW_MS;
+ const missed=!t&&now>=LIVE_BETA_CARD_AT;
+ const head=live?'🔴 LIVE BETA — LIVE NOW'
+  :done?'✅ LIVE BETA — complete'
+  :missed?'🧪 LIVE BETA — ready when you are'
+  :'🔴 LIVE BETA TONIGHT — 7:15 PM CT';
+ const sub=live?`<b>${esc(names[0])} vs ${esc(names[1])}</b> is running live right now, synced to the bell. Jump in — 3D first, text call under the cage, no exchange count.`
+  :done?`<b>${esc(names[0])} vs ${esc(names[1])}</b> ran live. Watch it back from the beginning, or run it again. Nothing official moved — private beta only.`
+  :missed?`The 7:15 window passed without a start, so nothing auto-ran over the card. Run <b>${esc(names[0])} vs ${esc(names[1])}</b> live whenever you tap — private beta only, nothing official moves.`
+  :`<b>${esc(names[0])} vs ${esc(names[1])}</b> — private live test before the 8:00 PM CT card. It starts itself at <b>7:15 PM CT</b>; stay on this page and it opens for you. 3D first, official text call under the cage, tap 🎬 2D anytime, 👁️ eye beside the camera angles, no exchange count. Nothing official moves.`;
+ return `<div class="card gold" id="live-beta" style="border:2px solid #c8102e">
+ <h2 style="margin:.1rem 0">${head}</h2>
+ <p>${sub}</p>
+ ${!t&&!missed?`<p style="font-size:1.6rem;margin:.3rem 0"><b>⏳ <span data-countdown-to="${LIVE_BETA_AT}">0:00:00</span></b> <span class="muted">to the 7:15 PM CT bell</span></p>`:''}
+ ${live?`<p style="font-size:1.2rem;margin:.3rem 0"><b>🔴 Live window closes in <span data-countdown-to="${startsAt+LIVE_WINDOW_MS}">0:00:00</span></b></p>`:''}
+ <p style="display:flex;flex-wrap:wrap;gap:.5rem">
+ ${live?`<a class="btn red" href="/admin/live-beta">🔴 JOIN LIVE BETA NOW</a>`
+  :done?`<a class="btn red" href="/admin/live-beta">▶ Watch from beginning (3D)</a> <a class="btn gold" href="/admin/live-beta?view=2d">🎬 2D view</a> <a class="btn ghost" href="/admin/beta-test/${t.id}">📋 Text replay</a>`
+  :missed?`<a class="btn red" href="/admin/live-beta">🧪 Open live beta room</a>`
+  :`<a class="btn red" href="/admin/live-beta">🔴 Enter waiting room — opens itself at 7:15</a>`}
+ ${t?`<form method="post" action="/admin/live-beta-start" class="inline" onsubmit="return confirm('Run the live beta again right now? New private sim, nothing official moves.')"><button class="btn ghost">↻ Run live beta again</button></form>`
+  :`<form method="post" action="/admin/live-beta-start" class="inline" onsubmit="return confirm('Start the live beta right now instead of 7:15? Private sim, nothing official moves.')"><button class="btn ghost">▶ Start it now instead</button></form>`}
+ </p>
+ ${!t?`<form method="post" action="/admin/live-beta-pick" class="form">
+ <label>Corner A<select name="a">${liveBetaPickOptions(st.aToken)}</select></label>
+ <label>Corner B<select name="b">${liveBetaPickOptions(st.bToken)}</select></label>
+ <button class="btn small gold">🥊 Save corners for 7:15</button></form>`:''}
+ ${!t&&!missed?`<script>setTimeout(function(){location.href='/admin/live-beta';},Math.max(0,${LIVE_BETA_AT}-Date.now()+300));</script>`:''}
+ </div>`;}
+function liveBetaWaitingPage(user,now=Date.now()){
+ const names=liveBetaNames(),missed=now>=LIVE_BETA_CARD_AT;
+ return layout('Live beta — Control Room',user,`<div class="card hero-card" style="border:2px solid #c8102e">
+ <p class="eyebrow">🔴 LIVE BETA · CONTROL ROOM ONLY · PRIVATE</p>
+ <h1>${esc(names[0])} vs ${esc(names[1])}</h1>
+ ${missed?`<p style="text-align:center" class="muted">The 7:15 PM CT window passed, so nothing auto-ran over the card. Start it live whenever you're ready — 3D first, text call under the cage, no exchange count, nothing official moves.</p>
+ <p style="text-align:center"><form method="post" action="/admin/live-beta-start" class="inline"><button class="btn red">🔴 Start live beta now</button></form></p>`
+ :`<p style="text-align:center;font-size:2rem;margin:.4rem 0"><b>⏳ <span data-countdown-to="${LIVE_BETA_AT}">0:00:00</span></b></p>
+ <p style="text-align:center" class="muted">Bell at <b>7:15 PM CT</b>. Stay here — this room opens itself into the live 3D broadcast at the bell. Official text call runs under the cage, tap 🎬 2D anytime, no exchange count, no spoilers.</p>
+ <script>setTimeout(function(){location.reload();},Math.max(0,${LIVE_BETA_AT}-Date.now()+300));</script>`}
+ <p style="text-align:center">${livePresenceHtml('watch:live-beta','the live beta bell together')}</p>
+ <p style="text-align:center"><a class="btn ghost" href="/admin#live-beta">👑 Back to Control Room</a></p>
+ </div>`);}
+
 function betaTestCardHtml(){
  const list=db.betaTests||[];
  return `<div class="card gold"><h3>${BETA_TEST_LABEL} — fight preview</h3>
@@ -8334,7 +8453,8 @@ function threeDBetaPage(user,t,opts={}){
  <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
  <h1>${aName} vs ${bName}</h1>
  ${official?replayViewSwitchHtml(t,opts,'3d')
- :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — 3D preview · Jay only · private beta test, never public</b></p>`}
+ :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
+ ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span><a class="btn ghost" href="/admin/live-beta?view=2d">🎬 2D live</a></p>`:''}`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
  <p style="text-align:center" class="muted">Drag to orbit · pinch to zoom. Fighters travel the whole cage — pressure to the fence, circling out, escapes back to center. The official text broadcast runs under the cage, exchange by exchange, sealed ahead of the bell. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[0,0])[0]} Rep · ${bName} ${(t.promoStake||[0,0])[1]} Rep</b> — winner took the mic and gained their stake, loser dropped theirs.</p>
@@ -8380,12 +8500,12 @@ function threeDBetaPage(user,t,opts={}){
   <button class="btn small ghost" type="button" data-cam="top">🦅 Top</button>
   <button class="btn small ghost" type="button" data-cam="orbit">🌀 Auto-orbit</button>
  </div></details>
- ${official&&t?livePresenceHtml('bout:'+t.id,'this fight together'):''}
+ ${(official||opts.liveBeta)&&t?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
  </div>
  <p class="muted" style="font-size:.82rem">Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter's Studio look. ${official?'Official 3D broadcast.':'Private beta only.'}</p>
  ${t?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
  ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
- :`<p style="margin-top:1rem"><a class="btn gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}`
+ :`<p style="margin-top:1rem"><a class="btn gold" href="${opts.liveBeta?'/admin/live-beta?view=2d':'/admin/beta-test/'+t.id+'/action'}">${opts.liveBeta?'🎬 2D live':'🎬 Action beta V8'}</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin${opts.liveBeta?'#live-beta':''}">👑 Back to Control Room</a></p>`}`
  :`<p style="margin-top:1rem"><a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
  </div>
  <script>(function(){var md=document.getElementById('d3Mode');
@@ -10779,7 +10899,8 @@ function actionReplayBetaPage(user,t,opts={}){
  ${official?replayViewSwitchHtml(t,opts,'2d'):''}
  ${opts.watchMode?`<p style="text-align:center"><b id="aWatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell':'▶ WATCHING FROM BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🎬 2D V8 VIEW — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
- :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord</b></p>`}
+ :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':BETA_TEST_LABEL+' — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord'}</b></p>
+ ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><a class="btn ghost" href="/admin/live-beta">🧊 3D live</a><span class="btn gold" aria-current="page">🎬 2D live</span></p>`:''}`}
  ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a></p>`
  :`<p style="text-align:center" class="muted">Control Room preview build — V8 quality beta (native-resolution stage, LED ribbon, chain-link fence, broadcast finish) plus full-octagon movement beta (the pair travels the whole cage: fence pressure, circling, escapes to center, sidesteps, backing up, feints, no referee in the cage) lives here only; the public replay stays on the old V8 until Jay approves promotion. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
@@ -10812,13 +10933,13 @@ function actionReplayBetaPage(user,t,opts={}){
   <button class="btn small ghost" id="aSound" type="button" aria-pressed="false">🔇 Crowd sound</button>
   <button class="btn small ghost" id="aFlashes" type="button" aria-pressed="true">📸 Flashes on</button>
   <label>Speed <select id="aSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
-  ${official?livePresenceHtml('bout:'+t.id,'this fight together'):''}
+  ${(official||opts.liveBeta)?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
  </div>
  <details id="aSpoiler" style="margin-top:1rem"><summary><b>🏁 Result (spoiler — opens when the replay finishes)</b></summary>
  <p><b>${esc(t.summary||'')}</b></p></details>
  ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a>
  <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
- :`<p style="margin-top:1rem"><a class="btn" href="/admin/beta-test/${t.id}">📋 Text broadcast replay</a>
+ :`<p style="margin-top:1rem">${opts.liveBeta?'<a class="btn gold" href="/admin/live-beta">🧊 3D live</a> ':''}<a class="btn" href="/admin/beta-test/${t.id}">📋 Text broadcast replay</a>
  <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
  </div>
  <script>(function(){
@@ -13454,7 +13575,7 @@ const server=http.createServer(async(req,res)=>{
 
   if(p==='/api/presence'&&req.method==='GET'){
    const key=String(url.searchParams.get('key')||'').slice(0,80);
-   if(!/^(bout:\d+|card:(saturday|wednesday|callout)|watch:(saturday|wednesday|callout))$/.test(key))
+   if(!/^(bout:\d+|card:(saturday|wednesday|callout)|watch:(saturday|wednesday|callout|live-beta))$/.test(key))
     return json(res,400,{error:'bad presence key'});
    const me=fighterOf(user);
    const mode=url.searchParams.get('mode')==='live'?'live':'';
@@ -14274,6 +14395,13 @@ const server=http.createServer(async(req,res)=>{
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
    res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'private, max-age=86400'});
    return res.end(Buffer.from(GLB_PACK_B64,'base64'));}
+  if(p==='/admin/live-beta'&&req.method==='GET'){
+   if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Live beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The live beta stays in the Control Room and is never shared public.</p></div>'));
+   const t=maybeStartLiveBeta();
+   if(!t)return send(res,200,liveBetaWaitingPage(user));
+   const liveOpts={watchMode:'live',liveStartsAt:t.liveStartsAt||liveBetaSettings().liveStartsAt,hideExchangeCount:true,liveBeta:true};
+   if(url.searchParams.get('view')==='2d')return send(res,200,actionReplayBetaPage(user,t,liveOpts));
+   return send(res,200,threeDBetaPage(user,t,liveOpts));}
   if(p==='/admin/3d'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3D beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The standalone 3D proof stays in the Control Room. Official 3D replays open from any fight.</p></div>'));
    return send(res,200,threeDBetaPage(user,null));}
@@ -15244,8 +15372,10 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   /* admin Control Room */
   if(p==='/admin'){
    if(!user.isAdmin)return send(res,403,layout('Control Room',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   maybeStartLiveBeta();
    const active=db.fighters.filter(f=>!f.retired);
    return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1><p class="lead">Admin/Founder · Commissioner. Everywhere else, your account plays like every member's.</p>
+   ${liveBetaPanelHtml()}
    <div class="statgrid"><div class="mini"><b>${db.users.length}</b><span>Accounts</span></div><div class="mini"><b>${active.length}</b><span>Active fighters</span></div>
    <div class="mini"><b>${db.gyms.length-1}/8</b><span>Pro gyms</span></div><div class="mini"><b>${db.bouts.length}</b><span>Bouts</span></div>
    <div class="mini"><b>${dbKind()}</b><span>Database</span></div><div class="mini"><b>S${db.settings.season} W${db.settings.week}</b><span>Season/week</span></div></div>
@@ -15326,6 +15456,20 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   if(p.startsWith('/admin/')&&req.method==='POST'){
    if(!user?.isAdmin)return send(res,403,layout('Admin',user,'<h1>Admin only</h1>'));
    const b=await body(req);
+   if(p==='/admin/live-beta-pick'){
+     const A=betaResolvePick(b.a),B=betaResolvePick(b.b);
+     if(!A||!B)return errPage(res,user,'Pick two fighters (or walk-ons) for the live beta.','/admin#live-beta');
+     if(A.fighterId&&A.fighterId===B.fighterId)
+      return errPage(res,user,'A fighter cannot live-beta against themselves. Pick two different fighters.','/admin#live-beta');
+     if(A.clone.division&&B.clone.division&&A.clone.division!==B.clone.division)
+      return errPage(res,user,'No catchweight — pick two fighters from the same division for the live beta.','/admin#live-beta');
+     const st=liveBetaSettings();st.aToken=b.a;st.bToken=b.b;
+     audit(user.email,'live beta corners '+A.clone.name+' vs '+B.clone.name);
+     await saveCritical();return redirect(res,'/admin#live-beta');}
+   if(p==='/admin/live-beta-start'){
+     const t=startLiveBeta(user.email,Date.now(),true);
+     if(!t)return errPage(res,user,'Live beta could not start — pick two same-division fighters at the top of the Control Room.','/admin#live-beta');
+     await saveCritical();return redirect(res,'/admin/live-beta');}
    if(p==='/admin/beta-test'){
      const out=runBetaTest(b.a,b.b,user.email,{stakeA:b.stakeA,stakeB:b.stakeB,calloutA:b.calloutA,calloutB:b.calloutB});
      if(out.error)return errPage(res,user,out.error,'/admin');
@@ -15756,6 +15900,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
