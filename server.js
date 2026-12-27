@@ -2680,12 +2680,63 @@ const latestRankingWinAt=f=>{let t='';for(const b of db.bouts||[]){
   if(b.fighterId===f.id&&b.result==='W'&&b.rankingBout&&String(b.at||'')>t)t=String(b.at||'');}return t;};
 const proEloOf=f=>f?.proElo??f?.elo??1000;
 const regionalEloOf=f=>f?.regionalElo??1000;
-const eloSort=(a,b)=>((proEloOf(b))-(proEloOf(a)))
+/* Ranking Elo (Jay, Dec 27): finishes + bout time join base Pro Elo.
+   Derived deterministically from stored Pro-vs-Pro ranking bouts on
+   every read — no stored adjustment, so redeploys/rebuilds can never
+   double-count. Paid filler/Lonely Pro vs Regional and CPU journeyman
+   bouts are not ranking bouts and never feed components. Regional Elo
+   is a separate path and is untouched.
+   Ranking Elo = Base Pro Elo + FinishAdj + TimeAdj
+   FinishAdj = clamp(6*finishWins - 6*finishLosses, -24, +24)
+   TimeAdj = round(20 * speedScore * winRate), cap +20, floor 0
+   speedScore = clamp(1 - avg(duration/fullDistance), 0, 1)
+   Regular full distance = 900 sim seconds = 9:00 on the 3:00
+   broadcast clock (title 1500 sim = 15:00). Lower average bout time
+   helps only in proportion to win rate: fast losing earns ~nothing. */
+const ELO_FULL_DISTANCE_SIM=900;
+function boutDurationSim(b){
+ const sched=Math.max(3,b.roundsScheduled||(Array.isArray(b.rounds)?b.rounds.length:3)||3);
+ const full=sched*300;
+ if(b.finish&&b.finish.round)
+  return{duration:Math.min(full,Math.max(0,(b.finish.round-1)*300+(b.finish.clock||0))),full};
+ const done=Array.isArray(b.rounds)?b.rounds.filter(x=>x&&x.completed!==false).length:0;
+ return{duration:done?Math.min(full,done*300):full,full};}
+function rankingComponents(f){
+ const base=proEloOf(f);
+ const empty={base,finishAdj:0,timeAdj:0,rankingElo:base,finishWins:0,
+  finishLosses:0,bouts:0,wins:0,losses:0,draws:0,winRate:0,
+  avgDurationSim:null,avgDurationBroadcast:null,speedScore:0};
+ if(!f||f.cpu)return empty;
+ const mine=(db.bouts||[]).filter(b=>b.fighterId===f.id&&b.rankingBout);
+ if(!mine.length)return empty;
+ let fw=0,fl=0,w=0,l=0,d=0,ratio=0,dur=0;
+ for(const b of mine){
+  if(b.result==='W'){w++;if(b.finish)fw++;}
+  else if(b.result==='L'){l++;if(b.finish)fl++;}
+  else d++;
+  const t=boutDurationSim(b);dur+=t.duration;ratio+=t.full?t.duration/t.full:1;}
+ const bouts=mine.length,winRate=w/bouts;
+ const finishAdj=Math.max(-24,Math.min(24,6*fw-6*fl));
+ const speedScore=Math.max(0,Math.min(1,1-ratio/bouts));
+ const timeAdj=Math.max(0,Math.min(20,Math.round(20*speedScore*winRate)));
+ const avg=dur/bouts;
+ return{base,finishAdj,timeAdj,rankingElo:base+finishAdj+timeAdj,
+  finishWins:fw,finishLosses:fl,bouts,wins:w,losses:l,draws:d,winRate,
+  avgDurationSim:Math.round(avg),avgDurationBroadcast:Math.round(avg*0.6),
+  speedScore:Math.round(speedScore*1000)/1000};}
+const rankingEloOf=f=>rankingComponents(f).rankingElo;
+const fmtDur=sec=>sec==null?'—':Math.floor(sec/60)+':'+String(Math.floor(sec%60)).padStart(2,'0');
+const rankingBreakdownTxt=f=>{const c=rankingComponents(f);
+ return `Base ${c.base} · Finish ${c.finishAdj>=0?'+':''}${c.finishAdj} (${c.finishWins} finish win${c.finishWins===1?'':'s'}) · Time +${c.timeAdj} · avg bout ${fmtDur(c.avgDurationBroadcast)}`;};
+const eloSort=(a,b)=>{const ca=rankingComponents(a),cb=rankingComponents(b);
+ return (cb.rankingElo-ca.rankingElo)
  ||((b.proWins||0)-(a.proWins||0))||((a.proLosses||0)-(b.proLosses||0))
+ ||(cb.finishWins-ca.finishWins)
+ ||((ca.avgDurationSim??1e9)-(cb.avgDurationSim??1e9))
+ ||((b.reputation||0)-(a.reputation||0))
  ||latestRankingWinAt(b).localeCompare(latestRankingWinAt(a))
- ||((b.amateurWins||0)-(a.amateurWins||0))||((a.amateurLosses||0)-(b.amateurLosses||0))
  ||String(a.createdAt||'').localeCompare(String(b.createdAt||''))
- ||String(a.name).localeCompare(String(b.name));
+ ||String(a.name).localeCompare(String(b.name));};
 /* A Pro with no Pro-vs-Pro bout yet is provisional: the 1000
    starting Elo never leapfrogs a fighter who has actually fought
    Pros. First Pro-vs-Pro result makes them ranked for real. */
@@ -6340,7 +6391,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-season-structure-week4-6';
+const SITE_VERSION='2026-12-27-elo-finish-time';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8040,7 +8091,7 @@ function recordBout(f,oppName,r,kind,purse=0,opts={}){
   opponentName:oppObj?oppObj.name:oppName.replace(/ \(walk-on\)$/,''),opponentStyle:oppObj?oppObj.style||null:null,
   division:f.division||(oppObj&&oppObj.division)||null,kind,recordClass,level:recordClass==='amateur'?'regional':'pro',
   result:won?'W':r.winner==='opp'?'L':'D',winner:r.winner,method:r.method||(r.finish?r.finish.method:'Decision'),
-  summary,rounds:r.rounds,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,deductions:r.deductions||[],finish:r.finish||null,stats:r.stats||null,events:r.events||[],
+  summary,rounds:r.rounds,roundsScheduled:r.roundsScheduled||null,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,deductions:r.deductions||[],finish:r.finish||null,stats:r.stats||null,events:r.events||[],
   meLook:f.look||null,meBuild:f.build||null,oppLook:oppObj?oppObj.look||null:null,oppBuild:oppObj?oppObj.build||null:null,
   meStyle:f.style||null,
   meSnapshot:{name:f.name,look:f.look||null,build:f.build||null,style:f.style||null,division:f.division||null,height:f.height||null,weight:f.weight||null,reach:f.reach||null,gymId:f.gymId||null,walkoutSong:f.walkoutSong||null,reputation:f.reputation||0,fans:f.fans||0,elo:f.elo||1000,proElo:proEloOf(f),regionalElo:regionalEloOf(f),ovr:ovrOf(effectiveAttrs(f),f.style),wins:f.wins,losses:f.losses,draws:f.draws,proWins:f.proWins||0,proLosses:f.proLosses||0,proDraws:f.proDraws||0,amateurWins:f.amateurWins||0,amateurLosses:f.amateurLosses||0,amateurDraws:f.amateurDraws||0},
@@ -8645,14 +8696,14 @@ function upcomingCardPayload(){
 const SITE_URL='https://united-virtual-combat.onrender.com';
 function frontdeskPayload(){
  const fighters=db.fighters.filter(f=>!f.retired&&!f.cpu).map(f=>({...poolEntry(f),
-  pro:!!f.pro,rank:divisionRank(f),elo:proEloOf(f),proElo:proEloOf(f),
+  pro:!!f.pro,rank:divisionRank(f),elo:rankingEloOf(f),proElo:proEloOf(f),rankingElo:rankingEloOf(f),ranking:rankingComponents(f),
   regionalElo:regionalEloOf(f),provisional:!!f.pro&&!hasRankingBout(f),rep:f.reputation||0,
   fans:f.fans||0,url:SITE_URL+'/fighter/'+f.id}));
  const byId=id=>fighters.find(f=>f.id===id)||null;
  const rankList=(division,pro)=>db.fighters
   .filter(f=>!f.retired&&!f.cpu&&f.division===division&&!!f.pro===pro).sort(pro?proRankSort:regionalEloSort)
-  .map((f,i)=>({rank:i+1,id:f.id,name:f.name,ovr:f.ovr,elo:pro?proEloOf(f):regionalEloOf(f),
-   proElo:proEloOf(f),regionalElo:regionalEloOf(f),provisional:pro&&!hasRankingBout(f),
+  .map((f,i)=>({rank:i+1,id:f.id,name:f.name,ovr:f.ovr,elo:pro?rankingEloOf(f):regionalEloOf(f),
+   proElo:proEloOf(f),rankingElo:rankingEloOf(f),ranking:rankingComponents(f),regionalElo:regionalEloOf(f),provisional:pro&&!hasRankingBout(f),
    record:pro?proRecordOf(f):amateurRecordOf(f),style:f.style,gym:gymOf(f).name,
    url:SITE_URL+'/fighter/'+f.id}));
  const rankings=DIVISIONS.map(division=>({division,
@@ -8660,7 +8711,7 @@ function frontdeskPayload(){
  const titles=DIVISIONS.map(division=>{
   const list=proDivisionList(division);const top=list[0]||null;
   const contender=top?titleContender(list,top):null;
-  const brief=f=>f?{id:f.id,name:f.name,ovr:f.ovr,elo:proEloOf(f),proElo:proEloOf(f),regionalElo:regionalEloOf(f),
+  const brief=f=>f?{id:f.id,name:f.name,ovr:f.ovr,elo:rankingEloOf(f),proElo:proEloOf(f),rankingElo:rankingEloOf(f),ranking:rankingComponents(f),regionalElo:regionalEloOf(f),
    proRecord:proRecordOf(f),url:SITE_URL+'/fighter/'+f.id}:null;
   const champ=championshipOf(division);return{division,champion:champ?{id:champ.fighterId,name:champ.fighterName,method:champ.method,at:champ.at,season:champ.season}:null,vacant:!champ,top:brief(top),
    contender:brief(contender),path:list.slice(0,TITLE_PATH_SIZE).map(brief)};});
@@ -15218,7 +15269,7 @@ function divisionTournamentEval(division,season){
  const cpuNeeded=humans>=1&&humans<4?1:0;
  const entrants=seedFighters.map((f,i)=>({seed:i+1,fighterId:f.id,
   name:f.name,cpu:false,provisional:!hasRankingBout(f),
-  championshipEligible:true,elo:proEloOf(f),record:proRecordOf(f)}));
+  championshipEligible:true,elo:rankingEloOf(f),ranking:rankingComponents(f),record:proRecordOf(f)}));
  if(cpuNeeded)entrants.push({seed:humans+1,fighterId:null,
   name:'Regional Journeyman CPU',cpu:true,provisional:false,
   championshipEligible:false,elo:null,record:null});
@@ -15237,7 +15288,7 @@ function divisionTournamentEval(division,season){
   conflicts.push('Provisional Pro(s) seeded because ranked Pros do not fill the top 4 (ranked first, provisional fill).');
  return{division,season,eligibleCount:eligible.length,
   eligible:eligible.map((f,i)=>({rank:i+1,fighterId:f.id,name:f.name,
-   provisional:!hasRankingBout(f),elo:proEloOf(f),record:proRecordOf(f)})),
+   provisional:!hasRankingBout(f),elo:rankingEloOf(f),ranking:rankingComponents(f),record:proRecordOf(f)})),
   humanCount:humans,shortfall:Math.max(0,4-humans),cpuNeeded,
   entrants,semis,conflicts,
   finalLabel:entrants.length>=2?'Week 5 championship final':'No final — title vacant'};}
@@ -16242,7 +16293,7 @@ const server=http.createServer(async(req,res)=>{
    ${step(5,'Bet predictions','Pick winners on the Card tab. Stake <b>1, 2, 5, or 10 FXP</b>. Win pays <b>2x</b>. Lose and the stake goes to the League. Stack 3 to 9 picks for bigger pay. One loss kills the stack.')}
    ${step(6,'Win and call somebody out','Win your fight, you get the mic. Post a callout for <b>+2 Rep</b>. They accept, the fight books. They duck a fair callout, they lose 1 Rep. Booked already? Toss a random Rep gamble at your opponent before the fight. Winner takes the pot.')}
    ${step(7,'Join or own a gym','Gyms hold <b>2 fighters</b>: owner plus one signed. Signed fighters give the gym <b>10%</b> of purse. Gym specialty makes that training faster. Owners upgrade the gym and see roster energy. Your gym sponsor pays <b>$2,500</b> every time a Pro from your gym fights for purse money, filler fights included, once per card. Three paid appearances is the full sponsor term.')}
-   ${step(8,'Climb','Rankings are <b>Pro Elo</b> — a new path from the Christmas Card that only moves when you fight another Pro. Beat better Pros, climb faster. <b>Regional Elo</b> is separate and stays on the Regional road. A paid filler fight counts on your Pro record, but Pro Elo holds until you fight a Pro. <b>Top 4</b> in your division enter the Week 4 tournament (semis 1v4, 2v3). Week 5 Championship Week final crowns the champion. Week 6 is Gym Wars.')}
+   ${step(8,'Climb','Rankings are <b>Ranking Elo</b> — base Pro Elo plus finishes (+6 a finish win, -6 a finish loss, capped +/-24) plus bout time (up to +20 for fast wins). It only moves when you fight another Pro. Beat better Pros, finish them, finish fast, climb faster. <b>Regional Elo</b> is separate and stays on the Regional road. A paid filler fight counts on your Pro record, but Pro Elo holds until you fight a Pro. <b>Top 4</b> in your division enter the Week 4 tournament (semis 1v4, 2v3). Week 5 Championship Week final crowns the champion. Week 6 is Gym Wars.')}
    ${step(9,'Play Showdown','Discord drafts at <b>11:30 AM and 6:00 PM CT</b>. Vote picks, bet FXP, earn more FXP. Mason helps in Discord: <code>!mason help</code>, <code>!rankings</code>, <code>!gymwars</code>, <code>!callouts</code>.')}
    <section class="card gold"><h2>Daily checklist</h2><p>✅ Next Move &nbsp; ✅ Train 3x &nbsp; ✅ Check energy &nbsp; ✅ Showdown &nbsp; ✅ Card picks before 6 PM CT fight night</p><p class="muted">Full numbers: <a href="/manual">Manual</a> · Quick answers: <a href="/faq">FAQ</a></p></section>`));}
   if(p==='/manual'){
@@ -16269,6 +16320,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began on the <b>Christmas Card</b>: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
+   <p><b>Ranking Elo formula (finishes + bout time).</b> The number that ranks you and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 9:00 on the broadcast clock for a regular fight, 15:00 for a title fight; a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
    <p><b>Bonuses (extra money, never base):</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Wednesday pays half bonus money. Your Rep tier adds a <b>star draw boost</b> of 0 to 30% on the standard contract as its own line. It never changes the base purse, which is the same for every Pro. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view anytime — walkouts, tale of the tape, crowd factor, ceremony — same fight, same bell. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D, 2D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
    ${ch('moves','3.5 · Archetype Move Dictionary',`<p><b>Every style fights like itself.</b> The fight engine calls real sequences exchange by exchange, and the sequence depends on the archetype throwing it — a Muay Thai fighter lives in the plum clinch, a BJJ fighter hunts triangles and omoplatas, a Sambo fighter attacks the legs, a Counter Fighting fighter waits and makes you pay for reaching. Same mechanics for everybody; the vocabulary is yours. Pick a style whose dictionary you want to hear called.</p>
    ${Object.entries(ARCHETYPE_MOVES).map(([style,m])=>`<p><b>${esc(style)} — ${esc(m.identity)}.</b> Hands: ${esc(m.strike.slice(0,2).join('; '))}. Kicks: ${esc(m.kick.slice(0,2).join('; '))}. Clinch: ${esc(m.clinch.slice(0,2).join('; '))}. Takedowns: ${esc(m.takedown.concat(m.clinchTd).slice(0,2).join('; '))}. Submissions: ${esc(m.sub.concat(m.subBottom).slice(0,2).join('; '))}.</p>`).join('')}
@@ -16314,6 +16366,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. No exchange count shows during live cards, so a short fight or a shocking ending never spoils itself. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
    <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> stack winners across 3–9 fights on one card, stake once (minimum 2, maximum 10 FXP), every pick must hit — base 3/3 pays 3x total, 4/4 pays 3.5x, 5/5 pays 4x, 6/6 pays 4.5x, 7/7 pays 5x, 8/8 pays 6x, 9/9 pays 7x, then public odds adjust it: favorites pay less, underdogs pay more, locked off the favorite/underdog % when you submit (1.5x floor, 10x cap). Any 1 loss defeats the stack and loses the stake to the League; draw/cancel refunds it. When the card wraps, every stack and single settles in one distribution: winners paid, viewer bonuses paid to the fighters, losing stakes deducted to the League. Deselect stacked picks before placing, or clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands.</p></div>
    <div class="card"><h3>🧭 What is a Lonely Pro Filler Fight?</h3><p>A signed Pro who never got their shot on a card runs one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card — just that fight. Result archives under <b>Lonely Pro Filler Fight</b> in the <a href="/archive">Archive</a>, and a win earns the winner's-callout mic. It pays purse, Rep and Fans, and because money is exchanged it <b>is a Pro bout — it counts on the Pro record</b>. Pro Elo still holds: that rating is a new path from the Christmas Card and only moves Pro vs Pro. Regional Elo stays separate on the Regional road.</p></div>
+   <div class="card"><h3>📊 How do finishes and bout time affect rankings?</h3><p><b>Ranking Elo = Base Pro Elo + Finish + Bout time</b>, Pro-vs-Pro only. Finish win +6, finish loss -6, capped at +/-24. Bout time adds up to +20: the lower your average bout time and the higher your win rate, the more you earn — fast losing earns nothing. Full distance (9:00 regular, 15:00 title) is the benchmark; decisions and draws count full distance. The breakdown shows on every <a href="/rankings">rankings</a> row and fighter profile. Regional Elo is separate and unchanged.</p></div>
    <div class="card gold"><h3>🔄 Do rankings, standings and callouts update together?</h3><p>Yes — <b>one live board</b>. Elo moves the moment a fight wraps; at card completion the <a href="/rankings">rankings</a>, <a href="/standings">Gym Wars standings</a> and <a href="/callouts">callouts</a> re-sync together, and Mason reads the same board: <code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>.</p></div>
    <div class="card"><h3>🎤 How do callouts work now?</h3><p><b>Win?</b> Post-fight callout — guaranteed <b>+2 Rep</b> for the mic moment. They accept and stake Rep, the match books; duck a fair one, −1 Rep. <b>Booked?</b> Pre-fight conference vs your opponent — both toss a <b>random Rep gamble</b> into escrow, winner takes the pot when the fight settles. Rep is selling the fight.</p></div>
    <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
@@ -16385,8 +16438,8 @@ const server=http.createServer(async(req,res)=>{
    const recFor=f=>level==='pro'?proRecordOf(f)+' Pro':level==='amateur'?amateurRecordOf(f)+' Am':splitRecordText(f);
    const sections=(divFilter?[divFilter]:DIVISIONS).map(d=>{const list=db.fighters.filter(f=>!f.retired&&!f.cpu&&f.division===d&&inLevel(f)).sort(level==='pro'?proRankSort:level==='amateur'?regionalEloSort:proRankSort);
     const proj=level==='pro'?projectedTitleMatch(d):null;
-    return `<div class="card"><h3>${d}</h3>${proj?`<p class="muted">🏆 <b>Week 4 tournament seeds today:</b> top ${TITLE_PATH_SIZE} enter the division tournament, Week 5 final crowns the champion.</p>`:''}${list.length?list.map((f,i)=>`<div class="slotrow rank-row"><span class="rank-main"><span class="rank-name">#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a></span>${level==='pro'&&championshipOf(d)?.fighterId===f.id?' <span class="chip gold">👑 Champion</span>':''}${level==='pro'&&i<TITLE_PATH_SIZE?' <span class="chip gold">🏆 Tournament seed</span>':''}${level==='pro'&&!hasRankingBout(f)?' <span class="chip">Provisional — no Pro-vs-Pro bout yet</span>':''}<span class="muted rank-meta">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b class="rank-stats">${recFor(f)} · ${level==='amateur'?'Regional Elo '+regionalEloOf(f):'Pro Elo '+proEloOf(f)+' · Regional Elo '+regionalEloOf(f)}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
-   const lead=level==='pro'?'Pros only. Pro Elo ranks — a new path from the Christmas Card, moved only Pro vs Pro, winner gains what loser loses. Paid filler/Lonely Pro bouts count on the Pro record but hold Pro Elo. Provisional Pros (no Pro-vs-Pro bout yet) sit below ranked Pros. Regional Elo stays separate. Top 4 = Week 4 tournament seeds.':level==='amateur'?'Regional only. Regional Elo ranks the road to Pro — its own rating, never carried into Pro Elo.':'Everybody. Both records, both Elo paths, side by side.';
+    return `<div class="card"><h3>${d}</h3>${proj?`<p class="muted">🏆 <b>Week 4 tournament seeds today:</b> top ${TITLE_PATH_SIZE} enter the division tournament, Week 5 final crowns the champion.</p>`:''}${list.length?list.map((f,i)=>`<div class="slotrow rank-row"><span class="rank-main"><span class="rank-name">#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a></span>${level==='pro'&&championshipOf(d)?.fighterId===f.id?' <span class="chip gold">👑 Champion</span>':''}${level==='pro'&&i<TITLE_PATH_SIZE?' <span class="chip gold">🏆 Tournament seed</span>':''}${level==='pro'&&!hasRankingBout(f)?' <span class="chip">Provisional — no Pro-vs-Pro bout yet</span>':''}<span class="muted rank-meta">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b class="rank-stats">${recFor(f)} · ${level==='amateur'?'Regional Elo '+regionalEloOf(f):'Ranking Elo '+rankingEloOf(f)+' · Regional Elo '+regionalEloOf(f)}${level!=='amateur'?`<br><span class="muted" style="font-size:.78em;font-weight:400">${rankingBreakdownTxt(f)}</span>`:''}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
+   const lead=level==='pro'?'Pros only. Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment. Base moves only Pro vs Pro, winner gains what loser loses. Finish: +6 per finish win, -6 per finish loss, capped at +/-24. Bout time: up to +20 for a low average bout time, scaled by win rate, so fast losing earns nothing. Paid filler/Lonely Pro bouts count on the Pro record but feed no Elo component. Provisional Pros sit below ranked Pros. Regional Elo stays separate. Top 4 = Week 4 tournament seeds.':level==='amateur'?'Regional only. Regional Elo ranks the road to Pro — its own rating, never carried into Pro Elo.':'Everybody. Both records, both Elo paths, side by side.';
    return send(res,200,layout('Rankings',user,`<h1 class="page-title">🏆 Rankings</h1>
    ${leagueSyncHtml()}
    <p class="lead">Live board — Pro Elo and Regional Elo move the moment a fight wraps, and the full table re-syncs with standings and callouts at card completion. Quick check in Discord: <code>!rankings</code> (add a division, like <code>!rankings lightweight</code>).</p>
@@ -16538,8 +16591,8 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,layout(f.name,user,`<section class="hero dash"><div class="fighter-hero">${fighterRendersHtml(f)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span></div>
    <div><p class="eyebrow">${phaseOf(f)}${f.founding?' · Founding Class':''}${gym?' · '+esc(gym.name):''}</p><h1 class="dash-name">${esc(f.name)}</h1>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${proRecordOf(f)}</b><span>Pro Record</span></div><div class="mini"><b>${amateurRecordOf(f)}</b><span>Amateur Record</span></div>
-   <div class="mini"><b>${proEloOf(f)}</b><span>Pro Elo</span></div><div class="mini"><b>${regionalEloOf(f)}</b><span>Regional Elo</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
-   <div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${celebrationBadgesHtml(f)}${championshipOf(f.division)?.fighterId===f.id?chip('👑 '+f.division+' Champion','gold'):''}${f.cpu?chip('Regional Journeyman CPU — cannot be champion'):''}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
+   <div class="mini"><b>${rankingEloOf(f)}</b><span>Ranking Elo</span></div><div class="mini"><b>${regionalEloOf(f)}</b><span>Regional Elo</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
+   <p class="muted">📊 Ranking Elo breakdown: ${rankingBreakdownTxt(f)} · Regional Elo ${regionalEloOf(f)} (separate path)</p><div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${celebrationBadgesHtml(f)}${championshipOf(f.division)?.fighterId===f.id?chip('👑 '+f.division+' Champion','gold'):''}${f.cpu?chip('Regional Journeyman CPU — cannot be champion'):''}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
    ${ovrProgressHtml(f)}
    ${careerTimelineHtml(f)}
    <section class="card"><h2>🖼️ Fighter merch</h2><p>Pixel poster — <b>${money(merchPriceFor(f))}</b> purse coins at ${esc(repTier(f).name)} tier (star power sets the price). Split: 50% fighter, 25% gym treasury, 25% league. Sold: ${f.merchSales||0} · Fans ${f.fans||0} (peak ${f.peakFans||f.fans||0})</p>
@@ -16931,7 +16984,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
    <h1 class="dash-name">${esc(f.name)}</h1>
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${proRecordOf(f)}</b><span>Pro Record</span></div><div class="mini"><b>${amateurRecordOf(f)}</b><span>Amateur Record</span></div>
-   <div class="mini"><b>${proEloOf(f)}</b><span>Pro Elo</span></div><div class="mini"><b>${regionalEloOf(f)}</b><span>Regional Elo</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
+   <div class="mini"><b>${rankingEloOf(f)}</b><span>Ranking Elo</span></div><div class="mini"><b>${regionalEloOf(f)}</b><span>Regional Elo</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <div class="quick-actions"><a class="btn" href="#training">🏋️ Train (${trainLeft} free left${trainLeft<=0&&f.credits>0?' + '+f.credits+' credit extra':''})</a><a class="btn ghost" href="#gym-sparring">🥊 Spar / practice</a><a class="btn ghost" href="/gyms">${myGym||!gym.local?'🏟️ My Gym':'🏟️ Gyms'}</a><a class="btn ghost" href="/card">🥊 Card</a><a class="btn ghost" href="/callouts">🎤 Callouts</a></div>
