@@ -6354,7 +6354,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-project-infinity-3dv2-realtime-clock';
+const SITE_VERSION='2026-12-27-project-infinity-3dv2-tape-center';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -6551,7 +6551,7 @@ code{white-space:normal;overflow-wrap:anywhere}
 #d3Stage:fullscreen canvas{width:100%!important;height:100%!important;aspect-ratio:auto!important}
 #d3Stage:fullscreen #v2FsPlay{display:block!important}
 .nv-tape{width:min(700px,100%);margin:0 auto;color:#fff;background:linear-gradient(180deg,rgba(10,14,28,.94),rgba(5,8,18,.92));border:1px solid rgba(94,168,255,.6);border-radius:16px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.65);animation:nvTapeIn .55s cubic-bezier(.2,.9,.25,1) both}
-@keyframes nvTapeIn{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes nvTapeIn{from{opacity:0}to{opacity:1}}
 .nv-tape-title{text-align:center;font-weight:900;letter-spacing:.28em;color:#f5c542;font-size:clamp(.72rem,2.4vmin,.9rem);padding:.5rem .6rem .35rem}
 .nv-tape-head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch}
 .nv-tape-corner{padding:.45rem .7rem .55rem;min-width:0}
@@ -6581,6 +6581,43 @@ code{white-space:normal;overflow-wrap:anywhere}
 .v2-stage #d3TopBar{display:none!important}
 .nv-walk{background:rgba(5,6,12,.82);border-radius:12px;padding:.55rem .75rem;max-width:560px;overflow-wrap:anywhere}
 .nv-stage-title{background:rgba(5,6,12,.72);border-radius:12px;padding:.55rem .8rem;max-width:640px;margin:0 auto;overflow-wrap:anywhere}
+/* Tape centering (Jay Dec 27, off-center in vertical + horizontal
+   fullscreen): the overlay becomes a true centering flex box over
+   the whole stage (inset 0, both axes, safe-area padding) and the
+   tape sizes to the stage, never the viewport alone. Portrait:
+   full padded stage width. Landscape: min(86vw,980px). Short
+   landscape and the 16/10 non-fullscreen portrait stage get
+   compact rows so the whole graphic fits height with no clip;
+   a JS fit-scale safety net shrinks further only if long names
+   still overflow. Beta overlay class only; official tape is the
+   separate .tale-tape class and is untouched. */
+#d3IntroOverlay.nv-tape-stage{top:0;bottom:0;left:0;right:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:max(.45rem,env(safe-area-inset-top,0px)) max(.45rem,env(safe-area-inset-right,0px)) max(.45rem,env(safe-area-inset-bottom,0px)) max(.45rem,env(safe-area-inset-left,0px));background:radial-gradient(ellipse at center,rgba(0,0,0,.28),rgba(0,0,0,.62))}
+.nv-tape-stage .nv-tape{box-sizing:border-box;width:min(700px,100%);max-width:100%;max-height:100%;margin:0;flex:0 1 auto;min-width:0;transform-origin:center center}
+.nv-tape-title{padding-left:calc(.6rem + .28em)}
+.nv-tape-vs{min-width:2.2em;text-align:center}
+@media(orientation:landscape){
+ .nv-tape-stage .nv-tape{width:min(86vw,980px)}
+}
+@media(orientation:landscape) and (max-height:520px){
+ .nv-tape-title{font-size:clamp(.62rem,2.6vh,.8rem);padding-top:.3rem;padding-bottom:.15rem}
+ .nv-tape-corner{padding:.25rem .6rem .3rem}
+ .nv-tape-corner .nv-name{font-size:clamp(.9rem,4.6vh,1.4rem)}
+ .nv-tape-corner .nv-gym{font-size:clamp(.6rem,2.6vh,.8rem)}
+ .nv-tape table{font-size:clamp(.68rem,3.4vh,.98rem)}
+ .nv-tape td{padding:.13rem .45rem;line-height:1.18}
+ .nv-tape-foot{font-size:clamp(.6rem,2.6vh,.78rem);padding:.28rem .6rem .38rem}
+}
+/* Non-fullscreen stage is 16/10, so in portrait it is short:
+   scale the tape with stage width (vw) so all 8 rows + head +
+   footer fit inside it instead of clipping top and bottom. */
+#d3Stage:not(:fullscreen) .nv-tape-title{font-size:clamp(.6rem,2.6vw,.85rem);padding-top:.3rem;padding-bottom:.15rem}
+#d3Stage:not(:fullscreen) .nv-tape-corner{padding:.25rem .55rem .3rem}
+#d3Stage:not(:fullscreen) .nv-tape-corner .nv-name{font-size:clamp(.84rem,3.8vw,1.45rem)}
+#d3Stage:not(:fullscreen) .nv-tape-corner .nv-gym{font-size:clamp(.58rem,2.2vw,.8rem)}
+#d3Stage:not(:fullscreen) .nv-tape-corner .nv-corner-tag{font-size:clamp(.54rem,1.9vw,.68rem)}
+#d3Stage:not(:fullscreen) .nv-tape table{font-size:clamp(.58rem,2.7vw,.98rem)}
+#d3Stage:not(:fullscreen) .nv-tape td{padding:.08rem .4rem;line-height:1.15}
+#d3Stage:not(:fullscreen) .nv-tape-foot{font-size:clamp(.54rem,2vw,.78rem);padding:.22rem .55rem .3rem}
 @media(prefers-reduced-motion:reduce){.nv-tape,.nv-tape tr{animation:none}}
 .walkout-grid{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.6rem;align-items:center;text-align:center}
 .walkout-side{display:flex;flex-direction:column;gap:.2rem;padding:.8rem;border:1px solid rgba(245,197,66,.35);border-radius:14px;min-width:0;overflow-wrap:anywhere}
@@ -11719,21 +11756,35 @@ function threeDBetaPage(user,t,opts={}){
    +escT(DATA.names[0])+' <span style="color:#c8102e">VS</span> '
    +escT(DATA.names[1])+'</div>'
    +'<div style="letter-spacing:.3em;color:#f5c542;font-weight:800;font-size:.8rem">FACEOFF</div></div>';}
+ /* Fit-scale safety net: CSS sizes the tape to the stage in
+    portrait/landscape/fullscreen; if long names still make it
+    taller/wider than the overlay, shrink it around its center
+    so it can never clip or drift off-axis. Scale only, <=1. */
+ function fitNvTape(){
+  if(!introOverlay)return;
+  var tape=introOverlay.querySelector('.nv-tape');if(!tape)return;
+  tape.style.transform='';
+  var cs=getComputedStyle(introOverlay);
+  var availW=introOverlay.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+  var availH=introOverlay.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  if(availW<=0||availH<=0)return;
+  var s=Math.min(1,availW/tape.offsetWidth,availH/tape.offsetHeight);
+  if(s<1)tape.style.transform='scale('+s.toFixed(4)+')';}
+ window.addEventListener('resize',function(){
+  if(introActive&&INTRO[introStage]&&INTRO[introStage].k==='tape')fitNvTape();});
+ document.addEventListener('fullscreenchange',function(){
+  setTimeout(function(){
+   if(introActive&&INTRO[introStage]&&INTRO[introStage].k==='tape')fitNvTape();},60);});
  function showIntroStage(){
   var st=INTRO[introStage];
   if(DATA.v2){var vh=document.getElementById('v2Hud');if(vh)vh.hidden=true;}
   if(introOverlay){introOverlay.hidden=false;
-   if(st.k==='tape'){introOverlay.style.top='0';
-    introOverlay.style.display='flex';
-    introOverlay.style.alignItems='center';
-    introOverlay.style.padding='.6rem';
-    introOverlay.style.background='radial-gradient(ellipse at center,rgba(0,0,0,.28),rgba(0,0,0,.62))';}
-   else{introOverlay.style.top='';
-    introOverlay.style.display='';
-    introOverlay.style.alignItems='';
-    introOverlay.style.padding='';
-    introOverlay.style.background='';}
-   introOverlay.innerHTML=introOverlayHtml();}
+   /* Tape stage: centering flex overlay class (both axes,
+      safe-area padding) — no inline top/padding offsets, which
+      left the graphic drifted/clipped in fullscreen. */
+   introOverlay.classList.toggle('nv-tape-stage',st.k==='tape');
+   introOverlay.innerHTML=introOverlayHtml();
+   if(st.k==='tape')fitNvTape();}
   clockEl.textContent=st.k==='arena'?'🏟️ ARENA'
    :st.k==='walk'?'🚶 WALKOUT — '+DATA.names[st.side]
    :st.k==='tape'?'📏 TALE OF THE TAPE':'🥊 FACEOFF';
