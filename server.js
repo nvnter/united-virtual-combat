@@ -5768,7 +5768,7 @@ function runNextCardFightInner(card,opts={}){
   const nx=card.bouts.find(x=>!x.result);
   wire(`⏭️ NEXT UP — ${nx.slot}: ${db.fighters.find(f=>f.id===nx.aId)?.name||nx.aName||'TBA'} vs ${db.fighters.find(f=>f.id===nx.bId)?.name||nx.bName||'TBA'}. Watch the replay, next bell announced soon.`);}
  return bt;}
-const LIVE_WINDOW_MS=110000; /* bell -> next bell is 2 min; live broadcast window fits inside it */
+const LIVE_WINDOW_MS=55000; /* Jay Dec 26: official exchanges run at the old 2x feel, so the live broadcast window halves too (55s) -- Watch Live must not stretch exchanges back to the old pace. Bell -> next bell stays 2 min; the window fits inside it with a breather. */
 function watchButtonsHtml(kind,bt){
  const done=bt&&bt.result&&bt.boutId;
  const beg=done?`/replay/${bt.boutId}?mode=beginning&card=${kind}`:`/watch/${kind}?mode=beginning`;
@@ -6019,7 +6019,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-26-gymwars-standings-bot';
+const SITE_VERSION='2026-12-26-official-exchange-pace-2x';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8635,11 +8635,16 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
   <tr><td><b>${r.stats[0].subAtt}</b></td><th>Submission attempts</th><td><b>${r.stats[1].subAtt}</b></td></tr>
   <tr><td><b>${r.stats[0].kd}</b></td><th>Knockdowns</th><td><b>${r.stats[1].kd}</b></td></tr>`:'';
  const replayData=JSON.stringify(r.events||[]).replace(/</g,'\\u003c');
+ /* Jay Dec 26: official exchange pace is the old 2x feel.
+    1x now steps every 700ms (was 1400); 0.5x is the old pace,
+    0.25x is the finish slow-mo. Beta/sparring keep the old clock. */
+ const officialPace=!opts.beta&&!opts.spar;
+ const paceMs=officialPace?700:1400;
  return layout(title,user,`<div class="card hero-card"><p class="eyebrow">${esc(title)}</p><h1>${esc(meName)} vs ${esc(oppName)}</h1>
  ${opts.beta?`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${BETA_TEST_LABEL} — never shared public · no record, purse, Rep, wire or Discord</b></p>`:''}
  ${opts.spar?`<p style="text-align:center"><b style="background:#1450b4;color:#fff;padding:.35rem .8rem;border-radius:999px">🥊 GYM SPARRING — gym-only replay · controlled rounds · NO record, Elo, purse, Rep, Fans or contract burn</b></p>
  <p style="text-align:center" class="muted">${esc(opts.sparNote||'Daily practice in the gym: small banked gains, energy spent, bragging rights only.')}</p>`:''}
- <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. Result, scorecards and stats stay hidden until you finish or open the spoiler. Three independent judges, 10-Point Must: only 10-9, 10-8 or 10-7 — no even rounds. Plan A effective striking/grappling first — active control (top damage, advancement, sub danger) scores inside Plan A, passive holding barely counts — then aggressiveness, then area control; a knockdown is damage only, never automatic 10-8.</p>
+ <p style="text-align:center" class="muted">▶ Replay runs <b>exchange by exchange</b> — step through it or press play. ${officialPace?'Exchanges run at the <b>new official pace — twice as fast</b> as the old broadcast; pick 0.5x for the old pace. ':''}Result, scorecards and stats stay hidden until you finish or open the spoiler. Three independent judges, 10-Point Must: only 10-9, 10-8 or 10-7 — no even rounds. Plan A effective striking/grappling first — active control (top damage, advancement, sub danger) scores inside Plan A, passive holding barely counts — then aggressiveness, then area control; a knockdown is damage only, never automatic 10-8.</p>
  ${walkoutHtml(meF,oppF)}${taleTapeHtml(meF,oppF)}
  ${r.events&&r.events.length?`<section class="replay" id="fightReplay">
   <div class="replay-stage">
@@ -8654,7 +8659,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
     <button class="btn small ghost" id="rpNext" type="button">Next exchange ⏭</button>
     <button class="btn small ghost" id="rpRestart" type="button">↻ Restart</button>
     <button class="btn small gold" id="rpFinish" type="button" hidden>🎬 Finish replay (slow-mo)</button>
-    <label>Speed <select id="rpSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+    <label>Speed <select id="rpSpeed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
    </div></div>
    <div class="replay-fighter" id="replayOpp">${pixelSVG(oppF,170)}<b>${esc(oppName)}</b></div>
   </div>
@@ -8672,7 +8677,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
   </div>
   <div class="replay-feed" id="rpFeed" style="max-height:320px;overflow:auto"><p class="muted">Press ▶ Play or step exchange by exchange. Nothing spoils ahead — rounds reveal as they happen.</p></div>
  </section>
- <script>(function(){var events=${replayData};var hideCount=${opts.hideExchangeCount?'true':'false'};var i=0,timer=null,momentum=50,lastRound=0,crowd=20,finishIdx=-1;
+ <script>(function(){var events=${replayData};var hideCount=${opts.hideExchangeCount?'true':'false'};var paceMs=${paceMs};var i=0,timer=null,momentum=50,lastRound=0,crowd=20,finishIdx=-1;
  var feed=document.getElementById('rpFeed'),clock=document.getElementById('rpClock'),stateEl=document.getElementById('rpState'),
  bar=document.getElementById('rpMomentum'),play=document.getElementById('rpPlay'),prog=document.getElementById('rpProgress'),
  speedEl=document.getElementById('rpSpeed'),me=document.getElementById('replayMe'),opp=document.getElementById('replayOpp'),
@@ -8734,16 +8739,16 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  function step(){if(i>=events.length){pause();reveal();return;}
   i++;render(events[i-1]);
   if(i>=events.length){pause();reveal();return;}
-  timer=setTimeout(step,1400/parseFloat(speedEl.value));}
+  timer=setTimeout(step,paceMs/parseFloat(speedEl.value));}
  play.addEventListener('click',function(){if(timer){pause();return;}
   if(i>=events.length){i=0;rebuild();}
   play.textContent='⏸ Pause';step();});
  document.getElementById('rpNext').addEventListener('click',function(){pause();if(i<events.length){i++;render(events[i-1]);if(i>=events.length)reveal();}});
  document.getElementById('rpPrev').addEventListener('click',function(){pause();if(i>0){i--;rebuild();}});
  document.getElementById('rpRestart').addEventListener('click',function(){pause();i=0;rebuild();});
- finishBtn.addEventListener('click',function(){if(finishIdx<0)return;pause();speedEl.value='0.5';
+ finishBtn.addEventListener('click',function(){if(finishIdx<0)return;pause();speedEl.value=paceMs===700?'0.25':'0.5';
   i=Math.max(0,finishIdx-3);rebuild();play.textContent='⏸ Pause';step();});
- speedEl.addEventListener('change',function(){if(timer){clearTimeout(timer);timer=setTimeout(step,1400/parseFloat(speedEl.value));}});
+ speedEl.addEventListener('change',function(){if(timer){clearTimeout(timer);timer=setTimeout(step,paceMs/parseFloat(speedEl.value));}});
  paintHud();
  })();</script>`:'<p class="muted" style="text-align:center">Replay was not recorded for this older bout — result summary and scorecards below.</p>'}
  ${(opts.beta||opts.spar)?'':(opts.replayViewers?`<p class="muted">👀 ${opts.replayViewers} unique replay viewer${opts.replayViewers===1?'':'s'} — replay views count toward both fighters' viewer FXP, win or lose.</p>`:'')+reactHtml('replay:'+(r.boutId||'live'),user,r.boutId?'/replay/'+r.boutId:'/card')+nextFightHtml()}
@@ -9083,7 +9088,7 @@ function threeDBetaPage(user,t,opts={}){
   events:t?(t.events||[]):demoEvents,
   summary:t?(t.summary||''):'',
   scorecards:t?(t.scorecards||[]).map(c=>c.total[0]+'-'+c.total[1]):[],
-  standalone,
+  standalone,officialPace:official,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
   hideCount:!!opts.hideExchangeCount,
   watch:opts.watchMode?{mode:opts.watchMode,card:opts.watchCard||null,
@@ -9097,7 +9102,7 @@ function threeDBetaPage(user,t,opts={}){
  ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span><a class="btn ghost" href="/admin/live-beta?view=2d">🎬 2D live</a></p>`:''}`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
- <p style="text-align:center" class="muted">Drag to orbit · pinch to zoom. Fighters travel the whole cage — pressure to the fence, circling out, escapes back to center. The official text broadcast runs under the cage, exchange by exchange, sealed ahead of the bell. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[0,0])[0]} Rep · ${bName} ${(t.promoStake||[0,0])[1]} Rep</b> — winner took the mic and gained their stake, loser dropped theirs.</p>
+ <p style="text-align:center" class="muted">Drag to orbit · pinch to zoom. Fighters travel the whole cage — pressure to the fence, circling out, escapes back to center. Exchanges run at the <b>new official pace — twice as fast</b> as the old broadcast (0.5x if you want the old pace). The official text broadcast runs under the cage, exchange by exchange, sealed ahead of the bell. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[0,0])[0]} Rep · ${bName} ${(t.promoStake||[0,0])[1]} Rep</b> — winner took the mic and gained their stake, loser dropped theirs.</p>
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}`
  :`<p style="text-align:center" class="muted">${nextV?'Press <b>▶ Play</b> — arena lights, equal walkups, tale of the tape, faceoff, then the bell. <b>⏩ Skip intro</b> jumps straight to exchange 1; Restart replays the intro. ':''}${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in the cage.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — now with adaptive sharpness, smoother range of motion and continuous cage travel. Unpublished until Jay approves.</p>`}
  <div id="d3Stage" style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
@@ -9123,7 +9128,7 @@ function threeDBetaPage(user,t,opts={}){
   <button class="btn small ghost" id="d3Restart" type="button">↻ Restart</button>
   ${nextV?'<button class="btn small gold" id="d3SkipIntro" type="button">⏩ Skip intro</button>':''}
   <button class="btn small gold" id="d3Full" type="button">⛶ Full screen</button>
-  <label>Speed <select id="d3Speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+  <label>Speed <select id="d3Speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
   <label>Quality <select id="d3Quality"><option value="auto" selected>Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
  </div>
  <section aria-label="Official text broadcast" style="margin-top:.6rem;background:rgba(255,255,255,.04);border:1px solid rgba(245,197,66,.45);border-radius:14px;padding:.6rem .7rem">
@@ -10952,10 +10957,16 @@ function threeDBetaPage(user,t,opts={}){
   p.head[1]+=Math.min(0.05,hd*0.06)*arc;
   return p;}
  function exchangeDur(ev){
-  if(!ev)return 2;
-  return {finish:3.2,knockdown:2.2,wobble:2,sub:2.6,takedown:2.3,
+  /* Jay Dec 26: official 1x = old 2x feel -- every exchange
+     duration halves on the official view (strike 1.65s -> 0.83s,
+     finish stays the longest beat at 1.6s). 0.5x on the selector
+     is the old pace. Beta/Next V keep the old clock until Jay
+     promotes them. Intro walkups/tape/faceoff are NOT exchanges
+     and keep their durations. */
+  var base=!ev?2:{finish:3.2,knockdown:2.2,wobble:2,sub:2.6,takedown:2.3,
    escape:2,control:2.6,clinch:2.4,round:1.9,reset:1.9,power:1.85,
-   counter:1.75,strike:1.65,defense:1.7}[ev.kind]||1.9;}
+   counter:1.75,strike:1.65,defense:1.7}[ev.kind]||1.9;
+  return DATA.officialPace?base/2:base;}
  /* ---------- playback + camera ---------- */
 
  var idx=-1,playing=false,prog=0,lastTs=0;
@@ -11453,7 +11464,7 @@ function threeDBetaPage(user,t,opts={}){
    var curEv=idx>=0?events[idx]:null;
    if(curEv&&!reduced&&hitstopFor!==idx&&prog>=0.44&&
       ['power','counter','knockdown','wobble','finish'].indexOf(curEv.kind)>=0){
-    hitstopFor=idx;hitstopUntil=ts+95;}
+    hitstopFor=idx;hitstopUntil=ts+(DATA.officialPace?55:95);}
    var slowmo=ts<hitstopUntil?0.22:1;
    if(!introActive){prog+=dt*speed*slowmo/exchangeDur(curEv);
    if(prog>=1){if(idx<events.length-1)showEvent(idx+1);
@@ -11774,7 +11785,7 @@ function actionReplayBetaPage(user,t,opts={}){
   walkoutTier:[repTier(A).walkout,repTier(B).walkout],
   division:[A.division||'Open weight',B.division||'Open weight'],
   corners:[cornerOf(A),cornerOf(B)],
-  hideCount:!!opts.hideExchangeCount,
+  hideCount:!!opts.hideExchangeCount,officialPace:official,
   watch:opts.watchMode?{mode:opts.watchMode,card:opts.watchCard||null,
    startsAt:opts.liveStartsAt?Date.parse(opts.liveStartsAt):null,windowMs:LIVE_WINDOW_MS}:null,
   tape:[tapeRow('Pro record',f=>typeof f.wins==='number'?proRecordOf(f):'walk-on'),
@@ -11795,7 +11806,7 @@ function actionReplayBetaPage(user,t,opts={}){
  ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🎬 2D V8 VIEW — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':BETA_TEST_LABEL+' — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord'}</b></p>
  ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><a class="btn ghost" href="/admin/live-beta">🧊 3D live</a><span class="btn gold" aria-current="page">🎬 2D live</span></p>`:''}`}
- ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a></p>`
+ ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). Exchanges run at the <b>new official pace — twice as fast</b> as the old broadcast (0.5x for the old pace); walkouts, tape and ceremony keep their clocks. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a></p>`
  :`<p style="text-align:center" class="muted">Control Room preview build — V8 quality beta (native-resolution stage, LED ribbon, chain-link fence, broadcast finish) plus full-octagon movement beta (the pair travels the whole cage: fence pressure, circling, escapes to center, sidesteps, backing up, feints, no referee in the cage) lives here only; the public replay stays on the old V8 until Jay approves promotion. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
  <div class="broadcast-hud" aria-label="Action HUD">
@@ -11826,7 +11837,7 @@ function actionReplayBetaPage(user,t,opts={}){
   <button class="btn small ghost" id="aSkipIntro" type="button">⏩ Skip walkouts</button>
   <button class="btn small ghost" id="aSound" type="button" aria-pressed="false">🔇 Crowd sound</button>
   <button class="btn small ghost" id="aFlashes" type="button" aria-pressed="true">📸 Flashes on</button>
-  <label>Speed <select id="aSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+  <label>Speed <select id="aSpeed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
   ${(official||opts.liveBeta)?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
  </div>
  <details id="aSpoiler" style="margin-top:1rem"><summary><b>🏁 Result (spoiler — opens when the replay finishes)</b></summary>
@@ -11890,6 +11901,13 @@ function actionReplayBetaPage(user,t,opts={}){
  var INTRO_DUR=[WALKOUT_MS,WALKOUT_MS,6000,3400];
  function introDur(){return INTRO_DUR[Math.min(introStep,3)];}
  function speed(){return parseFloat(speedEl.value)||1;}
+ /* Jay Dec 26: official 1x = old 2x feel. Exchange = action phase
+    + hold: 1050+560=1610ms old, 525+280=805ms official. 0.5x on
+    the selector is the old pace. Walkouts/tape/faceoff/ceremony
+    keep their durations; beta keeps the old exchange clock. */
+ var EXCH_PHASE_MS=meta.officialPace?525:1050;
+ var EXCH_HOLD_MS=meta.officialPace?280:560;
+ var EXCH_MS=EXCH_PHASE_MS+EXCH_HOLD_MS;
  function cur(){return idx>0?events[idx-1]:null;}
  function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
  function lerp(a,b,t){return a+(b-a)*t;}
@@ -13755,8 +13773,8 @@ function actionReplayBetaPage(user,t,opts={}){
    if(cerT>=CER_MS){cerStep++;cerT=0;ceremonyCaption();paintCeremonyPanel();crowdReact('finish');
     if(cerStep>=3){playing=false;playBtn.textContent='↻ Replay again';}}
   }else if(playing&&now>=hitstopUntil&&phase<1){
-   phase=Math.min(1,phase+((now-lastTs)/1050)*speed());
-   if(phase>=1)holdUntil=now+560/speed();
+   phase=Math.min(1,phase+((now-lastTs)/EXCH_PHASE_MS)*speed());
+   if(phase>=1)holdUntil=now+EXCH_HOLD_MS/speed();
   }else if(playing&&phase>=1&&now>=holdUntil){
    if(idx<events.length){idx++;phase=0;enterExchange(now);
     if(idx>=events.length){cerStep=0;cerT=0;ceremonyCaption();
@@ -13772,7 +13790,7 @@ function actionReplayBetaPage(user,t,opts={}){
    if(['strike','power','counter','knockdown','finish','wobble','takedown','foul','escape','advance','round','sub','clinch','pressure','defense','action','control','reset'].indexOf(e.kind)>=0){
     if(e.kind!=='foul')spawnImpact(e);crowdReact(e.kind);
     if(playing&&!reduced&&(e.kind==='knockdown'||e.kind==='finish'||e.kind==='power'))
-     hitstopUntil=now+(e.kind==='power'?70:130)/speed();}}
+     hitstopUntil=now+(meta.officialPace?(e.kind==='power'?35:65):(e.kind==='power'?70:130))/speed();}}
   try{
   heatShown=lerp(heatShown,heatAt[idx],0.06);
   if(audio){var at=audio.ctx.currentTime;
@@ -13840,7 +13858,7 @@ function actionReplayBetaPage(user,t,opts={}){
   if(key!==wdKey){wdKey=key;wdSince=Date.now();return;}
   if(!playing)return;
   var wdWait=introStep<4?introDur()/speed()+1500
-   :cerStep>=0&&cerStep<3?CER_MS/speed()+1500:3410/speed()+1800;
+   :cerStep>=0&&cerStep<3?CER_MS/speed()+1500:(EXCH_MS*2+190)/speed()+1800;
   if(Date.now()-wdSince<wdWait)return;
   wdSince=Date.now();
   if(introStep<4){introStep++;introT=0;introCaption();}
@@ -13881,14 +13899,14 @@ function actionReplayBetaPage(user,t,opts={}){
   if(introStep<4){introStep=4;introT=0;introCaption();paintHud();}});
  /* Watch Live sync (Jay, Dec 26): everyone who taps Watch Live lands
     at the same exchange for the same wall-clock moment. Timeline =
-    walkouts/tape/faceoff + exchanges at 1.61s + ceremony, scaled to
+    walkouts/tape/faceoff + exchanges at EXCH_MS (0.805s official) + ceremony, scaled to
     fit the live window. Late joiners catch up instantly; if the
     window already ended, start from the beginning, never the result. */
  function seekLive(){
   if(!meta.watch||meta.watch.mode!=='live'||!meta.watch.startsAt)return false;
   var elapsed=Date.now()-meta.watch.startsAt;
   var introMs=INTRO_DUR.reduce(function(a,b){return a+b;},0);
-  var exchMs=Math.max(1,events.length)*1610,cerMs=CER_MS*3;
+  var exchMs=Math.max(1,events.length)*EXCH_MS,cerMs=CER_MS*3;
   var total=introMs+exchMs+cerMs;
   if(elapsed<0||elapsed>=meta.watch.windowMs){
    var badge=document.getElementById('aWatchBadge');
@@ -13902,7 +13920,7 @@ function actionReplayBetaPage(user,t,opts={}){
    while(introStep<4&&pos>=acc+INTRO_DUR[introStep]){acc+=INTRO_DUR[introStep];introStep++;}
    introT=pos-acc;introCaption();}
   else if(pos<introMs+exchMs){introStep=4;introT=0;
-   idx=Math.min(events.length,Math.floor((pos-introMs)/1610));phase=0;enterExchange(0);}
+   idx=Math.min(events.length,Math.floor((pos-introMs)/EXCH_MS));phase=0;enterExchange(0);}
   else{introStep=4;idx=events.length;cerStep=0;cerT=0;ceremonyCaption();paintCeremonyPanel();}
   return true;}
  if(meta.watch){seekLive();playing=true;holdUntil=0;playBtn.textContent='⏸ Pause';}
@@ -15167,7 +15185,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and applied after the round score. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (Christmas Week 0, finished Wednesday/Saturday cards) and All Results with Pro/Amateur/Christmas/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Rankings protected slightly — title matches stay major.</b> Elo moves by opponent strength: beat somebody ranked above you and it jumps big (<b>up to +34</b>, finish +2 more inside that cap); farm somebody far below and it barely moves (<b>+10 floor</b>), so nobody climbs picking on the bottom; lose to somebody above you and the drop is small (<b>−8 floor</b>); lose to somebody below you and it costs (<b>to −26</b>). Equal Elo is about <b>+24 / −18</b>; a draw nudges toward the underdog. <b>Top 4 in each division is the title path:</b> Weeks 1–4 regular, <b>Week 5 contender/callout</b> (title-path callouts run through the top 4 above you), <b>Week 6 title card</b> — #1 vs the top contender, Rep breaking only near ties (within 25 Elo). Admin can hand-set any Wed/Sat card bout by bout in the Control Room manual editor; Submit remains the final approve. Projected Week 6 title matches show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
-   <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view anytime — walkouts, tale of the tape, crowd factor, ceremony — same fight, same bell. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
+   <p><b>Bonuses:</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab, Bracket page and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Christmas, Wednesday Grind, Saturday Beef and legacy smoke each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets. Christmas replay/bracket viewers from before tracking existed were credited from the reactions and predictions they left on file, plus every tracked bracket/replay viewer since.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view anytime — walkouts, tale of the tape, crowd factor, ceremony — same fight, same bell. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D, 2D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
    ${ch('moves','3.5 · Archetype Move Dictionary',`<p><b>Every style fights like itself.</b> The fight engine calls real sequences exchange by exchange, and the sequence depends on the archetype throwing it — a Muay Thai fighter lives in the plum clinch, a BJJ fighter hunts triangles and omoplatas, a Sambo fighter attacks the legs, a Counter Fighting fighter waits and makes you pay for reaching. Same mechanics for everybody; the vocabulary is yours. Pick a style whose dictionary you want to hear called.</p>
    ${Object.entries(ARCHETYPE_MOVES).map(([style,m])=>`<p><b>${esc(style)} — ${esc(m.identity)}.</b> Hands: ${esc(m.strike.slice(0,2).join('; '))}. Kicks: ${esc(m.kick.slice(0,2).join('; '))}. Clinch: ${esc(m.clinch.slice(0,2).join('; '))}. Takedowns: ${esc(m.takedown.concat(m.clinchTd).slice(0,2).join('; '))}. Submissions: ${esc(m.sub.concat(m.subBottom).slice(0,2).join('; '))}.</p>`).join('')}
    <p><b>🎬 The 25-move archetype loadouts.</b> Every fighter shares the Universal Core, then signature moves unlock by style category. The Action replay triggers the exact animation when play-by-play calls the move — same pixel fighter, same saved look and gear slots, every time.</p>
@@ -15213,7 +15231,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> stack winners across 3–9 fights on one card, stake once (minimum 2, maximum 10 FXP), every pick must hit — base 3/3 pays 3x total, 4/4 pays 3.5x, 5/5 pays 4x, 6/6 pays 4.5x, 7/7 pays 5x, 8/8 pays 6x, 9/9 pays 7x, then public odds adjust it: favorites pay less, underdogs pay more, locked off the favorite/underdog % when you submit (1.5x floor, 10x cap). Any 1 loss defeats the stack and loses the stake to the League; draw/cancel refunds it. When the card wraps, every stack and single settles in one distribution: winners paid, viewer bonuses paid to the fighters, losing stakes deducted to the League. Deselect stacked picks before placing, or clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands.</p></div>
    <div class="card"><h3>🧭 What is a Lonely Pro Filler Fight?</h3><p>A signed Pro who never got their shot on a card runs one standalone filler fight vs a same-division Regional walk-on on that card's stated purse terms. Not a card — just that fight. Result archives under <b>Lonely Pro Filler Fight</b> in the <a href="/archive">Archive</a>, and a win earns the winner's-callout mic.</p></div>
    <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
-   <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>official 3D</b>, same page layout as the 2D view — one page, no scroll window inside the page. The <b>official text broadcast runs under the cage</b> — that feed is the primary call, exchange by exchange, no spoilers ahead of the bell. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view, tap <b>🧊 3D official</b> to come back — same fight, same bell. Full screen is one tap in the 3D controls.</p></div>
+   <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>official 3D</b>, same page layout as the 2D view — one page, no scroll window inside the page. The <b>official text broadcast runs under the cage</b> — that feed is the primary call, exchange by exchange, no spoilers ahead of the bell. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view, tap <b>🧊 3D official</b> to come back — same fight, same bell. Exchanges run at the <b>new official pace — 1x is twice as fast</b> as the old broadcast; 0.5x is the old pace, 0.25x is slow-mo. Full screen is one tap in the 3D controls.</p></div>
    <div class="card"><h3>🥋 I am new. How do I become Pro?</h3>
    <p>Regional goes back to newcomers. Complete your Regional journey first: <b>${REGIONAL_JOURNEY_BOUTS} Regional walk-on bouts</b> and <b>${REGIONAL_JOURNEY_WINS} Regional win</b> (one Regional bout per day, resets 5:00 PM CT). Then apply to become Pro from your dashboard. Founder review approves the application, and you enter Pro as a free agent.</p></div>
    <div class="card"><h3>💰 How does Pro purse work?</h3>
