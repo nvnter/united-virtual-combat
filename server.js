@@ -7391,7 +7391,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-beta-studio-render-fix';
+const SITE_VERSION='2026-12-27-beta-studio-shader-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -14590,7 +14590,7 @@ function betaFighterStudioPage(user){
   var canvas=document.getElementById('bsCanvas'),status=document.getElementById('bsStatus');
   var gl=canvas.getContext('webgl',{antialias:true});
   if(!gl){status.textContent='WebGL unavailable on this device.';return;}
-  var VS='attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec3 m0;attribute vec3 m1;'+
+  var VS='precision mediump float;attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec3 m0;attribute vec3 m1;'+
    'uniform float yaw;uniform float pitch;uniform float zoom;uniform float cy;uniform float build;uniform float cls;uniform float hairMode;'+
    'varying vec3 vN;varying vec4 vC;varying vec3 vP;'+
    'void main(){vec3 pos=p+(build<0.0?m0*(-build):m1*build);'+
