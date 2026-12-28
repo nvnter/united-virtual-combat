@@ -235,6 +235,20 @@ function lookSwatches(name,current){const vals=LOOK[name];return `<div class="sw
    tattoos / kit / gloves are interchangeable layers. Appearance is
    cosmetic only and never touches attributes or simulation. */
 const FACIAL_HAIR={clean:'Clean shaven',stubble:'Stubble',goatee:'Goatee',mustache:'Mustache',short:'Short beard',full:'Full beard'};
+/* Walkout personality (Jay Dec 27, Project Infinity 3DV2 beta):
+   stored on the look profile, cosmetic only. '' = auto by style.
+   Preview lives in Control Room 3DV2 until Jay approves promotion;
+   official viewing never reads it yet. */
+const WALKOUT_STYLES={kneel:'🙏 Kneel & Touch',shadowbox:'🥊 Shadowbox',
+ hype:'📣 Crowd Hype',stare:'🧊 Cold Stare'};
+function walkoutStyleOf(f){
+ const raw=f&&f.look&&f.look.walkoutStyle;
+ if(WALKOUT_STYLES[raw])return raw;
+ const st=String((f&&f.style)||'').toLowerCase();
+ if(/grappl|sambo|wrestl|jiu|submission/.test(st))return 'kneel';
+ if(/counter|defense|elusive/.test(st))return 'stare';
+ if(/clinch|pressure|brawler|power/.test(st))return 'hype';
+ return 'shadowbox';}
 const TATTOO_PLACEMENTS={chest:'Upper chest',back:'Back',leftArm:'Left arm',rightArm:'Right arm',leftForearm:'Left forearm',rightForearm:'Right forearm',neck:'Neck',leftShoulder:'Left shoulder',rightShoulder:'Right shoulder'};
 const TATTOO_COLORS={'#14141e':'Ink black','#c8102e':'Crimson','#1450b4':'Royal blue','#0a7a42':'Emerald','#c9a227':'Gold','#6a1bb0':'Violet','#ff6a00':'Blaze orange','#e8e8e8':'White'};
 function normalizeTattoos(raw,legacy){
@@ -257,7 +271,8 @@ function normalizeLook(raw){
   facialHair:FACIAL_HAIR[L.facialHair]?L.facialHair:'clean',
   kit:LOOK.kit.includes(L.kit)?L.kit:LOOK.kit[0],
   gloves:LOOK.gloves.includes(L.gloves)?L.gloves:LOOK.gloves[0],
-  tattoo:tattoos[0]?tattoos[0].design:'none',tattoos};}
+  tattoo:tattoos[0]?tattoos[0].design:'none',tattoos,
+  walkoutStyle:WALKOUT_STYLES[L.walkoutStyle]?L.walkoutStyle:''};}
 function lookFromBody(b,existing){
  const cur=normalizeLook(existing),slots=[];
  for(let i=1;i<=4;i++)slots.push({design:b['tattooDesign'+i],placement:b['tattooPlacement'+i],
@@ -266,7 +281,9 @@ function lookFromBody(b,existing){
  const hasSlots=slots.some(t=>t.design);
  return normalizeLook({skin:LOOK.skin.includes(b.skin)?b.skin:cur.skin,
   hairStyle:b.hairStyle,hairColor:b.hairColor,facialHair:b.facialHair,
-  kit:b.kit,gloves:b.gloves,tattoo:hasSlots?undefined:(b.tattoo||cur.tattoo),
+  kit:b.kit,gloves:b.gloves,
+  walkoutStyle:b.walkoutStyle===undefined?cur.walkoutStyle:b.walkoutStyle,
+  tattoo:hasSlots?undefined:(b.tattoo||cur.tattoo),
   tattoos:hasSlots?slots:cur.tattoos});}
 function studioTattooSlot(look,i){
  const t=normalizeLook(look).tattoos[i-1]||{design:'none',placement:i===1?'chest':i===2?'leftArm':i===3?'rightArm':'back',scale:1,rotation:0,color:'#14141e',mirror:false};
@@ -287,6 +304,7 @@ function studioLookControls(look){
  <label>Hair color</label>${lookSwatches('hairColor',L.hairColor)}
  <label>Kit scheme</label>${lookSwatches('kit',L.kit)}
  <label>Gloves</label>${lookSwatches('gloves',L.gloves)}
+ <label>Walkout personality <span class="muted">(3DV2 beta preview in the Control Room)</span><select name="walkoutStyle" data-studio-field><option value="" ${!L.walkoutStyle?'selected':''}>Auto — by fighting style</option>${Object.entries(WALKOUT_STYLES).map(([v,n])=>`<option value="${v}" ${L.walkoutStyle===v?'selected':''}>${n}</option>`).join('')}</select></label>
  <h4>🖋️ Pixel tattoos</h4><p class="muted">Up to four at once. Pick a design and placement for each slot.</p>
  ${[1,2,3,4].map(i=>studioTattooSlot(L,i)).join('')}`;}
 const TATTOO_PAINT_JS=`
@@ -7350,7 +7368,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-season-rewards-badges';
+const SITE_VERSION='2026-12-27-3dv2-walkouts';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -14272,7 +14290,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY — 3DV2 vertical slice (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, walkups, tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
+ <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY — 3DV2 vertical slice (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn gold" href="/admin/3d">🧊 Open NEXT V 3D beta (Jay only)</a> <span class="muted">Arena intro, walkups, tale of the tape and faceoff inside the 3D cage. Official opener on every replay; this room previews the next V.</span></p>
  ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}/3dv2">♾️ 3DV2</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
@@ -14313,6 +14331,7 @@ function threeDLookOf(f){const L=normalizeLook(f&&f.look);
   accent:(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542',
   build:normalizeBuild(f&&f.build),name:(f&&f.name)||'Fighter',
   division:(f&&f.division)||'',style:(f&&f.style)||'',
+  walkoutStyle:walkoutStyleOf(f),
   height:(f&&f.height)||70,reach:(f&&f.reach)||70,
   attrs:(f&&f.attrs)||{},ovr:(f&&f.ovr)||null};}
 function threeDCornerOf(f){
@@ -14458,6 +14477,8 @@ function threeDBetaPage(user,t,opts={}){
  const tapeOf=(f,c)=>({name:f.name||'Fighter',gym:c.gym,sponsor:c.sponsor,
   song:f.walkoutSong||'House walkout — no song picked yet',
   walkout:repTier(f).walkout,rep:f.reputation||0,fans:f.fans||0,
+  walkoutStyle:walkoutStyleOf(f),
+  walkoutLabel:WALKOUT_STYLES[walkoutStyleOf(f)],
   division:f.division||'Open weight',style:f.style||'—',
   ovr:f.ovr??'—',elo:f.elo||1000,
   pro:typeof f.wins==='number'?proRecordOf(f):'walk-on',
@@ -14476,6 +14497,8 @@ function threeDBetaPage(user,t,opts={}){
   events:t?(t.events||[]):demoEvents,
   summary:v2?'':(t?(t.summary||''):''),
   scorecards:v2?[]:(t?(t.scorecards||[]).map(c=>c.total[0]+'-'+c.total[1]):[]),
+  walkout:v2?{styles:[walkoutStyleOf(A),walkoutStyleOf(B)],
+   labels:[WALKOUT_STYLES[walkoutStyleOf(A)],WALKOUT_STYLES[walkoutStyleOf(B)]]}:null,
   v2:v2?{classification:opts.classification||'Project Infinity vertical slice',
    source:opts.source||'stored bout',
    roundsScheduled:opts.title5?5:3,title5:!!opts.title5,
@@ -14510,6 +14533,7 @@ function threeDBetaPage(user,t,opts={}){
    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.5rem;align-items:center"><b style="color:#ff5a5a;overflow-wrap:anywhere">🔴 ${aName}</b><b id="v2HudMid" style="color:#f5c542;white-space:nowrap">BELL</b><b style="color:#5ab0ff;text-align:right;overflow-wrap:anywhere">${bName} 🔵</b></div>
    <div id="v2HudStats" class="muted" style="text-align:center;font-size:.74rem;margin-top:.15rem;overflow-wrap:anywhere">Sig 0/0 · TD 0/0 · Sub 0 · Ctrl 0:00 · KD 0</div></div>`:''}
   ${v2?'<button id="v2FsPlay" type="button" aria-label="Play or pause" style="display:none;position:absolute;top:.6rem;right:.6rem;z-index:30;width:3.2rem;height:3.2rem;border-radius:999px;border:1px solid rgba(245,197,66,.7);background:rgba(5,6,12,.72);color:#fff;font-size:1.35rem;line-height:1;cursor:pointer">▶</button>':''}
+  ${v2?'<div id="v2WalkInset" hidden style="position:absolute;top:.6rem;right:.6rem;z-index:25;pointer-events:none;background:rgba(5,6,12,.82);border:1px solid rgba(245,197,66,.65);border-radius:12px;padding:.45rem .65rem;color:#fff;text-align:right;max-width:62%"><div style="font-size:.66rem;letter-spacing:.28em;color:#ff5a5a;font-weight:900">🔴 LIVE WALKOUT</div><div id="v2WalkInsetName" style="font-weight:900;line-height:1.15"></div><div id="v2WalkInsetSub" style="font-size:.74rem;color:#f5c542;font-weight:700"></div></div>':''}
   ${nextV?'<div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem '+(v2?'.6rem':'1.9rem')+';pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent)"></div>':''}
   <div id="d3Fallback" hidden style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
    <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. Tap 🎬 2D V8 above — it works everywhere.</p>
@@ -14881,6 +14905,24 @@ function threeDBetaPage(user,t,opts={}){
   g.fillText('UVC',w/2,h/2+10);
   g.fillStyle='#fff';g.font='800 44px Arial,sans-serif';
   g.fillText('FIGHT NIGHT',w/2,h/2+96);});
+ /* 3DV2 walkout LED ribbons (Jay Dec 27 UFC walkout videos):
+    fighter name + gym on the tier ribbons and tunnel arch while
+    that fighter walks. Beta only -- DATA.walkout is null on
+    official and Next V, so no texture is even created there. */
+ var walkTex=DATA.walkout?[0,1].map(function(i){
+  return makeTex(1024*texScale,128*texScale,function(g,w,h){
+   var sc=w/1024;g.setTransform(sc,0,0,sc,0,0);w=1024;h=128;
+   g.fillStyle=i===0?'#3d020d':'#021a3d';g.fillRect(0,0,w,h);
+   g.fillStyle=i===0?'#ff2e4d':'#2ea6ff';g.fillRect(0,0,w,10);g.fillRect(0,h-10,w,10);
+   g.textAlign='center';g.fillStyle='#ffffff';
+   g.font='900 58px Arial,sans-serif';
+   var nm=String(DATA.names[i]||'').toUpperCase();
+   while(g.measureText(nm).width>w-40&&nm.length>4)nm=nm.slice(0,-1);
+   g.fillText(nm,w/2,62);
+   g.fillStyle='#f5c542';g.font='800 34px Arial,sans-serif';
+   g.fillText(String((DATA.intro[i]||{}).gym||'').toUpperCase(),w/2,106);},
+   hex(i===0?'#c8102e':'#1450c8'));}) :[null,null];
+ var walkRibbonQuads=[];
  /* Chest tattoo decals: each Studio tattoo drawn as its own
     transparent texture, curved over the chest in the render pass.
     Software mode falls back to a dark ink panel. */
@@ -16419,8 +16461,11 @@ function threeDBetaPage(user,t,opts={}){
     walkup B (equal clocks, Jay's rule) -> tale of the tape ->
     faceoff -> bell. Official 3D never sets DATA.nextV. */
  var introActive=false,introStage=0,introProg=0,introCamOff=false;
- var INTRO=[{k:'arena',dur:2.8},{k:'walk',side:0,dur:4.5},
-  {k:'walk',side:1,dur:4.5},{k:'tape',dur:5.4},{k:'faceoff',dur:3.6}];
+ var INTRO=DATA.v2?
+  [{k:'arena',dur:3.2},{k:'walk',side:0,dur:11},
+   {k:'walk',side:1,dur:11},{k:'tape',dur:5.4},{k:'faceoff',dur:3.6}]
+  :[{k:'arena',dur:2.8},{k:'walk',side:0,dur:4.5},
+   {k:'walk',side:1,dur:4.5},{k:'tape',dur:5.4},{k:'faceoff',dur:3.6}];
  var caption=document.getElementById('d3Caption');
  var clockEl=document.getElementById('d3Clock');
  var playBtn=document.getElementById('d3Play');
@@ -16517,6 +16562,256 @@ function threeDBetaPage(user,t,opts={}){
   q.ankle[0][1]+=Math.max(0,step)*0.05;
   q.ankle[1][1]+=Math.max(0,-step)*0.05;
   return q;}
+ /* ===== 3DV2 WALKOUTS (Jay Dec 27, UFC game walkout videos) =====
+    Beta only: every path below is reached only when DATA.v2.
+    One equal 11s clock per fighter: tunnel + ramp with entourage
+    (0-.34), cage gate opens and he steps through (.34-.46), gate
+    closes behind him (.46-.52), signature cage-entry moment
+    (.52-.74), pace to the corner, glove tap on the post, bounce
+    (.74-1). Then tape, faceoff, bell as before. */
+ var ENTRYP=[[-3.42,2.02],[3.42,-2.02]];
+ var GATEOUT=[[-5.35,3.16],[5.35,-3.16]];
+ function walkStyleKey(side){
+  return (DATA.walkout&&DATA.walkout.styles[side])||'shadowbox';}
+ function walkPhase(prog2){
+  if(prog2<0.34)return 'tunnel';
+  if(prog2<0.46)return 'gate';
+  if(prog2<0.52)return 'close';
+  if(prog2<0.74)return 'signature';
+  return 'corner';}
+ function signaturePose(side,time,prog2){
+  /* prog2 is the whole walk; q is progress inside the moment */
+  var q=clamp((prog2-0.52)/0.22,0,1);
+  var base=stanceAt(side,ENTRYP[side],time,[0,0]);
+  var key=walkStyleKey(side);
+  var amt=smooth01(q/0.3)*(1-smooth01((q-0.72)/0.28));
+  if(key==='kneel'){
+   /* kneel, glove to canvas, head bowed, rise -- the moment
+      from Jay's videos, kept respectful and generic */
+   var p=stanceAt(side,ENTRYP[side],time,[0,0]);
+   var drop=0.44*amt;
+   p.hip[0][1]-=drop;p.hip[1][1]-=drop;
+   p.sho[0][1]-=drop+0.06*amt;p.sho[1][1]-=drop+0.06*amt;
+   p.head[1]-=drop+0.14*amt;p.head[0]+=0.16*amt;
+   p.lean+=0.34*amt;p.hipY-=drop;p.shoY-=drop;
+   /* rear knee down on the canvas, lead foot planted */
+   p.knee[1]=[lerp(p.knee[1][0],-0.02,amt),lerp(p.knee[1][1],0.09,amt),
+              lerp(p.knee[1][2],-0.16,amt)];
+   p.ankle[1]=[lerp(p.ankle[1][0],-0.44,amt),0.06,
+               lerp(p.ankle[1][2],-0.18,amt)];
+   p.knee[0]=[lerp(p.knee[0][0],0.3,amt),lerp(p.knee[0][1],0.36,amt),
+              lerp(p.knee[0][2],0.18,amt)];
+   p.ankle[0]=[lerp(p.ankle[0][0],0.32,amt),0.06,
+               lerp(p.ankle[0][2],0.2,amt)];
+   /* lead glove presses the canvas, rear glove at the chest */
+   p.wrist[0]=[lerp(p.wrist[0][0],0.52,amt),lerp(p.wrist[0][1],0.07,amt),
+               lerp(p.wrist[0][2],0.1,amt)];
+   p.elbow[0]=[lerp(p.elbow[0][0],0.3,amt),lerp(p.elbow[0][1],0.42,amt),
+               lerp(p.elbow[0][2],0.3,amt)];
+   p.wrist[1]=[lerp(p.wrist[1][0],0.16,amt),
+               lerp(p.wrist[1][1],p.shoY-0.22,amt),
+               lerp(p.wrist[1][2],-0.08,amt)];
+   return p;}
+  if(key==='hype'){
+   /* arms raised to the crowd, turn, bounce, point */
+   var h=stanceAt(side,ENTRYP[side],time,[0,0]);
+   var bounce=reduced?0:Math.abs(Math.sin(time*5.2+side))*0.07*amt;
+   h.yaw+=Math.sin(q*Math.PI*2)*0.85*amt;
+   h.hip[0][1]+=bounce;h.hip[1][1]+=bounce;
+   h.sho[0][1]+=bounce;h.sho[1][1]+=bounce;h.head[1]+=bounce;
+   h.head[1]+=0.05*amt;h.lean-=0.1*amt;
+   h.wrist[0]=[lerp(h.wrist[0][0],0.18,amt),
+               lerp(h.wrist[0][1],h.shoY+0.62,amt),
+               lerp(h.wrist[0][2],0.34,amt)];
+   h.wrist[1]=[lerp(h.wrist[1][0],0.18,amt),
+               lerp(h.wrist[1][1],h.shoY+0.62,amt),
+               lerp(h.wrist[1][2],-0.34,amt)];
+   h.elbow[0]=[lerp(h.elbow[0][0],0.1,amt),
+               lerp(h.elbow[0][1],h.shoY+0.28,amt),
+               lerp(h.elbow[0][2],0.4,amt)];
+   h.elbow[1]=[lerp(h.elbow[1][0],0.1,amt),
+               lerp(h.elbow[1][1],h.shoY+0.28,amt),
+               lerp(h.elbow[1][2],-0.4,amt)];
+   return h;}
+  if(key==='stare'){
+   /* cold stare: low guard, slow side-to-side pace, eyes locked */
+   var st=stanceAt(side,ENTRYP[side],time,[0,0]);
+   var pace=reduced?0:Math.sin(time*1.15+side*2)*0.16*amt;
+   var dirx=-ENTRYP[side][1],dirz=ENTRYP[side][0];
+   var dl=Math.hypot(dirx,dirz)||1;
+   st.x+=dirx/dl*pace;st.z+=dirz/dl*pace;
+   st.lean+=0.08*amt;st.head[0]+=0.1*amt;
+   st.wrist[0][1]-=0.34*amt;st.wrist[1][1]-=0.34*amt;
+   st.elbow[0][1]-=0.2*amt;st.elbow[1][1]-=0.2*amt;
+   st.ankle[0][0]+=Math.sin(time*1.15+side*2)*0.08*amt;
+   st.ankle[1][0]-=Math.sin(time*1.15+side*2)*0.08*amt;
+   return st;}
+  /* shadowbox: bounce, slips, alternating punches in place */
+  var sb=tapePose(side,time);
+  sb.x=ENTRYP[side][0];sb.z=ENTRYP[side][1];
+  sb.yaw=base.yaw;
+  var cyc=(time*1.7+side*0.5)%1;
+  var ext=cyc<0.32?Math.sin(cyc/0.32*Math.PI):0;
+  var arm2=Math.floor(time*1.7+side*0.5)%2;
+  sb.wrist[arm2][0]+=0.3*ext*amt;
+  sb.head[2]+=reduced?0:Math.sin(time*3.4+side)*0.07*amt;
+  var bb=reduced?0:Math.abs(Math.sin(time*6.4+side))*0.045*amt;
+  sb.hip[0][1]+=bb;sb.hip[1][1]+=bb;sb.sho[0][1]+=bb;sb.sho[1][1]+=bb;
+  sb.head[1]+=bb;
+  return blendPose3(base,sb,Math.max(amt,0.001));}
+ function v2WalkPose(side,time,prog2){
+  var ph=walkPhase(prog2);
+  if(ph==='tunnel'){
+   var t1=prog2/0.34;
+   return walkPose(side,time,TUN[side],
+    [(TUN[side][0]+GATEOUT[side][0])/2,(TUN[side][1]+GATEOUT[side][1])/2],
+    GATEOUT[side],t1);}
+  if(ph==='gate'){
+   var t2=(prog2-0.34)/0.12;
+   return walkPose(side,time,GATEOUT[side],
+    [(GATEOUT[side][0]+ENTRYP[side][0])/2,
+     (GATEOUT[side][1]+ENTRYP[side][1])/2],ENTRYP[side],t2);}
+  if(ph==='close'){
+   var p=stanceAt(side,ENTRYP[side],time,[0,0]);
+   /* glance back as the gate swings shut, then face center */
+   p.yaw+=Math.sin(clamp((prog2-0.46)/0.06,0,1)*Math.PI)*0.55;
+   p.head[2]+=reduced?0:Math.sin(time*2+side)*0.03;
+   return p;}
+  if(ph==='signature')return signaturePose(side,time,prog2);
+  /* corner: pace the fence line to the corner, glove-tap the
+     post, settle bouncing */
+  var t3=(prog2-0.74)/0.26;
+  var ctrl=[(ENTRYP[side][0]+CORNERP[side][0])/2-(side===0?0.35:-0.35),
+            (ENTRYP[side][1]+CORNERP[side][1])/2+(side===0?0.3:-0.3)];
+  var wp=walkPose(side,time,ENTRYP[side],ctrl,CORNERP[side],
+   Math.min(1,t3/0.72));
+  if(t3>0.72){
+   var tap=smooth01((t3-0.72)/0.14)*(1-smooth01((t3-0.9)/0.1));
+   /* lead glove reaches back to tap the corner post */
+   wp.wrist[0]=[lerp(wp.wrist[0][0],-0.42,tap),
+                lerp(wp.wrist[0][1],wp.shoY+0.18,tap),
+                lerp(wp.wrist[0][2],side===0?0.42:-0.42,tap)];
+   wp.elbow[0]=[lerp(wp.elbow[0][0],-0.2,tap),
+                lerp(wp.elbow[0][1],wp.shoY-0.05,tap),
+                lerp(wp.elbow[0][2],side===0?0.44:-0.44,tap)];
+   wp.yaw+=tap*0.4;}
+  return wp;}
+ function silhouette(x,z,yaw,bob,col,scale){
+  /* entourage / security figure: dark suit body, head, legs.
+     Cheap boxes -- phones never feel these. */
+  var sc=scale||1;
+  var fx=Math.cos(yaw),fz=-Math.sin(yaw);
+  var rx=Math.sin(yaw),rz=Math.cos(yaw);
+  function pt(f,r,y){return[x+fx*f*sc+rx*r*sc,y*sc+bob,z+fz*f*sc+rz*r*sc];}
+  var hip=pt(0,0,0.92),sho=pt(0.04,0,1.42),head=pt(0.06,0,1.68);
+  cylBetween(pt(0,0.11,0.92),pt(0.14,0.13,0.05),0.075*sc,0.055*sc,col,7);
+  cylBetween(pt(0,-0.11,0.92),pt(-0.14,-0.13,0.05),0.075*sc,0.055*sc,col,7);
+  cylBetween(hip,sho,0.17*sc,0.19*sc,col,9);
+  sphere(head,0.13*sc,[0.62,0.45,0.33],1.12);
+  box(head[0],head[1]+0.09*sc,head[2],0.3*sc,0.07*sc,0.3*sc,
+      [0.05,0.05,0.08],-yaw);
+  cylBetween(pt(0.03,0.22,1.38),pt(0.1,0.3,0.86),0.055*sc,0.045*sc,col,7);
+  cylBetween(pt(0.03,-0.22,1.38),pt(0.1,-0.3,0.86),0.055*sc,0.045*sc,col,7);}
+ function buildWalkoutExtras(time,poses){
+  /* v2 walk stages only. Entourage, security, the swinging cage
+     gate, LED name ribbons, crowd phones/flashes, follow spot. */
+  walkRibbonQuads.length=0;
+  if(!DATA.v2||!introActive)return;
+  var st=INTRO[introStage];
+  if(!st||st.k!=='walk')return;
+  var side=st.side,ph=walkPhase(introProg);
+  var fp=poses[side];
+  var col=side===0?[0.78,0.06,0.18]:[0.08,0.31,0.78];
+  /* LED ribbons: name/gym texture around the tier front + a
+     banner over the tunnel mouth */
+  var seg2=isMobile?18:28;
+  for(var rs=0;rs<seg2;rs++){
+   var a0=rs/seg2*Math.PI*2,a1=(rs+1)/seg2*Math.PI*2;
+   var rr=10.32,ry=1.98;
+   walkRibbonQuads.push([
+    [Math.cos(a0)*rr,ry,Math.sin(a0)*rr],
+    [Math.cos(a1)*rr,ry,Math.sin(a1)*rr],
+    [Math.cos(a1)*rr,ry+0.42,Math.sin(a1)*rr],
+    [Math.cos(a0)*rr,ry+0.42,Math.sin(a0)*rr]]);}
+  var tp=TUN[side],gp=GATE[side];
+  var dirT=norm([gp[0]-tp[0],0,gp[1]-tp[1]]);
+  var perT=[-dirT[2],0,dirT[0]];
+  var archC=[tp[0]+dirT[0]*0.9,2.32,tp[1]+dirT[2]*0.9];
+  walkRibbonQuads.push([
+   [archC[0]-perT[0]*1.25,archC[1]-0.3,archC[2]-perT[2]*1.25],
+   [archC[0]+perT[0]*1.25,archC[1]-0.3,archC[2]+perT[2]*1.25],
+   [archC[0]+perT[0]*1.25,archC[1]+0.3,archC[2]+perT[2]*1.25],
+   [archC[0]-perT[0]*1.25,archC[1]+0.3,archC[2]-perT[2]*1.25]]);
+  /* entourage trails the fighter down the ramp, stops at the
+     gate; security holds the gate posts */
+  if(ph==='tunnel'||ph==='gate'){
+   var back=ph==='gate'?clamp(1-(introProg-0.34)/0.12,0,1):1;
+   var fx=Math.cos(fp.yaw),fz=-Math.sin(fp.yaw);
+   var rx=Math.sin(fp.yaw),rz=Math.cos(fp.yaw);
+   var suits=[[0.06,0.06,0.09],[0.1,0.08,0.14],[0.05,0.09,0.07]];
+   for(var en=0;en<3;en++){
+    var behind=(0.85+en*0.55)*(0.35+0.65*back);
+    var lat=(en-1)*0.55;
+    var ex=fp.x-fx*behind+rx*lat,ez=fp.z-fz*behind+rz*lat;
+    var bob=reduced?0:Math.abs(Math.sin(time*5.4+en*1.9))*0.035;
+    silhouette(ex,ez,fp.yaw,bob,suits[en],1.02-en*0.03);
+    /* corner-color tee stripe on the lead cornerman */
+    if(en===0)box(ex,1.18+bob,ez,0.36,0.12,0.36,col,-fp.yaw);}}
+  for(var sc2=0;sc2<2;sc2++){
+   var sgn=sc2===0?1:-1;
+   var sx=GATEOUT[side][0]+perT[0]*0.95*sgn;
+   var sz=GATEOUT[side][1]+perT[2]*0.95*sgn;
+   var syaw=Math.atan2(-(0-sz),0-sx);
+   silhouette(sx,sz,syaw,0,[0.04,0.04,0.06],1.06);}
+  /* the cage gate itself: gold-framed chain-link panel hinged at
+     the entry fence line. Opens as he arrives, closes behind. */
+  var gateOpen=0;
+  if(ph==='gate')gateOpen=smooth01(clamp((introProg-0.34)/0.07,0,1));
+  else if(ph==='close')gateOpen=1-smooth01(clamp((introProg-0.46)/0.06,0,1));
+  else if(ph==='tunnel')gateOpen=smooth01(clamp((introProg-0.29)/0.05,0,1))*0.85;
+  var eDir=norm([ENTRYP[side][0],0,ENTRYP[side][1]]);
+  var ePer=[-eDir[2],0,eDir[0]];
+  var hinge=[eDir[0]*4.55+ePer[0]*0.62,0,eDir[2]*4.55+ePer[2]*0.62];
+  var swing=gateOpen*1.9;
+  var panelDir=[-ePer[0]*Math.cos(swing)+eDir[0]*Math.sin(swing),0,
+                -ePer[2]*Math.cos(swing)+eDir[2]*Math.sin(swing)];
+  var free=[hinge[0]+panelDir[0]*1.24,0,hinge[2]+panelDir[2]*1.24];
+  cylBetween([hinge[0],0.04,hinge[2]],[hinge[0],1.84,hinge[2]],
+   0.045,0.045,[0.96,0.77,0.26],7);
+  cylBetween([free[0],0.04,free[2]],[free[0],1.84,free[2]],
+   0.04,0.04,[0.96,0.77,0.26],7);
+  cylBetween([hinge[0],1.84,hinge[2]],[free[0],1.84,free[2]],
+   0.04,0.04,[0.96,0.77,0.26],7);
+  cylBetween([hinge[0],0.06,hinge[2]],[free[0],0.06,free[2]],
+   0.035,0.035,[0.96,0.77,0.26],7);
+  quad([hinge[0],0.08,hinge[2]],[free[0],0.08,free[2]],
+       [free[0],1.8,free[2]],[hinge[0],1.8,hinge[2]],
+       [0.7,0.8,0.95],0.10);
+  for(var gl2=0;gl2<6;gl2++){
+   var gt=gl2/6,gt2=(gl2+1)/6;
+   var gx0=lerp(hinge[0],free[0],gt),gz0=lerp(hinge[2],free[2],gt);
+   var gx1=lerp(hinge[0],free[0],gt2),gz1=lerp(hinge[2],free[2],gt2);
+   line([gx0,0.1,gz0],[gx1,1.78,gz1],[0.6,0.66,0.76],0.55);
+   line([gx0,1.78,gz0],[gx1,0.1,gz1],[0.6,0.66,0.76],0.55);}
+  /* crowd phones + camera flashes while he walks */
+  var flashN=isMobile?26:52;
+  for(var fl=0;fl<flashN;fl++){
+   var h1=Math.sin(fl*127.1+side*311.7)*43758.5453;
+   var h2=Math.sin(fl*269.5+side*183.3)*28001.8384;
+   var fr1=h1-Math.floor(h1),fr2=h2-Math.floor(h2);
+   var ang=fr1*Math.PI*2,tier=Math.floor(fr2*4);
+   var rr3=11.3+tier*2.6+fr2*1.4;
+   var yy=1.55+tier*1.35+(rr3-(11.3+tier*2.6))*0.52;
+   var px=Math.cos(ang)*rr3,pz=Math.sin(ang)*rr3;
+   var lit=!reduced&&Math.sin(time*3.1+fl*2.7)>0.86;
+   box(px,yy,pz,0.09,0.15,0.03,lit?[1,0.98,0.9]:[0.55,0.65,0.85],-ang);
+   if(lit)sphere([px,yy+0.05,pz],0.09,[1,0.97,0.85],1,0.75);}
+  /* follow spot from the truss to the walking fighter */
+  var spotA=side===0?2.4:-0.75;
+  cylBetween([Math.cos(spotA)*5.6,7.1,Math.sin(spotA)*5.6],
+   [fp.x,0.15,fp.z],0.07,0.85,[1,0.93,0.7],10,0.05);
+  cylBetween([-Math.cos(spotA)*5.6,7.1,-Math.sin(spotA)*5.6],
+   [fp.x,0.15,fp.z],0.05,0.6,col,8,0.035);}
  function introPoses(time){
   var st=INTRO[introStage];
   if(st.k==='arena')return[stanceAt(0,TUN[0],time,[0,0]),
@@ -16524,8 +16819,8 @@ function threeDBetaPage(user,t,opts={}){
   if(st.k==='walk'){
    var out=[];
    for(var sd=0;sd<2;sd++){
-    if(sd===st.side)out.push(walkPose(sd,time,TUN[sd],GATE[sd],
-     CORNERP[sd],introProg));
+    if(sd===st.side)out.push(DATA.v2?v2WalkPose(sd,time,introProg)
+     :walkPose(sd,time,TUN[sd],GATE[sd],CORNERP[sd],introProg));
     else if(introStage===1)out.push(stanceAt(sd,TUN[sd],time,[0,0]));
     else out.push(tapePose(sd,time));}
    return out;}
@@ -16536,6 +16831,24 @@ function threeDBetaPage(user,t,opts={}){
   if(st.k==='arena')return{yaw:0.95-e*0.45,pitch:0.62-e*0.12,
    dist:19-e*4,target:[0,1.3,0]};
   if(st.k==='walk'){var fp=poses[st.side];
+   if(DATA.v2){
+    /* walkout director: tracking shot down the ramp, wide at
+       the gate, slow orbit closeup for the signature moment
+       (face, then back tattoo), behind him to the corner */
+    var ph=walkPhase(introProg);
+    var baseYaw=st.side===0?0.75:-2.39;
+    if(ph==='tunnel')return{yaw:baseYaw+Math.sin(e*Math.PI)*0.35,
+     pitch:0.3,dist:7.6-e*1.4,target:[fp.x,1.05,fp.z]};
+    if(ph==='gate')return{yaw:baseYaw+0.5,pitch:0.42,dist:9.2,
+     target:[fp.x*0.7,1.0,fp.z*0.7]};
+    if(ph==='close')return{yaw:baseYaw+0.9,pitch:0.3,dist:6.4,
+     target:[fp.x,1.1,fp.z]};
+    if(ph==='signature'){
+     var q=clamp((introProg-0.52)/0.22,0,1);
+     return{yaw:baseYaw+0.9+q*2.1,pitch:0.26,dist:4.6-q*0.5,
+      target:[fp.x,1.05,fp.z]};}
+    return{yaw:baseYaw+2.6,pitch:0.34,dist:6.2,
+     target:[fp.x,1.05,fp.z]};}
    return{yaw:st.side===0?0.75:-2.39,pitch:0.34,dist:8.4,
     target:[fp.x,1.0,fp.z]};}
   if(st.k==='tape')return{yaw:0.5,pitch:0.42,dist:11.5,target:[0,1.0,0]};
@@ -16561,6 +16874,8 @@ function threeDBetaPage(user,t,opts={}){
     +escT(f.name||DATA.names[st.side])+'</div>'
     +'<div style="font-weight:700;font-size:.92rem">'+escT(f.gym||'')+' · 🎵 '
     +escT(f.song||'')+'</div>'
+    +(DATA.v2&&f.walkoutLabel?'<div style="font-size:.82rem;color:#f5c542;font-weight:800">'
+     +escT(f.walkoutLabel)+' walkout</div>':'')
     +'<div style="opacity:.85;font-size:.88rem">⭐ '+escT(f.rep)+' Rep · 👥 '
     +escT(f.fans)+' Fans · Pro '+escT(f.pro)+'</div></div>';}
   if(st.k==='tape'){
@@ -16625,8 +16940,34 @@ function threeDBetaPage(user,t,opts={}){
  document.addEventListener('fullscreenchange',function(){
   setTimeout(function(){
    if(introActive&&INTRO[introStage]&&INTRO[introStage].k==='tape')fitNvTape();},60);});
+ var walkCaptionKey='';
+ function walkCaptionText(){
+  var st=INTRO[introStage];
+  if(!DATA.v2||!st||st.k!=='walk')return null;
+  var nm=escT(DATA.names[st.side]),ph=walkPhase(introProg);
+  var key=walkStyleKey(st.side);
+  if(ph==='tunnel')return '<b>🚶 '+nm+' walks.</b> Entourage behind him, LED ribbons lit, crowd on their feet.';
+  if(ph==='gate')return '<b>🚪 The cage gate opens.</b> '+nm+' steps through.';
+  if(ph==='close')return '<b>🔒 Gate closed.</b> No way out now.';
+  if(ph==='signature'){
+   if(key==='kneel')return '<b>🙏 '+nm+' kneels.</b> Glove to the canvas, head bowed. His moment.';
+   if(key==='hype')return '<b>📣 '+nm+' plays to the crowd.</b> Arms up, arena loud.';
+   if(key==='stare')return '<b>🧊 '+nm+' paces.</b> Cold stare across the cage.';
+   return '<b>🥊 '+nm+' shadowboxes.</b> Loose, bouncing, already fighting.';}
+  return '<b>🧭 '+nm+' to his corner.</b> Glove tap on the post, settle in.';}
  function showIntroStage(){
   var st=INTRO[introStage];
+  walkCaptionKey='';
+  var inset=document.getElementById('v2WalkInset');
+  if(inset){
+   if(DATA.v2&&st.k==='walk'){
+    inset.hidden=false;
+    var inN=document.getElementById('v2WalkInsetName');
+    var inS=document.getElementById('v2WalkInsetSub');
+    if(inN)inN.textContent=DATA.names[st.side];
+    if(inS)inS.textContent=((DATA.intro[st.side]||{}).gym||'')+' · '+
+     ((DATA.walkout&&DATA.walkout.labels[st.side])||'Walkout');
+   }else inset.hidden=true;}
   if(DATA.v2){var vh=document.getElementById('v2Hud');if(vh)vh.hidden=true;}
   if(introOverlay){introOverlay.hidden=false;
    /* Tape stage: centering flex overlay class (both axes,
@@ -16639,8 +16980,8 @@ function threeDBetaPage(user,t,opts={}){
    :st.k==='walk'?'🚶 WALKOUT — '+DATA.names[st.side]
    :st.k==='tape'?'📏 TALE OF THE TAPE':'🥊 FACEOFF';
   caption.innerHTML=DATA.v2
-   ?(st.k==='arena'?'<b>🏟️ Lights down.</b> Walkups next.'
-    :st.k==='walk'?'<b>🚶 '+escT(DATA.names[st.side])+' walks.</b>'
+   ?(st.k==='arena'?'<b>🏟️ Lights down.</b> Walkouts next.'
+    :st.k==='walk'?(walkCaptionText()||'<b>🚶 '+escT(DATA.names[st.side])+' walks.</b>')
     :st.k==='tape'?'<b>📏 Tale of the tape.</b> Gold dot is the edge.'
     :'<b>🥊 Faceoff.</b> Then back to the marks for the bell.')
    :(st.k==='arena'
@@ -16655,6 +16996,8 @@ function threeDBetaPage(user,t,opts={}){
   showIntroStage();setPlaying(!!autoplay);}
  function endIntro(autoplay){
   introActive=false;
+  var inset2=document.getElementById('v2WalkInset');
+  if(inset2)inset2.hidden=true;
   if(introOverlay)introOverlay.hidden=true;
   showEvent(0);setPlaying(!!autoplay);}
  function advanceIntro(autoplay){
@@ -17091,6 +17434,12 @@ function threeDBetaPage(user,t,opts={}){
   verts=[];alphaVerts=[];lines=[];sceneVerts=verts;
   buildArena(time,quality==='auto'?(window.innerWidth<700?'low':'high'):quality);
   buildOctagon();
+  if(DATA.v2&&introActive){
+   buildWalkoutExtras(time,poses);
+   var wc=walkCaptionText();
+   var wk=INTRO[introStage]&&INTRO[introStage].k==='walk'?
+    walkPhase(introProg)+':'+INTRO[introStage].side:'';
+   if(wc&&wk!==walkCaptionKey){walkCaptionKey=wk;caption.innerHTML=wc;}}
   tattooQuads.length=0;
   var useGLB=!!glb&&!!glbTex&&!software;
   if(useGLB){buildGLBFighter(0,poses[0]);buildGLBFighter(1,poses[1]);}
@@ -17106,7 +17455,7 @@ function threeDBetaPage(user,t,opts={}){
     line(ip,[ip[0]+Math.cos(ang)*rr2,ip[1]+Math.sin(ang)*rr2*0.8,
      ip[2]+Math.sin(ang*2)*0.08],big?[1,0.6,0.25]:[1,0.9,0.5],0.85*impact);}}
   /* textured geometry */
-  var matVerts=[],bannerVerts=[[],[],[]],screenVerts=[],cornerVerts=[[],[]],tatVerts={};
+  var matVerts=[],bannerVerts=[[],[],[]],screenVerts=[],cornerVerts=[[],[]],tatVerts={},walkVerts=[];
   var keep=verts;
   verts=matVerts;
   matFan.forEach(function(f){
@@ -17126,6 +17475,14 @@ function threeDBetaPage(user,t,opts={}){
    board(bannerVerts[ti<0?2:ti],q,scl(inw,0.015));});
   cornerQuads.forEach(function(cq){
    board(cornerVerts[cq.side],cq.q,cq.off);});
+  if(DATA.v2&&walkRibbonQuads.length){
+   verts=walkVerts;
+   walkRibbonQuads.forEach(function(q){
+    quad(q[0],q[1],q[2],q[3],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);
+    var ctr2=scl(add(add(q[0],q[1]),add(q[2],q[3])),0.25);
+    var inw2=norm([-ctr2[0],0,-ctr2[2]]);
+    var b2=q.map(function(pp){return add(pp,scl(inw2,0.02));});
+    quad(b2[1],b2[0],b2[3],b2[2],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);});}
   verts=screenVerts;
   screenQuads.forEach(function(q){
    quad(q[0],q[1],q[2],q[3],[1,1,1],1,[[0,0],[1,0],[1,1],[0,1]]);});
@@ -17181,6 +17538,10 @@ function threeDBetaPage(user,t,opts={}){
   drawBatch(cornerVerts[0],0,true,cornerTex[0],mvp,eye,hex(CORNERS[0].color||'#f5c542'));
   drawBatch(cornerVerts[1],0,true,cornerTex[1],mvp,eye,hex(CORNERS[1].color||'#2ea6ff'));
   drawBatch(screenVerts,0,true,screenTex,mvp,eye);
+  if(DATA.v2&&walkVerts.length&&introActive&&INTRO[introStage]&&
+     INTRO[introStage].k==='walk')
+   drawBatch(walkVerts,0,true,walkTex[INTRO[introStage].side],mvp,eye,
+    hex(INTRO[introStage].side===0?'#c8102e':'#1450c8'));
   drawBatch(verts,0,false,null,mvp,eye);
   if(useGLB)drawGLB(mvp,eye);
   if(gl)gl.depthMask(false);
