@@ -8662,7 +8662,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-training-modern-ui';
+const SITE_VERSION='2026-12-28-training-mobile-nav-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8737,7 +8737,11 @@ a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{ou
 .train-tags .core{background:#f5c542;color:#111}
 .train-tags .boost{background:rgba(55,224,139,.18);color:#7df0b2}
 .train-weight .train-card{border-style:dashed}
-.train-action{position:sticky;bottom:.65rem;z-index:5;margin-top:1rem;padding:.72rem;border:1px solid rgba(245,197,66,.38);border-radius:18px;background:rgba(10,10,17,.94);backdrop-filter:blur(12px);box-shadow:0 14px 34px rgba(0,0,0,.42)}
+.train-action{position:sticky;bottom:.65rem;z-index:60;scroll-margin-bottom:6rem;margin-top:1rem;padding:.72rem;border:1px solid rgba(245,197,66,.38);border-radius:18px;background:rgba(10,10,17,.94);backdrop-filter:blur(12px);box-shadow:0 14px 34px rgba(0,0,0,.42)}
+/* Mobile: fixed bottom nav (~4.2rem tall + .5rem offset + safe area,
+   z-index 70) sat over the sticky Review/Confirm bar. Park the bar
+   fully above the nav so Review and second Confirm stay tappable. */
+@media(max-width:899px){.train-action{bottom:calc(5.4rem + env(safe-area-inset-bottom,0px));scroll-margin-bottom:calc(6rem + env(safe-area-inset-bottom,0px))}.train-confirm{scroll-margin-bottom:calc(6rem + env(safe-area-inset-bottom,0px))}}
 .train-selected{display:flex;justify-content:space-between;gap:.7rem;align-items:center;margin-bottom:.55rem}
 .train-selected small{display:block;opacity:.72}
 .train-selected b{font-size:1rem}
