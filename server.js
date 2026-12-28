@@ -7368,7 +7368,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-3dv2-walkouts';
+const SITE_VERSION='2026-12-27-3dv2-pace-smooth';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -14604,7 +14604,13 @@ function threeDBetaPage(user,t,opts={}){
     antialias cost). Try cheap contexts first; never dead-end. */
  var isMobile=(window.innerWidth||999)<820||
   /Android|iPhone|iPad/i.test(navigator.userAgent||'');
- var glTries=isMobile?
+ var glTries=DATA.v2?
+  [{antialias:true,alpha:false,depth:true,stencil:false,
+    powerPreference:'high-performance',failIfMajorPerformanceCaveat:false},
+   {antialias:true,alpha:false},
+   {antialias:false,alpha:false,depth:true,stencil:false,
+    powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
+   {antialias:false,alpha:false},null]:isMobile?
   [{antialias:false,alpha:false,depth:true,stencil:false,
     powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
    {antialias:false,alpha:false},null]:
@@ -14657,13 +14663,23 @@ function threeDBetaPage(user,t,opts={}){
   gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision>0)?
   'highp':'mediump';
  var FS='precision '+fsPrec+' float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
- 'uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;uniform vec3 camPos;'+
+ 'uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;uniform vec3 camPos;uniform float uV2;'+
  'void main(){vec4 base=vc;if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(0.299,0.587,0.114));float det=clamp(lum/max(vc.a,0.05),0.38,1.60);base=vec4(vc.rgb*det,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>0.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}'+
  'vec3 N=normalize(vn);vec3 L=normalize(vec3(0.35,0.9,0.45));vec3 L2=normalize(vec3(-0.6,0.5,-0.4));'+
  'float dif=max(dot(N,L),0.0)*0.85+max(dot(N,L2),0.0)*0.3;'+
  'vec3 V=normalize(camPos-vwp);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),42.0)*0.10;'+
  'float rim=pow(1.0-max(dot(N,V),0.0),3.0)*0.13;'+
  'vec3 col=base.rgb*(0.34+dif)+spec+rim*vec3(0.62,0.74,1.0);'+
+ /* 3DV2 smooth pass: wrap lighting so curved muscle rolls
+    through light instead of stepping facet to facet, sky/
+    ground hemisphere fill, tighter spec, stronger rim. */
+ 'if(uV2>0.5){float wrap=pow(clamp((dot(N,L)+0.55)/1.55,0.0,1.0),1.6);'+
+ 'float wrap2=pow(clamp((dot(N,L2)+0.4)/1.4,0.0,1.0),1.8);'+
+ 'vec3 hemi=mix(vec3(0.10,0.09,0.11),vec3(0.30,0.34,0.44),N.y*0.5+0.5);'+
+ 'float spec2=pow(max(dot(N,H),0.0),64.0)*0.22;'+
+ 'float rim2=pow(1.0-max(dot(N,V),0.0),2.4)*0.30;'+
+ 'col=base.rgb*(hemi+wrap*0.95+wrap2*0.32)+spec2+rim2*vec3(0.62,0.74,1.0);'+
+ 'float gr=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(gr),col,1.08);}'+
  'float fog=smoothstep(20.0,48.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.65);'+
  'gl_FragColor=vec4(col,base.a);}';
  var A=null,U=null,buf=null;
@@ -14684,7 +14700,8 @@ function threeDBetaPage(user,t,opts={}){
     c:gl.getAttribLocation(prog,'c'),uv:gl.getAttribLocation(prog,'uv')};
    U={mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),
     tex:gl.getUniformLocation(prog,'tex'),useTex:gl.getUniformLocation(prog,'useTex'),
-    camPos:gl.getUniformLocation(prog,'camPos')};
+    camPos:gl.getUniformLocation(prog,'camPos'),
+    v2:gl.getUniformLocation(prog,'uV2')};
    buf=gl.createBuffer();
   }catch(e){
    if(!enableSoftware()){showFallback();return;}}}
@@ -14736,7 +14753,7 @@ function threeDBetaPage(user,t,opts={}){
   var F=[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]];
   for(var i=0;i<6;i++){var f=F[i];quad(P[f[0]],P[f[1]],P[f[2]],P[f[3]],shade(col,i===4?1.12:i===5?0.55:0.92),alpha);}}
  function cylBetween(a,b,r1,r2,col,seg,alpha){
-  seg=software?Math.min(seg||10,6):renderQuality==='high'?Math.max(seg||10,14):renderQuality==='low'?Math.min(seg||10,8):Math.max(seg||10,11);var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
+  seg=software?Math.min(seg||10,6):DATA.v2?Math.max(seg||10,18):renderQuality==='high'?Math.max(seg||10,14):renderQuality==='low'?Math.min(seg||10,8):Math.max(seg||10,11);var axis=sub(b,a),up=Math.abs(norm(axis)[1])>0.92?[1,0,0]:[0,1,0];
   var x=norm(cross(up,axis)),z=norm(cross(axis,x));
   for(var i=0;i<seg;i++){var t0=i/seg*Math.PI*2,t1=(i+1)/seg*Math.PI*2;
    var d0=add(scl(x,Math.cos(t0)),scl(z,Math.sin(t0)));
@@ -14752,7 +14769,7 @@ function threeDBetaPage(user,t,opts={}){
    tri(a,add(a,scl(e1,r1)),add(a,scl(e0,r1)),na,col,alpha);
    tri(b,add(b,scl(e0,r2)),add(b,scl(e1,r2)),nb,col,alpha);}}
  function sphere(c,r,col,sy,alpha){
-  var seg=software?7:renderQuality==='high'?18:renderQuality==='low'?9:14,rings=software?4:renderQuality==='high'?12:renderQuality==='low'?6:10;sy=sy||1;
+  var seg=software?7:DATA.v2?22:renderQuality==='high'?18:renderQuality==='low'?9:14,rings=software?4:DATA.v2?15:renderQuality==='high'?12:renderQuality==='low'?6:10;sy=sy||1;
   for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
    for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
     function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
@@ -14760,7 +14777,7 @@ function threeDBetaPage(user,t,opts={}){
     var a=pt(p0,t0),b=pt(p0,t1),d=pt(p1,t1),e=pt(p1,t0);
     tri(a.pos,b.pos,d.pos,a.n,col,alpha);tri(a.pos,d.pos,e.pos,a.n,col,alpha);}}}
  function ellipsoid(c,rx,ry,rz,col,yaw,alpha){
-  var seg=software?7:renderQuality==='high'?22:renderQuality==='low'?10:16,rings=software?4:renderQuality==='high'?14:renderQuality==='low'?7:11;var cy=Math.cos(yaw||0),sy2=Math.sin(yaw||0);
+  var seg=software?7:DATA.v2?26:renderQuality==='high'?22:renderQuality==='low'?10:16,rings=software?4:DATA.v2?17:renderQuality==='high'?14:renderQuality==='low'?7:11;var cy=Math.cos(yaw||0),sy2=Math.sin(yaw||0);
   for(var i=0;i<rings;i++){var p0=i/rings*Math.PI,p1=(i+1)/rings*Math.PI;
    for(var j=0;j<seg;j++){var t0=j/seg*Math.PI*2,t1=(j+1)/seg*Math.PI*2;
     function pt(p,t){var d=[Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t)];
@@ -15793,7 +15810,7 @@ function threeDBetaPage(user,t,opts={}){
    for(var ci=0;ci<cand.length;ci++){
     var b=cand[ci];
     var d=segDist(p,GLB_BONES[b][0],GLB_BONES[b][1]);
-    sc.push([1/Math.pow(d+0.02,2.6),b]);}
+    sc.push([DATA.v2?1/Math.pow(d+0.045,1.9):1/Math.pow(d+0.02,2.6),b]);}
    sc.sort(function(u,v){return v[0]-u[0];});
    var topK=Math.min(4,sc.length),sum=0;
    for(var k=0;k<topK;k++)sum+=sc[k][0];
@@ -15831,6 +15848,94 @@ function threeDBetaPage(user,t,opts={}){
     c=hair;base=0.10;}
    col[i*4]=c[0];col[i*4+1]=c[1];col[i*4+2]=c[2];col[i*4+3]=base;}
   return{col:col};}
+
+ /* 3DV2 blocky root fix (Jay Dec 27): the pack ships flat
+    per-face normals on duplicated verts (stored normal ~ -face
+    normal, winding inward, normals outward), so every triangle
+    shades as a facet. Weld by position and average: smooth
+    shading over the same 19,650 tris. One Laplacian pass takes
+    the stair-step out of the silhouette. Desktop v2 also gets
+    one Loop subdivision (19,650 -> 78,600 tris); phones keep
+    the base mesh for CPU-skinning budget and get smooth
+    normals + AA + DPR instead. Customization/UVs untouched. */
+ function glbWeldKey(pos,i){return Math.round(pos[i*3]*4000)+','+
+  Math.round(pos[i*3+1]*4000)+','+Math.round(pos[i*3+2]*4000);}
+ function glbSmoothNormals(pos,idx,nv){
+  var acc={},i,t,k;
+  for(t=0;t<idx.length;t+=3){
+   var p0=idx[t]*3,p1=idx[t+1]*3,p2=idx[t+2]*3;
+   var ux=pos[p1]-pos[p0],uy=pos[p1+1]-pos[p0+1],uz=pos[p1+2]-pos[p0+2];
+   var vx=pos[p2]-pos[p0],vy=pos[p2+1]-pos[p0+1],vz=pos[p2+2]-pos[p0+2];
+   /* winding is inward: negate so normals stay outward */
+   var nx=-(uy*vz-uz*vy),ny=-(uz*vx-ux*vz),nz=-(ux*vy-uy*vx);
+   for(k=0;k<3;k++){var key=glbWeldKey(pos,idx[t+k]);
+    var a2=acc[key]||(acc[key]=[0,0,0]);
+    a2[0]+=nx;a2[1]+=ny;a2[2]+=nz;}}
+  var nor=new Float32Array(nv*3);
+  for(i=0;i<nv;i++){var a3=acc[glbWeldKey(pos,i)]||[0,1,0];
+   var l=Math.sqrt(a3[0]*a3[0]+a3[1]*a3[1]+a3[2]*a3[2])||1;
+   nor[i*3]=a3[0]/l;nor[i*3+1]=a3[1]/l;nor[i*3+2]=a3[2]/l;}
+  return nor;}
+ function glbLaplacian(pos,idx,nv){
+  var nbr={},i,t;
+  function link(u,v){var ku=glbWeldKey(pos,u),kv=glbWeldKey(pos,v);
+   if(ku===kv)return;
+   (nbr[ku]||(nbr[ku]={}))[kv]=v;(nbr[kv]||(nbr[kv]={}))[ku]=u;}
+  for(t=0;t<idx.length;t+=3){link(idx[t],idx[t+1]);
+   link(idx[t+1],idx[t+2]);link(idx[t+2],idx[t]);}
+  var out=new Float32Array(pos),lam=0.32;
+  for(i=0;i<nv;i++){var set=nbr[glbWeldKey(pos,i)];if(!set)continue;
+   var sx=0,sy=0,sz=0,n=0;
+   for(var key in set){var j=set[key];
+    sx+=pos[j*3];sy+=pos[j*3+1];sz+=pos[j*3+2];n++;}
+   if(!n)continue;
+   out[i*3]=pos[i*3]+lam*(sx/n-pos[i*3]);
+   out[i*3+1]=pos[i*3+1]+lam*(sy/n-pos[i*3+1]);
+   out[i*3+2]=pos[i*3+2]+lam*(sz/n-pos[i*3+2]);}
+  return out;}
+ function glbLoopSubdivide(g){
+  var pos=g.pos,uv=g.uv,idx=g.idx,nv=g.nv;
+  var edgeId={},edgeOpp={},nbr={},t,k;
+  function ekey(u,v){return u<v?u*65536+v:v*65536+u;}
+  function addNbr(u,v){(nbr[u]||(nbr[u]={}))[v]=1;
+   (nbr[v]||(nbr[v]={}))[u]=1;}
+  for(t=0;t<idx.length;t+=3)for(k=0;k<3;k++){
+   var u=idx[t+k],v=idx[t+(k+1)%3],w=idx[t+(k+2)%3];
+   addNbr(u,v);
+   var ek=ekey(u,v);
+   if(edgeId[ek]==null)edgeId[ek]=-1;
+   (edgeOpp[ek]||(edgeOpp[ek]=[])).push(w);}
+  var edges=Object.keys(edgeId),ne=edges.length;
+  var npos=new Float32Array((nv+ne)*3),nuv=new Float32Array((nv+ne)*2);
+  var i;
+  for(i=0;i<nv;i++){var set=nbr[i]||{},keys=Object.keys(set),n=keys.length;
+   var beta=n===3?3/16:(3/8+Math.pow(1/4+Math.cos(2*Math.PI/Math.max(n,3))/4,2))/Math.max(n,1);
+   var sx=0,sy=0,sz=0;
+   keys.forEach(function(key){var j=+key;
+    sx+=pos[j*3];sy+=pos[j*3+1];sz+=pos[j*3+2];});
+   var keep=1-n*beta;
+   npos[i*3]=keep*pos[i*3]+beta*sx;
+   npos[i*3+1]=keep*pos[i*3+1]+beta*sy;
+   npos[i*3+2]=keep*pos[i*3+2]+beta*sz;
+   nuv[i*2]=uv[i*2];nuv[i*2+1]=uv[i*2+1];}
+  edges.forEach(function(ek,ei){
+   var u=Math.floor(ek/65536),v=ek%65536,opp=edgeOpp[ek]||[];
+   edgeId[ek]=nv+ei;
+   var o=nv+ei;
+   if(opp.length>=2){
+    npos[o*3]=3/8*(pos[u*3]+pos[v*3])+1/8*(pos[opp[0]*3]+pos[opp[1]*3]);
+    npos[o*3+1]=3/8*(pos[u*3+1]+pos[v*3+1])+1/8*(pos[opp[0]*3+1]+pos[opp[1]*3+1]);
+    npos[o*3+2]=3/8*(pos[u*3+2]+pos[v*3+2])+1/8*(pos[opp[0]*3+2]+pos[opp[1]*3+2]);}
+   else{for(var a2=0;a2<3;a2++)npos[o*3+a2]=(pos[u*3+a2]+pos[v*3+a2])/2;}
+   nuv[o*2]=(uv[u*2]+uv[v*2])/2;nuv[o*2+1]=(uv[u*2+1]+uv[v*2+1])/2;});
+  var nidx=new Uint16Array(idx.length*4),w2=0;
+  for(t=0;t<idx.length;t+=3){
+   var A=idx[t],B=idx[t+1],C=idx[t+2];
+   var ab=edgeId[ekey(A,B)],bc=edgeId[ekey(B,C)],ca=edgeId[ekey(C,A)];
+   var tris=[[A,ab,ca],[ab,B,bc],[ca,bc,C],[ab,bc,ca]];
+   for(k=0;k<4;k++)for(var m=0;m<3;m++)nidx[w2++]=tris[k][m];}
+  return{nv:nv+ne,pos:npos,uv:nuv,idx:nidx,
+   nor:glbSmoothNormals(npos,nidx,nv+ne)};}
  function loadGLB(){
   if(software||!gl||typeof fetch!=='function')return;
   fetch(DATA.packUrl||'/admin/3d/fighter-pack',{credentials:'same-origin'})
@@ -15853,7 +15958,12 @@ function threeDBetaPage(user,t,opts={}){
    for(var j=0;j<nv*3;j++)nor[j]=qn[j]/127;
    for(var k=0;k<nv*2;k++)uv[k]=qu[k]/65535;
    glb={nv:nv,pos:pos,nor:nor,uv:uv,idx:idx};
-   var w=glbWeights(pos,nv);glb.wIdx=w.idx;glb.wgt=w.wgt;
+   if(DATA.v2){try{
+    if(!isMobile)glb=glbLoopSubdivide(glb);
+    else{glb.pos=glbLaplacian(glb.pos,glb.idx,glb.nv);
+     glb.nor=glbSmoothNormals(glb.pos,glb.idx,glb.nv);}
+   }catch(e){/* smooth pass is cosmetic: base mesh still loads */}}
+   var w=glbWeights(glb.pos,glb.nv);glb.wIdx=w.idx;glb.wgt=w.wgt;
    glb.tpl=[glbTemplate(DATA.looks[0]),glbTemplate(DATA.looks[1])];
    /* Paint each fighter's exact 2D pixel tattoos into the body
       texture UV layer once; ink then rides the skinning. */
@@ -15861,7 +15971,7 @@ function threeDBetaPage(user,t,opts={}){
     var look=DATA.looks[sd]||{};
     var slots=(look.tattoos&&look.tattoos.length)?look.tattoos:
      (look.tattoo&&look.tattoo!=='none'?[{design:look.tattoo,placement:'chest',scale:1,rotation:0,color:'#14141e',mirror:false}]:[]);
-    var cv=uvcPaintTattooLayer(pos,nor,idx,uv,slots,look.accent||'#f5c542',1024);
+    var cv=uvcPaintTattooLayer(glb.pos,glb.nor,glb.idx,glb.uv,slots,look.accent||'#f5c542',1024);
     var tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cv);
@@ -15875,11 +15985,11 @@ function threeDBetaPage(user,t,opts={}){
      aniso2.TEXTURE_MAX_ANISOTROPY_EXT,
      Math.min(16,gl.getParameter(aniso2.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     return tx;});
-   glbOut=new Float32Array(nv*12*2);
+   glbOut=new Float32Array(glb.nv*12*2);
    glbBuf=gl.createBuffer();
    glbIdxBuf=gl.createBuffer();
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glbIdxBuf);
-   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,glb.idx,gl.STATIC_DRAW);
    var blob=new Blob([buf.slice(off,off+head.diffuseLen)],
     {type:'image/jpeg'});
    var im=new Image();
@@ -16107,7 +16217,7 @@ function threeDBetaPage(user,t,opts={}){
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glbIdxBuf);
   gl.uniformMatrix4fv(U.mvp,false,mvp);
   gl.uniformMatrix4fv(U.model,false,ident());
-  gl.uniform1f(U.useTex,2);
+  gl.uniform1f(U.useTex,2);if(U.v2)gl.uniform1f(U.v2,DATA.v2?1:0);
   gl.uniform3f(U.camPos,eye[0],eye[1],eye[2]);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D,glbTex);
@@ -16348,6 +16458,87 @@ function threeDBetaPage(user,t,opts={}){
    pose.ankle[rear][1]+=0.07*stepA*(reduced?0.35:1);
    pose.ankle[lead][1]+=0.07*stepB*(reduced?0.35:1);}
   return pose;}
+
+ /* 3DV2 exchange density (Jay Dec 27: way too slow). Root
+    cause: real-time mode stretched ONE called action over the
+    whole sim gap -- prog clamped at 1 after ~0.8s, then both
+    fighters stood in guard for the other 5-11s until the next
+    event. Now the called action snaps at fight speed (strike
+    peak ~220ms) and the gap fills with continuous sub-beats:
+    feints, probing jabs, counters, leg kicks, slips, circling,
+    clinch knees/pummeling, ground strikes -- deterministic
+    from event+beat, visual only, sim/text/clock untouched.
+    Clock stays true 3:00. */
+ var v2Elapsed=0,v2SegDur=1,v2ActionProg=0,v2InBreak=false,
+     v2BreakProg=0;
+ function v2MainDur(ev){
+  if(!ev)return 0.7;
+  return {finish:1.2,knockdown:1.0,wobble:0.8,sub:1.0,
+   takedown:0.95,escape:0.8,control:0.9,clinch:0.9,round:0.6,
+   reset:0.6,power:0.55,counter:0.55,strike:0.55,defense:0.5,
+   pressure:0.55}[ev.kind]||0.7;}
+ function v2BeatPlan(ev,idx,elapsed){
+  if(!ev||elapsed<v2MainDur(ev))return null;
+  if(ev.kind==='finish'||ev.kind==='knockdown')return null;
+  var beatLen=0.95,rel=elapsed-v2MainDur(ev);
+  var beat=Math.floor(rel/beatLen);
+  var local=clamp((rel-beat*beatLen)/0.5,0,1);
+  var h=cageHash(idx*7+beat*13+3),h2=cageHash(idx*3+beat*29+7);
+  var state=ev.state||'distance';
+  var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+  var actor=(ev.side===0||ev.side===1)?
+   (h<0.55?ev.side:1-ev.side):beat%2;
+  var action,react='block',move=null;
+  if(ground){action='groundstrike';react='frame';}
+  else if(state==='clinch'||state==='cage'){
+   action=h<0.6?'knee':'clinch';react='clinch';}
+  else if(h<0.22){action='feint';react='block';move='sidestep';}
+  else if(h<0.45){action='jab';react=h2<0.5?'block':'slip';}
+  else if(h<0.62){action=h2<0.5?'cross':'hook';react='block';
+   move=h2<0.5?'circle':null;}
+  else if(h<0.76){action='legkick';react='block';}
+  else if(h<0.88){action='teep';react='backup';move='backup';}
+  else{action='combo';react='block';move='circle';}
+  if(!move&&h2>0.72)move=h2>0.86?'circle':'sidestep';
+  return{beat:beat,local:local,actor:actor,action:action,
+   react:react,move:move};}
+ function v2Footwork(pose,side,time,P){
+  /* never standing still between beats: stepping feet, guard
+     pump, head movement, weight shift -- all local joints */
+  if(reduced)return pose;
+  var ph=time*5.4+side*2.4,step=Math.sin(ph);
+  pose.ankle[pose.lead][1]+=Math.max(0,step)*0.055;
+  pose.ankle[pose.rear][1]+=Math.max(0,-step)*0.045;
+  pose.ankle[pose.lead][0]+=step*0.045;
+  pose.ankle[pose.rear][0]-=step*0.04;
+  var pump=Math.sin(time*4.6+side*1.9);
+  pose.wrist[0][1]+=pump*0.035;pose.wrist[1][1]-=pump*0.035;
+  pose.wrist[0][0]+=Math.sin(time*2.9+side)*0.03;
+  pose.head[2]+=Math.sin(time*2.6+side*2.2)*0.045*(P?P.slip:1);
+  pose.head[0]+=Math.sin(time*3.7+side)*0.02;
+  var bob=Math.abs(Math.sin(ph))*0.028;
+  pose.hip[0][1]+=bob;pose.hip[1][1]+=bob;
+  pose.sho[0][1]+=bob;pose.sho[1][1]+=bob;pose.head[1]+=bob;
+  pose.z+=Math.sin(time*1.15+side*3.0)*0.05*(P?P.lateral:1);
+  return pose;}
+ function v2SubBeat(pose,side,ev,idx,time,P){
+  if(!DATA.v2||!ev)return pose;
+  var plan=v2BeatPlan(ev,idx,v2Elapsed);
+  if(plan&&plan.local<1&&plan.action!=='groundstrike'){
+   if(side===plan.actor){
+    if(plan.action==='feint')
+     pose=applyMovement(pose,'feint',plan.local,side,P,idx+plan.beat);
+    else pose=applyAction(pose,plan.action,plan.local,side,P);
+   }else if(plan.react==='slip')
+    pose=applyMovement(pose,'sidestep',plan.local,side,P,idx+plan.beat);
+   else if(plan.react==='backup')
+    pose=applyMovement(pose,'backup',plan.local,side,P,idx+plan.beat);
+   else if(plan.react==='clinch')
+    pose=applyAction(pose,'clinch',plan.local,side,P);
+   else pose=applyAction(pose,'block',plan.local,side,P);
+   if(plan.move&&plan.action!=='feint')
+    pose=applyMovement(pose,plan.move,plan.local,side,P,idx+plan.beat);}
+  return v2Footwork(pose,side,time,P);}
  /* Pose for one exchange + V8-style blending between exchanges */
  function poseFor(side,ev,evIdx,prog,time){
   var map=ev?actionFor(ev,evIdx):{side:null,act:'idle',react:'idle',state:'distance'};
@@ -16358,12 +16549,21 @@ function threeDBetaPage(user,t,opts={}){
   var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
   var isActor=map.side===side,isReact=map.side!==null&&map.side!==side;
   var action=isActor?map.act:isReact?map.react:'idle';
+  var ap=DATA.v2?v2ActionProg:prog;
   if(action==='down'||(ev&&ev.kind==='finish'&&isReact))
    return applyCage(downPose(side,prog),evIdx,prog);
   if(ground){
    var topSide=map.side!==null?map.side:0;
    var gAct=action==='sub'?'sub':action==='advance'?'advance':ev&&ev.kind==='escape'?'escape':ev&&ev.kind==='control'?'control':'groundstrike';
-   return applyCage(groundPose(side,side===topSide,gAct,prog,time,P),evIdx,prog);}
+   /* v2 ground: strikes/frames cycle through the whole gap */
+   var gProg=DATA.v2?(v2Elapsed<v2MainDur(ev)?ap:
+    0.35+0.65*(((v2Elapsed-v2MainDur(ev))%1.65)/1.65)):prog;
+   var gp=groundPose(side,side===topSide,gAct,gProg,time,P);
+   if(DATA.v2&&gAct==='groundstrike'&&side!==topSide&&!reduced){
+    var buck2=Math.sin(time*3.4+side)*0.05;
+    gp.hip[0][1]+=Math.abs(buck2);gp.hip[1][1]+=Math.abs(buck2);
+    gp.wrist[0][1]+=buck2;gp.wrist[1][1]-=buck2;}
+   return applyCage(gp,evIdx,prog);}
   var p=basePose(side,time,gap,{crouch:action==='takedown'?0.1:0,
    prof:P,fatigue:fatigueOf(side,ev,evIdx),
    advance:P.pressure*(state==='distance'?1:0.4),
@@ -16373,10 +16573,11 @@ function threeDBetaPage(user,t,opts={}){
      Math.floor(evIdx/4)%2===1)});
   var reactScale=0.75+0.55*opp.power;
   if(state==='clinch'||state==='cage')
-   p=applyAction(p,'clinch',prog,side,P,reactScale);
+   p=applyAction(p,'clinch',ap,side,P,reactScale);
   else if(action!=='idle'&&action!=='sub')
-   p=applyAction(p,action,prog,side,P,reactScale);
-  p=applyMovement(p,movementFor(ev,evIdx,side),prog,side,P,evIdx);
+   p=applyAction(p,action,ap,side,P,reactScale);
+  p=applyMovement(p,movementFor(ev,evIdx,side),ap,side,P,evIdx);
+  if(DATA.v2)p=v2SubBeat(p,side,ev,evIdx,time,P);
   return applyCage(p,evIdx,prog);}
  function blendPose3(a,b,t){
   if(!a||t>=1)return b;
@@ -17222,7 +17423,7 @@ function threeDBetaPage(user,t,opts={}){
   renderQuality=q;
   var dpr=software?Math.min(window.devicePixelRatio||1,1.25):
    q==='low'?1:q==='high'?Math.min(window.devicePixelRatio||1,isMobile?2.5:3):
-   Math.min(window.devicePixelRatio||1,isMobile?2:2.5)*renderScale;
+   Math.min(window.devicePixelRatio||1,DATA.v2?(isMobile?2.5:3):isMobile?2:2.5)*renderScale;
   var w=cv.clientWidth||960,h=cv.clientHeight||600;
   var nw=Math.round(w*dpr),nh=Math.round(h*dpr);
   /* pixel budget: sharp where it shows, never a 4K backing store
@@ -17344,6 +17545,7 @@ function threeDBetaPage(user,t,opts={}){
   gl.uniformMatrix4fv(U.mvp,false,mvp);
   gl.uniformMatrix4fv(U.model,false,ident());
   gl.uniform1f(U.useTex,useTex?1:0);gl.uniform1f(U.useTat,0);
+  if(U.v2)gl.uniform1f(U.v2,DATA.v2?1:0);
   gl.uniform3f(U.camPos,eye[0],eye[1],eye[2]);
   if(useTex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
    gl.uniform1i(U.tex,0);}
@@ -17355,7 +17557,7 @@ function threeDBetaPage(user,t,opts={}){
   /* adaptive pacing: phones that draw a frame in <9ms run full
      60fps; heavier devices step to ~45 then 30 instead of
      juddering. Measured on real frame-body cost, not vsync. */
-  var minGap=!isMobile?0:frameCostEma<9?0:frameCostEma<14?21:32;
+  var minGap=!isMobile?0:DATA.v2?(frameCostEma<14?0:21):frameCostEma<9?0:frameCostEma<14?21:32;
   if(ts-lastDrawTs<minGap)return;
   lastDrawTs=ts;
   if(gl&&gl.isContextLost&&gl.isContextLost()){
@@ -17366,8 +17568,8 @@ function threeDBetaPage(user,t,opts={}){
    frameCostEma=frameCostEma*0.85+cost*0.15;
    if(renderQuality==='auto'&&!software&&framesDrawn>30&&
       ts-lastScaleAdj>1200){
-    if(frameCostEma>19&&renderScale>0.7){
-     renderScale=Math.max(0.7,renderScale-0.12);lastScaleAdj=ts;}
+    if(frameCostEma>19&&renderScale>(DATA.v2?0.85:0.7)){
+     renderScale=Math.max(DATA.v2?0.85:0.7,renderScale-0.12);lastScaleAdj=ts;}
     else if(frameCostEma<10.5&&renderScale<1){
      renderScale=Math.min(1,renderScale+0.06);lastScaleAdj=ts;}}
   }catch(e){
@@ -17383,7 +17585,8 @@ function threeDBetaPage(user,t,opts={}){
     introProg+=dt*speed/INTRO[introStage].dur;
     if(introProg>=1)advanceIntro(true);}
    var curEv=idx>=0?events[idx]:null;
-   if(curEv&&!reduced&&hitstopFor!==idx&&prog>=0.44&&
+   if(curEv&&!reduced&&hitstopFor!==idx&&
+      (DATA.v2?v2ActionProg:prog)>=0.44&&
       ['power','counter','knockdown','wobble','finish'].indexOf(curEv.kind)>=0){
     hitstopFor=idx;hitstopUntil=ts+(DATA.officialPace?55:95);}
    var slowmo=ts<hitstopUntil?0.22:1;
@@ -17393,11 +17596,24 @@ function threeDBetaPage(user,t,opts={}){
     rtTime+=dt*speed;
     while(idx<events.length-1&&rtStarts[idx+1]<=rtTime){
      var keepT=rtTime;showEvent(idx+1);rtTime=keepT;}
+    curEv=idx>=0?events[idx]:null;
     var segStart=idx>=0?(rtStarts[idx]||0):0;
-    prog=clamp((rtTime-segStart)/exchangeDur(curEv),0,1);
+    var roundEnd=((curEv&&curEv.round)||1)*(RT_ROUND+RT_BREAK)-RT_BREAK;
+    var segEnd=idx<events.length-1?rtStarts[idx+1]:
+     segStart+exchangeDur(curEv);
+    segEnd=Math.min(segEnd,Math.max(segStart+exchangeDur(curEv),roundEnd));
+    v2SegDur=Math.max(exchangeDur(curEv),segEnd-segStart);
+    v2Elapsed=Math.max(0,rtTime-segStart);
+    v2InBreak=rtTime>roundEnd&&idx<events.length-1;
+    v2BreakProg=v2InBreak?clamp((rtTime-roundEnd)/8,0,1):0;
+    v2ActionProg=clamp(v2Elapsed/v2MainDur(curEv),0,1);
+    prog=clamp(v2Elapsed/v2SegDur,0,1);
     if(idx>=events.length-1&&rtTime>=segStart+exchangeDur(curEv)){
      prog=1;setPlaying(false);}
    }else if(!introActive){prog+=dt*speed*slowmo/exchangeDur(curEv);
+    if(DATA.v2){v2SegDur=exchangeDur(curEv);
+     v2Elapsed=prog*v2SegDur;v2InBreak=false;
+     v2ActionProg=clamp(v2Elapsed/v2MainDur(curEv),0,1);}
    if(prog>=1){if(idx<events.length-1)showEvent(idx+1);
     else{prog=1;setPlaying(false);}}}}
   if(camMode==='orbit'&&!reduced&&(!DATA.v2||playing))yaw+=dt*0.25;
@@ -17420,16 +17636,31 @@ function threeDBetaPage(user,t,opts={}){
   var bigShift=['top','mount','back','guard','scramble','clinch','cage']
    .indexOf(state)>=0||['top','mount','back','guard','scramble','clinch','cage']
    .indexOf(prevState)>=0||(ev&&(ev.kind==='finish'||ev.kind==='knockdown'));
-  var blendT=idx<0?1:clamp(prog/(bigShift?0.52:0.3),0,1);
+  var blendT=idx<0?1:DATA.v2?clamp(v2Elapsed/(bigShift?0.45:0.28),0,1):clamp(prog/(bigShift?0.52:0.3),0,1);
   for(var side=0;!introActive&&side<2;side++){
    var curP=poseFor(side,ev,idx,prog,time);
    var pk=idx+':'+side;
-   var prevP=idx<0?curP:(prevPoseCache[pk]||
-    (prevPoseCache[pk]=poseFor(side,prevEv,idx-1,1,time)));
-   poses.push(blendPose3(prevP,curP,blendT));}
+   var prevP=idx<0?curP:prevPoseCache[pk];
+   if(idx>=0&&!prevP){var keepE=v2Elapsed,keepA=v2ActionProg;
+    v2Elapsed=0;v2ActionProg=1;
+    prevP=prevPoseCache[pk]=poseFor(side,prevEv,idx-1,1,time);
+    v2Elapsed=keepE;v2ActionProg=keepA;}
+   var blended=blendPose3(prevP,curP,blendT);
+   if(DATA.v2&&v2InBreak){ /* walk to corners, bounce, breathe */
+    var cp=CORNERP[side],bk=smooth01(v2BreakProg);
+    blended.x=lerp(blended.x,cp[0],bk);
+    blended.z=lerp(blended.z,cp[1],bk);
+    blended.yaw=lerp(blended.yaw,
+     Math.atan2(-(0-blended.z),0-blended.x),bk);
+    if(!reduced){var bb=Math.abs(Math.sin(time*4.2+side*2))*0.03;
+     blended.hip[0][1]+=bb;blended.hip[1][1]+=bb;
+     blended.sho[0][1]+=bb;blended.sho[1][1]+=bb;
+     blended.head[1]+=bb;}}
+   poses.push(blended);}
   var impact=ev&&map.side!==null&&
    ['strike','power','counter','knockdown','wobble','finish'].indexOf(ev.kind)>=0?
-   impactPulse(prog,map.act==='kick'||map.act==='headkick'||
+   impactPulse(DATA.v2?v2ActionProg:prog,
+    map.act==='kick'||map.act==='headkick'||
     map.act==='bodykick'?0.56:0.44):0;
   verts=[];alphaVerts=[];lines=[];sceneVerts=verts;
   buildArena(time,quality==='auto'?(window.innerWidth<700?'low':'high'):quality);
