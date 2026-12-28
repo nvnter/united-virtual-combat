@@ -7391,7 +7391,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-3dv2-revamp5-reference';
+const SITE_VERSION='2026-12-27-3dv2-revamp6-textures';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -14378,7 +14378,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY — 3DV2 Revamp 5 Reference (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
+ <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY — 3DV2 Revamp 6 Textures (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn gold" href="/admin/3d">🧊 Open NEXT V 3D beta (Jay only)</a> <span class="muted">Arena intro, walkups, tale of the tape and faceoff inside the 3D cage. Official opener on every replay; this room previews the next V.</span></p>
  ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}/3dv2">♾️ 3DV2</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
@@ -14602,7 +14602,7 @@ function threeDBetaPage(user,t,opts={}){
   v2:v2?{classification:opts.classification||'Project Infinity vertical slice',
    source:opts.source||'stored bout',
    roundsScheduled:opts.title5?5:3,title5:!!opts.title5,
-   resultUrl:opts.resultUrl||null,revamp:'3DV2 Revamp 5 Reference',modelAudit:'Revamp 5 reference fighter 21,085 tris · athletic proportions · short fade · trimmed beard · defined face · blank shorts (no number) · fingerless gloves · ankle wraps · modular Body/Shorts/Gloves/AnkleWraps/Hair/Face GLB · cel shading · geodesic weights · wireframe inspection · crowd stripped, fighters first'}:null,
+   resultUrl:opts.resultUrl||null,revamp:'3DV2 Revamp 6 Textures',modelAudit:'Revamp 6 texture fighter 21,085 tris · athletic proportions · short fade · trimmed beard · defined face · blank shorts (no number) · fingerless gloves · ankle wraps · modular Body/Shorts/Gloves/AnkleWraps/Hair/Face GLB · cel shading · geodesic weights · wireframe inspection · crowd stripped, fighters first'}:null,
   standalone,officialPace:official||v2,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
   hideCount:!!opts.hideExchangeCount||v2,
@@ -14683,7 +14683,7 @@ function threeDBetaPage(user,t,opts={}){
   </section>`:''}
  ${(official||opts.liveBeta)&&t?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
  </div>
- <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 Revamp 5 Reference: reference cel fighter (21,085 triangles, short fade, trimmed beard, blank shorts with no number, fingerless gloves, ankle wraps, modular GLB parts, hands to the side off the hips) with procedural bones and geodesic weights. Slim / Athletic / Chunky are proportion morphs on the master; full Studio skin/hair/facial/tattoo/kit/gloves ride on top. Wireframe inspection toggle and front/side/rear/three-quarter cameras are in Camera angles (beta only, never normal gameplay). Honest status: static modular prototype, not hyperreal, no painted-weight rig yet. Crowd life stays stripped. Official 3D and 2D V8 remain the fallback.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
+ <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 Revamp 6 Textures: reference cel fighter (21,085 triangles, short fade, trimmed beard, blank shorts with no number, fingerless gloves, ankle wraps, modular GLB parts, hands to the side off the hips) with procedural bones and geodesic weights. Slim / Athletic / Chunky are proportion morphs on the master; full Studio skin/hair/facial/tattoo/kit/gloves ride on top. Wireframe inspection toggle and front/side/rear/three-quarter cameras are in Camera angles (beta only, never normal gameplay). Honest status: static modular prototype, not hyperreal, no painted-weight rig yet. Crowd life stays stripped. Official 3D and 2D V8 remain the fallback.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
  ${t&&!v2?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
  ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
  :`<p style="margin-top:1rem"><a class="btn gold" href="${opts.liveBeta?'/admin/live-beta?view=2d':'/admin/beta-test/'+t.id+'/action'}">${opts.liveBeta?'🎬 2D live':'🎬 Action beta V8'}</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin${opts.liveBeta?'#live-beta':''}">👑 Back to Control Room</a></p>`}`
@@ -14767,7 +14767,9 @@ function threeDBetaPage(user,t,opts={}){
   'highp':'mediump';
  var FS='precision '+fsPrec+' float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
  'uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;uniform vec3 camPos;uniform float uV2;'+
- 'void main(){vec4 base=vc;if(useTex>2.5){base=vec4(vc.rgb,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(0.299,0.587,0.114));float det=clamp(lum/max(vc.a,0.05),0.38,1.60);base=vec4(vc.rgb*(uV2>0.5?clamp(det,0.78,1.16):det),1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>0.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}'+
+ 'float uvcHash(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}'+
+ 'float uvcNoise(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.0-2.0*f);return mix(mix(uvcHash(i),uvcHash(i+vec2(1,0)),f.x),mix(uvcHash(i+vec2(0,1)),uvcHash(i+vec2(1,1)),f.x),f.y);}'+
+ 'void main(){vec4 base=vc;if(useTex>2.5){base=vec4(vc.rgb,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(0.299,0.587,0.114));float det=clamp(lum/max(vc.a,0.05),0.38,1.60);base=vec4(vc.rgb*(uV2>0.5?clamp(det,0.72,1.22):det),1.0);if(uV2>0.5){float skinM=smoothstep(0.55,0.75,vc.a);float hairM=1.0-smoothstep(0.005,0.012,abs(vc.a-0.10));float pore=uvcNoise(vuv*260.0)*0.6+uvcNoise(vuv*90.0)*0.4;base.rgb*=mix(1.0,0.94+pore*0.11,skinM);float strand=sin((vuv.x*520.0)+(uvcNoise(vuv*60.0)*14.0));float stubble=uvcNoise(vuv*340.0);base.rgb*=mix(1.0,0.80+0.20*smoothstep(-0.4,0.9,strand)+stubble*0.12,hairM);}if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>0.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}'+
  'vec3 N=normalize(vn);vec3 L=normalize(vec3(0.35,0.9,0.45));vec3 L2=normalize(vec3(-0.6,0.5,-0.4));'+
  'float dif=max(dot(N,L),0.0)*0.85+max(dot(N,L2),0.0)*0.3;'+
  'vec3 V=normalize(camPos-vwp);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),42.0)*0.10;'+
@@ -16016,7 +16018,7 @@ function threeDBetaPage(user,t,opts={}){
     col[i*4]=c[0];col[i*4+1]=c[1];col[i*4+2]=c[2];col[i*4+3]=base;
     continue;}
    if(y>0.55&&y<1.06&&Math.abs(z)<0.26){
-    /* Revamp 5: BLANK shorts, no number/logo/accent stripes */
+    /* Revamp 6: BLANK shorts, no number/logo/accent stripes */
     c=y>1.0?[kit[0]*0.72,kit[1]*0.72,kit[2]*0.72]:kit;base=0.16;}
    if(y>0.045&&y<0.17&&(Math.abs(Math.abs(z)-0.14)<0.09)){
     c=gloves;base=0.12;} /* black ankle wraps */
@@ -16040,10 +16042,10 @@ function threeDBetaPage(user,t,opts={}){
      c=gloves;base=0.12;} /* glove only, never chest */
    }
    if(y>1.80||(y>1.68&&x<-0.01)||(y>1.60&&x<-0.09)){
-    /* Revamp 5 short fade: darker top, sides blend to skin */
+    /* Revamp 6 short fade: darker top, sides blend to skin */
     var fadeK=(y>1.80||x<-0.05)?1:0.55;
     c=[skin[0]+(hair[0]-skin[0])*fadeK,skin[1]+(hair[1]-skin[1])*fadeK,skin[2]+(hair[2]-skin[2])*fadeK];base=0.10;}
-   /* Revamp 5 trimmed beard (Studio facial hair drives it) */
+   /* Revamp 6 trimmed beard (Studio facial hair drives it) */
    var fh5=String(look.facialHair||'clean');
    if(fh5!=='clean'&&y>1.625&&y<1.72&&x>-0.01&&Math.abs(z)<0.095&&
       !(y>1.645&&y<1.675&&Math.abs(z)<0.035&&x>0.07)){
@@ -16195,7 +16197,7 @@ function threeDBetaPage(user,t,opts={}){
    for(var t=0;t<glb.idx.length;t+=3)for(var e=0;e<3;e++){wire[wp++]=glb.idx[t+e];wire[wp++]=glb.idx[t+(e+1)%3];}
    glbApose.wire=wire;
    var mode=document.getElementById('d3Mode');
-   if(mode)mode.textContent='🧊 3DV2 Revamp 5 · Reference cel fighter · blank shorts · 21,085 tris';
+   if(mode)mode.textContent='🧊 3DV2 Revamp 6 · Textured cel fighter · blank shorts · 21,085 tris';
   }).catch(function(){glbApose=null;});}
  function loadGLBMaster(){
   /* Revamp 3 (Jay Dec 27 11:03 PM Master Template upload):
@@ -16324,7 +16326,7 @@ function threeDBetaPage(user,t,opts={}){
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
      var mode=document.getElementById('d3Mode');
-     if(mode)mode.textContent=DATA.v2?(glbApose?'🧊 3DV2 Revamp 5 · Reference cel fighter · blank shorts · 21,085 tris':'🧊 3DV2 Revamp 5 · loading reference fighter'):'🧊 WebGL 3D · GLB fighter';
+     if(mode)mode.textContent=DATA.v2?(glbApose?'🧊 3DV2 Revamp 6 · Textured cel fighter · blank shorts · 21,085 tris':'🧊 3DV2 Revamp 5 · loading reference fighter'):'🧊 WebGL 3D · GLB fighter';
     }catch(e){glb=null;}};
    im.onerror=function(){glb=null;};
    im.src=URL.createObjectURL(blob);
