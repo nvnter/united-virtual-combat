@@ -7347,7 +7347,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-heavybag-milestone-cadence';
+const SITE_VERSION='2026-12-27-fighter-lifestyle-arcade';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9798,9 +9798,10 @@ function frontdeskPayload(){
    faq:SITE_URL+'/faq',join:SITE_URL+'/auth/discord',
    createFighter:SITE_URL+'/create-fighter',archive:SITE_URL+'/archive',
    schedule:SITE_URL+'/schedule',standings:SITE_URL+'/standings',callouts:SITE_URL+'/callouts',
-   showdown:SITE_URL+'/showdown',judge:SITE_URL+'/judge-the-judges',heavybag:SITE_URL+'/heavybag-heaven',dashboard:SITE_URL+'/dashboard',
+   showdown:SITE_URL+'/showdown',judge:SITE_URL+'/judge-the-judges',heavybag:SITE_URL+'/heavybag-heaven',lifestyle:SITE_URL+'/lifestyle',dashboard:SITE_URL+'/dashboard',
    league:SITE_URL+'/league'},
   counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,judgeGame:{url:SITE_URL+'/judge-the-judges',dailyCap:JUDGE_DAILY_CAP,rules:'Pure skill arcade. Daily 3 ranked rounds, endless practice. Exact 100, right winner margin off by one 70, off by two 40, wrong winner 0. Zero crossover: no energy, attributes, XP, rankings, records, Rep, salary, Market Value or FXP.',leaderboards:judgeLeaderboards()},heavybag:{url:SITE_URL+'/heavybag-heaven',milestone:HB_MILESTONE,step:HB_STEP,rules:'Arcade heavy bag. Tap left/right hooks, A/B keys. Zero energy, no training session. First 10,000 lifetime punches unlock one explicit +1 attribute claim; after that every 2,500 lifetime punches unlocks +0.25, same bag-explosion celebration, phase/archetype caps still apply. Daily resets 5:00 AM CT, lifetime never resets. Fair play: auto-clicker timing patterns earn a breather cooldown, counting pauses, no bans.',leaderboards:hbLeaderboards(),fairPlay:{cooldownsToday:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).cooldowns||{})[chicagoDay()]||0),0),totalCooldowns:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).totalCooldowns)||0),0),policy:'Auto-clicker patterns earn a breather cooldown (2m, then 5m, then 15m cap same day). Counting pauses, no bans, no penalties, no public marks.'}},
+  lifestyle:{url:SITE_URL+'/lifestyle',padwork:SITE_URL+'/lifestyle/padwork',recovery:SITE_URL+'/lifestyle/recovery',micCheck:SITE_URL+'/lifestyle/mic-check',rules:'Fighter Lifestyle Arcade. Padwork Pro: 6 energy rewarded session, 3 rewarded/day, grade fractional attribute max +0.10/session and +0.20/day, practice free after cap. Recovery Room: Breathing 3m +1, Ice Bath 5m +2, Mobility 8m +3, Full 15m +4, daily cap +5, server clock, persists. Mic Check: 5 questions, 6 styles, one rewarded interview/day up to +3 Rep, practice no Rep.'},
   schedule:{label:info.label,season:info.season,week:info.week,
    phase:info.phase,type:info.type,
    saturday:cardBrief(db.card,'saturday','Saturday Beef',nextSaturdayBell()),
@@ -10341,6 +10342,532 @@ function hbClaimMilestone(f,attribute,milestoneN){
  return{ok:true,claim,ovrBefore:oldOvr,ovrAfter:f.ovr,record:hbPublic(r,true),
   milestonePending:hbPending(r),claimGate:!!hbPending(r),
   attributes:hbAttrOptions(f)};}
+/* ---------- FIGHTER LIFESTYLE ARCADE (Jay, Dec 27 7:12 PM CT) ----------
+   Padwork Pro / Recovery Room / Mic Check. Reuses existing fighter,
+   energy (refreshEnergy/spendEnergy, cap 100), attrProgress + phase
+   caps, addRep, chicagoDay 5AM reset, and the official customized
+   3D fighter pipeline (heavybag3DScript) for visual pop. No new
+   currency, profile or progression system. All rewards server-side,
+   session-nonce validated, idempotent, daily-capped. Standard
+   training stays the primary development pathway. */
+const LS_PAD_ENERGY=6,LS_PAD_DAILY_SESSIONS=3,LS_PAD_DAILY_ATTR=0.20;
+const LS_RECOVERY_DAILY_CAP=5,LS_MIC_DAILY_REP=3;
+const LS_STRIKES=[
+ {id:'jab',name:'Left Jab',key:'1',side:'L',attr:'Punch Technique',icon:'👊'},
+ {id:'cross',name:'Right Cross',key:'2',side:'R',attr:'Punch Technique',icon:'💥'},
+ {id:'lhook',name:'Left Hook',key:'3',side:'L',attr:'Combinations',icon:'🪝'},
+ {id:'rhook',name:'Right Hook',key:'4',side:'R',attr:'Combinations',icon:'🪝'},
+ {id:'upper',name:'Uppercut',key:'5',side:'R',attr:'Punch Power',icon:'⬆️'},
+ {id:'body',name:'Body Shot',key:'6',side:'L',attr:'Punch Power',icon:'🎯'},
+ {id:'lowkick',name:'Right Low Kick',key:'7',side:'R',attr:'Kick Technique',icon:'🦵'},
+ {id:'lkick',name:'Left Kick',key:'8',side:'L',attr:'Kick Technique',icon:'🦵'}];
+const LS_RECOVERY=[
+ {id:'breathing',name:'Breathing Exercise',icon:'🌬️',mins:3,energy:1,desc:'Animated inhale / hold / exhale guide. Slow the heart, clear the head.'},
+ {id:'ice',name:'Ice Bath',icon:'🧊',mins:5,energy:2,desc:'Timed endurance in the tub. Tap to stay composed, do not climb out.'},
+ {id:'mobility',name:'Mobility Session',icon:'🧘',mins:8,energy:3,desc:'Guided movement prompts for hips, shoulders, spine and ankles.'},
+ {id:'full',name:'Full Recovery Routine',icon:'🛀',mins:15,energy:4,desc:'Breathing, ice, mobility and quiet time in one full routine.'}];
+const LS_STYLES=['Professional','Confident','Humorous','Aggressive','Respectful','Unfiltered'];
+const LS_QUESTIONS=[
+ {q:'Your opponent says you are not ready for this level of competition. What is your response?',topic:'doubters'},
+ {q:'What should fans expect when the cage door closes?',topic:'fight night'},
+ {q:'Your gym has been talking you up all week. What does that support mean?',topic:'your team'},
+ {q:'A rival in your division just called your name. Do you answer?',topic:'the callout'},
+ {q:'What part of your game has improved most this camp?',topic:'your evolution'},
+ {q:'Some people say your style is boring. Fair or not?',topic:'your style'},
+ {q:'How do you handle a bad round when the crowd turns?',topic:'adversity'},
+ {q:'What does a win this week do for your title path?',topic:'the title path'},
+ {q:'Who in the division are you watching closest right now?',topic:'the division'},
+ {q:'What do you say to a kid watching who wants to fight one day?',topic:'the next generation'},
+ {q:'Trash talk sells fights. Where is your line?',topic:'the talk'},
+ {q:'Last word before fight night. Make it count.',topic:'the final word'}];
+const LS_LINES={
+ Professional:t=>`I respect the question. My focus is preparation, my team, and performing on the night. Everything else is noise around ${t}.`,
+ Confident:t=>`I know exactly who I am in there. Watch ${t} play out and you will see why I belong at the top.`,
+ Humorous:t=>`If talking won fights, half the roster would be champion already. I will let my hands handle ${t}.`,
+ Aggressive:t=>`Say it to my face on fight night. I am coming to take heads off, and ${t} ends with my hand raised.`,
+ Respectful:t=>`Credit to everyone chasing the same dream. I honor the work, and I will earn my moment around ${t}.`,
+ Unfiltered:t=>`No script, no filter: I do not care who likes it. I am here to hurt feelings and collect wins, starting with ${t}.`};
+const LS_REACTIONS={
+ Professional:'🎙️ Media nods along. Clean, quotable, sponsor-safe.',
+ Confident:'🔥 Crowd pops. That clip is getting replayed all week.',
+ Humorous:'😂 Room cracks up. The line travels fast online.',
+ Aggressive:'👀 Oohs around the room. Rivalry heat just spiked.',
+ Respectful:'👏 Warm applause. Fans respect the class.',
+ Unfiltered:'🚨 Gasps, then buzz. Unfiltered always makes headlines.'};
+function lifestyleGame(){db.lifestyle=db.lifestyle||{records:{}};
+ db.lifestyle.records=db.lifestyle.records||{};return db.lifestyle;}
+function lsRecord(f,create){const g=lifestyleGame();
+ let r=g.records[f.id];
+ if(!r&&create){r={fighterId:f.id,name:f.name,
+  padwork:{days:{},sessions:[],active:null,lastResult:null,bestGrade:null},
+  recovery:{days:{},history:[],active:null,lastClaim:null},
+  mic:{days:{},history:[],active:null,lastResult:null,personality:{}}};
+  g.records[f.id]=r;}
+ if(r){r.name=f.name;r.padwork=r.padwork||{days:{},sessions:[],active:null};
+  r.recovery=r.recovery||{days:{},history:[],active:null};
+  r.mic=r.mic||{days:{},history:[],active:null,personality:{}};}
+ return r;}
+function lsDay(r,section){const d=chicagoDay();
+ r[section].days=r[section].days||{};
+ if(!r[section].days[d])r[section].days[d]=section==='padwork'
+  ?{rewarded:0,attr:0,sessions:0}:section==='recovery'
+  ?{energy:0,claims:0}:{rep:0,rewarded:0,interviews:0};
+ const dates=Object.keys(r[section].days).sort();
+ if(dates.length>120)for(const x of dates.slice(0,dates.length-120))delete r[section].days[x];
+ return r[section].days[d];}
+function lsCanPlay(f){return !!(f&&!f.retired&&!f.cpu&&!f.botPlaceholder);}
+function lsApplyAttr(f,attribute,amount){const cap=attrCapOf(f);
+ if(!ALL_ATTRS.includes(attribute)||(f.attrs[attribute]??30)>=cap)return null;
+ f.attrProgress=f.attrProgress||{};
+ const beforeV=f.attrs[attribute]??30;
+ const progB=Math.round((f.attrProgress[attribute]||0)*100)/100;
+ const banked=progB+amount,whole=Math.floor(banked+1e-9);
+ f.attrs[attribute]=Math.min(cap,beforeV+whole);
+ const progA=f.attrs[attribute]>=cap?0:Math.round((banked-whole)*100)/100;
+ f.attrProgress[attribute]=progA;recalcOvr(f);
+ return{attribute,amount,before:Math.round((beforeV+progB)*100)/100,
+  after:Math.round((f.attrs[attribute]+progA)*100)/100,cap};}
+function lsSummary(f){const r=lsRecord(f,true);
+ const pad=lsDay(r,'padwork'),rec=lsDay(r,'recovery'),mic=lsDay(r,'mic');
+ refreshEnergy(f);
+ return{energy:f.energy,padwork:{rewardedToday:pad.rewarded,
+   rewardedLeft:Math.max(0,LS_PAD_DAILY_SESSIONS-pad.rewarded),
+   attrToday:Math.round(pad.attr*100)/100,
+   attrLeft:Math.round(Math.max(0,LS_PAD_DAILY_ATTR-pad.attr)*100)/100,
+   sessionsToday:pad.sessions,bestGrade:r.padwork.bestGrade},
+  recovery:{energyToday:rec.energy,
+   energyLeft:Math.max(0,LS_RECOVERY_DAILY_CAP-rec.energy),
+   active:r.recovery.active?{id:r.recovery.active.id,
+    activity:r.recovery.active.activity,endsAt:r.recovery.active.endsAt,
+    startedAt:r.recovery.active.startedAt}:null},
+  mic:{repToday:mic.rep,repLeft:Math.max(0,LS_MIC_DAILY_REP-mic.rep),
+   rewardedLeft:mic.rewarded?0:1,interviewsToday:mic.interviews,
+   personality:r.mic.personality||{}}};}
+/* ---- Padwork Pro ---- */
+function lsPadStart(f,difficulty){if(!lsCanPlay(f))return{error:'An active fighter is required.'};
+ const r=lsRecord(f,true),day=lsDay(r,'padwork');
+ const diff=[1,2,3].includes(+difficulty)?+difficulty:1;
+ const rewarded=day.rewarded<LS_PAD_DAILY_SESSIONS&&day.attr<LS_PAD_DAILY_ATTR;
+ refreshEnergy(f);
+ if(rewarded&&f.energy<LS_PAD_ENERGY)
+  return{error:'Padwork Pro costs '+LS_PAD_ENERGY+' energy for a rewarded session. You have '+f.energy+'%. Recover first, or the session runs as practice once your daily rewarded cap is used.'};
+ if(rewarded)spendEnergy(f,LS_PAD_ENERGY);
+ const comboCount=diff+2,comboLen=diff+2;
+ const pool=diff===1?LS_STRIKES.slice(0,6):LS_STRIKES;
+ const combos=[];
+ for(let c=0;c<comboCount;c++){const combo=[];
+  for(let i=0;i<comboLen;i++){let s;
+   do{s=pool[Math.floor(Math.random()*pool.length)];}
+   while(combo.length&&combo[combo.length-1]===s.id&&Math.random()<0.7);
+   combo.push(s.id);}
+  combos.push(combo);}
+ const sess={id:crypto.randomBytes(12).toString('hex'),difficulty:diff,
+  combos,rewarded,startedAt:Date.now(),energySpent:rewarded?LS_PAD_ENERGY:0};
+ r.padwork.active=sess;
+ return{ok:true,session:sess.id,difficulty:diff,combos,rewarded,
+  energy:f.energy,energySpent:sess.energySpent,
+  strikes:LS_STRIKES,summary:lsSummary(f)};}
+function lsPadSubmit(f,payload){if(!lsCanPlay(f))return{error:'An active fighter is required.'};
+ const r=lsRecord(f,true);
+ if(r.padwork.lastResult&&payload&&payload.session===r.padwork.lastResult.session)
+  return{ok:true,alreadySettled:true,result:r.padwork.lastResult,summary:lsSummary(f)};
+ const sess=r.padwork.active;
+ if(!sess||!payload||payload.session!==sess.id)
+  return{error:'Padwork session expired. Start a fresh session.'};
+ if(Date.now()-sess.startedAt>10*60e3){r.padwork.active=null;
+  return{error:'Padwork session timed out. Start a fresh session.'};}
+ const inputs=Array.isArray(payload.inputs)?payload.inputs:[];
+ const flat=sess.combos.flat();
+ if(inputs.length!==flat.length)return{error:'Incomplete combination sequence.'};
+ let correct=0,lastT=-1;const times=[];
+ for(let i=0;i<inputs.length;i++){const inp=inputs[i]||{};
+  if(!LS_STRIKES.some(s=>s.id===inp.strike))return{error:'Invalid strike.'};
+  const t=+inp.t;if(!Number.isFinite(t)||t<0||t<lastT||t>300000)
+   return{error:'Invalid input timing.'};
+  if(i>0&&t-lastT<70)return{error:'Inputs faster than humanly possible were rejected.'};
+  lastT=t;times.push(t);if(inp.strike===flat[i])correct++;}
+ const elapsed=Date.now()-sess.startedAt;
+ if(elapsed<flat.length*180)return{error:'Session completed faster than possible. Rejected.'};
+ const accuracy=Math.round(correct/flat.length*100);
+ const intervals=times.slice(1).map((t,i)=>t-times[i]);
+ const avgReaction=intervals.length?Math.round(intervals.reduce((a,b)=>a+b,0)/intervals.length):0;
+ const mean=avgReaction;
+ const sd=intervals.length?Math.sqrt(intervals.reduce((a,b)=>a+(b-mean)**2,0)/intervals.length):0;
+ const consistency=intervals.length?Math.max(0,Math.min(100,Math.round(100-(sd/Math.max(1,mean))*70))):100;
+ const speedScore=avgReaction<=450?100:avgReaction>=1400?40:Math.round(100-(avgReaction-450)/950*60);
+ const score=Math.round(accuracy*0.6+consistency*0.2+speedScore*0.2);
+ const grade=score>=92?'S':score>=82?'A':score>=70?'B':score>=55?'C':'D';
+ const day=lsDay(r,'padwork');day.sessions++;
+ let reward=null;
+ if(sess.rewarded){day.rewarded++;
+  const base={S:0.10,A:0.08,B:0.05,C:0.03,D:0.01}[grade];
+  const amount=Math.round(Math.min(base,LS_PAD_DAILY_ATTR-day.attr)*100)/100;
+  const counts={};flat.forEach(id=>{const a=LS_STRIKES.find(s=>s.id===id).attr;
+   counts[a]=(counts[a]||0)+1;});
+  const ranked=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+  for(const attr of[...ranked,'Combinations','Punch Technique','Footwork']){
+   reward=lsApplyAttr(f,attr,amount);if(reward)break;}
+  if(reward)day.attr=Math.round((day.attr+amount)*100)/100;
+  else reward={attribute:null,amount:0,note:'Combo attributes at phase cap. Nothing banked, caps stay law.'};}
+ const result={session:sess.id,difficulty:sess.difficulty,rewarded:sess.rewarded,
+  accuracy,correct,total:flat.length,avgReactionMs:avgReaction,consistency,
+  score,grade,reward,energy:f.energy,at:new Date().toISOString()};
+ r.padwork.active=null;r.padwork.lastResult=result;
+ r.padwork.sessions.push(result);if(r.padwork.sessions.length>60)
+  r.padwork.sessions=r.padwork.sessions.slice(-60);
+ const gradeRank={S:5,A:4,B:3,C:2,D:1};
+ if(!r.padwork.bestGrade||gradeRank[grade]>gradeRank[r.padwork.bestGrade])
+  r.padwork.bestGrade=grade;
+ audit(f.name,'padwork pro grade '+grade+' score '+score+' accuracy '+accuracy+'%'+(reward&&reward.attribute?' +'+reward.amount+' '+reward.attribute:' practice'));
+ return{ok:true,result,summary:lsSummary(f)};}
+/* ---- Recovery Room ---- */
+function lsRecoveryStart(f,activityId){if(!lsCanPlay(f))return{error:'An active fighter is required.'};
+ const act=LS_RECOVERY.find(a=>a.id===activityId);
+ if(!act)return{error:'Pick a recovery activity.'};
+ const r=lsRecord(f,true),day=lsDay(r,'recovery');
+ if(r.recovery.active)return{error:'One recovery session at a time. Finish or cancel the active session first.',
+  active:r.recovery.active};
+ if(day.energy>=LS_RECOVERY_DAILY_CAP)
+  return{error:'Daily recovery bonus cap reached (+'+LS_RECOVERY_DAILY_CAP+' energy). Normal regeneration keeps working.'};
+ const now=Date.now();
+ const sess={id:crypto.randomBytes(12).toString('hex'),activity:act.id,
+  startedAt:now,endsAt:now+act.mins*60e3,energy:act.energy,claimed:false};
+ r.recovery.active=sess;
+ return{ok:true,session:sess,activity:act,summary:lsSummary(f)};}
+function lsRecoveryClaim(f,sessionId,now=Date.now()){if(!lsCanPlay(f))return{error:'An active fighter is required.'};
+ const r=lsRecord(f,true);
+ if(r.recovery.lastClaim&&sessionId===r.recovery.lastClaim.session)
+  return{ok:true,alreadyClaimed:true,claim:r.recovery.lastClaim,summary:lsSummary(f)};
+ const sess=r.recovery.active;
+ if(!sess||sessionId!==sess.id)return{error:'No matching active recovery session.'};
+ if(now<sess.endsAt)return{error:'Recovery is not complete yet. '+
+   Math.ceil((sess.endsAt-now)/1000)+' seconds left on the server clock.',
+  endsAt:sess.endsAt,remainingSeconds:Math.ceil((sess.endsAt-now)/1000)};
+ const day=lsDay(r,'recovery');refreshEnergy(f);
+ const award=Math.max(0,Math.min(sess.energy,
+  LS_RECOVERY_DAILY_CAP-day.energy,100-f.energy));
+ f.energy=Math.min(100,f.energy+award);
+ if(award>0)f.energyUpdatedAt=now;
+ day.energy+=award;day.claims++;
+ const claim={session:sess.id,activity:sess.activity,award,
+  energyAfter:f.energy,at:new Date(now).toISOString()};
+ r.recovery.active=null;r.recovery.lastClaim=claim;
+ r.recovery.history.push(claim);if(r.recovery.history.length>60)
+  r.recovery.history=r.recovery.history.slice(-60);
+ audit(f.name,'recovery room '+sess.activity+' claimed +'+award+' energy (now '+f.energy+'%)');
+ return{ok:true,claim,summary:lsSummary(f)};}
+function lsRecoveryCancel(f,sessionId){if(!lsCanPlay(f))return{error:'An active fighter is required.'};
+ const r=lsRecord(f,true);
+ if(!r.recovery.active||sessionId!==r.recovery.active.id)
+  return{error:'No matching active recovery session.'};
+ r.recovery.active=null;
+ return{ok:true,cancelled:true,summary:lsSummary(f)};}
+/* ---- Mic Check ---- */
+function lsMicStart(f){if(!lsCanPlay(f))return{error:'An active fighter is required.'};
+ const r=lsRecord(f,true),day=lsDay(r,'mic');
+ const idx=[...LS_QUESTIONS.keys()].sort(()=>Math.random()-0.5).slice(0,5);
+ const rewarded=!day.rewarded&&day.rep<LS_MIC_DAILY_REP;
+ const sess={id:crypto.randomBytes(12).toString('hex'),questions:idx,
+  rewarded,startedAt:Date.now()};
+ r.mic.active=sess;
+ return{ok:true,session:sess.id,rewarded,styles:LS_STYLES,
+  questions:idx.map(i=>({q:LS_QUESTIONS[i].q,topic:LS_QUESTIONS[i].topic,
+   options:LS_STYLES.map(style=>({style,line:LS_LINES[style](LS_QUESTIONS[i].topic)}))})),
+  summary:lsSummary(f)};}
+function lsMicSubmit(f,payload){if(!lsCanPlay(f))return{error:'An active fighter is required.'};
+ const r=lsRecord(f,true);
+ if(r.mic.lastResult&&payload&&payload.session===r.mic.lastResult.session)
+  return{ok:true,alreadySettled:true,result:r.mic.lastResult,summary:lsSummary(f)};
+ const sess=r.mic.active;
+ if(!sess||!payload||payload.session!==sess.id)
+  return{error:'Interview session expired. Start a fresh Mic Check.'};
+ if(Date.now()-sess.startedAt>15*60e3){r.mic.active=null;
+  return{error:'Interview session timed out. Start a fresh Mic Check.'};}
+ const answers=Array.isArray(payload.answers)?payload.answers:[];
+ if(answers.length!==5||answers.some(a=>!LS_STYLES.includes(a)))
+  return{error:'Answer all five questions with a response style.'};
+ const counts={};answers.forEach(a=>counts[a]=(counts[a]||0)+1);
+ const dominant=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0][0];
+ const variety=Object.keys(counts).length;
+ const heat=answers.filter(a=>['Aggressive','Unfiltered','Confident'].includes(a)).length;
+ let rep=0;const day=lsDay(r,'mic');day.interviews++;
+ if(sess.rewarded){rep=1+(variety>=3||counts[dominant]>=3?1:0)+(heat>=2?1:0);
+  rep=Math.min(rep,LS_MIC_DAILY_REP-day.rep);
+  if(rep>0){addRep(f,rep);day.rep+=rep;}
+  day.rewarded=1;}
+ r.mic.personality=r.mic.personality||{};
+ answers.forEach(a=>r.mic.personality[a]=(r.mic.personality[a]||0)+1);
+ const others=db.fighters.filter(x=>x.id!==f.id&&!x.retired&&!x.cpu&&!x.botPlaceholder
+  &&x.division===f.division);
+ const rival=others.length?others[Math.floor(Math.random()*others.length)].name:'the whole division';
+ const hooks={
+  Professional:'📈 Narrative: the composed contender. Sponsors and matchmakers take note.',
+  Confident:'🔥 Narrative: star energy. '+rival+' heard every word.',
+  Humorous:'😂 Narrative: fan favorite. Your clips do the promoting for you.',
+  Aggressive:'👀 Narrative: rivalry brewing with '+rival+'. Callout heat is real.',
+  Respectful:'🤝 Narrative: respected veteran energy. The division salutes back.',
+  Unfiltered:'🚨 Narrative: wild card. '+rival+' will be asked about you next.'};
+ const result={session:sess.id,rewarded:sess.rewarded,answers,dominant,variety,
+  repAwarded:rep,reputation:f.reputation||0,
+  reactions:answers.map(a=>LS_REACTIONS[a]),hook:hooks[dominant],
+  at:new Date().toISOString()};
+ r.mic.active=null;r.mic.lastResult=result;
+ r.mic.history.push(result);if(r.mic.history.length>40)
+  r.mic.history=r.mic.history.slice(-40);
+ audit(f.name,'mic check dominant '+dominant+' rep +'+rep);
+ return{ok:true,result,summary:lsSummary(f)};}
+/* ---- Pages ---- */
+const LS_CSS=`<style>
+.ls-stage{position:relative;overflow:hidden;border-radius:18px;background:#07080f;border:1px solid #f5c54255;height:min(52dvh,520px);min-height:340px;touch-action:manipulation;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.ls-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ls-stage-label{position:absolute;left:12px;bottom:12px;z-index:5;background:rgba(0,0,0,.72);border:1px solid #f5c54266;border-radius:14px;color:#fff;padding:9px 13px;max-width:88%}
+.ls-stage-label b{color:#f5c542}.ls-tint{position:absolute;inset:0;z-index:2;pointer-events:none}
+.ls-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.ls-card{border-radius:18px;padding:18px;background:linear-gradient(160deg,#171726,#0d0d16);border:1px solid #f5c54244;color:#fff}
+.ls-card h2{margin:.2em 0}.ls-big{font-size:44px}
+.ls-strikes{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:12px 0}
+.ls-strike{min-height:84px;border-radius:16px;border:2px solid #f5c542;background:#171726;color:#fff;font-weight:900;font-size:1rem;cursor:pointer;touch-action:manipulation}
+.ls-strike:active{transform:scale(.95);background:#c8102e}
+.ls-strike small{display:block;color:#f5c542}
+.ls-combo{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ls-chip{padding:8px 12px;border-radius:999px;background:#222236;color:#ccc;font-weight:800;border:1px solid #444}
+.ls-chip.next{background:#f5c542;color:#111;transform:scale(1.06)}
+.ls-chip.done{background:#14532d;color:#bbf7d0}.ls-chip.miss{background:#7f1d1d;color:#fecaca}
+.ls-breath{width:150px;height:150px;border-radius:50%;margin:16px auto;background:radial-gradient(circle,#7dd3fc,#0369a1);display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;transition:transform 4s ease-in-out}
+.ls-clock{font-size:clamp(38px,9vw,64px);font-weight:900;color:#f5c542;text-align:center}
+.ls-options{display:grid;gap:10px;margin:12px 0}
+.ls-option{text-align:left;padding:14px;border-radius:16px;border:2px solid #444;background:#14141f;color:#fff;cursor:pointer}
+.ls-option b{color:#f5c542}.ls-option:active{border-color:#f5c542}
+@media(max-width:640px){.ls-stage{min-height:300px;height:46dvh}}
+</style>`;
+function lsStageHtml(me,label,sub,tint){const corner=me?threeDCornerOf(me):null;
+ return `<section class="ls-stage" id="hb-stage" aria-label="${esc(label)}">
+ <canvas id="hb-3d" role="img" aria-label="${me?'Your official customized UVC 3D fighter':'UVC gym'}"></canvas>
+ ${tint?`<div class="ls-tint" style="background:${tint}"></div>`:''}
+ <div class="hb-3d-fallback" id="hb-3d-fallback" hidden><p><b>3D could not start on this device.</b><br>The activity still works below.</p></div>
+ <span class="hb-mode" id="hb-3d-mode" ${me?'':'style="display:none"'}>🧊 Loading 3D…</span>
+ <div class="ls-stage-label"><b>${me?esc(me.name):esc(label)}</b>${me&&corner?' · '+esc(corner.gym):''}<br><span>${esc(sub)}</span></div>
+ </section>${heavybag3DScript(me)}`;}
+const LS_SOUND_JS=`<script>(function(){var b=document.getElementById('ls-mute');
+function paint(){if(b)b.textContent=localStorage.getItem('ls-muted')==='1'?'🔇 Sound off':'🔊 Sound on';}
+if(b)b.onclick=function(){localStorage.setItem('ls-muted',localStorage.getItem('ls-muted')==='1'?'0':'1');paint();};
+paint();window.lsBeep=function(f){if(localStorage.getItem('ls-muted')==='1')return;
+try{var C=window.AudioContext||window.webkitAudioContext;var ctx=window.__lsCtx||(window.__lsCtx=new C());
+var o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f||660;
+g.gain.setValueAtTime(.12,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.18);
+o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.2);}catch(e){}};})();</script>`;
+function lsGuestCard(){return `<section class="card"><h2>👀 Spectators welcome</h2>
+ <p>Rewards need an active fighter. Sign in, create your fighter, and your official customized 3D fighter stars in every room.</p>
+ <p><a class="btn" href="/auth/discord">Sign in with Discord</a></p></section>`;}
+function lifestyleHubHtml(user){const me=fighterOf(user);
+ const can=lsCanPlay(me);const s=can?lsSummary(me):null;
+ return `${LS_CSS}<h1 class="page-title">🌟 Fighter Lifestyle Arcade</h1>
+ <p class="lead">Sharpen skills. Take care of the body. Build the public identity. Life between fight nights.</p>
+ ${lsStageHtml(can?me:null,'Fighter Lifestyle','Your fighter, your world: pads, recovery and the mic.','linear-gradient(180deg,transparent,rgba(200,16,46,.18))')}
+ <p><button class="btn small ghost" id="ls-mute" type="button">🔊 Sound on</button>
+ ${can?`<span class="muted">⚡ ${s.energy}% energy · ⭐ ${me.reputation||0} Rep</span>`:''}</p>
+ ${can?'':lsGuestCard()}
+ <section class="ls-grid">
+  <article class="ls-card"><div class="ls-big">🥊</div><h2>Padwork Pro</h2>
+   <p>Coach calls the combination. You fire it back on the pads with your 3D fighter.</p>
+   <p><b>${LS_PAD_ENERGY} energy</b> rewarded session · about 1 minute<br>
+   ${can?`Rewarded today: <b>${s.padwork.rewardedLeft}/${LS_PAD_DAILY_SESSIONS} left</b> · attribute banked today <b>+${s.padwork.attrToday}</b> / +${LS_PAD_DAILY_ATTR} cap`:'Daily caps keep standard training primary.'}</p>
+   <p><a class="btn big" href="/lifestyle/padwork">Start padwork</a></p></article>
+  <article class="ls-card"><div class="ls-big">🧊</div><h2>Recovery Room</h2>
+   <p>Breathing, ice bath, mobility and the full routine. Real time, real recovery.</p>
+   <p><b>+1 to +4 energy</b> · 3 to 15 minutes · daily cap +${LS_RECOVERY_DAILY_CAP}<br>
+   ${can?(s.recovery.active?`Session running until the server clock says done.`:`Recovery bonus left today: <b>+${s.recovery.energyLeft}</b>`):'Sessions persist if you close the browser.'}</p>
+   <p><a class="btn big" href="/lifestyle/recovery">Enter recovery</a></p></article>
+  <article class="ls-card"><div class="ls-big">🎤</div><h2>Mic Check</h2>
+   <p>Five media questions. Six ways to answer. Build a personality the division has to deal with.</p>
+   <p><b>Up to +${LS_MIC_DAILY_REP} Rep</b> · one rewarded interview a day · about 2 minutes<br>
+   ${can?`Rewarded interview: <b>${s.mic.rewardedLeft?'available':'used today, practice open'}</b>`:'No obvious right answers. Every personality is viable.'}</p>
+   <p><a class="btn big" href="/lifestyle/mic-check">Take the mic</a></p></article>
+ </section>
+ <p class="muted">Also in the Arcade: <a href="/heavybag-heaven">🥊 Heavybag Heaven</a> · <a href="/judge-the-judges">🧑‍⚖️ Judge the Judges</a> · <a href="/hub">🏟️ UVC Hub</a></p>
+ ${LS_SOUND_JS}`;}
+function padworkPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
+ const s=can?lsSummary(me):null;
+ return `${LS_CSS}<h1 class="page-title">🥊 Padwork Pro</h1>
+ <p class="lead">Coach calls it. You fire it. Accuracy, reaction and consistency earn the grade.</p>
+ ${lsStageHtml(can?me:null,'Padwork Pro','Coach pads up. Your 3D fighter works the combination.','linear-gradient(180deg,transparent,rgba(245,197,66,.14))')}
+ ${can?`<section class="card" id="ls-pad-start">
+  <h2>🎯 Session setup</h2>
+  <p>⚡ ${s.energy}% energy · rewarded sessions left today <b>${s.padwork.rewardedLeft}/${LS_PAD_DAILY_SESSIONS}</b> ·
+  attribute banked today <b>+${s.padwork.attrToday}</b> of +${LS_PAD_DAILY_ATTR} daily cap${s.padwork.bestGrade?' · best grade <b>'+s.padwork.bestGrade+'</b>':''}</p>
+  <p class="muted">Rewarded session costs ${LS_PAD_ENERGY} energy and pays grade-based fractional progress into a combo attribute: S +0.10 · A +0.08 · B +0.05 · C +0.03 · D +0.01, daily cap +${LS_PAD_DAILY_ATTR}. Caps apply. After the cap, practice is free and unrewarded. Standard training remains the real grind.</p>
+  <label>Difficulty <select id="ls-diff"><option value="1">1 · Warm-up (3 combos of 3)</option>
+  <option value="2">2 · Camp pace (4 combos of 4)</option>
+  <option value="3">3 · Fight pace (5 combos of 5)</option></select></label>
+  <p><button class="btn big" id="ls-pad-go" type="button">🥊 Start session</button>
+  <button class="btn small ghost" id="ls-mute" type="button">🔊 Sound on</button></p>
+  <p class="muted" id="ls-pad-status"></p></section>
+ <section class="card" id="ls-pad-game" hidden>
+  <h2 id="ls-pad-title">Combination 1</h2><div class="ls-combo" id="ls-combo"></div>
+  <p id="ls-pad-feedback" class="muted">Fire the highlighted strike.</p>
+  <div class="ls-strikes">${LS_STRIKES.map(x=>`<button class="ls-strike" data-strike="${x.id}" data-side="${x.side}" type="button">${x.icon} ${x.name}<small>key ${x.key}</small></button>`).join('')}</div>
+ </section>
+ <section class="card" id="ls-pad-result" hidden></section>`
+ :lsGuestCard()}
+ <p><a class="btn ghost" href="/lifestyle">← Fighter Lifestyle</a> <a class="btn ghost" href="/hub">UVC Hub</a></p>
+ ${LS_SOUND_JS}
+ ${can?`<script>(function(){var sess=null,combos=[],ci=0,ii=0,inputs=[],t0=0,strikes={};
+ ${JSON.stringify(LS_STRIKES)}.forEach(function(s){strikes[s.id]=s;});
+ var status=document.getElementById('ls-pad-status');
+ function comboHtml(){var el=document.getElementById('ls-combo');el.innerHTML='';
+  combos[ci].forEach(function(id,i){var c=document.createElement('span');
+   c.className='ls-chip'+(i<ii?(inputs[inputs.length-(ii-i)]&&inputs[inputs.length-(ii-i)].strike===id?' done':' miss'):i===ii?' next':'');
+   c.textContent=strikes[id].name;el.appendChild(c);});
+  document.getElementById('ls-pad-title').textContent='Combination '+(ci+1)+' of '+combos.length+' · next: '+strikes[combos[ci][ii]].name;}
+ document.getElementById('ls-pad-go').onclick=function(){
+  fetch('/lifestyle/padwork/start',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({difficulty:+document.getElementById('ls-diff').value})})
+  .then(function(r){return r.json();}).then(function(out){
+   if(out.error){status.textContent=out.error;return;}
+   sess=out.session;combos=out.combos;ci=0;ii=0;inputs=[];t0=performance.now();
+   document.getElementById('ls-pad-start').hidden=true;
+   document.getElementById('ls-pad-result').hidden=true;
+   document.getElementById('ls-pad-game').hidden=false;comboHtml();
+   document.getElementById('ls-pad-feedback').textContent=out.rewarded?'Rewarded session. Coach is watching.':'Practice session. No energy, no reward, all pride.';
+  });};
+ function strike(id){if(!sess)return;var side=strikes[id].side;
+  if(window.__hbPunch)window.__hbPunch(side);if(window.lsBeep)lsBeep(id==='lowkick'||id==='lkick'?330:660);
+  inputs.push({strike:id,t:Math.round(performance.now()-t0)});
+  var want=combos[ci][ii];
+  document.getElementById('ls-pad-feedback').textContent=id===want?'✅ Clean. Next.':'❌ Coach wanted '+strikes[want].name+'. Keep firing.';
+  ii++;if(ii>=combos[ci].length){ci++;ii=0;
+   if(ci>=combos.length){finish();return;}}
+  comboHtml();}
+ function finish(){var id=sess;sess=null;
+  document.getElementById('ls-pad-game').hidden=true;
+  fetch('/lifestyle/padwork/submit',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({session:id,inputs:inputs})})
+  .then(function(r){return r.json();}).then(function(out){
+   var el=document.getElementById('ls-pad-result');el.hidden=false;
+   if(out.error){el.innerHTML='<h2>Session rejected</h2><p>'+out.error+'</p>';}
+   else{var r=out.result;if(window.lsBeep)lsBeep(880);
+    el.innerHTML='<h2>🏁 Grade '+r.grade+' · '+r.score+'/100</h2><p>Accuracy <b>'+r.accuracy+'%</b> ('+r.correct+'/'+r.total+') · average reaction <b>'+r.avgReactionMs+'ms</b> · consistency <b>'+r.consistency+'%</b></p>'+
+    (r.reward&&r.reward.attribute?'<p>🎁 <b>+'+r.reward.amount+' '+r.reward.attribute+'</b> banked ('+r.reward.before+' → '+r.reward.after+').</p>':
+     r.rewarded?'<p>'+(r.reward?r.reward.note:'')+'</p>':'<p>Practice complete. No reward banked.</p>')+
+    '<p>⚡ Energy now '+r.energy+'%</p>';}
+   el.innerHTML+='<p><a class="btn" href="/lifestyle/padwork">Another session</a> <a class="btn ghost" href="/lifestyle">Lifestyle</a></p>';
+   document.getElementById('ls-pad-start').hidden=false;});}
+ document.querySelectorAll('.ls-strike').forEach(function(b){
+  b.addEventListener('pointerdown',function(e){e.preventDefault();strike(b.dataset.strike);});});
+ document.addEventListener('keydown',function(e){if(e.repeat)return;
+  var s=Object.values(strikes).find(function(x){return x.key===e.key;});
+  if(s)strike(s.id);});
+ })();</script>`:''}`;}
+function recoveryPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
+ const s=can?lsSummary(me):null;const active=s&&s.recovery.active;
+ return `${LS_CSS}<h1 class="page-title">🧊 Recovery Room</h1>
+ <p class="lead">Take care of the body. Real minutes, modest energy, daily cap +${LS_RECOVERY_DAILY_CAP}.</p>
+ ${lsStageHtml(can?me:null,'Recovery Room','Ice, breath and mobility. Your fighter resets.','linear-gradient(180deg,rgba(56,189,248,.20),rgba(3,105,161,.28))')}
+ ${can?`<section class="card"><h2>⚡ ${s.energy}% energy</h2>
+  <p>Recovery bonus today <b>+${s.recovery.energyToday}</b> of +${LS_RECOVERY_DAILY_CAP} cap.
+  One session at a time. The server clock decides completion, so closing or refreshing keeps the session running. Energy caps at 100.</p>
+  <p><button class="btn small ghost" id="ls-mute" type="button">🔊 Sound on</button></p>
+  <div id="ls-rec-active" ${active?'':'hidden'}>
+   <div class="ls-clock" id="ls-rec-clock">--:--</div>
+   <div class="ls-breath" id="ls-breath">Breathe</div>
+   <p class="muted" id="ls-rec-prompt" style="text-align:center"></p>
+   <p style="text-align:center"><button class="btn" id="ls-rec-tap" type="button">🧊 Stay composed</button>
+   <button class="btn big" id="ls-rec-claim" type="button" disabled>Claim energy</button>
+   <button class="btn small ghost" id="ls-rec-cancel" type="button">Cancel session</button></p>
+  </div>
+  <p class="muted" id="ls-rec-status"></p></section>
+ <section class="ls-grid" id="ls-rec-grid">
+  ${LS_RECOVERY.map(a=>`<article class="ls-card"><div class="ls-big">${a.icon}</div>
+   <h2>${a.name}</h2><p>${a.desc}</p><p><b>${a.mins} min · +${a.energy} energy</b></p>
+   <p><button class="btn big ls-rec-start" data-activity="${a.id}" type="button" ${active?'disabled':''}>Start ${a.mins} min</button></p></article>`).join('')}
+ </section>`:lsGuestCard()}
+ <p><a class="btn ghost" href="/lifestyle">← Fighter Lifestyle</a> <a class="btn ghost" href="/hub">UVC Hub</a></p>
+ ${LS_SOUND_JS}
+ ${can?`<script>(function(){var active=${JSON.stringify(active||null)};
+ var prompts={breathing:['Inhale 4 counts','Hold','Exhale slow'],ice:['Cold is information. Breathe.','Shoulders down. Stay in.','Tap to stay composed.'],
+ mobility:['Hip circles, slow','Shoulder rolls','Spine wave','Ankle rocks'],full:['Breathe','Ice mindset','Mobility flow','Quiet reset']};
+ var taps=0;
+ function fmt(ms){var t=Math.max(0,Math.ceil(ms/1000));
+  return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');}
+ function tick(){if(!active)return;var left=active.endsAt-Date.now();
+  document.getElementById('ls-rec-clock').textContent=fmt(left);
+  document.getElementById('ls-rec-claim').disabled=left>0;
+  var list=prompts[active.activity]||prompts.breathing;
+  var phase=Math.floor(Date.now()/4000)%list.length;
+  document.getElementById('ls-rec-prompt').textContent=list[phase]+(taps?' · composure taps '+taps:'');
+  var b=document.getElementById('ls-breath');
+  b.textContent=active.activity==='ice'?'🧊 Ice':active.activity==='mobility'?'🧘 Move':'Breathe';
+  b.style.transform='scale('+(phase%2?1.12:0.92)+')';
+  if(left<=0)document.getElementById('ls-rec-prompt').textContent='✅ Complete. Claim your energy.';}
+ setInterval(tick,500);tick();
+ document.querySelectorAll('.ls-rec-start').forEach(function(b){b.onclick=function(){
+  fetch('/lifestyle/recovery/start',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({activity:b.dataset.activity})}).then(function(r){return r.json();})
+  .then(function(out){if(out.error){document.getElementById('ls-rec-status').textContent=out.error;return;}
+   active=out.session;document.getElementById('ls-rec-active').hidden=false;
+   document.querySelectorAll('.ls-rec-start').forEach(function(x){x.disabled=true;});tick();});};});
+ var tap=document.getElementById('ls-rec-tap');
+ if(tap)tap.onclick=function(){taps++;if(window.lsBeep)lsBeep(440);tick();};
+ var claim=document.getElementById('ls-rec-claim');
+ if(claim)claim.onclick=function(){if(!active)return;
+  fetch('/lifestyle/recovery/claim',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({session:active.id})}).then(function(r){return r.json();})
+  .then(function(out){var st=document.getElementById('ls-rec-status');
+   if(out.error){st.textContent=out.error;return;}
+   if(window.lsBeep)lsBeep(880);
+   st.textContent='✅ +'+out.claim.award+' energy claimed. Energy now '+out.claim.energyAfter+'%.';
+   active=null;document.getElementById('ls-rec-active').hidden=true;
+   document.querySelectorAll('.ls-rec-start').forEach(function(x){x.disabled=false;});});};
+ var cancel=document.getElementById('ls-rec-cancel');
+ if(cancel)cancel.onclick=function(){if(!active)return;
+  fetch('/lifestyle/recovery/cancel',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({session:active.id})}).then(function(){location.reload();});};
+ })();</script>`:''}`;}
+function micPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
+ const s=can?lsSummary(me):null;
+ const pers=s?Object.entries(s.mic.personality).sort((a,b)=>b[1]-a[1]):[];
+ return `${LS_CSS}<h1 class="page-title">🎤 Mic Check</h1>
+ <p class="lead">Five questions. Six personalities. No script survives contact with the media.</p>
+ ${lsStageHtml(can?me:null,'Mic Check','Press backdrop, bright lights, your fighter on the mic.','linear-gradient(180deg,rgba(200,16,46,.22),transparent)')}
+ ${can?`<section class="card" id="ls-mic-start"><h2>🎙️ Interview setup</h2>
+  <p>⭐ ${me.reputation||0} Rep · rewarded interview today: <b>${s.mic.rewardedLeft?'available, up to +'+LS_MIC_DAILY_REP+' Rep':'used, practice open with no Rep'}</b></p>
+  ${pers.length?`<p class="muted">Your public identity so far: ${pers.map(x=>esc(x[0])+' '+x[1]).join(' · ')}</p>`:''}
+  <p class="muted">Rep is modest and capped: complete the interview, show a clear personality or real variety, bring some heat. One rewarded interview a day.</p>
+  <p><button class="btn big" id="ls-mic-go" type="button">🎤 Start interview</button>
+  <button class="btn small ghost" id="ls-mute" type="button">🔊 Sound on</button></p>
+  <p class="muted" id="ls-mic-status"></p></section>
+ <section class="card" id="ls-mic-game" hidden></section>
+ <section class="card" id="ls-mic-result" hidden></section>`:lsGuestCard()}
+ <p><a class="btn ghost" href="/lifestyle">← Fighter Lifestyle</a> <a class="btn ghost" href="/hub">UVC Hub</a></p>
+ ${LS_SOUND_JS}
+ ${can?`<script>(function(){var sess=null,qs=[],qi=0,answers=[];
+ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+ function render(){var el=document.getElementById('ls-mic-game');
+  if(qi>=qs.length){finish();return;}
+  el.innerHTML='<h2>🎙️ Question '+(qi+1)+' of '+qs.length+'</h2><p class="lead">“'+esc(qs[qi].q)+'”</p>'+
+   '<div class="ls-options">'+qs[qi].options.map(function(o,i){
+    return '<button class="ls-option" data-style="'+esc(o.style)+'" type="button"><b>'+esc(o.style)+'</b><br>“'+esc(o.line)+'”</button>';}).join('')+'</div>';
+  el.querySelectorAll('.ls-option').forEach(function(b){b.onclick=function(){
+   answers.push(b.dataset.style);if(window.lsBeep)lsBeep(740);qi++;render();};});}
+ function finish(){document.getElementById('ls-mic-game').hidden=true;
+  fetch('/lifestyle/mic-check/submit',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({session:sess,answers:answers})}).then(function(r){return r.json();})
+  .then(function(out){var el=document.getElementById('ls-mic-result');el.hidden=false;
+   if(out.error){el.innerHTML='<h2>Interview rejected</h2><p>'+esc(out.error)+'</p>';return;}
+   var r=out.result;if(window.lsBeep)lsBeep(880);
+   el.innerHTML='<h2>🎤 Interview complete</h2><p>Dominant personality: <b>'+esc(r.dominant)+'</b> · variety '+r.variety+' styles</p>'+
+    '<ul>'+r.reactions.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>'+
+    '<p>'+esc(r.hook)+'</p><p>'+(r.rewarded?'⭐ <b>+'+r.repAwarded+' Rep</b> · Rep now '+r.reputation:'Practice interview. No Rep awarded.')+'</p>'+
+    '<p><a class="btn" href="/lifestyle/mic-check">Another interview</a> <a class="btn ghost" href="/lifestyle">Lifestyle</a></p>';});}
+ document.getElementById('ls-mic-go').onclick=function(){
+  fetch('/lifestyle/mic-check/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+  .then(function(r){return r.json();}).then(function(out){
+   if(out.error){document.getElementById('ls-mic-status').textContent=out.error;return;}
+   sess=out.session;qs=out.questions;qi=0;answers=[];
+   document.getElementById('ls-mic-start').hidden=true;
+   document.getElementById('ls-mic-result').hidden=true;
+   document.getElementById('ls-mic-game').hidden=false;render();});};
+ })();</script>`:''}`;}
 function hbBoardHtml(title,rows,key,label){return `<section class="card"><h2>${title}</h2>
  ${rows.length?`<div class="tablewrap"><table><tr><th>#</th><th>Fighter</th><th>Gym</th><th>${label}</th><th>Lifetime</th></tr>
  ${rows.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.gymName)}</td><td><b>${(x[key]||0).toLocaleString()}</b></td><td>${x.lifetime.toLocaleString()}</td></tr>`).join('')}</table></div>`
@@ -19951,6 +20478,28 @@ const server=http.createServer(async(req,res)=>{
     ctDate:judgeCtDate(),at:new Date().toISOString()};
    judgeGame().submissions.push(sub);saveDB();
    return send(res,200,layout('Judge the Judges',user,judgeRevealHtml(user,sub,item)));}
+  if(p==='/lifestyle'&&req.method==='GET'){
+   return send(res,200,layout('Fighter Lifestyle Arcade',user,lifestyleHubHtml(user)));}
+  if(p==='/lifestyle/padwork'&&req.method==='GET'){
+   return send(res,200,layout('Padwork Pro',user,padworkPageHtml(user)));}
+  if(p==='/lifestyle/recovery'&&req.method==='GET'){
+   return send(res,200,layout('Recovery Room',user,recoveryPageHtml(user)));}
+  if((p==='/lifestyle/mic-check'||p==='/lifestyle/mic')&&req.method==='GET'){
+   return send(res,200,layout('Mic Check',user,micPageHtml(user)));}
+  if(p.startsWith('/lifestyle/')&&req.method==='POST'){
+   const me=fighterOf(user);
+   if(!me||!lsCanPlay(me))return json(res,401,{error:'Sign in with an active fighter. Guests can spectate, rewards need a fighter.'});
+   const b=await jsonBody(req);let out=null;
+   if(p==='/lifestyle/padwork/start')out=lsPadStart(me,b.difficulty);
+   else if(p==='/lifestyle/padwork/submit')out=lsPadSubmit(me,b);
+   else if(p==='/lifestyle/recovery/start')out=lsRecoveryStart(me,String(b.activity||''));
+   else if(p==='/lifestyle/recovery/claim')out=lsRecoveryClaim(me,String(b.session||''));
+   else if(p==='/lifestyle/recovery/cancel')out=lsRecoveryCancel(me,String(b.session||''));
+   else if(p==='/lifestyle/mic-check/start')out=lsMicStart(me);
+   else if(p==='/lifestyle/mic-check/submit')out=lsMicSubmit(me,b);
+   else return json(res,404,{error:'Unknown lifestyle activity.'});
+   if(out.error)return json(res,400,out);
+   saveDB();return json(res,200,out);}
   if(p==='/hub'){const me=fighterOf(user);
    const cardLink=x=>`<a class="card hub-tile" href="${x[1]}"><h3>${x[0]}</h3><p class="muted">${x[2]}</p></a>`;
    const group=(title,items)=>`<h2 class="hub-group">${title}</h2><section class="grid">${items.map(cardLink).join('')}</section>`;
@@ -19977,6 +20526,7 @@ const server=http.createServer(async(req,res)=>{
      ['🎲 Showdown','/showdown','Draft. Bet. Earn FXP.'],
      ['🧑‍⚖️ Judge the Judges','/judge-the-judges','Arcade · score rounds · zero crossover'],
      ['🥊 Heavybag Heaven','/heavybag-heaven','3D Arcade · your fighter on the bag · first 10,000 = +1, then every 2,500 = +0.25'],
+     ['🌟 Fighter Lifestyle','/lifestyle','Padwork Pro · Recovery Room · Mic Check'],
      ['🎲 FXP Shop','/dashboard#fxp-shop','Own/sign to spend FXP'],
      ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, star draw boost, title edge']])}
    ${group('📖 Learn',[
@@ -20071,6 +20621,10 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Zero energy.</b> No training session, no recovery, no daily limit. Daily punches reset <b>5:00 AM CT</b>. Lifetime punches never reset. Daily, all-time, best single-day and consistency leaderboards are server-validated.</p>
    <p><b>First 10,000 lifetime punches, the heavy bag EXPLODES for +1.</b> After that, <b>every 2,500 lifetime punches</b> (12,500, 15,000, 17,500…) the bag explodes again for <b>+0.25</b> — same celebration every time. 🏆 MILESTONE COMPLETE — tap <b>CLAIM +1 ATTRIBUTE INCREASE</b> the first time, <b>CLAIM +0.25 ATTRIBUTE INCREASE</b> after that, pick the attribute, settle it, and a fresh bag drops in. The +0.25 banks as fractional progress toward the next whole point, exactly like training. No punches count until you claim. Each milestone claims once, permanently recorded. Phase and archetype caps still apply: an at-cap attribute cannot be picked, pick another. No other rewards, multipliers or hidden bonuses. Discord: <code>!heavybag</code>.</p>
    <p><b>Fair play, kept fun.</b> Human hands vary. If punch timing turns metronome-perfect for a long stretch — near-identical intervals, perfect alternating, sustained machine rate — the bag starts smoking and counting pauses for a breather: <b>2 minutes</b> the first time that day, <b>5 minutes</b> if it happens again, <b>15 minutes</b> after that, capped there. Punches still animate during the breather, they just do not count toward daily, lifetime, milestones or leaderboards. No bans, no account penalties, no attribute loss, no public marks. Private notice only, counting resumes automatically. Rapid human tapping is welcome; scripts get a rest, not a punishment.</p>`)}
+   ${ch('fighter-lifestyle','7.7 · Fighter Lifestyle Arcade',`<p><b>🌟 Fighter Lifestyle</b> lives in the Hub Arcade at <a href="/lifestyle">/lifestyle</a>: three rooms, your actual official customized 3D fighter in each, sound toggle included. Discord: <code>!lifestyle</code>.</p>
+   <p><b>🥊 Padwork Pro.</b> Coach calls randomized combinations across three difficulties. Fire strikes in order with big mobile buttons or keys 1-8. Accuracy, reaction time and consistency set your grade. A rewarded session costs <b>6 energy</b>, max <b>3 rewarded sessions a day</b>, paying fractional attribute progress into a combo attribute: <b>S +0.10 · A +0.08 · B +0.05 · C +0.03 · D +0.01</b>, daily cap <b>+0.20</b>. Phase caps apply. After the cap, practice is free and unrewarded. Standard training remains the primary development pathway.</p>
+   <p><b>🧊 Recovery Room.</b> Breathing Exercise <b>3 min +1 energy</b> · Ice Bath <b>5 min +2</b> · Mobility Session <b>8 min +3</b> · Full Recovery Routine <b>15 min +4</b>. Daily recovery bonus cap <b>+5 energy</b>, energy cap 100, one active session at a time. The server clock decides completion: closing or refreshing keeps the session running, and early or duplicate claims pay nothing.</p>
+   <p><b>🎤 Mic Check.</b> Five randomized media questions, six response styles: Professional, Confident, Humorous, Aggressive, Respectful, Unfiltered. No obvious right answer, every personality is viable, reactions and a narrative hook follow. One rewarded interview a day pays up to <b>+3 Rep</b>; repeat interviews are practice with no Rep, so the mic never becomes the dominant Rep farm.</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, Christmas Card counts Pro; cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
@@ -20087,6 +20641,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🛍️ What is the Fighter Shop?</h3><p>Purse-money tiers for your Merch Line, Entourage / Lifestyle, Legacy Room and Fan Experiences — five tiers each, bought in order on the Fighter tab. No walkout packages. Grind caps stay law: no attributes, no OVR cap bypass, no extra training, energy cap stays 100, wins are never for sale. Full prices and perks in the Manual.</p></div>
    <div class="card"><h3>🧑‍⚖️ What is Judge the Judges?</h3><p>Arcade side game in the Hub. Score stored UVC rounds against the official engine, 3 ranked rounds a day plus endless practice. Exact 100, right winner 70 or 40 by margin, wrong winner 0. Pure skill: zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Badges and leaderboards only. <a href="/judge-the-judges">Play</a> or type <code>!judge</code> in Discord.</p></div>
    <div class="card"><h3>🥊 What is Heavybag Heaven?</h3><p>Arcade heavy bag in the Hub. Tap left and right hooks, or hit A and B. Zero energy, no training session, no daily limit. Daily punches reset 5:00 AM CT, lifetime never resets. Auto-clicker timing patterns earn a breather cooldown (2, then 5, then 15 minutes max) where counting pauses — no bans or penalties. First <b>10,000 lifetime punches</b> the bag <b>explodes</b> and you claim one explicit <b>+1 attribute</b>; after that every <b>2,500 lifetime punches</b> it explodes again for <b>+0.25</b> banked progress, same celebration, before the next bag drops, caps still apply. <a href="/heavybag-heaven">Hit the bag</a> or type <code>!heavybag</code> in Discord.</p></div>
+   <div class="card"><h3>🌟 What is Fighter Lifestyle?</h3><p>Padwork Pro, Recovery Room and Mic Check in the Hub Arcade, your 3D fighter in every room. Padwork: 6 energy, 3 rewarded sessions a day, max +0.20 attribute progress a day. Recovery: 3-15 real minutes for +1 to +4 energy, daily cap +5. Mic Check: five questions, six styles, one rewarded interview a day up to +3 Rep. <a href="/lifestyle">Enter</a> or type <code>!lifestyle</code> in Discord.</p></div>
    <div class="card"><h3>🤝 What happens when my contract ends?</h3><p>Your gym owner gets first say for 12 hours from your final contract fight wrapping. They submit a renewal offer and you accept or decline inside that same 12 hours. No offer, a decline, or no answer by the deadline means free agency. Gyms are max 2 fighters. With no contract you stay Pro at the Independent Gym on reduced benefits: minimum purse at 0% gym cut, ranking and tournament eligibility stay, but no gym specialty training boost, sponsor boost, sparring partner benefit or coach view.</p></div>
    <div class="card"><h3>📰 League Wire headlines + Sunday digest</h3><p>League Wire is headlines only: fight results, accepted callouts, press conference stakes, big gym upgrades, sponsors, champions, card lock and bell. One line plus a link. Card order shifts, tally changes and training minutiae never announce. Every <b>Sunday at 9:00 AM CT</b> one digest covers the past week: results, callouts, upgrades, sponsor moves, patches, bugs reported and resolved, and the week ahead.</p></div>
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. No exchange count shows during live cards, so a short fight or a shocking ending never spoils itself. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
