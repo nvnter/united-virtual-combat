@@ -7368,7 +7368,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-3dv2-life-hud';
+const SITE_VERSION='2026-12-27-male-chest-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -12471,13 +12471,33 @@ function heavybag3DScript(me){
      smeared the shoulder. Each vertex now only blends bones
      that can own its rest region; measured on the real mesh
      this cuts stretched limb edges ~25-45% across poses. */
+  /* Male chest fix (Jay Dec 27): the rest-pose gloves sit in
+     front of the pecs, and the old glove sphere (r=0.19)
+     captured 209 chest-guard verts into arm/forearm/glove
+     bones while the paint sphere (r=0.175) colored 147 of
+     them glove pink -- chest literally attached to gloves.
+     Chest guard verts (torso box) now blend torso bones
+     only, shoulder blend is upper-arm only, and the pec
+     front is flattened to a male profile (x cap ~0.10;
+     women's kit top rides over the same mild flatten). */
+  for(var pi=0;pi<nv;pi++){
+   var px2=pos[pi*3],py2=pos[pi*3+1],pz2=pos[pi*3+2];
+   if(py2>1.30&&py2<1.52&&Math.abs(pz2)>0.03&&
+      Math.abs(pz2)<0.17&&px2>0.07&&px2<0.125)
+    pos[pi*3]=0.07+(px2-0.07)*0.55;}
   var idx=new Uint8Array(nv*4),wgt=new Float32Array(nv*4);
   for(var i=0;i<nv;i++){
    var p=[pos[i*3],pos[i*3+1],pos[i*3+2]],sc=[];
    var x=p[0],y=p[1],z=p[2],cand;
    var dwL=Math.hypot(x-0.22,y-1.47,z-0.18),
        dwR=Math.hypot(x-0.22,y-1.47,z+0.18);
-   if(Math.min(dwL,dwR)<0.19)cand=dwL<dwR?[4,5,6,2]:[7,8,9,2];
+   var chestGuard=y>1.18&&y<1.60&&Math.abs(z)<=0.185&&x<=0.125;
+   var shoulderBlend=y>1.32&&y<1.62&&Math.abs(z)>0.185&&
+       Math.abs(z)<=0.235&&x<0.14;
+   if(chestGuard)cand=y>1.45?[0,1,2,3]:[0,1,2];
+   else if(shoulderBlend)cand=z>0?[1,2,4]:[1,2,7];
+   else if(Math.min(dwL,dwR)<0.19&&x>0.10)
+    cand=dwL<dwR?[4,5,6,2]:[7,8,9,2];
    else if(y>=1.58)cand=[1,2,3];
    else if(y>=1.06)cand=Math.abs(z)<=0.19?
      (y>1.45?[0,1,2,3]:[0,1,2]):(z>0?[4,5,6,1,2]:[7,8,9,1,2]);
@@ -12519,7 +12539,8 @@ function heavybag3DScript(me){
    if(sleeveR&&z<-0.205&&y>1.17&&y<1.57&&x<0.165){c=((y*9)%1<0.16)?accent:ink;base=0.78;}
    var dw0=Math.hypot(x-0.22,y-1.47,z-0.18),
        dw1=Math.hypot(x-0.22,y-1.47,z+0.18);
-   if(Math.min(dw0,dw1)<0.175){c=gloves;base=0.12;}
+   if(x>0.135&&Math.abs(z)>0.09&&Math.min(dw0,dw1)<0.155){
+    c=gloves;base=0.12;} /* glove only, never chest */
    if(y>1.80||(y>1.68&&x<-0.01)||(y>1.60&&x<-0.09)){
     c=hair;base=0.10;}
    col[i*4]=c[0];col[i*4+1]=c[1];col[i*4+2]=c[2];col[i*4+3]=base;}
@@ -15921,13 +15942,33 @@ function threeDBetaPage(user,t,opts={}){
      smeared the shoulder. Each vertex now only blends bones
      that can own its rest region; measured on the real mesh
      this cuts stretched limb edges ~25-45% across poses. */
+  /* Male chest fix (Jay Dec 27): the rest-pose gloves sit in
+     front of the pecs, and the old glove sphere (r=0.19)
+     captured 209 chest-guard verts into arm/forearm/glove
+     bones while the paint sphere (r=0.175) colored 147 of
+     them glove pink -- chest literally attached to gloves.
+     Chest guard verts (torso box) now blend torso bones
+     only, shoulder blend is upper-arm only, and the pec
+     front is flattened to a male profile (x cap ~0.10;
+     women's kit top rides over the same mild flatten). */
+  for(var pi=0;pi<nv;pi++){
+   var px2=pos[pi*3],py2=pos[pi*3+1],pz2=pos[pi*3+2];
+   if(py2>1.30&&py2<1.52&&Math.abs(pz2)>0.03&&
+      Math.abs(pz2)<0.17&&px2>0.07&&px2<0.125)
+    pos[pi*3]=0.07+(px2-0.07)*0.55;}
   var idx=new Uint8Array(nv*4),wgt=new Float32Array(nv*4);
   for(var i=0;i<nv;i++){
    var p=[pos[i*3],pos[i*3+1],pos[i*3+2]],sc=[];
    var x=p[0],y=p[1],z=p[2],cand;
    var dwL=Math.hypot(x-0.22,y-1.47,z-0.18),
        dwR=Math.hypot(x-0.22,y-1.47,z+0.18);
-   if(Math.min(dwL,dwR)<0.19)cand=dwL<dwR?[4,5,6,2]:[7,8,9,2];
+   var chestGuard=y>1.18&&y<1.60&&Math.abs(z)<=0.185&&x<=0.125;
+   var shoulderBlend=y>1.32&&y<1.62&&Math.abs(z)>0.185&&
+       Math.abs(z)<=0.235&&x<0.14;
+   if(chestGuard)cand=y>1.45?[0,1,2,3]:[0,1,2];
+   else if(shoulderBlend)cand=z>0?[1,2,4]:[1,2,7];
+   else if(Math.min(dwL,dwR)<0.19&&x>0.10)
+    cand=dwL<dwR?[4,5,6,2]:[7,8,9,2];
    else if(y>=1.58)cand=[1,2,3];
    else if(y>=1.06)cand=Math.abs(z)<=0.19?
      (y>1.45?[0,1,2,3]:[0,1,2]):(z>0?[4,5,6,1,2]:[7,8,9,1,2]);
@@ -15969,7 +16010,8 @@ function threeDBetaPage(user,t,opts={}){
    if(sleeveR&&z<-0.205&&y>1.17&&y<1.57&&x<0.165){c=((y*9)%1<0.16)?accent:ink;base=0.78;}
    var dw0=Math.hypot(x-0.22,y-1.47,z-0.18),
        dw1=Math.hypot(x-0.22,y-1.47,z+0.18);
-   if(Math.min(dw0,dw1)<0.175){c=gloves;base=0.12;}
+   if(x>0.135&&Math.abs(z)>0.09&&Math.min(dw0,dw1)<0.155){
+    c=gloves;base=0.12;} /* glove only, never chest */
    if(y>1.80||(y>1.68&&x<-0.01)||(y>1.60&&x<-0.09)){
     c=hair;base=0.10;}
    col[i*4]=c[0];col[i*4+1]=c[1];col[i*4+2]=c[2];col[i*4+3]=base;}
