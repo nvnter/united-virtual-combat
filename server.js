@@ -1520,7 +1520,7 @@ function sundayDigestText(now=Date.now()){
  if(open.length)lines.push('**Open mics:** '+open.length+' winner callout'+(open.length===1?'':'s')+' waiting on an answer: /callouts');
  const bugLines=cleanDigestList(bugs.map(b=>(b.status==='resolved'?'✅ ':'🔧 ')+cleanDigestEntry(b.title)));
  if(bugLines.length)lines.push('**Bugs:** '+bugLines.join(' · '));
- lines.push('**This week:** Wednesday Grind lock 6:00 PM CT, bell 8:00 PM CT. Saturday Beef lock 6:00 PM CT, bell 8:00 PM CT. Showdown 11:30 AM + 6:00 PM CT daily. 2.5x training through Jan 1.'
+ lines.push('**This week:** Monday Mania Mondays Weeks 1-3, lock 1:45 PM CT, bell 2:00 PM CT. Wednesday Grind lock 6:00 PM CT, bell 8:00 PM CT. Saturday Beef lock 6:00 PM CT, bell 8:00 PM CT. Showdown 11:30 AM + 6:00 PM CT daily. 2.5x training through Jan 1.'
   +((season!==null&&week!==null)?' Season '+season+' Week '+week+'.':''));
  lines.push('Full board: /rankings · Card: /card · Manual: /manual');
  return cleanDigestList(lines).join('\n')
@@ -8744,19 +8744,20 @@ function schedulePageHtml(user){
  const rows=[];
  for(let overall=1;overall<=24;overall++){
   const season=Math.ceil(overall/6),week=((overall-1)%6)+1;
-  const sat=saturdayBellAt(overall),wed=wednesdayBellAt(overall);
+  const sat=saturdayBellAt(overall),wed=wednesdayBellAt(overall),mania=week<=3?mondayManiaBellAt(overall):null;
   const now=overall===info.overall&&!info.week0;
-  rows.push(`<div class="slotrow"><span>${now?'▶ ':''}Season ${season} · Week ${week} — ${SEASON_WEEK_TYPES[week-1]}<br><span class="muted">${SEASON_PHASES[season-1]} · 🔥 Sat Beef lock ${fmtCT(sat-2*3600e3)} · ⚙️ Wed Grind lock ${fmtCT(wed-2*3600e3)}${overall>1?'<br>📋 '+TBD_MATCHUPS_TEXT:''}</span></span><b>🔥 ${fmtCT(sat)}<br>⚙️ ${fmtCT(wed)}</b></div>`);}
+  rows.push(`<div class="slotrow"><span>${now?'▶ ':''}Season ${season} · Week ${week} — ${SEASON_WEEK_TYPES[week-1]}<br><span class="muted">${SEASON_PHASES[season-1]}${mania?' · 🔥 Mon Mania lock '+fmtCT(mania-15*60000):''} · 🔥 Sat Beef lock ${fmtCT(sat-2*3600e3)} · ⚙️ Wed Grind lock ${fmtCT(wed-2*3600e3)}${overall>1?'<br>📋 '+TBD_MATCHUPS_TEXT:''}</span></span><b>${mania?'🔥 '+fmtCT(mania)+'<br>':''}🔥 ${fmtCT(sat)}<br>⚙️ ${fmtCT(wed)}</b></div>`);}
  const target=calloutTargetCard();
  return `<h1 class="page-title">🗓️ League Schedule</h1>
- <p class="lead"><b>4 seasons × 6 weeks. 48 cards. One career.</b></p>
+ <p class="lead"><b>4 seasons × 6 weeks. Monday Mania Weeks 1–3, Wednesday Grind, Saturday Beef. One career.</b></p>
  <div class="card gold"><h2>${info.week0?'🎄 Week 0 done — Season 1 Week 1 next':'▶ '+esc(info.label)}</h2>
  <p>${(()=>{const prim=primaryNextCard();const t=calloutTargetCard();
    return prim?`<b>Next: ${prim.kind==='wednesday'?'⚙️ Wednesday Grind':'🔥 Saturday Beef'} — initial schedule</b> · bell <b>${fmtCT(t.bellAt)}</b> · 🎤 winners' post-fight callouts seed the bouts, rest TBD.`
-    :`🔥 Sat Beef <b>${fmtCT(nextSaturdayBell())}</b> · ⚙️ Wed Grind <b>${fmtCT(nextWednesdayCardBell())}</b> · lock 6 PM CT, bell 8 PM CT.`;})()}</p></div>
+    :`🔥 Monday Mania <b>Mondays 2 PM CT, Weeks 1–3</b> · 🔥 Sat Beef <b>${fmtCT(nextSaturdayBell())}</b> · ⚙️ Wed Grind <b>${fmtCT(nextWednesdayCardBell())}</b> · Wed/Sat lock 6 PM CT, bell 8 PM CT.`;})()}</p></div>
  <section class="grid">
- <div class="card"><h3>🔁 The season loop</h3><p>Climb → Peak → Craft → Farewell. Weeks 1–3 climb · Week 4 tournament semis · Week 5 Championship Week · Week 6 Gym Wars.</p></div>
- <div class="card"><h3>🥊 Every card shape</h3><p>Regional undercard opens. <b>Pros are the meat.</b> Lock 6 PM CT · bell 8 PM CT.</p></div>
+ <div class="card"><h3>🔁 The season loop</h3><p>Climb → Peak → Craft → Farewell. Weeks 1–3 Monday Mania + climb · Week 4 tournament semis · Week 5 Championship Week · Week 6 Gym Wars.</p></div>
+ <div class="card"><h3>🔥 Monday Mania</h3><p>Division tournaments, Weeks 1–3 only. Lock 1:45 PM CT · <b>bell 2:00 PM CT Mondays</b>. Belt defended week to week.</p></div>
+ <div class="card"><h3>🥊 Wed/Sat card shape</h3><p>Regional undercard opens. <b>Pros are the meat.</b> Lock 6 PM CT · bell 8 PM CT.</p></div>
  <div class="card"><h3>⚙️ Wednesday Grind</h3><p>Draftees grind. <b>Standard contract $10k / $10k.</b> Half bonuses. Burns a contract fight.</p></div>
  <div class="card"><h3>🔥 Saturday Beef</h3><p>Owners beef. <b>Standard contract $10k / $10k.</b> Full bonuses.</p></div>
  <div class="card"><h3>📝 Contracts, plain</h3><p><b>3 fights · 10% gym cut.</b> Only Pro card bouts burn one.</p></div>
@@ -8769,7 +8770,7 @@ function schedulePageHtml(user){
  <div class="card"><h3>⚖️ Weight &amp; divisions</h3><p>Cut/bulk 2 lb a session. One division change per season, after the wrap.</p></div>
  <div class="card"><h3>🎓 Careers</h3><p>6 months. Retire, remake next-gen, run it back.</p></div>
  </section>
- <div class="card"><h2>📅 All 24 fight weeks — Wed + Sat</h2>${rows.join('')}
+ <div class="card"><h2>📅 All 24 fight weeks — Mon Mania (Weeks 1–3) + Wed + Sat</h2>${rows.join('')}
  </div>`;}
 function weakGroup(f){return Object.keys(ATTRS).sort((a,b)=>attrAvg(f,a)-attrAvg(f,b))[0];}
 function scoutHtml(f,user){
@@ -8798,7 +8799,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-modern-ui-v2-clean';
+const SITE_VERSION='2026-12-28-monday-mania-schedule';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -11514,6 +11515,7 @@ function frontdeskPayload(){
   lifestyle:{url:SITE_URL+'/lifestyle',padwork:SITE_URL+'/lifestyle/padwork',recovery:SITE_URL+'/lifestyle/recovery',micCheck:SITE_URL+'/lifestyle/mic-check',heavybag:SITE_URL+'/heavybag-heaven',autograph:SITE_URL+'/lifestyle/autograph',judge:SITE_URL+'/judge-the-judges',rules:'Fighter Lifestyle Arcade is the ONE home in the UVC Hub for every mini-game training: six rooms (Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table, Judge the Judges). No separate Hub tabs for them. Judge the Judges: pure skill, 3 ranked rounds/day plus endless practice, zero crossover. Autograph Table: fighters sign posters of THEMSELVES for the fans, own official V8 pixel fighter card, drawn signature in the bottom strip, then swipe the poster right (anywhere except the signing strip) to hand it over, each fresh poster gets the next edition number, signed copies collect with dates and ink, re-sign or remove a copy. Every completed fresh poster earns +1 Fan exactly once; every 100 lifetime autographs signed earns +1 Rep exactly once per threshold. Re-signing a copy pays nothing and removing a copy claws nothing back. Heavybag Heaven: zero energy, first 10,000 lifetime punches = +1 attribute, then every 2,500 = +0.25, bag explodes and claim gates the next bag. Padwork Pro: 6 energy rewarded session, 3 rewarded/day, grade fractional attribute max +0.10/session and +0.20/day, practice free after cap. Recovery Room: Breathing 3m +1, Ice Bath 5m +2, Mobility 8m +3, Full 15m +4, daily cap +5, server clock, persists. Mic Check: 5 questions, 6 styles, one rewarded interview/day up to +3 Rep, practice no Rep.'},
   schedule:{label:info.label,season:info.season,week:info.week,
    phase:info.phase,type:info.type,
+   mondayMania:(()=>{const s=nextMondayManiaSlot();return s?{kind:'monday-mania',label:'Monday Mania',season:s.season,week:s.week,status:db.mondayMania?.overallWeek===s.overall?(db.mondayMania.status||'forming'):'forming',bouts:(db.mondayManiaCard?.bouts||[]).length,bellAt:new Date(s.bellAt).toISOString(),lockAt:new Date(s.lockAt).toISOString(),url:SITE_URL+'/monday-mania',weeks:'1-3'}:{kind:'monday-mania',label:'Monday Mania',weeks:'1-3',bellAt:null,url:SITE_URL+'/monday-mania'};})(),
    saturday:cardBrief(db.card,'saturday','Saturday Beef',nextSaturdayBell()),
    wednesday:cardBrief(db.wednesdayCard,'wednesday','Wednesday Grind',nextWednesdayCardBell()),
    showdown:'Showdown live draft daily 11:30 AM and 6:00 PM CT in Discord'},
@@ -26027,8 +26029,8 @@ const server=http.createServer(async(req,res)=>{
     :`<div class="cta onboard-cta"><a class="btn discord huge" href="/auth/discord">Continue with Discord</a>
     <a class="btn ghost big" href="/signup">Sign up with email instead</a>
     <p class="cta-note">New here? Discord is the fastest way in. One tap, then create your fighter.</p></div>`}
-    <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms</span></div><div><b>${maniaHome?'Mon Mania':'Wed + Sat'}</b><span>${maniaHome?'Main card today · bell 2 PM CT':'Bell 8 PM CT'}</span></div></div>
-    <div class="ticker"><span>🔥 2.5x training thru Jan 1</span><span>${maniaHome?'🔥 Monday Mania main card today · bell 2 PM CT · ⚙️ Wed Grind prescheduled unchanged':'🔥 Sat Beef · ⚙️ Wed Grind · bell 8 PM CT'}</span><span>🏆 Gym Wars · $250k</span></div></div>
+    <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms</span></div><div><b>${maniaHome?'Mon Mania':'Mon · Wed · Sat'}</b><span>${maniaHome?'Main card today · bell 2 PM CT':'Mania 2 PM · Cards 8 PM CT'}</span></div></div>
+    <div class="ticker"><span>🔥 2.5x training thru Jan 1</span><span>${maniaHome?'🔥 Monday Mania main card today · bell 2 PM CT · ⚙️ Wed Grind prescheduled unchanged':'🔥 Mon Mania 2 PM CT Weeks 1–3 · ⚙️ Wed Grind · 🔥 Sat Beef · bell 8 PM CT'}</span><span>🏆 Gym Wars · $250k</span></div></div>
     <div><div class="versus"><div class="vs-card gold">${pixelSVG(jay,210)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
     <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,210)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
     <div class="tape"><span>Hybrid / Counter</span><b>Style</b><span>Pressure</span><span>Local Gym</span><b>Home</b><span>CPU Pool</span><span>Founding Class</span><b>Status</b><span>Gatekeeper</span></div></div>
@@ -26037,12 +26039,12 @@ const server=http.createServer(async(req,res)=>{
    <div class="section-head reveal"><div><p class="eyebrow">Your career</p><h2>From walk-on to gym owner</h2></div></div>
    <section class="steps reveal">
     <div class="step"><i>🥋</i><div><h3>Grind the week</h3><p class="muted">Practice daily. Train your lane. Energy +5%/hr. Showdown pays FXP.</p></div></div>
-    <div class="step"><i>🔥</i><div><h3>Fight Wed + Sat</h3><p class="muted">Wed Grind for draftees. Sat Beef for owners. Lock 6 PM CT, bell 8 PM CT.</p></div></div>
+    <div class="step"><i>🔥</i><div><h3>Fight Mon + Wed + Sat</h3><p class="muted">Mon Mania tournaments Weeks 1–3, bell 2 PM CT. Wed Grind for draftees, Sat Beef for owners, lock 6 PM CT, bell 8 PM CT.</p></div></div>
     <div class="step"><i>🏟️</i><div><h3>Earn the gym</h3><p class="muted">Bank $75k earned purse, apply for keys, brand it yours. Max 2 per gym.</p></div></div>
    </section>
    <section class="grid reveal">
     <div class="card feature"><h3>🏋️ Train your lane</h3><p>3 sessions a day. Core skills count triple toward OVR. Cut or bulk, spar your gym, stack the grind.</p><a href="/dashboard#training">Train now →</a></div>
-    <div class="card feature"><h3>${maniaHome?'🔥 Monday Mania — main card today':'🔥 Sat Beef · ⚙️ Wed Grind'}</h3><p>${maniaHome?'Division tournaments in official 3D, bell 2:00 PM CT. Wednesday Grind prescheduled bouts unchanged underneath.':'Regional undercard opens. Pros are the meat. No catchweight, ever.'}</p><a href="${maniaHome?'/monday-mania':'/card'}">${maniaHome?'Open Monday Mania →':'See the card →'}</a></div>
+    <div class="card feature"><h3>${maniaHome?'🔥 Monday Mania — main card today':'🔥 Mon Mania · ⚙️ Wed Grind · 🔥 Sat Beef'}</h3><p>${maniaHome?'Division tournaments in official 3D, bell 2:00 PM CT. Wednesday Grind prescheduled bouts unchanged underneath.':'Monday Mania Mondays 2 PM CT Weeks 1–3. Wed/Sat Regional undercard opens, Pros are the meat, bell 8 PM CT. No catchweight, ever.'}</p><a href="${maniaHome?'/monday-mania':'/card'}">${maniaHome?'Open Monday Mania →':'See the card →'}</a></div>
     <div class="card feature"><h3>🏆 Gym Wars Final Four</h3><p>Top 4 gyms. Owner + signed both fight. <b>$250,000</b> Championship Gym.</p><a href="/standings">Gym standings →</a></div>
     <div class="card feature"><h3>🎲 Showdown</h3><p>Draft. Bet. Compete. Earn <b>FXP</b>. 11:30 AM &amp; 6 PM CT in Discord.</p><a href="/showdown">How Showdown works →</a></div>
    </section>
@@ -26072,7 +26074,7 @@ const server=http.createServer(async(req,res)=>{
     ${bt.result?`<p>${esc(bt.result)}</p><p><a class="btn small" href="/callouts">🎤 Post-fight interview — call out next</a></p>`:''}</div>`;}).join('');
    const last=db.bouts[0];
    return send(res,200,layout('Fight Week',user,`<h1 class="page-title">🎤 Fight Week</h1><p class="lead">Faceoffs, weigh-ins and walkouts for the next card. Monday Mania Mondays 2 PM CT in Weeks 1–3. Wednesday Grind and Saturday Beef lock 6 PM CT, bell 8 PM CT.</p>
-   <section class="grid"><div class="card"><h3>📅 Week</h3><p>Callouts and press conferences sell the card<br>Approach lock 6:00 PM CT fight night<br><b>First bell 8:00 PM CT</b> Wednesday and Saturday<br>Post-fight: winner mic and next callout</p></div>
+   <section class="grid"><div class="card"><h3>📅 Week</h3><p>🔥 <b>Monday Mania</b> Mondays Weeks 1–3 · lock 1:45 PM CT · <b>bell 2:00 PM CT</b><br>Callouts and press conferences sell the Wed/Sat card<br>Approach lock 6:00 PM CT fight night<br><b>First bell 8:00 PM CT</b> Wednesday and Saturday<br>Post-fight: winner mic and next callout</p></div>
    <div class="card"><h3>🎵 Your walkout</h3>${me?`<p>${esc(me.walkoutSong||'No song picked yet — pick on your dashboard.')}</p><p><a class="btn small" href="/dashboard">Pick walkout song</a></p>`:'<p>Sign in with Discord and create a fighter to pick a walkout.</p>'}</div>
    <div class="card"><h3>🎤 Post-fight interview</h3><p>${last?esc(last.summary):'No fights yet.'}</p><p><a class="btn small red" href="/callouts">Call out your next opponent</a></p></div></section>
    <section class="grid">${rows||empty('🥊','No faceoffs yet','Faceoffs and weigh-ins appear here when the next card is booked.')}</section>`));
@@ -26643,7 +26645,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="quick-actions"><a class="btn" href="/dashboard#training">🏋️ Train now</a><a class="btn ${maniaHub?'red':'ghost'}" href="${maniaHub?'/monday-mania':'/card'}">${maniaHub?'🔥 Monday Mania — main card today':'🥊 Card'}</a>${maniaHub?'<a class="btn ghost" href="/card?view=wednesday">⚙️ Wednesday prescheduled</a>':''}<a class="btn ghost" href="/callouts">🎤 Callouts</a><a class="btn ghost" href="/manual">📖 Manual</a></div>
    ${group('🥊 Fight',[
      ...(maniaHub?[['🔥 Monday Mania — MAIN CARD TODAY','/monday-mania','Bell 2:00 PM CT · lock 1:45 PM CT · official 3D division tournaments · Wednesday prescheduled unchanged']]:[]),
-     ['🗓️ Schedule','/schedule',maniaHub?'Monday Mania today 2 PM CT · Wed Grind prescheduled unchanged, bell 8 PM CT':'Wed Grind + Sat Beef · lock 6, bell 8 PM CT'],
+     ['🗓️ Schedule','/schedule',maniaHub?'Monday Mania today 2 PM CT · Wed Grind prescheduled unchanged, bell 8 PM CT':'Mon Mania 2 PM CT Weeks 1-3 · Wed Grind + Sat Beef lock 6, bell 8 PM CT'],
      ['📣 Callouts','/callouts','Previous-card winners hold the mic (+2 Rep). Booked pairs sell hype at the press conference.'],
      ...(maniaHub?[]:[['🔥 Monday Mania','/monday-mania','Mondays 2 PM CT · Weeks 1-3 division tournaments']]),
      ['🥊 Fight Week','/fight-week','Faceoffs, weigh-ins, walkouts'],
@@ -26686,12 +26688,12 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/how-to-play'){
    const step=(n,t,b)=>`<section class="card"><h2>${n} · ${t}</h2><p>${b}</p></section>`;
    return send(res,200,layout('How to Play',user,`<h1 class="page-title">▶️ How to Play UVC</h1>
-   <p class="lead">Simple version. Make a fighter. Train. Fight Wednesdays and Saturdays. Win, talk, climb.</p>
+   <p class="lead">Simple version. Make a fighter. Train. Fight Monday Mania, Wednesdays and Saturdays. Win, talk, climb.</p>
    <div class="card gold"><h2>Start here</h2><p>Open <a href="/">Home</a>. Do your <b>Next Move</b> first. That is always your next real step.</p></div>
    ${step(1,'Make your fighter','Sign in with Discord. One Discord = one fighter. Pick your division and fighting style. Make your look in Fighter Studio.')}
    ${step(2,'Train every day','You get <b>3 free training sessions a day</b>. Train your style core skills first. They raise your OVR fastest. Extra sessions cost Training Credits.')}
    ${step(3,'Watch your energy','Training spends energy. It comes back <b>+5% an hour</b>. Do not grind right before a fight. Low energy at the bell cuts your attributes. Fresh is 90 or more.')}
-   ${step(4,'Fight','Cards are <b>Wednesday and Saturday</b>. Set your approach before <b>6:00 PM CT</b>. First bell is <b>8:00 PM CT</b>. Watch Live on the <a href="/card">Card</a> tab. No spoilers. Every Pro is on the <b>same standard contract: $10,000 show / $10,000 win</b>, Wednesday, Saturday and filler fights alike. Bonuses and star draw sit on top. <b>Card order shifts live until 6:00 PM CT approach lock</b> — most Rep on the line usually headlines, then ranking, record and division. At lock the order freezes.')}
+   ${step(4,'Fight','Cards are <b>Monday Mania</b> (Mondays Weeks 1-3, lock <b>1:45 PM CT</b>, bell <b>2:00 PM CT</b>), <b>Wednesday Grind</b> and <b>Saturday Beef</b> (lock <b>6:00 PM CT</b>, bell <b>8:00 PM CT</b>). Set your approach before the lock. Watch Live on the <a href="/card">Card</a> tab. No spoilers. Every Pro is on the <b>same standard contract: $10,000 show / $10,000 win</b>, Monday Mania, Wednesday, Saturday and filler fights alike (reigning Mania champions earn $100k/$100k defending). Bonuses and star draw sit on top. <b>Card order shifts live until approach lock</b> — most Rep on the line usually headlines, then ranking, record and division. At lock the order freezes.')}
    ${step(5,'Bet predictions','Pick winners on the Card tab. Stake <b>1, 2, 5, or 10 FXP</b>. Win pays <b>2x</b>. Lose and the stake goes to the League. Stack 3 to 9 picks for bigger pay. One loss kills the stack.')}
    ${step(6,'Win and call somebody out','Win your fight, you get the mic. Post a callout for <b>+2 Rep</b>. They accept, the fight books. They duck a fair callout, they lose 1 Rep. Booked? Every booked human pair gets a press conference before the fight: one Rep stake each, +1 hype per Rep (cap +10 each). Both stake and the winner takes both press stakes.')}
    ${step(7,'Join or own a gym','Gyms hold <b>2 fighters</b>: owner plus one signed. Signed fighters give the gym <b>10%</b> of purse. Gym specialty makes that training faster. Owners upgrade the gym and see roster energy. Your gym sponsor pays <b>$2,500</b> every time a Pro from your gym fights for purse money, filler fights included, once per card. Three paid appearances is the full sponsor term.')}
@@ -26816,7 +26818,7 @@ const server=http.createServer(async(req,res)=>{
    <p class="lead">Quick answers. Full rules: <a href="/manual">📖 Manual</a>.</p>
    <section class="grid">
    <div class="card gold"><h3>▶️ What do I do first?</h3><p>Open <a href="/">Home</a>. Your <b>Next Move</b> is first. Train, talk, fight.</p></div>
-   <div class="card"><h3>🗓️ When are cards?</h3><p><b>Wednesday Grind + Saturday Beef.</b> Approaches lock <b>6:00 PM CT</b>. First bell <b>8:00 PM CT</b>. Five minutes before the bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — that's your cue to get in. Countdowns read hours:minutes:seconds. Future matchups: <b>Matchups TBD.</b></p></div>
+   <div class="card"><h3>🗓️ When are cards?</h3><p><b>Monday Mania</b> Mondays Weeks 1–3, lock <b>1:45 PM CT</b>, bell <b>2:00 PM CT</b>. <b>Wednesday Grind + Saturday Beef</b> lock <b>6:00 PM CT</b>, bell <b>8:00 PM CT</b>. Five minutes before the bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — that's your cue to get in. Countdowns read hours:minutes:seconds. Future matchups: <b>Matchups TBD.</b></p></div>
    <div class="card"><h3>💰 How does Fighter Market Value work?</h3><p>First contract is $10,000 show / $10,000 win for everybody. Finish your 3 fights and Rep plus ranking set your Market Value. Gyms must offer at least that minimum show/win money for your next 3-fight term. Current pay never changes mid-contract.</p></div>
    <div class="card"><h3>🛍️ What is the Fighter Shop?</h3><p>Purse-money tiers for your Merch Line, Entourage / Lifestyle, Legacy Room and Fan Experiences — five tiers each, bought in order on the Fighter tab. No walkout packages. Grind caps stay law: no attributes, no OVR cap bypass, no extra training, energy cap stays 100, wins are never for sale. Full prices and perks in the Manual.</p></div>
    <div class="card"><h3>🧑‍⚖️ What is Judge the Judges?</h3><p>Room of the <a href="/lifestyle">Fighter Lifestyle Arcade</a>, the one Hub home for mini-game trainings. Score stored UVC rounds against the official engine, 3 ranked rounds a day plus endless practice. Exact 100, right winner 70 or 40 by margin, wrong winner 0. Pure skill: zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Badges and leaderboards only. <a href="/judge-the-judges">Play</a> or type <code>!judge</code> in Discord.</p></div>
@@ -27430,8 +27432,8 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/league'){
    return send(res,200,layout('League',user,`<h1 class="page-title">👑 The League</h1>
    <div class="card"><h3>🗓️ 4 Seasons × 6 Weeks — ${esc(leagueScheduleInfo().label)}</h3>
-   <p>Lock 6 PM CT · bell 8 PM CT · Wed + Sat.</p>
-   <p><a class="btn small" href="/schedule">Full schedule — all 24 fight weeks, Wed + Sat</a></p>
+   <p>🔥 Mon Mania Mondays 2 PM CT Weeks 1–3 · Wed + Sat lock 6 PM CT, bell 8 PM CT.</p>
+   <p><a class="btn small" href="/schedule">Full schedule — all 24 fight weeks, Mon Mania + Wed + Sat</a></p>
    <p class="muted">Careers 6 months = 4 seasons. No injuries, no random suspensions, fatigue only.</p></div>
    <section class="grid">
    <div class="card"><h3>🏟️ Inaugural Invitational</h3><p>$20k / $20k. Top 4 earn a gym.</p></div>
