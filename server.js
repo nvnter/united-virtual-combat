@@ -8543,7 +8543,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-freemium-tiers';
+const SITE_VERSION='2026-12-28-hub-support-tile';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -24950,7 +24950,8 @@ const server=http.createServer(async(req,res)=>{
      ['🎲 Showdown','/showdown','Draft. Bet. Earn FXP.'],
      ['🌟 Fighter Lifestyle Arcade','/lifestyle','One home for every mini-game training: Padwork Pro · Heavybag Heaven · Recovery Room · Mic Check · Autograph Table · Judge the Judges'],
      ['🎲 FXP Shop','/dashboard#fxp-shop','Own/sign to spend FXP'],
-     ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, star draw boost, title edge']])}
+     ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, star draw boost, title edge'],
+     ['💛 Support UVC','/support',(supportLabel(user)?'Your tier: '+supportLabel(user)+' · ':'Supporter $1.49 · All-Access $2.99 · ')+'Keep UVC hosted']])}
    ${group('📖 Learn',[
      ['▶️ How to Play','/how-to-play','Simple steps. Start here.'],
      ['📖 Game Manual','/manual','Every system, plain numbers'],
