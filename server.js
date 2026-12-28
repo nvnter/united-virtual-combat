@@ -7391,7 +7391,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-3dv2-revamp3-master';
+const SITE_VERSION='2026-12-27-3dv2-revamp3-fix-beauty';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -14770,7 +14770,16 @@ function threeDBetaPage(user,t,opts={}){
  /* 3DV2 smooth pass: wrap lighting so curved muscle rolls
     through light instead of stepping facet to facet, sky/
     ground hemisphere fill, tighter spec, stronger rim. */
- 'if(uV2>0.5){float wrap=pow(clamp((dot(N,L)+0.55)/1.55,0.0,1.0),1.35);'+
+ 'if(uV2>0.5&&useTex>2.5){/* Master beauty: skin SSS-ish wrap + sweat sheen, matte kit, glove sheen; vc.a = material class */'+
+ 'float wrapM=pow(clamp((dot(N,L)+0.62)/1.62,0.0,1.0),1.25);'+
+ 'vec3 hemiM=mix(vec3(0.09,0.08,0.11),vec3(0.32,0.36,0.46),N.y*0.5+0.5);'+
+ 'float skinM=smoothstep(0.55,0.75,vc.a);'+
+ 'vec3 sss=vec3(0.45,0.16,0.10)*pow(clamp(dot(-N,L)*0.5+0.5,0.0,1.0),2.0)*skinM*0.35;'+
+ 'float sweat=pow(max(dot(N,H),0.0),72.0)*(0.22*skinM+0.14*step(0.11,vc.a)*step(vc.a,0.13));'+
+ 'float rimM=pow(1.0-max(dot(N,V),0.0),2.8)*0.16;'+
+ 'col=base.rgb*(hemiM+wrapM*1.02)+sss+sweat+rimM*vec3(0.62,0.74,1.0);'+
+ 'float greyM=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(greyM),col,1.08);'+
+ '}else if(uV2>0.5){float wrap=pow(clamp((dot(N,L)+0.55)/1.55,0.0,1.0),1.35);'+
  'float wrap2=pow(clamp((dot(N,L2)+0.45)/1.45,0.0,1.0),1.8);'+
  'vec3 hemi=mix(vec3(0.10,0.09,0.12),vec3(0.30,0.34,0.44),N.y*0.5+0.5);'+
  'float spec2=pow(max(dot(N,H),0.0),64.0)*0.16;'+
@@ -15908,7 +15917,7 @@ function threeDBetaPage(user,t,opts={}){
     top, build bulk + height scale the body, women's divisions
     get a kit top. WebGL only; software fallback and any load
     failure keep the procedural studio fighter. Beta only. */
- var glb=null,glbApose=null,glbMaster=null,glbTex=null,glbBuf=null,glbIdxBuf=null,glbWireBuf=null,glbOut=null,glbTatTex=[null,null];
+ var glb=null,glbApose=null,glbMaster=null,glbTex=null,glbBuf=null,glbIdxBuf=null,glbMasterIdxBuf=null,glbWireBuf=null,glbOut=null,glbTatTex=[null,null];
  var GLB_BONES=[
   [[0,0.93,0],[0.01,1.12,0]],[[0.01,1.12,0],[0.02,1.40,0]],
   [[0.02,1.40,0],[0.01,1.62,0]],[[0.01,1.62,0],[0,1.92,0]],
@@ -15993,16 +16002,16 @@ function threeDBetaPage(user,t,opts={}){
        recolor -- 0 skin, 1 facial detail, 2 gloves, 3 shorts
        kit, 4 waistband accent. Hair cap + women's kit top are
        region-painted; tattoos ride the generated UV layer. */
-    var mt=model.mat[i];base=1;
-    if(mt===1)c=[0.16,0.11,0.10];
-    else if(mt===2)c=gloves;
-    else if(mt===3)c=kit;
-    else if(mt===4)c=accent;
+    var mt=model.mat[i];base=0.78; /* alpha = material class for shader: skin .78, hair/facial .10, glove .12, kit .16, accent .20 */
+    if(mt===1){c=[0.16,0.11,0.10];base=0.10;}
+    else if(mt===2){c=gloves;base=0.12;}
+    else if(mt===3){c=kit;base=0.16;}
+    else if(mt===4){c=accent;base=0.20;}
     else{
-     if(women&&y>1.06&&y<1.40&&Math.abs(z)<0.30)
-      c=y<1.12?accent:kit;
-     if(y>1.815||(y>1.70&&x<-0.045)||(y>1.66&&Math.abs(z)>0.105&&x<0.02))
-      c=hair;}
+     if(women&&y>1.06&&y<1.40&&Math.abs(z)<0.26)
+      {c=y<1.12?accent:kit;base=0.16;}
+     if(y>1.80||(y>1.69&&x<-0.04)||(y>1.64&&Math.abs(z)>0.085&&x<0.02))
+      {c=hair;base=0.10;}}
     col[i*4]=c[0];col[i*4+1]=c[1];col[i*4+2]=c[2];col[i*4+3]=base;
     continue;}
    if(y>0.55&&y<1.06&&Math.abs(z)<0.26){
@@ -16060,14 +16069,14 @@ function threeDBetaPage(user,t,opts={}){
    var l=Math.sqrt(a3[0]*a3[0]+a3[1]*a3[1]+a3[2]*a3[2])||1;
    nor[i*3]=a3[0]/l;nor[i*3+1]=a3[1]/l;nor[i*3+2]=a3[2]/l;}
   return nor;}
- function glbLaplacian(pos,idx,nv){
+ function glbLaplacian(pos,idx,nv,lamIn){
   var nbr={},i,t;
   function link(u,v){var ku=glbWeldKey(pos,u),kv=glbWeldKey(pos,v);
    if(ku===kv)return;
    (nbr[ku]||(nbr[ku]={}))[kv]=v;(nbr[kv]||(nbr[kv]={}))[ku]=u;}
   for(t=0;t<idx.length;t+=3){link(idx[t],idx[t+1]);
    link(idx[t+1],idx[t+2]);link(idx[t+2],idx[t]);}
-  var out=new Float32Array(pos),lam=0.32;
+  var out=new Float32Array(pos),lam=(lamIn==null?0.32:lamIn);
   for(i=0;i<nv;i++){var set=nbr[glbWeldKey(pos,i)];if(!set)continue;
    var sx=0,sy=0,sz=0,n=0;
    for(var key in set){var j=set[key];
@@ -16210,6 +16219,35 @@ function threeDBetaPage(user,t,opts={}){
     uv[i*2]=qu[i*2]/65535;uv[i*2+1]=qu[i*2+1]/65535;
     var ws=0;for(var k=0;k<4;k++)ws+=wq[i*4+k];
     for(var k2=0;k2<4;k2++)wgt[i*4+k2]=ws?wq[i*4+k2]/ws:0;}
+   /* ROOT FIX + beauty reshape (Jay Dec 27 11:09 PM): the
+      master has its OWN topology (9,580 verts / 55,872 idx)
+      but drawGLB bound the legacy index buffer (13,357 verts),
+      so master triangles connected vertices from the other
+      fighter / stale buffer -- bodies stretched across the
+      cage. Master now gets its own index buffer, validated.
+      Reshape: pack is too wide/blobby (z span 1.31 at 1.92
+      tall); narrow z, deepen chest, taper waist, mild
+      Laplacian so primitive part seams read as anatomy. */
+   for(var vi=0;vi<ni;vi++)if(idx[vi]>=nv)throw new Error('master idx out of range');
+   for(var wi=0;wi<nv*4;wi++)if(wIdx[wi]>=16)throw new Error('master bone out of range');
+   for(var ri=0;ri<nv;ri++){
+    var ry=pos[ri*3+1],rz=pos[ri*3+2];
+    /* anatomy taper: chest stays, waist pulls in, hips
+       settle, head slightly smaller -- kills the cylinder
+       torso / bobblehead primitive read */
+    var taper=1;
+    if(Math.abs(rz)<0.30){
+     if(ry>1.30)taper=1;else if(ry>1.05)taper=0.84+0.16*(ry-1.05)/0.25;
+     else if(ry>0.80)taper=0.92-0.08*(ry-0.80)/0.25;}
+    pos[ri*3]*=1.06*(ry>1.56?0.94:1);
+    pos[ri*3+2]*=0.84*taper*(ry>1.56?0.92:1);}
+   head.bones.forEach(function(bn){bn.forEach(function(pt){
+    pt[0]*=1.06;pt[2]*=0.84;});});
+   pos=glbLaplacian(pos,idx,nv,0.16);
+   nor=glbSmoothNormals(pos,idx,nv);
+   glbMasterIdxBuf=gl.createBuffer();
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glbMasterIdxBuf);
+   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
    /* wireframe inspection edges (beta toggle only) */
    var wire=new Uint16Array(ni*2),wp=0;
    for(var t=0;t<ni;t+=3)for(var e=0;e<3;e++){
@@ -16517,7 +16555,11 @@ function threeDBetaPage(user,t,opts={}){
   var stride=12*4;
   for(var side=0;side<2;side++){
    var model=modelForSide(side);
-   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glbIdxBuf);
+   /* each model draws with ITS OWN index buffer (master
+      topology differs from legacy -- mixing them stretched
+      fighters across the cage) */
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,
+    model.master?glbMasterIdxBuf:glbIdxBuf);
    var off=side*model.nv*stride;
    gl.enableVertexAttribArray(A.p);
    gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,stride,off);
@@ -16530,7 +16572,7 @@ function threeDBetaPage(user,t,opts={}){
    gl.activeTexture(gl.TEXTURE1);
    gl.bindTexture(gl.TEXTURE_2D,glbTatTex[side]);
    gl.uniform1i(U.tat,1);gl.uniform1f(U.useTat,1);
-   if(model.master)gl.uniform1f(U.useTex,3);
+   gl.uniform1f(U.useTex,model.master?3:2);
    if(wireOn&&model.master){
     if(!glbWireBuf){glbWireBuf=gl.createBuffer();
      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glbWireBuf);
