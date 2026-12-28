@@ -7391,7 +7391,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-3dv2-revamp7-human-detail';
+const SITE_VERSION='2026-12-27-3dv2-revamp6-revert';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -14378,7 +14378,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY — 3DV2 Revamp 7 Human Detail (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
+ <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY — 3DV2 Revamp 6 Textures (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn gold" href="/admin/3d">🧊 Open NEXT V 3D beta (Jay only)</a> <span class="muted">Arena intro, walkups, tale of the tape and faceoff inside the 3D cage. Official opener on every replay; this room previews the next V.</span></p>
  ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}/3dv2">♾️ 3DV2</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
@@ -14602,7 +14602,7 @@ function threeDBetaPage(user,t,opts={}){
   v2:v2?{classification:opts.classification||'Project Infinity vertical slice',
    source:opts.source||'stored bout',
    roundsScheduled:opts.title5?5:3,title5:!!opts.title5,
-   resultUrl:opts.resultUrl||null,revamp:'3DV2 Revamp 7 Human Detail',modelAudit:'Revamp 7 human-detail fighter 21,085 tris · athletic proportions · short fade · trimmed beard · defined face · blank shorts (no number) · fingerless gloves · ankle wraps · modular Body/Shorts/Gloves/AnkleWraps/Hair/Face GLB · cel shading · human skin/face detail · geodesic weights · wireframe inspection · crowd stripped, fighters first'}:null,
+   resultUrl:opts.resultUrl||null,revamp:'3DV2 Revamp 6 Textures',modelAudit:'Revamp 6 textured fighter 21,085 tris · athletic proportions · short fade · trimmed beard · defined face · blank shorts (no number) · fingerless gloves · ankle wraps · modular Body/Shorts/Gloves/AnkleWraps/Hair/Face GLB · cel shading · skin/hair textures · geodesic weights · wireframe inspection · crowd stripped, fighters first'}:null,
   standalone,officialPace:official||v2,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
   hideCount:!!opts.hideExchangeCount||v2,
@@ -14683,7 +14683,7 @@ function threeDBetaPage(user,t,opts={}){
   </section>`:''}
  ${(official||opts.liveBeta)&&t?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
  </div>
- <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 Revamp 7 Human Detail: reference cel fighter (21,085 triangles, short fade, trimmed beard, blank shorts with no number, fingerless gloves, ankle wraps, modular GLB parts, hands to the side off the hips) with procedural bones and geodesic weights. Slim / Athletic / Chunky are proportion morphs on the master; full Studio skin/hair/facial/tattoo/kit/gloves ride on top. Wireframe inspection toggle and front/side/rear/three-quarter cameras are in Camera angles (beta only, never normal gameplay). Honest status: static modular prototype, not hyperreal, no painted-weight rig yet. Crowd life stays stripped. Official 3D and 2D V8 remain the fallback.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
+ <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 Revamp 6 Textures: reference cel fighter (21,085 triangles, short fade, trimmed beard, blank shorts with no number, fingerless gloves, ankle wraps, modular GLB parts, hands to the side off the hips) with procedural bones and geodesic weights. Slim / Athletic / Chunky are proportion morphs on the master; full Studio skin/hair/facial/tattoo/kit/gloves ride on top. Wireframe inspection toggle and front/side/rear/three-quarter cameras are in Camera angles (beta only, never normal gameplay). Honest status: static modular prototype, not hyperreal, no painted-weight rig yet. Crowd life stays stripped. Official 3D and 2D V8 remain the fallback.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
  ${t&&!v2?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
  ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
  :`<p style="margin-top:1rem"><a class="btn gold" href="${opts.liveBeta?'/admin/live-beta?view=2d':'/admin/beta-test/'+t.id+'/action'}">${opts.liveBeta?'🎬 2D live':'🎬 Action beta V8'}</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin${opts.liveBeta?'#live-beta':''}">👑 Back to Control Room</a></p>`}`
@@ -14769,7 +14769,7 @@ function threeDBetaPage(user,t,opts={}){
  'uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;uniform vec3 camPos;uniform float uV2;'+
  'float uvcHash(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}'+
  'float uvcNoise(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.0-2.0*f);return mix(mix(uvcHash(i),uvcHash(i+vec2(1,0)),f.x),mix(uvcHash(i+vec2(0,1)),uvcHash(i+vec2(1,1)),f.x),f.y);}'+
- 'void main(){vec4 base=vc;if(useTex>2.5){base=vec4(vc.rgb,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(0.299,0.587,0.114));float det=clamp(lum/max(vc.a,0.05),0.38,1.60);base=vec4(vc.rgb*(uV2>0.5?clamp(det,0.72,1.22):det),1.0);if(uV2>0.5){float skinM=smoothstep(0.55,0.75,vc.a);float hairM=1.0-smoothstep(0.005,0.012,abs(vc.a-0.10));float pore=uvcNoise(vuv*340.0)*0.55+uvcNoise(vuv*120.0)*0.30+uvcNoise(vuv*36.0)*0.15;float toneV=uvcNoise(vuv*14.0);base.rgb*=mix(1.0,0.93+pore*0.12,skinM);base.rgb=mix(base.rgb,base.rgb*vec3(1.05,0.97,0.93),skinM*(0.25+0.45*toneV));float strand=sin((vuv.x*620.0)+(uvcNoise(vuv*60.0)*16.0));float stubble=uvcNoise(vuv*420.0);base.rgb*=mix(1.0,0.78+0.22*smoothstep(-0.4,0.9,strand)+stubble*0.13,hairM);}if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>0.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}'+
+ 'void main(){vec4 base=vc;if(useTex>2.5){base=vec4(vc.rgb,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(0.299,0.587,0.114));float det=clamp(lum/max(vc.a,0.05),0.38,1.60);base=vec4(vc.rgb*(uV2>0.5?clamp(det,0.72,1.22):det),1.0);if(uV2>0.5){float skinM=smoothstep(0.55,0.75,vc.a);float hairM=1.0-smoothstep(0.005,0.012,abs(vc.a-0.10));float pore=uvcNoise(vuv*300.0)*0.65+uvcNoise(vuv*90.0)*0.35;base.rgb*=mix(1.0,0.94+pore*0.10,skinM);float strand=sin((vuv.x*620.0)+(uvcNoise(vuv*60.0)*16.0));float stubble=uvcNoise(vuv*420.0);base.rgb*=mix(1.0,0.78+0.22*smoothstep(-0.4,0.9,strand)+stubble*0.13,hairM);}if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>0.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}'+
  'vec3 N=normalize(vn);vec3 L=normalize(vec3(0.35,0.9,0.45));vec3 L2=normalize(vec3(-0.6,0.5,-0.4));'+
  'float dif=max(dot(N,L),0.0)*0.85+max(dot(N,L2),0.0)*0.3;'+
  'vec3 V=normalize(camPos-vwp);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),42.0)*0.10;'+
@@ -14787,7 +14787,8 @@ function threeDBetaPage(user,t,opts={}){
  'float rimM=pow(1.0-max(dot(N,V),0.0),2.8)*0.16;'+
  'col=base.rgb*(hemiM+wrapM*1.02)+sss+sweat+rimM*vec3(0.62,0.74,1.0);'+
  'float greyM=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(greyM),col,1.08);'+
- '}else if(uV2>0.5){float cd=dot(N,L);float band=mix(0.58,0.86,smoothstep(-0.02,0.14,cd))+0.24*smoothstep(0.46,0.64,cd);float skinM2=smoothstep(0.55,0.75,vc.a);float hairM2=1.0-smoothstep(0.005,0.012,abs(vc.a-0.10));vec3 sss2=vec3(0.42,0.15,0.09)*pow(clamp(dot(-N,L)*0.5+0.5,0.0,1.0),2.2)*skinM2*0.30;float roughSpec=pow(max(dot(N,H),0.0),18.0)*0.055*skinM2+pow(max(dot(N,H),0.0),34.0)*0.05*hairM2;float rim2=pow(1.0-max(dot(N,V),0.0),3.0);col=base.rgb*band+sss2+roughSpec+rim2*vec3(0.10,0.12,0.18);float grey2=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(grey2),col,1.10);}'+
+ '}else if(uV2>0.5){float cd=dot(N,L);float band=cd>0.55?1.08:cd>0.05?0.82:0.58;float rim2=pow(1.0-max(dot(N,V),0.0),3.0);col=base.rgb*band+rim2*vec3(0.10,0.12,0.18);float grey2=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(grey2),col,1.10);}'+
+
  'float fog=smoothstep(20.0,48.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.65);'+
  'gl_FragColor=vec4(col,base.a);}';
  var A=null,U=null,buf=null;
@@ -16050,35 +16051,6 @@ function threeDBetaPage(user,t,opts={}){
    if(fh5!=='clean'&&y>1.625&&y<1.72&&x>-0.01&&Math.abs(z)<0.095&&
       !(y>1.645&&y<1.675&&Math.abs(z)<0.035&&x>0.07)){
     c=hair;base=0.10;}
-   /* Revamp 7 human detail (beta only): anatomical skin-zone
-      coloration over the Studio tone -- warm cheeks/nose/ears,
-      lips, eyelids, joint color at elbows/knuckles/knees,
-      neck shadow, muscle shading. Relative to chosen skin
-      tone so every tone keeps the same human variation. */
-   if(DATA.v2&&base>0.55){
-    var warm=[Math.min(1,skin[0]*1.07+0.035),skin[1]*0.93,skin[2]*0.89],
-        deep=[skin[0]*0.90,skin[1]*0.86,skin[2]*0.86],
-        lip=[Math.min(1,skin[0]*0.92+0.10),skin[1]*0.58,skin[2]*0.55];
-    function blend7(t,k){c=[c[0]+(t[0]-c[0])*k,c[1]+(t[1]-c[1])*k,c[2]+(t[2]-c[2])*k];}
-    var tone7=0.97+0.05*Math.sin(y*23.0+z*31.0+x*17.0);
-    c=[c[0]*tone7,c[1]*tone7,c[2]*(2-tone7)*0.99];
-    if(y>1.60&&y<1.84&&x>0.0){ /* face */
-     if(Math.abs(Math.abs(z)-0.048)<0.030&&y>1.665&&y<1.725)blend7(warm,0.45); /* cheeks */
-     if(x>0.085&&Math.abs(z)<0.026&&y>1.67&&y<1.76)blend7(warm,0.40); /* nose */
-     if(Math.abs(z)>0.082&&y>1.665&&y<1.79)blend7(warm,0.55); /* ears */
-     if(x>0.055&&y>1.64&&y<1.675&&Math.abs(z)<0.042)blend7(lip,0.75); /* lips */
-     if(x>0.05&&y>1.728&&y<1.772&&Math.abs(Math.abs(z)-0.036)<0.024)blend7(deep,0.35); /* eyelids */
-     if(y>1.60&&y<1.665&&Math.abs(z)>0.045)blend7(deep,0.30);} /* jaw */
-    if(y>1.50&&y<1.63&&Math.abs(z)<0.10)blend7(deep,0.28); /* neck */
-    if(Math.abs(z)>0.27&&Math.abs(z)<0.38&&y>1.18&&y<1.32)blend7(warm,0.35); /* elbows */
-    if(Math.abs(z)>0.36&&y>0.80&&y<1.00&&x>0.10)blend7(warm,0.45); /* knuckles/fingertips */
-    if(y>0.40&&y<0.57&&Math.abs(z)>0.06&&Math.abs(z)<0.22&&x>0.02)blend7(warm,0.35); /* knees */
-    if(y>1.06&&y<1.56&&Math.abs(z)<0.24&&x>0.05){ /* chest/abs muscle shading */
-     var mus7=0.96+0.07*Math.sin(y*34.0)*Math.cos(z*26.0);
-     c=[c[0]*mus7,c[1]*mus7,c[2]*mus7];}
-    if(y>1.06&&y<1.56&&Math.abs(z)<0.24&&x<-0.05){ /* back */
-     var bk7=0.95+0.06*Math.cos(z*30.0);
-     c=[c[0]*bk7,c[1]*bk7,c[2]*bk7];}}
    col[i*4]=c[0];col[i*4+1]=c[1];col[i*4+2]=c[2];col[i*4+3]=base;}
   return{col:col};}
 
@@ -16226,7 +16198,7 @@ function threeDBetaPage(user,t,opts={}){
    for(var t=0;t<glb.idx.length;t+=3)for(var e=0;e<3;e++){wire[wp++]=glb.idx[t+e];wire[wp++]=glb.idx[t+(e+1)%3];}
    glbApose.wire=wire;
    var mode=document.getElementById('d3Mode');
-   if(mode)mode.textContent='🧊 3DV2 Revamp 7 · Human-detail cel fighter · blank shorts · 21,085 tris';
+   if(mode)mode.textContent='🧊 3DV2 Revamp 6 · Textured cel fighter · blank shorts · 21,085 tris';
   }).catch(function(){glbApose=null;});}
  function loadGLBMaster(){
   /* Revamp 3 (Jay Dec 27 11:03 PM Master Template upload):
@@ -16355,7 +16327,7 @@ function threeDBetaPage(user,t,opts={}){
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
      var mode=document.getElementById('d3Mode');
-     if(mode)mode.textContent=DATA.v2?(glbApose?'🧊 3DV2 Revamp 7 · Human-detail cel fighter · blank shorts · 21,085 tris':'🧊 3DV2 Revamp 7 · loading human-detail fighter'):'🧊 WebGL 3D · GLB fighter';
+     if(mode)mode.textContent=DATA.v2?(glbApose?'🧊 3DV2 Revamp 6 · Textured cel fighter · blank shorts · 21,085 tris':'🧊 3DV2 Revamp 6 · loading textured fighter'):'🧊 WebGL 3D · GLB fighter';
     }catch(e){glb=null;}};
    im.onerror=function(){glb=null;};
    im.src=URL.createObjectURL(blob);
@@ -16463,7 +16435,6 @@ function threeDBetaPage(user,t,opts={}){
   if(pose.shoY<0.45)return; /* ground/down: no floating hair */
   var hs=String(look.hairStyle||'short').toLowerCase();
   buildFacialAttach(look,pose);
-  buildHumanFaceAttach(look,pose);
   if(['short','buzz','bald','fade','waves','cornrows','slick',
       'undercut'].indexOf(hs)>=0)return;
   var hair=hex(look.hairColor),hairL=shade(hair,1.25),
@@ -16510,41 +16481,6 @@ function threeDBetaPage(user,t,opts={}){
    ell(add(head,[-0.13,-0.12,0]),0.07,0.30,0.115,hair);
    ell(add(head,[-0.04,-0.14,0.115]),0.08,0.26,0.045,hair);
    ell(add(head,[-0.04,-0.14,-0.115]),0.08,0.26,0.045,hair);}}
- function buildHumanFaceAttach(look,pose){
-  /* Revamp 7 (beta only): individually-read face over the
-     diffuse -- eye whites/irises/pupils, eyelids, brows,
-     nose bridge/tip/nostrils, lips, ears, cheek/jaw shading,
-     sideburns. Small flattened forms hugging the head so the
-     cel geometry stays clean; Studio hair/facial drive color. */
-  if(!DATA.v2||pose.shoY<0.45)return;
-  var skin=hex(look.skin),hair=hex(look.hairColor),
-      skinW=[Math.min(1,skin[0]*1.07+0.035),skin[1]*0.93,skin[2]*0.89],
-      skinD=[skin[0]*0.88,skin[1]*0.84,skin[2]*0.84],
-      lip=[Math.min(1,skin[0]*0.92+0.10),skin[1]*0.58,skin[2]*0.55],
-      iris=hex(look.eyeColor||'#3b2a1c'),white=[0.94,0.93,0.90],
-      pupil=[0.03,0.03,0.04];
-  var P=pose,FS=1.16,head=P.head;
-  function T(p){var c=Math.cos(P.yaw),sn=Math.sin(P.yaw);
-   return[P.x+(p[0]*c+p[2]*sn)*FS,p[1]*FS,P.z+(-p[0]*sn+p[2]*c)*FS];}
-  function ell(p,rx,ry,rz,col){ellipsoid(T(p),rx*FS,ry*FS,rz*FS,col,-P.yaw);}
-  for(var sd=-1;sd<=1;sd+=2){
-   ell(add(head,[0.082,0.018,sd*0.037]),0.016,0.017,0.021,white); /* eye */
-   ell(add(head,[0.094,0.018,sd*0.037]),0.008,0.011,0.011,iris); /* iris */
-   ell(add(head,[0.100,0.018,sd*0.037]),0.005,0.006,0.006,pupil); /* pupil */
-   ell(add(head,[0.080,0.038,sd*0.037]),0.014,0.008,0.023,skinD); /* eyelid */
-   ell(add(head,[0.082,0.058,sd*0.038]),0.012,0.007,0.026,hair); /* brow */
-   ell(add(head,[0.088,-0.018,sd*0.014]),0.010,0.007,0.008,skinD); /* nostril */
-   ell(add(head,[0.045,-0.040,sd*0.062]),0.030,0.034,0.026,skinW); /* cheekbone */
-   ell(add(head,[0.010,-0.105,sd*0.058]),0.034,0.030,0.024,skinD); /* jaw */
-   ell(add(head,[-0.005,0.005,sd*0.098]),0.020,0.034,0.012,skinW); /* ear */
-   ell(add(head,[-0.005,0.005,sd*0.104]),0.012,0.020,0.007,skinD); /* ear inner */
-   if(String(look.hairStyle||'short').toLowerCase()!=='bald')
-    ell(add(head,[0.015,0.055,sd*0.092]),0.018,0.042,0.010,hair);} /* sideburn */
-  ell(add(head,[0.092,0.028,0]),0.018,0.042,0.013,skinW); /* nose bridge */
-  ell(add(head,[0.104,-0.012,0]),0.016,0.016,0.018,skinW); /* nose tip */
-  ell(add(head,[0.088,-0.072,0]),0.014,0.010,0.030,lip); /* upper lip */
-  ell(add(head,[0.086,-0.088,0]),0.013,0.011,0.027,lip); /* lower lip */
-  ell(add(head,[0.055,-0.128,0]),0.026,0.020,0.030,skinW);} /* chin */
  function buildGLBFighter(sideIdx,pose){
   var look=DATA.looks[sideIdx];
   var model=modelForSide(sideIdx);
@@ -16552,15 +16488,6 @@ function threeDBetaPage(user,t,opts={}){
   var bulk=look.build==='Chunky'?1.05:look.build==='Slim'?0.96:1;
   var morphT=look.build==='Chunky'?1:look.build==='Slim'?-1:0;
   if(String(look.division||'').indexOf('Women')===0)bulk*=0.94;
-  if(DATA.v2){/* Revamp 7 weight-class proportions: flyweights
-     leaner, heavyweights broader -- athletic, never
-     bodybuilder; head/hands/feet stay human via morph zones */
-   var div7=String(look.division||'');
-   if(/Flyweight/.test(div7))morphT-=0.28;
-   else if(/Heavyweight/.test(div7))morphT+=0.34;
-   if(div7.indexOf('Women')===0)morphT-=0.10;
-   morphT=clamp(morphT,-1.25,1.35);
-   bulk*=1+morphT*0.018;}
   var FS=1.12*clamp((look.height||70)/70,0.92,1.08);
   var cy=Math.cos(pose.yaw),sy=Math.sin(pose.yaw);
   var nv=model.nv,pos=model.pos,nor=model.nor;
