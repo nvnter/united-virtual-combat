@@ -7347,7 +7347,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-lifestyle-one-home';
+const SITE_VERSION='2026-12-27-autograph-sign-swipe';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9801,7 +9801,7 @@ function frontdeskPayload(){
    showdown:SITE_URL+'/showdown',judge:SITE_URL+'/judge-the-judges',heavybag:SITE_URL+'/heavybag-heaven',lifestyle:SITE_URL+'/lifestyle',dashboard:SITE_URL+'/dashboard',
    league:SITE_URL+'/league'},
   counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,judgeGame:{url:SITE_URL+'/judge-the-judges',home:SITE_URL+'/lifestyle',dailyCap:JUDGE_DAILY_CAP,rules:'Sixth room of the Fighter Lifestyle Arcade, the one Hub home for mini-game trainings. Pure skill arcade. Daily 3 ranked rounds, endless practice. Exact 100, right winner margin off by one 70, off by two 40, wrong winner 0. Zero crossover: no energy, attributes, XP, rankings, records, Rep, salary, Market Value or FXP.',leaderboards:judgeLeaderboards()},heavybag:{url:SITE_URL+'/heavybag-heaven',home:SITE_URL+'/lifestyle',milestone:HB_MILESTONE,step:HB_STEP,rules:'Room of the Fighter Lifestyle Arcade, the one Hub home for mini-game trainings. Arcade heavy bag. Tap left/right hooks, A/B keys. Zero energy, no training session. First 10,000 lifetime punches unlock one explicit +1 attribute claim; after that every 2,500 lifetime punches unlocks +0.25, same bag-explosion celebration, phase/archetype caps still apply. Daily resets 5:00 AM CT, lifetime never resets. Fair play: auto-clicker timing patterns earn a breather cooldown, counting pauses, no bans.',leaderboards:hbLeaderboards(),fairPlay:{cooldownsToday:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).cooldowns||{})[chicagoDay()]||0),0),totalCooldowns:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).totalCooldowns)||0),0),policy:'Auto-clicker patterns earn a breather cooldown (2m, then 5m, then 15m cap same day). Counting pauses, no bans, no penalties, no public marks.'}},
-  lifestyle:{url:SITE_URL+'/lifestyle',padwork:SITE_URL+'/lifestyle/padwork',recovery:SITE_URL+'/lifestyle/recovery',micCheck:SITE_URL+'/lifestyle/mic-check',heavybag:SITE_URL+'/heavybag-heaven',autograph:SITE_URL+'/lifestyle/autograph',judge:SITE_URL+'/judge-the-judges',rules:'Fighter Lifestyle Arcade is the ONE home in the UVC Hub for every mini-game training: six rooms (Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table, Judge the Judges). No separate Hub tabs for them. Judge the Judges: pure skill, 3 ranked rounds/day plus endless practice, zero crossover. Autograph Table: fighters sign posters of THEMSELVES for the fans, own official V8 pixel fighter card, drawn signature, each fresh poster gets the next edition number, signed copies collect with dates and ink, re-sign or remove a copy. Collectible only, no energy/Rep/Fans/FXP/attribute reward. Heavybag Heaven: zero energy, first 10,000 lifetime punches = +1 attribute, then every 2,500 = +0.25, bag explodes and claim gates the next bag. Padwork Pro: 6 energy rewarded session, 3 rewarded/day, grade fractional attribute max +0.10/session and +0.20/day, practice free after cap. Recovery Room: Breathing 3m +1, Ice Bath 5m +2, Mobility 8m +3, Full 15m +4, daily cap +5, server clock, persists. Mic Check: 5 questions, 6 styles, one rewarded interview/day up to +3 Rep, practice no Rep.'},
+  lifestyle:{url:SITE_URL+'/lifestyle',padwork:SITE_URL+'/lifestyle/padwork',recovery:SITE_URL+'/lifestyle/recovery',micCheck:SITE_URL+'/lifestyle/mic-check',heavybag:SITE_URL+'/heavybag-heaven',autograph:SITE_URL+'/lifestyle/autograph',judge:SITE_URL+'/judge-the-judges',rules:'Fighter Lifestyle Arcade is the ONE home in the UVC Hub for every mini-game training: six rooms (Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table, Judge the Judges). No separate Hub tabs for them. Judge the Judges: pure skill, 3 ranked rounds/day plus endless practice, zero crossover. Autograph Table: fighters sign posters of THEMSELVES for the fans, own official V8 pixel fighter card, drawn signature in the bottom strip, then swipe the poster right (anywhere except the signing strip) to hand it over, each fresh poster gets the next edition number, signed copies collect with dates and ink, re-sign or remove a copy. Collectible only, no energy/Rep/Fans/FXP/attribute reward. Heavybag Heaven: zero energy, first 10,000 lifetime punches = +1 attribute, then every 2,500 = +0.25, bag explodes and claim gates the next bag. Padwork Pro: 6 energy rewarded session, 3 rewarded/day, grade fractional attribute max +0.10/session and +0.20/day, practice free after cap. Recovery Room: Breathing 3m +1, Ice Bath 5m +2, Mobility 8m +3, Full 15m +4, daily cap +5, server clock, persists. Mic Check: 5 questions, 6 styles, one rewarded interview/day up to +3 Rep, practice no Rep.'},
   schedule:{label:info.label,season:info.season,week:info.week,
    phase:info.phase,type:info.type,
    saturday:cardBrief(db.card,'saturday','Saturday Beef',nextSaturdayBell()),
@@ -10915,8 +10915,9 @@ function agCardHtml(f,opts={}){const snap=opts.snapshot||agSnapshot(f);
  const artF=f||{name:snap.name,division:snap.division,build:snap.build,look:snap.look};
  const rank=f?divisionRank(f):null;
  const signed=!!opts.signature;
- return `<article class="ag-card${opts.mini?' mini':''}${signed?' is-signed':''}" data-fighter-id="${f?f.id:opts.fighterId||''}">
+ return `<article class="ag-card${opts.mini?' mini':''}${signed?' is-signed':''}${opts.signing?' ag-signing':''}" data-fighter-id="${f?f.id:opts.fighterId||''}">
   <div class="ag-card-top"><span>UVC</span><b>COLLECTIBLE FIGHTER POSTER</b><span>${esc(snap.division||'')}</span></div>
+  ${opts.signing?'<div class="ag-swipe-hint" id="ag-swipe-hint">Sign, then swipe right →</div>':''}
   <div class="ag-art">${pixelSVG(artF,opts.mini?150:230)}
    <div class="ag-ovr"><b>${snap.ovr??'—'}</b><small>OVR</small></div>
    ${snap.founding?'<div class="ag-found">👑 FOUNDING CLASS</div>':''}</div>
@@ -10933,7 +10934,7 @@ function agCardHtml(f,opts={}){const snap=opts.snapshot||agSnapshot(f);
   <div class="ag-card-foot"><span>UNITED VIRTUAL COMBAT</span><span>${opts.edition?'EDITION #'+opts.edition+' · ':''}${signed?'SIGNED ✓':'UNSIGNED POSTER'}</span></div>
  </article>`;}
 const AG_CSS=`<style>
-.ag-shell{max-width:1080px;margin:0 auto}
+.ag-shell{max-width:1080px;margin:0 auto;overflow-x:clip}
 .ag-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .ag-progressbar{height:12px;border-radius:999px;background:#222236;overflow:hidden;border:1px solid #f5c54255;margin:8px 0}
 .ag-progressbar i{display:block;height:100%;background:linear-gradient(90deg,#c8102e,#f5c542);transition:width .5s}
@@ -10963,6 +10964,24 @@ const AG_CSS=`<style>
 .ag-strip-label{position:absolute;left:8px;top:5px;font-size:.62rem;font-weight:900;letter-spacing:.1em;color:#92400e;z-index:2;pointer-events:none}
 .ag-sig-svg{position:absolute;inset:0;width:100%;height:100%}
 #ag-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+/* Sign-and-swipe (Jay Dec 27 7:51 PM CT): drag the poster right anywhere
+   except the SIGN HERE strip to hand it over. pan-y keeps vertical page
+   scroll working while horizontal drags drive the card. */
+.ag-card.ag-signing{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;
+ -webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;will-change:transform}
+.ag-card.ag-signing *{-webkit-user-drag:none}
+.ag-card.ag-signing.ag-grabbing{cursor:grabbing}
+.ag-card.ag-swipe-anim{transition:transform .38s cubic-bezier(.2,.8,.25,1),opacity .38s ease}
+.ag-swipe-hint{position:absolute;left:50%;top:34px;transform:translateX(-50%);z-index:3;
+ background:rgba(10,10,20,.82);color:#f5c542;font-weight:900;font-size:.78rem;letter-spacing:.04em;
+ padding:6px 14px;border-radius:999px;border:1px solid #f5c54288;white-space:nowrap;pointer-events:none;
+ box-shadow:0 6px 18px rgba(0,0,0,.45);transition:background .15s,color .15s}
+.ag-swipe-hint.ready{background:#f5c542;color:#14141c}
+.ag-card.ag-shake{animation:agShake .45s ease}
+@keyframes agShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px) rotate(-1deg)}
+ 40%{transform:translateX(8px) rotate(1deg)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
+.ag-card.ag-slide-in{animation:agSlideIn .5s cubic-bezier(.2,.8,.25,1) both}
+@keyframes agSlideIn{from{transform:translateX(-56px) rotate(-2deg);opacity:0}to{transform:none;opacity:1}}
 .ag-card-foot{display:flex;justify-content:space-between;font-size:.62rem;font-weight:900;letter-spacing:.1em;color:#7c2d12;padding-top:7px}
 .ag-controls{border-radius:18px;padding:16px;background:linear-gradient(160deg,#171726,#0d0d16);border:1px solid #f5c54244;color:#fff}
 .ag-inks{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
@@ -10999,7 +11018,7 @@ function autographPageHtml(user,queryPosterId){const me=fighterOf(user);const ca
  const edition=resignPoster?resignPoster.edition:prog.nextEdition;
  return `${AG_CSS}<div class="ag-shell">
  <h1 class="page-title">✍️ Autograph Table</h1>
- <p class="lead">Sign posters of yourself for the fans. A fresh copy of your own V8 fighter poster slides across the table, you sign it with your finger, it goes in your collection, next edition up. Collectible only, no rewards.</p>
+ <p class="lead">Sign posters of yourself for the fans. A fresh copy of your own V8 fighter poster slides across the table, you sign it with your finger, swipe it right, and it goes in your collection. Next edition up. Collectible only, no rewards.</p>
  <p><a class="btn small ghost" href="/lifestyle">← Fighter Lifestyle</a>
  <a class="btn small ghost" href="/hub">🏟️ Hub</a></p>
  ${can?`<div class="ag-head"><b>🗂️ Lifetime posters signed: <span id="ag-stat-lifetime">${prog.lifetime}</span></b>
@@ -11008,7 +11027,7 @@ function autographPageHtml(user,queryPosterId){const me=fighterOf(user);const ca
    <div id="ag-card-wrap">${agCardHtml(me,{signing:true,edition})}</div>
    <div class="ag-controls">
     <h2 style="margin-top:0" id="ag-now">${resignPoster?'Re-signing your Edition #'+edition+' poster':'Now signing: your Edition #'+edition+' poster'}</h2>
-    <p>Draw your autograph in the <b>SIGN HERE</b> strip at the bottom of your poster. Finger, stylus or mouse.</p>
+    <p>Draw your autograph in the <b>SIGN HERE</b> strip at the bottom of your poster, then <b>swipe the poster right</b> to hand it over. Finger, stylus or mouse. The Sign poster button works too.</p>
     <div class="ag-inks" id="ag-inks">${Object.entries(AG_INKS).map(([hex,name],i)=>
      `<button type="button" class="ag-ink${i===0?' sel':''}" data-ink="${hex}" title="${name}" aria-label="${name}" style="background:${hex}"></button>`).join('')}</div>
     <p>
@@ -11026,8 +11045,14 @@ function autographPageHtml(user,queryPosterId){const me=fighterOf(user);const ca
  </div>
  ${can?`<script>(function(){
  var ownId=${JSON.stringify(me.id)},currentPosterId=${resignPoster?JSON.stringify(resignPoster.id):'null'};
- var strokes=[],cur=null,ink='#14141c',drawing=false;
+ var strokes=[],cur=null,ink='#14141c',drawing=false,submitting=false;
  var statusEl=document.getElementById('ag-status');
+ function hasSignature(){return strokes.length>0&&
+  strokes.reduce(function(a,s){return a+s.length;},0)>=4;}
+ function cardEl(){return document.querySelector('#ag-card-wrap .ag-card');}
+ function setHint(){var h=document.getElementById('ag-swipe-hint');if(!h)return;
+  h.textContent=hasSignature()?'Swipe right to sign it in →':'Sign, then swipe right →';
+  h.classList.toggle('ready',hasSignature());}
  function canvas(){return document.getElementById('ag-canvas');}
  function setup(){var c=canvas();if(!c)return;var r=c.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
   c.width=Math.max(2,Math.round(r.width*dpr));c.height=Math.max(2,Math.round(r.height*dpr));redraw();}
@@ -11040,7 +11065,8 @@ function autographPageHtml(user,queryPosterId){const me=fighterOf(user);const ca
     ctx.quadraticCurveTo(st[i-1][0]*c.width,st[i-1][1]*c.height,mx,my);}
    ctx.lineTo(st[st.length-1][0]*c.width,st[st.length-1][1]*c.height);ctx.stroke();});
   var sign=document.getElementById('ag-sign');
-  if(sign)sign.disabled=!(strokes.length&&strokes.reduce(function(a,s){return a+s.length;},0)>=4);}
+  if(sign)sign.disabled=!hasSignature()||submitting;
+  setHint();}
  function pos(e){var c=canvas(),r=c.getBoundingClientRect();
   return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),
          Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))];}
@@ -11070,18 +11096,25 @@ function autographPageHtml(user,queryPosterId){const me=fighterOf(user);const ca
    if(d.error){statusEl.textContent=d.error;return;}
    currentPosterId=d.posterId;strokes=[];cur=null;
    document.getElementById('ag-card-wrap').innerHTML=d.cardHtml;
-   setup();bind();
+   var nc=cardEl();if(nc)nc.classList.add('ag-slide-in');
+   setup();bind();bindSwipe();
    var h=document.getElementById('ag-now');
    if(h)h.textContent=d.resigning?('Re-signing your Edition #'+d.edition+' poster')
     :('Now signing: your Edition #'+d.edition+' poster');
    statusEl.textContent=d.resigning?'Saving replaces your old signature on this copy.'
     :'Fresh unsigned copy of your poster is on the table.';
   }).catch(function(){statusEl.textContent='Could not load the next poster. Refresh.';});}
- if(sign)sign.onclick=function(){sign.disabled=true;statusEl.textContent='Signing…';
+ function resetCard(){var c=cardEl();if(!c)return;
+  c.classList.add('ag-swipe-anim');c.style.transform='';c.style.opacity='';
+  setTimeout(function(){c.classList.remove('ag-swipe-anim');},400);}
+ function submitSign(){if(submitting)return;
+  if(!hasSignature()){statusEl.textContent='Sign first — draw your autograph in the strip, then swipe right.';return;}
+  submitting=true;if(sign)sign.disabled=true;statusEl.textContent='Signing…';
   fetch('/lifestyle/autograph/sign',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({fighterId:ownId,posterId:currentPosterId,strokes:strokes,ink:ink,replace:!!currentPosterId})})
   .then(function(r){return r.json();}).then(function(d){
-   if(d.error){statusEl.textContent=d.error;sign.disabled=false;return;}
+   submitting=false;
+   if(d.error){statusEl.textContent=d.error;resetCard();redraw();return;}
    setStats(d);
    var show=document.createElement('div');show.className='ag-showcase';
    show.innerHTML=d.signedCardHtml+'<div class="ag-signed-banner">✍️ SIGNED ✓ Edition #'+d.edition+' into the collection</div>';
@@ -11091,7 +11124,59 @@ function autographPageHtml(user,queryPosterId){const me=fighterOf(user);const ca
     fetch('/lifestyle/autograph/collection').then(function(r){return r.json();})
      .then(function(c){if(c.html)document.getElementById('ag-collection').innerHTML=c.html;bindCollection();});
    },2350);
-  }).catch(function(){statusEl.textContent='Save failed. Your drawing is still here, try again.';sign.disabled=false;});};
+  }).catch(function(){submitting=false;resetCard();redraw();
+   statusEl.textContent='Save failed. Your drawing is still here, swipe or tap Sign poster to try again.';});}
+ if(sign)sign.onclick=submitSign;
+ /* Sign-and-swipe: drag the poster right anywhere EXCEPT the lower
+    SIGN HERE strip (signing strokes never trigger it) or controls.
+    Past the threshold, release hands the poster over; below it the
+    card springs back. Unsigned swipe shakes with a Sign first nudge. */
+ function bindSwipe(){var card=cardEl();if(!card||card.dataset.agSwipe)return;
+  card.dataset.agSwipe='1';
+  var startX=0,startY=0,dx=0,dy=0,active=false,swiping=false,pid=null;
+  function threshold(){return Math.max(70,Math.min(130,card.getBoundingClientRect().width*0.35));}
+  function hintDrag(){var h=document.getElementById('ag-swipe-hint');if(!h)return;
+   if(dx>=threshold()){h.textContent='Release to sign ✓';h.classList.add('ready');}
+   else setHint();}
+  card.addEventListener('dragstart',function(e){e.preventDefault();});
+  card.addEventListener('selectstart',function(e){e.preventDefault();});
+  card.addEventListener('pointerdown',function(e){
+   if(submitting||drawing)return;
+   if(e.pointerType==='mouse'&&e.button!==0)return;
+   if(e.target.closest('.ag-strip,button,a,input,canvas,[data-ink]'))return;
+   active=true;swiping=false;pid=e.pointerId;dx=0;dy=0;
+   startX=e.clientX;startY=e.clientY;
+   try{card.setPointerCapture(pid);}catch(_){}});
+  card.addEventListener('pointermove',function(e){
+   if(!active||e.pointerId!==pid)return;
+   dx=e.clientX-startX;dy=e.clientY-startY;
+   if(!swiping){
+    if(Math.abs(dx)>8&&Math.abs(dx)>Math.abs(dy)){swiping=true;
+     card.classList.remove('ag-slide-in','ag-shake');
+     card.classList.add('ag-grabbing');}
+    else return;}
+   e.preventDefault();
+   var move=dx<0?dx*0.25:dx;
+   var rot=Math.max(-6,Math.min(10,move*0.045));
+   card.style.transform='translateX('+move+'px) rotate('+rot+'deg)';
+   card.style.opacity=dx>threshold()?String(Math.max(.55,1-(dx-threshold())/420)):'';
+   hintDrag();});
+  function finish(e,cancelled){
+   if(!active||e.pointerId!==pid)return;
+   active=false;pid=null;card.classList.remove('ag-grabbing');
+   if(!swiping)return;swiping=false;
+   if(!cancelled&&dx>=threshold()){
+    if(hasSignature()){
+     card.classList.add('ag-swipe-anim');
+     card.style.transform='translateX(115%) rotate(9deg)';card.style.opacity='0';
+     submitSign();return;}
+    resetCard();setHint();
+    card.classList.remove('ag-shake');void card.offsetWidth;card.classList.add('ag-shake');
+    statusEl.textContent='Sign first — draw your autograph in the strip, then swipe right.';
+    return;}
+   resetCard();setHint();}
+  card.addEventListener('pointerup',function(e){finish(e,false);});
+  card.addEventListener('pointercancel',function(e){finish(e,true);});}
  function bindCollection(){
   document.querySelectorAll('[data-ag-resign]').forEach(function(b){b.onclick=function(){
    if(confirm('Re-sign this copy? Your new signature replaces the old one when you save.'))
@@ -11102,7 +11187,7 @@ function autographPageHtml(user,queryPosterId){const me=fighterOf(user);const ca
     body:JSON.stringify({posterId:b.getAttribute('data-ag-remove')})})
    .then(function(r){return r.json();}).then(function(d){
     if(d.error){alert(d.error);return;}location.reload();});};});}
- bindCollection();setup();bind();
+ bindCollection();setup();bind();bindSwipe();
  window.addEventListener('resize',setup);
 })();</script>`:''}`;}
 function agValidateStrokes(strokes){
@@ -21239,7 +21324,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>🥊 Padwork Pro.</b> Coach calls randomized combinations across three difficulties. The combo, your 3D fighter and the strike buttons all fit one screen, no scrolling to punch. Fire strikes in order with big mobile buttons or keys 1-8. Accuracy, reaction time and consistency set your grade. A rewarded session costs <b>6 energy</b>, max <b>3 rewarded sessions a day</b>, paying fractional attribute progress into a combo attribute: <b>S +0.10 · A +0.08 · B +0.05 · C +0.03 · D +0.01</b>, daily cap <b>+0.20</b>. Phase caps apply. After the cap, practice is free and unrewarded. Standard training remains the primary development pathway.</p>
    <p><b>🧊 Recovery Room.</b> Breathing Exercise <b>3 min +1 energy</b> · Ice Bath <b>5 min +2</b> · Mobility Session <b>8 min +3</b> · Full Recovery Routine <b>15 min +4</b>. Daily recovery bonus cap <b>+5 energy</b>, energy cap 100, one active session at a time. Each activity tells you exactly what to do: hold and release with the breathing circle, tap STAY IN during the ice bath, copy each mobility prompt and tap DONE, or follow the full routine phase by phase. The server clock decides completion: closing or refreshing keeps the session running, and early or duplicate claims pay nothing. The +5 daily cap keeps recovery a small boost instead of replacing normal rest and regeneration.</p>
    <p><b>🥊 Heavybag Heaven.</b> A Lifestyle room, at <a href="/heavybag-heaven">/heavybag-heaven</a>. Zero energy, no daily limit: first <b>10,000</b> lifetime punches the bag explodes for <b>+1 attribute</b>, then every <b>2,500</b> it explodes again for <b>+0.25</b>, claim before the next bag drops. Your Lifestyle card tracks today, lifetime, punches to the next milestone, and flags a waiting claim or breather cooldown. Full rules in 7.6 above.</p>
-   <p><b>✍️ Autograph Table.</b> Sign posters of yourself for the fans at <a href="/lifestyle/autograph">/lifestyle/autograph</a> (Discord <code>!autograph</code>). The poster is your own official V8 pixel fighter card: your pixel artwork, name, gym branding, OVR, division, style and records, with a dedicated SIGN HERE strip along the bottom that never covers the artwork. Draw your signature with finger, stylus or mouse, clear or undo strokes, sign, and watch the finished copy showcase into your collection. Every fresh poster gets the next edition number (Edition #1, #2, #3…), then the next unsigned copy of your own poster slides across. Collection shows your signed copies with edition, date and ink, plus posters signed today and lifetime. Re-sign replaces the signature on a copy after confirmation; remove takes a copy out of the collection. Collectible only: no energy, Rep, Fans, FXP or attribute reward.</p>
+   <p><b>✍️ Autograph Table.</b> Sign posters of yourself for the fans at <a href="/lifestyle/autograph">/lifestyle/autograph</a> (Discord <code>!autograph</code>). The poster is your own official V8 pixel fighter card: your pixel artwork, name, gym branding, OVR, division, style and records, with a dedicated SIGN HERE strip along the bottom that never covers the artwork. Draw your signature with finger, stylus or mouse, clear or undo strokes, then swipe the poster right (anywhere on the card except the signing strip) to hand it over — or tap Sign poster — and watch the finished copy showcase into your collection. Every fresh poster gets the next edition number (Edition #1, #2, #3…), then the next unsigned copy of your own poster slides across. Collection shows your signed copies with edition, date and ink, plus posters signed today and lifetime. Re-sign replaces the signature on a copy after confirmation; remove takes a copy out of the collection. Collectible only: no energy, Rep, Fans, FXP or attribute reward.</p>
   <p><b>🎤 Mic Check.</b> Five randomized media questions, each with its own six answers written for that exact question, six response styles: Professional, Confident, Humorous, Aggressive, Respectful, Unfiltered. No obvious right answer, every personality is viable, reactions and a narrative hook follow. One rewarded interview a day pays up to <b>+3 Rep</b>; repeat interviews are practice with no Rep, so the mic never becomes the dominant Rep farm.</p>
    <p><b>🧑‍⚖️ Judge the Judges.</b> The sixth Lifestyle room, at <a href="/judge-the-judges">/judge-the-judges</a> (Discord <code>!judge</code>). Score stored UVC rounds against the official engine: 3 ranked rounds a day, endless practice, exact 100, right winner 70 or 40 by margin, wrong winner 0, congratulations when you nail it and a teaching moment when you do not. Pure skill, zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Full rules in 7.5 above.</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, Christmas Card counts Pro; cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
