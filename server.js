@@ -1260,7 +1260,95 @@ function discordEvent(type,f,text,extraRoles=[],extra={}){
   style:f.style,roles,removeRoles:removeRolesFor(f),text,at:new Date().toISOString(),delivered:false,...extra});
  if(db.discordEvents.length>300)db.discordEvents=db.discordEvents.slice(-300);
 }
-function audit(actor,action){db.audit.push({id:nid(),actor,action,at:new Date().toISOString()});}
+/* PROJECT UVC META Phase 1 foundation (Jay, Dec 28): one shared
+   event/audit/reward integrity layer. Existing systems keep their
+   mechanics; consequential actions can emit one idempotent universe
+   event instead of inventing a second bookkeeping path. */
+function emitUniverseEvent(type,entity,payload={},key=null){
+ db.universeEvents=db.universeEvents||[];
+ const eventKey=key||(type+':'+entity+':'+JSON.stringify(payload));
+ const prior=db.universeEvents.find(e=>e.key===eventKey);
+ if(prior)return{event:prior,duplicate:true};
+ const event={id:nid(),key:eventKey,type,entity,payload,
+  at:new Date().toISOString(),status:'processed'};
+ db.universeEvents.push(event);
+ db.universeEvents=db.universeEvents.slice(-1000);
+ return{event,duplicate:false};}
+function recordRewardOnce(key,fighterId,kind,amount,source){
+ db.rewardLedger=db.rewardLedger||[];
+ const prior=db.rewardLedger.find(r=>r.key===key);
+ if(prior)return{record:prior,duplicate:true};
+ const record={id:nid(),key,fighterId,kind,amount,source,
+  at:new Date().toISOString()};
+ db.rewardLedger.push(record);db.rewardLedger=db.rewardLedger.slice(-2000);
+ emitUniverseEvent('REWARD_RECORDED','fighter:'+fighterId,
+  {kind,amount,source},'reward:'+key);
+ return{record,duplicate:false};}
+function audit(actor,action){db.audit=db.audit||[];
+ const row={id:nid(),actor,action,at:new Date().toISOString()};
+ db.audit.push(row);db.audit=db.audit.slice(-2000);
+ emitUniverseEvent('AUDIT_RECORDED',String(actor||'system'),
+  {action:String(action||'')},'audit:'+row.id+':'+row.at);
+ return row;}
+function universeIntegrityAudit(){
+ const issues=[];
+ const boutKeys=new Map();
+ for(const b of db.bouts||[]){
+  const k=(b.fightKey||('bout-'+b.id))+':'+b.fighterId;
+  boutKeys.set(k,(boutKeys.get(k)||0)+1);}
+ const dupBouts=[...boutKeys.values()].filter(n=>n>1).length;
+ if(dupBouts)issues.push(dupBouts+' duplicate fighter bout record(s)');
+ let contractFlags=0,negative=0;
+ for(const f of db.fighters||[]){
+  if((f.fxp||0)<0||(f.purse||0)<0||(f.reputation||0)<0)negative++;
+  if(f.contract&&!f.retired&&!f.cpu&&!f.botPlaceholder){
+   try{contractFlags+=(contractActivity(f).flags||[]).length;}catch(e){}}}
+ if(negative)issues.push(negative+' fighter(s) with a negative balance');
+ if(contractFlags)issues.push(contractFlags+' contract reconciliation flag(s)');
+ const badWire=(db.discordEvents||[]).filter(e=>String(e.text||'').includes('undefined')).length;
+ if(badWire)issues.push(badWire+' Discord event(s) containing undefined');
+ return{ok:!issues.length,issues,
+  events:(db.universeEvents||[]).length,
+  rewards:(db.rewardLedger||[]).length,
+  audits:(db.audit||[]).length};}
+function livingWorldObservations(user){
+ const me=fighterOf(user),out=[];
+ if(!me)return out;
+ const rank=divisionRank(me);
+ if(me.pro&&rank&&rank<=4)out.push({icon:'🏆',text:'You are #'+rank+' in '+me.division+' — inside the Week 4 tournament path.',href:'/rankings'});
+ else if(me.pro&&rank)out.push({icon:'📈',text:'You are #'+rank+' in '+me.division+'. Top 4 makes the tournament path.',href:'/rankings'});
+ const booked=bookedBoutFor(me);
+ if(booked)out.push({icon:'🥊',text:'Booked: '+booked.label+' vs '+booked.opp.name+'. Approach locks 6 PM CT fight night.',href:'/card'});
+ const incoming=incomingCalloutsFor(me)[0];
+ if(incoming)out.push({icon:'📣',text:incoming.fromName+' has a callout waiting on '+(+incoming.toId===me.id?'you':incoming.toName)+'.',href:'/callouts#answer-callout'});
+ if(me.contract&&!ownsGym(me)){
+  const a=contractActivity(me);
+  if(a.status==='Expiring Soon')out.push({icon:'📄',text:'Contract: final Fight Card next. '+a.cardsCompleted+' of '+a.termCards+' cards fulfilled, '+a.fightsCompleted+' individual fights since signing.',href:'/dashboard#contract-activity'});
+  else if(a.status==='Fulfilled')out.push({icon:'🤝',text:'Contract fulfilled on Fight Cards. Renewal/free-agency state governs what is next.',href:'/dashboard#contract-activity'});}
+ const gym=gymOf(me);
+ if(gym&&!gym.local){
+  const rows=gymStandings(),i=rows.findIndex(r=>r.g.id===gym.id);
+  if(i>=0)out.push({icon:'🏟️',text:gym.name+' sits #'+(i+1)+' in Gym Wars'+(i<4?' — inside the Final Four cut.':' — outside the Final Four cut.'),href:'/standings'});
+  if(gym.sponsor)out.push({icon:'🤝',text:gym.name+' sponsor: '+(gym.sponsor.name||gym.sponsor)+'. Paid Pro appearances move the term.',href:'/sponsors'});}
+ const mine=(db.bouts||[]).filter(b=>b.fighterId===me.id)
+  .sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));
+ let streak=0;for(const b of mine){if(b.result==='W')streak++;else break;}
+ if(streak>=2)out.push({icon:'🔥',text:'You are on a '+streak+'-fight win streak from official recorded bouts.',href:'/fighter/'+me.id});
+ if(me.pro&&!me.cpu&&!me.botPlaceholder){
+  try{out.push({icon:'💰',text:'Market Value '+money(computeMarketValue(me).value)+' — future negotiation floor, never a silent rewrite of your active deal.',href:'/fighter/'+me.id+'#market-value'});}catch(e){}}
+ return out.slice(0,6);}
+function livingWorldHtml(user){
+ const rows=livingWorldObservations(user);
+ if(!rows.length)return'';
+ return `<section class="card gold" aria-label="Living World"><h2>🌍 Living World</h2>
+ <p class="muted">What actually changed around you. No invented stories.</p>
+ ${rows.map(r=>`<div class="slotrow"><span>${r.icon} ${esc(r.text)}</span><b><a href="${r.href}">Open →</a></b></div>`).join('')}</section>`;}
+function metaPhase1AdminHtml(){
+ const a=universeIntegrityAudit();
+ return `<div class="card gold"><h3>🌍 Project UVC Meta — Phase 1</h3>
+ <p class="muted">Foundation live: shared universe events, audit ledger, reward ledger, integrity audit, Living World observations on Home. Monday Mania remains discussion only until you call it.</p>
+ <div class="slotrow"><span>Integrity</span><b>${a.ok?'✅ clean':'⚠️ '+a.issues.map(esc).join(' · ')}</b></div>
+ <div class="slotrow"><span>Universe events / rewards / audits</span><b>${a.events} / ${a.rewards} / ${a.audits}</b></div></div>`;}
 let cardSpoilerCtx=null; /* Watch Live / spoiler shield (Jay, Dec 26): while a card bout runs, every result-bearing wire post is HELD, never published. League Wire + Discord get one spoiler-safe post per fight: matchup + Watch buttons link, no winner/method/round/scorecards. Held detail stays on the bout (spoilerHeld) for the archive/reveal, not the wire. */
 /* League Wire = headlines only (Jay, Dec 27). One-line headline +
    link. Everything else is silent or Sunday digest. Card tally /
@@ -7532,7 +7620,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-contract-fight-cards';
+const SITE_VERSION='2026-12-28-meta-phase1-living-world';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -22900,7 +22988,7 @@ const server=http.createServer(async(req,res)=>{
    const signed=db.fighters.filter(f=>!f.retired).length, slotsLeft=Math.max(0,30-db.fighters.filter(f=>f.founding).length);
    const meHome=fighterOf(user);
    return send(res,200,layout('Home',user,`
-   ${gymClaimStepsHtml(meHome)}${meHome?commandCenterHtml(user):''}
+   ${gymClaimStepsHtml(meHome)}${meHome?commandCenterHtml(user)+livingWorldHtml(user):''}
    <section class="hero-arena reveal${meHome?' signed-in':''}"><div class="beams"></div><div class="hero">
     <div class="hero-copy"><p class="eyebrow">Free to play · Freemium · Discord-synced</p>
     <h1>United<br>Virtual<br><span>Combat</span></h1>
@@ -24963,7 +25051,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    maybeStartLiveBeta();
    const active=db.fighters.filter(f=>!f.retired);
    return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1><p class="lead">Admin/Founder · Commissioner. Everywhere else, your account plays like every member's.</p>
-   ${liveBetaPanelHtml()}
+   ${liveBetaPanelHtml()}${metaPhase1AdminHtml()}
    <div class="card gold"><h3>💰 Fighter Market Value</h3><p class="muted">Rep + ranking renewal minimums, valuation config, breakdowns and recalculation history.</p><p><a class="btn" href="/admin/market-value">Open market value</a></p></div>
    <div class="card gold"><h3>🏅 Season Rewards badges</h3><p class="muted">Earned-only honors mirrored as Discord roles by Mason. Badges sync automatically; Mason congratulates every new badge in #general. The ceremony posts itself Week 6 when Gym Wars completes — or fire it here (once per season).</p>
    <form method="post" action="/admin/badges/ceremony" class="form" onsubmit="return confirm('Post the season badge ceremony to Discord announcements? Once per season.')"><label>Season<input name="season" type="number" min="1" max="4" value="${leagueScheduleInfo().season}"></label><label>Type CEREMONY to confirm<input name="confirm" placeholder="CEREMONY" required></label><button class="btn">🏆 Post badge ceremony</button></form></div>
