@@ -8798,7 +8798,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-modern-ui-audit';
+const SITE_VERSION='2026-12-28-modern-ui-v2';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9541,6 +9541,57 @@ footer{border-top:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.02
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn,a.card,.hub-tile{transition:none}}
 </style>`;
 
+/* Modern UI v2 (Jay Dec 28): bold fight-poster identity. Cage mesh,
+   diagonal slashes, cut corners, red/blue corners, poster type.
+   Presentation only; systems/forms/3D/training confirm untouched. */
+const MODERN_V2_CSS=`<style>
+:root{--v2-gold:#ffc61a;--v2-red:#ff3b1f;--v2-blue:#2f7bff;--v2-line:rgba(255,198,26,.28)}
+body{background:linear-gradient(180deg,#050508,#0b0b12 55%,#050508)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;background:repeating-linear-gradient(45deg,transparent 0 34px,rgba(255,255,255,.025) 34px 35px),repeating-linear-gradient(-45deg,transparent 0 34px,rgba(255,255,255,.025) 34px 35px),radial-gradient(900px 480px at 50% -8%,rgba(255,198,26,.20),transparent 62%),radial-gradient(700px 420px at 0% 30%,rgba(255,59,31,.10),transparent 60%),radial-gradient(700px 420px at 100% 45%,rgba(47,123,255,.10),transparent 60%)}
+h1,h2,.page-title,.card-headline,.hero-copy h1{font-family:"Arial Narrow",Inter,system-ui,sans-serif;font-weight:950;letter-spacing:.01em}
+.page-title{position:relative;display:inline-block;padding:.15rem .9rem .15rem 0;font-size:clamp(2.6rem,9vw,5rem);line-height:.95;text-shadow:4px 4px 0 rgba(255,59,31,.55)}
+.page-title::after{content:"";position:absolute;left:0;bottom:-.35rem;width:min(220px,70%);height:7px;background:linear-gradient(90deg,var(--v2-gold),var(--v2-red));transform:skewX(-24deg)}
+h2{position:relative;padding-left:.85rem}h2::before{content:"";position:absolute;left:0;top:.08em;bottom:.08em;width:6px;background:linear-gradient(180deg,var(--v2-gold),var(--v2-red));transform:skewX(-18deg)}
+.card,.mini,.step,.feature,.next-move,.predict,.hype,.next-fight,.hub-tile{border-radius:10px;border-color:var(--v2-line);background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(16,16,24,.92) 55%);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px))}
+.card{position:relative}.card::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:linear-gradient(180deg,var(--v2-gold),transparent)}
+.card.gold{background:linear-gradient(150deg,rgba(255,198,26,.22),rgba(16,16,24,.95) 58%)}
+.btn{border-radius:6px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);text-transform:uppercase;letter-spacing:.04em}
+.chip,.ticker span,.quest-pill{border-radius:4px;transform:skewX(-8deg)}
+.logo-mark{border-radius:4px;clip-path:polygon(25% 0,75% 0,100% 25%,100% 75%,75% 100%,25% 100%,0 75%,0 25%);font-size:.82rem}
+.site-head{border-bottom:3px solid var(--v2-gold);background:rgba(5,5,8,.94)}
+nav.topnav a{border-radius:4px;text-transform:uppercase;letter-spacing:.05em;font-size:.86rem}
+nav.topnav a.active{background:var(--v2-gold);color:#111}
+.hero-arena{border-radius:14px;border:2px solid rgba(255,198,26,.5);clip-path:polygon(0 0,calc(100% - 34px) 0,100% 34px,100% 100%,34px 100%,0 calc(100% - 34px));background:radial-gradient(760px 420px at 82% 0%,rgba(255,198,26,.30),transparent 60%),linear-gradient(115deg,rgba(255,59,31,.20),transparent 42%),linear-gradient(245deg,rgba(47,123,255,.18),transparent 45%),linear-gradient(160deg,#191926,#07070d)}
+.hero-copy h1{text-shadow:6px 6px 0 rgba(255,59,31,.65),-3px -3px 0 rgba(47,123,255,.35)}
+.livebar div{border-radius:8px;border-top:4px solid var(--v2-gold);background:rgba(0,0,0,.45)}
+.livebar div:nth-child(2){border-top-color:var(--v2-red)}.livebar div:nth-child(3){border-top-color:var(--v2-blue)}
+.livebar b{font-size:1.7rem}
+.hub-tile{min-height:142px;transition:transform .16s,border-color .16s}
+.hub-tile h3{font-size:1.28rem;text-transform:uppercase}
+.grid .hub-tile:nth-child(4n+1){border-top:5px solid var(--v2-gold)}
+.grid .hub-tile:nth-child(4n+2){border-top:5px solid var(--v2-red)}
+.grid .hub-tile:nth-child(4n+3){border-top:5px solid var(--v2-blue)}
+.grid .hub-tile:nth-child(4n+4){border-top:5px solid #37e08b}
+.hub-group{font-size:clamp(1.5rem,5vw,2.2rem);text-transform:uppercase}
+.fight-slide{border-radius:12px;border:2px solid rgba(255,198,26,.45);background:linear-gradient(180deg,rgba(255,59,31,.20),rgba(10,10,16,.96) 42%,rgba(10,10,16,.96) 58%,rgba(47,123,255,.20));clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,24px 100%,0 calc(100% - 24px));text-align:center}
+.fight-slide .slot{display:inline-block;padding:.3rem .8rem;background:var(--v2-gold);color:#111;transform:skewX(-12deg)}
+.fight-slide b{font-size:clamp(1.35rem,5vw,1.8rem);text-transform:uppercase;line-height:1.05}
+.fight-slide .vs-sm{width:58px;height:58px;border:3px solid #fff;clip-path:polygon(25% 0,75% 0,100% 25%,100% 75%,75% 100%,25% 100%,0 75%,0 25%);border-radius:0;background:linear-gradient(145deg,var(--v2-red),#8f0f2e)}
+.hero.dash{position:relative;overflow:hidden;border-radius:14px;border:2px solid rgba(255,198,26,.45);background:radial-gradient(620px 380px at 50% 0%,rgba(255,198,26,.28),transparent 62%),linear-gradient(115deg,rgba(255,59,31,.16),transparent 45%),linear-gradient(245deg,rgba(47,123,255,.16),transparent 45%),#0a0a12;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,28px 100%,0 calc(100% - 28px))}
+.fighter-name{font-family:"Arial Narrow",Inter,system-ui,sans-serif;font-size:clamp(2rem,8vw,3.4rem);font-weight:950;text-transform:uppercase;line-height:.95;text-shadow:4px 4px 0 rgba(255,59,31,.5)}
+.grid>.card:nth-child(3n+1){border-top:5px solid var(--v2-gold)}
+.grid>.card:nth-child(3n+2){border-top:5px solid var(--v2-red)}
+.grid>.card:nth-child(3n+3){border-top:5px solid var(--v2-blue)}
+.slotrow,.check,.rank-row,.prize-row{border-radius:8px;border-left:5px solid var(--v2-gold)}
+.wire{border-radius:8px;border-left:5px solid var(--v2-red)}
+details.fold>summary,details.dash-fold>summary{border-radius:8px;text-transform:uppercase;letter-spacing:.03em}
+input,select,textarea{border-radius:8px}
+.bottomnav{border-radius:12px;border-top:3px solid var(--v2-gold)}
+.bottomnav a.active{background:var(--v2-gold);color:#111;border-radius:8px}
+@media(max-width:899px){.page-title{font-size:clamp(2.4rem,11vw,3.6rem)}.hub-tile{min-height:118px}.fight-slide{padding:1rem .85rem}}
+@media(prefers-reduced-motion:reduce){.hub-tile{transition:none}}
+</style>`;
+
 function layout(title,user,body,opts={}){
  /* Primary nav is exactly five tabs on desktop (top) and mobile
     (bottom): Home, Fighter, Card, UVC Hub, Callouts. While the silent
@@ -9562,7 +9613,7 @@ function layout(title,user,body,opts={}){
  const nav=`<a href="/" data-nav="/">Home</a><a href="/dashboard" data-nav="/dashboard">Fighter</a><a href="${cardHref}" data-nav="/card">${cardLabel}</a><a href="/hub" data-nav="/hub">UVC Hub</a><a href="${fifthHref}" data-nav="${fifthHref}">${fifthLabel}</a>`;
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07070c"><link rel="canonical" href="https://unitedvirtualcombat.com/"><meta property="og:url" content="https://unitedvirtualcombat.com/"><meta property="og:type" content="website"><meta property="og:site_name" content="United Virtual Combat"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
-<title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css">${MOBILE_CSS}${INFINITY_CSS}${MODERN_CSS}<script defer src="/app.js"></script><script>/* Submitter mirror: app.js disables the first submit button inside its submit handler (Working… state); a disabled submitter is dropped from form data, which ate pick=clear on Deselect and pick=a on Stack/pick-A buttons (HOLD ON, Dec 26 video). Mirror the tapped button name/value into a hidden field in the capture phase, before that handler runs. Duplicates are same-value, last wins server-side. */document.addEventListener('submit',function(e){try{var b=e.submitter,f=e.target;if(b&&b.name&&f&&f.tagName==='FORM'){var h=document.createElement('input');h.type='hidden';h.name=b.name;h.value=b.value;f.appendChild(h);}}catch(_){}},true);</script></head><body>
+<title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css">${MOBILE_CSS}${INFINITY_CSS}${MODERN_CSS}${MODERN_V2_CSS}<script defer src="/app.js"></script><script>/* Submitter mirror: app.js disables the first submit button inside its submit handler (Working… state); a disabled submitter is dropped from form data, which ate pick=clear on Deselect and pick=a on Stack/pick-A buttons (HOLD ON, Dec 26 video). Mirror the tapped button name/value into a hidden field in the capture phase, before that handler runs. Duplicates are same-value, last wins server-side. */document.addEventListener('submit',function(e){try{var b=e.submitter,f=e.target;if(b&&b.name&&f&&f.tagName==='FORM'){var h=document.createElement('input');h.type='hidden';h.name=b.name;h.value=b.value;f.appendChild(h);}}catch(_){}},true);</script></head><body>
 <div class="arena-glow"></div>
 <div class="site-head"><header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
 <nav class="topnav" aria-label="Primary">${nav}</nav></header>${questStripHtml(user)}</div>
