@@ -8798,7 +8798,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-modern-ui-v2';
+const SITE_VERSION='2026-12-28-modern-ui-v2-clean';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9543,13 +9543,14 @@ footer{border-top:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.02
 
 /* Modern UI v2 (Jay Dec 28): bold fight-poster identity. Cage mesh,
    diagonal slashes, cut corners, red/blue corners, poster type.
+   Clean pass: no glitch/RGB offset shadows (Jay Dec 28 5:09 PM CT).
    Presentation only; systems/forms/3D/training confirm untouched. */
 const MODERN_V2_CSS=`<style>
 :root{--v2-gold:#ffc61a;--v2-red:#ff3b1f;--v2-blue:#2f7bff;--v2-line:rgba(255,198,26,.28)}
 body{background:linear-gradient(180deg,#050508,#0b0b12 55%,#050508)}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;background:repeating-linear-gradient(45deg,transparent 0 34px,rgba(255,255,255,.025) 34px 35px),repeating-linear-gradient(-45deg,transparent 0 34px,rgba(255,255,255,.025) 34px 35px),radial-gradient(900px 480px at 50% -8%,rgba(255,198,26,.20),transparent 62%),radial-gradient(700px 420px at 0% 30%,rgba(255,59,31,.10),transparent 60%),radial-gradient(700px 420px at 100% 45%,rgba(47,123,255,.10),transparent 60%)}
 h1,h2,.page-title,.card-headline,.hero-copy h1{font-family:"Arial Narrow",Inter,system-ui,sans-serif;font-weight:950;letter-spacing:.01em}
-.page-title{position:relative;display:inline-block;padding:.15rem .9rem .15rem 0;font-size:clamp(2.6rem,9vw,5rem);line-height:.95;text-shadow:4px 4px 0 rgba(255,59,31,.55)}
+.page-title{position:relative;display:inline-block;padding:.15rem .9rem .15rem 0;font-size:clamp(2.6rem,9vw,5rem);line-height:.95;text-shadow:0 2px 18px rgba(0,0,0,.45)}
 .page-title::after{content:"";position:absolute;left:0;bottom:-.35rem;width:min(220px,70%);height:7px;background:linear-gradient(90deg,var(--v2-gold),var(--v2-red));transform:skewX(-24deg)}
 h2{position:relative;padding-left:.85rem}h2::before{content:"";position:absolute;left:0;top:.08em;bottom:.08em;width:6px;background:linear-gradient(180deg,var(--v2-gold),var(--v2-red));transform:skewX(-18deg)}
 .card,.mini,.step,.feature,.next-move,.predict,.hype,.next-fight,.hub-tile{border-radius:10px;border-color:var(--v2-line);background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(16,16,24,.92) 55%);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px))}
@@ -9562,7 +9563,7 @@ h2{position:relative;padding-left:.85rem}h2::before{content:"";position:absolute
 nav.topnav a{border-radius:4px;text-transform:uppercase;letter-spacing:.05em;font-size:.86rem}
 nav.topnav a.active{background:var(--v2-gold);color:#111}
 .hero-arena{border-radius:14px;border:2px solid rgba(255,198,26,.5);clip-path:polygon(0 0,calc(100% - 34px) 0,100% 34px,100% 100%,34px 100%,0 calc(100% - 34px));background:radial-gradient(760px 420px at 82% 0%,rgba(255,198,26,.30),transparent 60%),linear-gradient(115deg,rgba(255,59,31,.20),transparent 42%),linear-gradient(245deg,rgba(47,123,255,.18),transparent 45%),linear-gradient(160deg,#191926,#07070d)}
-.hero-copy h1{text-shadow:6px 6px 0 rgba(255,59,31,.65),-3px -3px 0 rgba(47,123,255,.35)}
+.hero-copy h1{text-shadow:0 3px 22px rgba(0,0,0,.55)}
 .livebar div{border-radius:8px;border-top:4px solid var(--v2-gold);background:rgba(0,0,0,.45)}
 .livebar div:nth-child(2){border-top-color:var(--v2-red)}.livebar div:nth-child(3){border-top-color:var(--v2-blue)}
 .livebar b{font-size:1.7rem}
@@ -9578,7 +9579,7 @@ nav.topnav a.active{background:var(--v2-gold);color:#111}
 .fight-slide b{font-size:clamp(1.35rem,5vw,1.8rem);text-transform:uppercase;line-height:1.05}
 .fight-slide .vs-sm{width:58px;height:58px;border:3px solid #fff;clip-path:polygon(25% 0,75% 0,100% 25%,100% 75%,75% 100%,25% 100%,0 75%,0 25%);border-radius:0;background:linear-gradient(145deg,var(--v2-red),#8f0f2e)}
 .hero.dash{position:relative;overflow:hidden;border-radius:14px;border:2px solid rgba(255,198,26,.45);background:radial-gradient(620px 380px at 50% 0%,rgba(255,198,26,.28),transparent 62%),linear-gradient(115deg,rgba(255,59,31,.16),transparent 45%),linear-gradient(245deg,rgba(47,123,255,.16),transparent 45%),#0a0a12;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,28px 100%,0 calc(100% - 28px))}
-.fighter-name{font-family:"Arial Narrow",Inter,system-ui,sans-serif;font-size:clamp(2rem,8vw,3.4rem);font-weight:950;text-transform:uppercase;line-height:.95;text-shadow:4px 4px 0 rgba(255,59,31,.5)}
+.fighter-name{font-family:"Arial Narrow",Inter,system-ui,sans-serif;font-size:clamp(2rem,8vw,3.4rem);font-weight:950;text-transform:uppercase;line-height:.95;text-shadow:0 2px 16px rgba(0,0,0,.45)}
 .grid>.card:nth-child(3n+1){border-top:5px solid var(--v2-gold)}
 .grid>.card:nth-child(3n+2){border-top:5px solid var(--v2-red)}
 .grid>.card:nth-child(3n+3){border-top:5px solid var(--v2-blue)}
