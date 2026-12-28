@@ -4237,6 +4237,159 @@ function marketValueHtml(f){
  <div class="mini"><b>${money(mv.previousSalary)}</b><span>Current / previous salary</span></div>
  <div class="mini"><b>${mv.pctChange>=0?'+':''}${mv.pctChange}%</b><span>Change at renewal</span></div></div>
  <p class="muted">Original baseline <b>${money(mv.baselineShow)} show / ${money(mv.baselineShow)} win</b> · Rep contribution <b>+${money(mv.repContribution)}</b> (${mv.rep} Rep) · Ranking contribution <b>+${money(mv.rankContribution)}</b>${mv.rank?' (#'+mv.rank+' '+esc(f.division)+')':''}${mv.championContribution?' · Champion <b>+'+money(mv.championContribution)+'</b>':''}. Current contract pay does not change mid-term. Market Value sets the minimum show/win offer for the next 3-Fight-Card term. Star draw, sponsor, bonuses and gate stay separate.</p>${f.renewalWindow?.status==='open'?'<p><b>Renewal window open:</b> '+esc(f.renewalWindow.gymName)+' owner has first say for 12 hours from the final contracted Fight Card wrapping. Offer and accept/decline happen inside that same window. Deadline '+esc(fmtCT(Date.parse(f.renewalWindow.deadlineAt)))+'.</p>':''}</section>${independentBenefitsHtml(f)}`;}
+
+/* ---------- Meta Phase 2: Living Athlete (Jay, Dec 28) ----------
+   Smallest complete layer over existing systems. Everything here is
+   DERIVED on read from records that already exist — attributes,
+   approach, camp focus, Mic personality, training history, stored
+   bouts, energy. No new currency, no stored counters to drift, no
+   injuries/suspensions (fatigue only, standing rule), and nothing
+   here changes a sim outcome, salary, ranking or Market Value.
+   Energy = immediate tank. Fatigue = accumulated strain estimate
+   from recent training load + recent bout mileage, eased by
+   Recovery attribute and rest days. Condition = readiness index
+   combining energy, fatigue, weight readiness and preparation.
+   Readiness is decision support, never a promised result. */
+const TRAINING_PROGRAMS={
+ 'Striking Camp':{focus:'Striking',groups:['Striking','Defense & Movement'],blurb:'Hands, kicks, counters. Padwork and Heavybag fit this camp.'},
+ 'Grappling Camp':{focus:'Grappling',groups:['Grappling','Clinch'],blurb:'Takedowns, top control, submissions, clinch work.'},
+ 'Conditioning Camp':{focus:'Conditioning',groups:['Conditioning'],blurb:'Engine first. Endurance, recovery, explosiveness.'},
+ 'Media Camp':{focus:'Media',groups:[],blurb:'Fans and Rep heat. Mic Check and press work fit this camp.'},
+ 'Balanced Camp':{focus:null,groups:['Striking','Grappling','Clinch','Defense & Movement','Conditioning'],blurb:'No single lane. Train the weakest group first.'}};
+function trainingProgramOf(f){
+ const focus=f?.campFocus||null;
+ for(const[name,prog]of Object.entries(TRAINING_PROGRAMS))
+  if(prog.focus&&prog.focus===focus)return{name,...prog};
+ return{name:'Balanced Camp',...TRAINING_PROGRAMS['Balanced Camp']};}
+function fighterBoutsDeduped(f){
+ const seen=new Set(),out=[];
+ for(const b of db.bouts||[]){
+  if(b.fighterId!==f.id)continue;
+  const k=b.fightKey||('bout-'+b.id);
+  if(seen.has(k))continue;seen.add(k);out.push(b);}
+ return out.sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));}
+function livingAthlete(f){
+ if(!f)return null;
+ refreshEnergy(f);
+ const energy=Math.max(0,Math.min(100,Math.round(f.energy??100)));
+ const tier=fatigueTier(energy);
+ const bouts=fighterBoutsDeduped(f);
+ const now=Date.now();
+ let rounds=0,kdAbsorbed=0,sigAbsorbed=0,finishesAbsorbed=0,recentBouts=0;
+ for(const b of bouts){
+  const done=Array.isArray(b.rounds)?b.rounds.filter(x=>x&&x.completed!==false).length:0;
+  rounds+=done||(b.finish?.round||0);
+  if(Array.isArray(b.stats)&&b.stats[1]){
+   kdAbsorbed+=b.stats[1].kd||0;
+   sigAbsorbed+=b.stats[1].sigLand||0;}
+  if(b.result==='L'&&b.finish)finishesAbsorbed++;
+  const at=Date.parse(b.at||0);
+  if(at&&now-at<14*864e5)recentBouts++;}
+ const lastBoutAt=bouts.length?Date.parse(bouts[bouts.length-1].at||0)||null:null;
+ const inactiveDays=lastBoutAt?Math.max(0,Math.floor((now-lastBoutAt)/864e5)):null;
+ const history=(f.trainingHistory||[]).filter(h=>h&&h.at);
+ const recentSessions=history.filter(h=>now-Date.parse(h.at)<7*864e5).length;
+ const recoveryAttr=f.attrs?.Recovery??30;
+ /* Accumulated strain: recent load pushes it up, Recovery and
+    rest pull it down. Bounded 0-100, estimate only. */
+ let fatigue=Math.round(recentSessions*6+recentBouts*14
+  +Math.max(0,60-energy)*0.35-(recoveryAttr-30)*0.25
+  -(inactiveDays==null?0:Math.min(20,inactiveDays*2)));
+ fatigue=Math.max(0,Math.min(100,fatigue));
+ const ceiling=divisionLimit(f.division);
+ const overBy=ceiling?Math.max(0,(f.weight||0)-ceiling):0;
+ const weightReady=overBy===0;
+ const booked=typeof bookedBoutFor==='function'?bookedBoutFor(f):null;
+ const approachSet=!!f.approachSetAt;
+ const readiness=Math.max(0,Math.min(100,Math.round(
+  energy*0.55+(100-fatigue)*0.30+(weightReady?10:Math.max(0,10-overBy*2))
+  +(booked?(approachSet?5:0):5))));
+ const condition=readiness>=85?'Peak ready':readiness>=70?'Ready':
+  readiness>=55?'Building':readiness>=40?'Worn down':'Recover first';
+ const availability=f.retired?'Retired / Legacy':booked?'Scheduled':
+  f.pro?'Available Pro':'Regional journey';
+ /* Tendencies: archetype lane weights bent by the member's own
+    approach choices. Display only — sim already reads both. */
+ const arch=(typeof ARCH!=='undefined'&&ARCH[f.style])||{};
+ const ap=f.approach||{};
+ const pace=ap.pace==='Pressure'?1.2:ap.pace==='Patient'?0.85:1;
+ const tendencies=[
+  ['Pressure',Math.round((arch.pressure||1)*pace*50)],
+  ['Striking',Math.round((arch.strike||1)*50)],
+  ['Kicking',Math.round((arch.kick||0.7)*50)],
+  ['Clinch',Math.round((arch.clinch||0.7)*(ap.range==='Clinch'?1.25:1)*50)],
+  ['Takedowns',Math.round((arch.takedown||0.7)*(ap.grappling==='Wrestle-heavy'?1.3:ap.grappling==='Avoid'?0.6:1)*50)],
+  ['Submissions',Math.round((arch.sub||0.7)*50)],
+  ['Counters',Math.round((arch.counter||1)*50)]]
+  .map(([name,v])=>({name,value:Math.max(5,Math.min(100,v))}))
+  .sort((a,b)=>b.value-a.value);
+ /* Personality: Mic Check buckets are the record. No Mic history
+    means unproven, never invented. */
+ let personality='Unproven on the mic',personalityNote='Run Mic Check in the Lifestyle Arcade to establish a media personality.';
+ try{
+  const rec=typeof lsRecord==='function'?lsRecord(f,false):null;
+  const buckets=Object.entries(rec?.mic?.personality||{})
+   .sort((a,b)=>b[1]-a[1]);
+  if(buckets.length&&buckets[0][1]>0){
+   personality=buckets[0][0];
+   personalityNote=buckets[0][1]+' Mic Check answer'+(buckets[0][1]===1?'':'s')+' in this lane. Presentation and media interest only — never a hidden power modifier.';}
+ }catch(e){}
+ const groups=Object.keys(ATTRS).map(g=>({group:g,avg:Math.round(attrAvg(f,g))}))
+  .sort((a,b)=>b.avg-a.avg);
+ const program=trainingProgramOf(f);
+ const sessionsByGroup={};
+ for(const h of history)sessionsByGroup[h.group||'Other']=(sessionsByGroup[h.group||'Other']||0)+1;
+ const streakDays=(()=>{const days=new Set(history.map(h=>String(h.at).slice(0,10)));
+  let n=0;const d=new Date();
+  while(days.has(d.toISOString().slice(0,10))){n++;d.setUTCDate(d.getUTCDate()-1);}
+  return n;})();
+ const mileage={bouts:bouts.length,rounds,kdAbsorbed,sigAbsorbed,
+  finishesAbsorbed,inactiveDays,recentBouts};
+ const stage=f.retired?'Retired / Legacy':
+  phaseOf(f)+' · '+(f.pro?'Pro':'Regional');
+ /* Market split: competitive vs commercial, display only.
+    Market Value formula itself is untouched. */
+ let market=null;
+ if(f.pro&&!f.cpu&&!f.botPlaceholder){
+  const mv=computeMarketValue(f);
+  const competitive=mv.baselineShow+mv.rankContribution+mv.championContribution;
+  const commercial=mv.repContribution;
+  market={value:mv.value,minimumOffer:mv.minimumOffer,
+   competitive,commercial,rep:mv.rep,rank:mv.rank,
+   fans:f.fans||0,champion:mv.champion};}
+ return{energy,tier,fatigue,condition,readiness,weightReady,overBy,
+  ceiling,availability,booked:booked?{label:booked.label,opp:booked.opp?.name||'TBD'}:null,
+  approachSet,tendencies,personality,personalityNote,groups,
+  strongest:groups[0],weakest:groups[groups.length-1],
+  program,training:{sessions:history.length,recentSessions,
+   byGroup:sessionsByGroup,streakDays,
+   last:history.length?history[history.length-1]:null},
+  mileage,stage,market};}
+function livingAthleteHtml(f,opts={}){
+ if(!f||f.cpu)return '';
+ const a=livingAthlete(f);if(!a)return '';
+ const tend=a.tendencies.slice(0,4)
+  .map(t=>esc(t.name)+' '+t.value).join(' · ');
+ const byGroup=Object.entries(a.training.byGroup)
+  .sort((x,y)=>y[1]-x[1]).map(([g,n])=>esc(g)+' '+n).join(' · ')||'none recorded yet';
+ return `<section class="card" id="living-athlete"><h2>🧬 Living Athlete</h2>
+ <div class="statgrid">
+ <div class="mini"><b>${a.readiness}</b><span>Readiness · ${esc(a.condition)}</span></div>
+ <div class="mini"><b>${a.energy}%</b><span>Energy · ${esc(a.tier.icon+' '+a.tier.name)}${a.tier.penalty?' (-'+a.tier.penalty+'% at bell)':''}</span></div>
+ <div class="mini"><b>${a.fatigue}</b><span>Fatigue strain (est.)</span></div>
+ <div class="mini"><b>${esc(a.availability)}</b><span>Availability</span></div></div>
+ <p class="muted"><b>Energy</b> is tonight's tank. <b>Fatigue</b> is accumulated strain from recent training and bouts, eased by Recovery and rest. <b>Readiness</b> blends energy, fatigue, weight and preparation — decision support, never a promised result. No injuries in UVC: fatigue only.</p>
+ <p><b>Career stage:</b> ${esc(a.stage)} · <b>Identity:</b> ${esc(f.style)} · ${esc(f.division)} · ${f.height||'—'} in · ${f.weight||'—'} lb · ${f.reach||'—'} in reach${a.ceiling?' · ceiling '+a.ceiling+' lb'+(a.weightReady?' · weight ready':' · ⚠️ '+a.overBy+' lb over'):''}</p>
+ <p><b>Tendencies:</b> ${tend}<br><span class="muted">Archetype lanes bent by your approach (${esc(f.approach?.pace||'Balanced')} pace · ${esc(f.approach?.range||'Mixed')} range · ${esc(f.approach?.grappling||'Opportunistic')} grappling). Same attributes, different fighter.</span></p>
+ <p><b>Personality:</b> ${esc(a.personality)}<br><span class="muted">${esc(a.personalityNote)}</span></p>
+ <p><b>Strengths:</b> ${esc(a.strongest.group)} ${a.strongest.avg} · <b>Work on:</b> ${esc(a.weakest.group)} ${a.weakest.avg}</p>
+ <p><b>Training program:</b> ${esc(a.program.name)} — ${esc(a.program.blurb)}<br>
+ <span class="muted">History: ${a.training.sessions} recorded session${a.training.sessions===1?'':'s'} (${a.training.recentSessions} last 7 days · ${a.training.streakDays}-day streak) · ${byGroup}${a.training.last?' · last '+esc(a.training.last.attribute):''}. Change camp focus on the Fighter tab to change program.</span></p>
+ <p><b>Career mileage:</b> ${a.mileage.bouts} recorded bout${a.mileage.bouts===1?'':'s'} · ${a.mileage.rounds} rounds · ${a.mileage.kdAbsorbed} knockdowns absorbed · ${a.mileage.sigAbsorbed} significant strikes absorbed · ${a.mileage.finishesAbsorbed} finish losses${a.mileage.inactiveDays!=null?' · last bout '+a.mileage.inactiveDays+' day'+(a.mileage.inactiveDays===1?'':'s')+' ago':''}. Mileage informs the story; it never silently punishes competing.</p>
+ ${a.market?`<p><b>Value split:</b> Competitive ${money(a.market.competitive)} (baseline + ranking${a.market.champion?' + champion':''}) · Commercial +${money(a.market.commercial)} (${a.market.rep} Rep · ${a.market.fans} Fans) = Market Value ${money(a.market.value)}. Competitive value is how good you are; commercial value is the audience you bring; Market Value is the next-term floor. Active contract pay never rewrites mid-term.</p>`:''}
+ ${a.booked?`<p><b>Booked:</b> ${esc(a.booked.label)} vs ${esc(a.booked.opp)} · approach ${a.approachSet?'set':'⚠️ not set — locks 6 PM CT fight night'}.</p>`:''}
+ </section>`;}
+
 function marketValueAdminHtml(){
  const cfg=marketValueConfig();
  const rows=db.fighters.filter(f=>!f.retired&&f.pro&&!f.cpu&&!f.botPlaceholder)
@@ -7620,7 +7773,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-meta-phase1-living-world';
+const SITE_VERSION='2026-12-28-meta-phase2-living-athlete';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9994,7 +10147,7 @@ function frontdeskPayload(){
   pro:!!f.pro,rank:divisionRank(f),elo:rankingEloOf(f),proElo:proEloOf(f),rankingElo:rankingEloOf(f),ranking:rankingComponents(f),
   regionalElo:regionalEloOf(f),provisional:!!f.pro&&!hasRankingBout(f),rep:f.reputation||0,
   fans:f.fans||0,marketValue:f.pro?computeMarketValue(f):null,
-  contractSalary:contractSalary(f),contractStatus:proStatusLabel(f),contractActivity:(()=>{const a=contractActivity(f);return{status:a.status,termCards:a.termCards,cardsCompleted:a.cardsCompleted,cardsRemaining:a.cardsRemaining,fightsCompleted:a.fightsCompleted,fightsRemaining:a.fightsRemaining,signedAt:a.signedAt,signingEvent:a.signingEvent,nextReview:a.nextReview,flags:a.flags};})(),
+  contractSalary:contractSalary(f),contractStatus:proStatusLabel(f),contractActivity:(()=>{const a=contractActivity(f);return{status:a.status,termCards:a.termCards,cardsCompleted:a.cardsCompleted,cardsRemaining:a.cardsRemaining,fightsCompleted:a.fightsCompleted,fightsRemaining:a.fightsRemaining,signedAt:a.signedAt,signingEvent:a.signingEvent,nextReview:a.nextReview,flags:a.flags};})(),livingAthlete:(()=>{try{const a=livingAthlete(f);return a?{readiness:a.readiness,condition:a.condition,energy:a.energy,fatigueTier:a.tier.name,fatigue:a.fatigue,availability:a.availability,stage:a.stage,personality:a.personality,program:a.program.name,tendencies:a.tendencies.slice(0,4),mileage:a.mileage,market:a.market}:null;}catch(e){return null;}})(),
   renewalWindow:f.renewalWindow?.status==='open'?{gymName:f.renewalWindow.gymName,
    deadlineAt:f.renewalWindow.deadlineAt,minimumOffer:f.renewalWindow.minimumOffer,
    offerSubmitted:!!f.renewalWindow.offer}:null,
@@ -23668,7 +23821,7 @@ const server=http.createServer(async(req,res)=>{
    <p>You start independent at <b>The Local Gym</b> (2.5 stars, no cut taken). Founding Class is <b>30 fighters, 5 per division</b> — after that you join as a regular fighter with the same shot at everything except the badge. One free style reset per career.</p>`)}
    ${ch('daily','2 · Daily Grind',`<p><b>Daily practice</b> resets 5:00 AM CT: streak + 2 FXP. <b>Signed Pros and gym Owners spar instead:</b> daily practice becomes <b>gym sparring</b> with your own gym members — up to <b>3 sessions a day</b> (first session banks the practice streak + 2 FXP, then 2 extra), <b>8 energy</b> a session, you pick the attribute you are working and bank small progress (<b>0.30 × your phase gain rate</b>; your partner banks <b>0.15 × rate</b> toward their lowest core skill, max 3 partner sessions a day). Every session is a <b>watchable exchange-by-exchange replay for your gym only</b> — controlled rounds, divisions can mix in the room, and <b>nothing official moves</b>: no record, Elo, purse, Rep, Fans or contract burn. No partner in your gym yet? Solo practice still counts until somebody signs. <b>🎄 Christmas stocking surprise (through January 1, 2027):</b> EVERY fighter (Owner, signed, Independent, Regional) trains attributes at <b>2.5x</b> — the whole credited gain (base + specialty/camp/sponsor/FXP bonuses, then phase rate, then 2.5) and both sides of gym sparring. Phase caps still cap, fractional progress banks, Weight Cut/Bulk stays 2 lb a session, and credit-bought extra sessions past your free 3 get the 2.5x too. Nobody needs to own or sign to unlock it. Ends midnight CT as January 2 begins. <b>🎁 Christmas gift (Dec 25 only):</b> daily practice and sparring sessions were reset once so everybody could try gym sparring fresh — streak, FXP, attributes and banked progress were all kept, only today's session markers cleared. <b>Training:</b> 3 FREE sessions a day, you pick the exact attribute (⭐ core skills are marked — they count triple toward OVR). Every session starts at <b>1 base point</b>: training your gym's specialty adds <b>+1</b> (🏟️ marked in the dropdown), Training Equipment Lv2+ adds <b>another +1</b> on specialty training, camp focus <b>+1</b>, a matching sponsor <b>+1</b>, and a banked FXP training boost <b>+1</b> — then your phase gain rate, then any event multiplier. The training screen shows the full math after every session. A specialty boost makes that attribute climb faster; how much it moves OVR still depends on your style — core skills count triple, support 1.5x, everything else 1x. The result line shows your OVR before → after and progress to the next OVR, so no session ever feels wasted. At-cap attributes reject free — no session, credit or energy burned. <b>Training Credits = extra sessions:</b> your first 3 sessions every day boost attributes <b>free</b>, no credit needed. Each Training Credit buys <b>one more attribute-boosting session past those 3</b> (Weight Cut/Bulk included), as long as your energy covers the session cost — energy is the only limit. No credit left and your free 3 are done? Training waits for tomorrow. Credits refill free: +1 every 6 hours (Premium 2 every 4 hours), bank up to 10 (the Dec 25 gift of +10 to every active fighter stacks over that cap — refill only tops up to 10, it never takes gift credits away), or buy one in the FXP Shop for 6 FXP when you cannot wait. <b>🧑‍🏫 Cornerman (Assistant Head Coach):</b> every gym coach elects one signed roster fighter as cornerman (AHC) on the dashboard — the owner cannot elect themself, so with owner + one signed fighter, the signed fighter is the AHC. When <b>either</b> the coach or the cornerman runs a regular attribute training session, <b>both</b> gain an extra flat <b>+0.50</b> progress if the attribute trained is core for their own style, <b>+0.25</b> if non-core (support skills count non-core). The bonus lands after phase rate and event multiplier, so 2.5x does not multiply it; phase caps and attribute caps still apply and fractional progress banks. Only the trainee spends energy or a Training Credit. Weight Cut/Bulk and gym sparring do not trigger it. Election changes cool down <b>7 days</b>. Independent / no-contract fighters have no cornerman, bots can never be AHC, and if the cornerman leaves or their contract expires the election clears so the coach can elect a new signed fighter.</p>
    <p><b>Phase caps pace the 4 seasons — nobody maxes early.</b> Attribute cap = your style max minus the phase offset: <b>The Climb (Season 1) −24, The Peak (Season 2) −12, The Craft (Season 3) −5, The Farewell (Season 4) full cap</b> (a 94-cap style trains to 70, then 82, then 89, then 94). <b>Gain rates bend with age:</b> Climb 75%, Peak 100% (prime — best gains), Craft 80% technique / 45% Conditioning, Farewell 55% / 30%. Fractional gains bank as progress toward the next point, so a slow phase still moves every session. Attributes already above a phase cap are grandfathered, never rolled back — they just wait for the next season's cap. Founding careers clock from Season 1 Week 1 (Sat Dec 26, 2026); later signings start their own Climb.</p>
-   <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> in the training dropdown and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p>
+   <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> in the training dropdown and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. Christmas Card (Fri Dec 25, 2026) was <b>Week 0</b>; <b>Season 1 Week 1 is Sat Dec 26, 2026</b> — accounts and founding credit carry in, career clock starts there. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Christmas Card, Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term. <b>🎄 Christmas Card exception (Fri Dec 25, 2026): expedited to 12:30 PM EST / 11:30 AM CT first bell, approaches lock 11:15 AM CT.</b></p>
    <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
@@ -24023,6 +24176,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="mini"><b>${rankingEloOf(f)}</b><span>Ranking Elo</span></div><div class="mini"><b>${regionalEloOf(f)}</b><span>Regional Elo</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
    <p class="muted">📊 Ranking Elo breakdown: ${rankingBreakdownTxt(f)} · Regional Elo ${regionalEloOf(f)} (separate path)</p><div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${celebrationBadgesHtml(f)}${fighterShopBadgesHtml(f)}${cornermanBadgeHtml(f)}${championshipOf(f.division)?.fighterId===f.id?chip('👑 '+f.division+' Champion','gold'):''}${f.cpu?chip('Regional Journeyman CPU — cannot be champion'):''}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
    ${marketValueHtml(f)}
+   ${livingAthleteHtml(f)}
    ${ovrProgressHtml(f)}
    ${badgeShelfHtml(f)}
    ${careerTimelineHtml(f)}
@@ -24563,6 +24717,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" action="/walkon"><button class="btn red" ${f.pro||regUsed?'disabled':''}>${f.pro?'⬆️ Pro — no Regional walk-ons':regUsed?'✓ Regional done — resets '+regionalResetText():'🥊 Regional walk-on bout (1/day)'}</button></form>
    </div>
    ${xmasTrainingHtml(f)}
+   ${livingAthleteHtml(f)}
    <details class="dash-fold" open><summary>🏋️ Train · ${trainLeft} free left</summary><form method="post" action="/train" class="card" id="training"><h3>🏋️ TRAIN — ${trainLeft} free session${trainLeft===1?'':'s'} left today${trainLeft<=0&&f.credits>0?' · 🎟️ '+f.credits+' credit extra ready':''}${trainingMultiplierFor(f)>1?' · 🎄 2.5X ON':''}</h3>
    <p class="sub-tight">⭐ Core skills count triple toward OVR. First 3 sessions free.</p>${trainingSpecialtyHtml(f,gym)}
    ${f.lastTraining?.weightAfter!=null?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b> ${f.lastTraining.weightBefore} → <b>${f.lastTraining.weightAfter} lb</b> · strength ${(f.lastTraining.strengthMod>0?'+':'')+f.lastTraining.strengthMod} · cardio ${(f.lastTraining.cardioMod>0?'+':'')+f.lastTraining.cardioMod} in the cage${f.lastTraining.ovrAfter!=null?' · OVR <b>'+f.lastTraining.ovrBefore+' → '+f.lastTraining.ovrAfter+'</b>':''}.</p>`:f.lastTraining?`<p>✅ Last session: <b>${esc(f.lastTraining.attribute)}</b>${f.lastTraining.core?' ⭐ core (triple OVR weight)':''} ${f.lastTraining.gain?'+'+f.lastTraining.gain+' → '+f.lastTraining.value+'/'+attrCapOf(f)+(f.lastTraining.fxpBoost?' (incl. FXP training boost)':'')+(f.lastTraining.mult>1?' · 🎄 2.5x Christmas bonus applied':''):f.lastTraining.progress!=null?'progress banked '+Math.round(f.lastTraining.progress*100)+'% toward +1 ('+esc(f.lastTraining.phase||'')+' gain rate) — next session crosses it':'(progress banked)'}${f.lastTraining.extraSession?' · 🎟️ credit extra session':''}${f.lastTraining.ovrAfter!=null?` · OVR <b>${f.lastTraining.ovrBefore} → ${f.lastTraining.ovrAfter}</b> (raw ${Number(f.lastTraining.ovrRawBefore).toFixed(2)} → ${Number(f.lastTraining.ovrRawAfter).toFixed(2)}${f.lastTraining.ovrNext?', '+f.lastTraining.ovrPct+'% to '+f.lastTraining.ovrNext+' OVR, ~'+f.lastTraining.corePtsToNext+' core pts to go':', maxed'})`:''}.</p>`:''}${f.lastTraining?.cornermanBonus?`<p>${cornermanBonusText(f.lastTraining.cornermanBonus)}</p>`:''}${trainingMathHtml(f.lastTraining)}
