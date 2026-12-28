@@ -562,6 +562,17 @@ const V2_MODEL_JS=`/* Detailed Mint CC0 fighter variants (Jay Dec 27 9:50 PM):
    anatomically restricted weights adapt each rest pose to the
    existing pose system. Beta/admin only; official untouched and
    legacy detailed GLB remains the fallback. */
+/* Facing audit (Jay Dec 27 9:57 PM screenshot): nose, chest
+   front and toes sit on +X in every detailed pack (face-front
+   x: athletic .110, lean .146, heavyweight .155, female .176;
+   chest-front x: .089/.205/.191/.177), matching pose-local
+   front +X, so model yaw correction is 0 for all four. The
+   backwards read was the walkout signature orbit leaving the
+   camera on the back side into the fight; director/intro cam
+   now tracks the chest side. Table stays explicit per model
+   so a future pack with a different front axis is one entry. */
+var UVC_DETAILED_YAW={athletic:0,lean:0,heavyweight:0,female:0};
+function uvcDetailedYaw(kind){return UVC_DETAILED_YAW[kind]||0;}
 var UVC_DETAILED_BONES={
  athletic:[[[0,0.93,0],[0.01,1.12,0]],[[0.01,1.12,0],[0.02,1.40,0]],[[0.02,1.40,0],[0.01,1.62,0]],[[0.01,1.62,0],[0,1.92,0]],[[0,1.50,0.21],[0.03,1.24,0.29]],[[0.03,1.24,0.29],[0.20,1.46,0.18]],[[0.20,1.46,0.18],[0.27,1.50,0.17]],[[0,1.50,-0.21],[0.03,1.24,-0.29]],[[0.03,1.24,-0.29],[0.20,1.46,-0.18]],[[0.20,1.46,-0.18],[0.27,1.50,-0.17]],[[0,0.93,0.10],[0.03,0.50,0.13]],[[0.03,0.50,0.13],[-0.02,0.10,0.14]],[[-0.02,0.10,0.14],[0.16,0.04,0.14]],[[0,0.93,-0.10],[0.03,0.50,-0.13]],[[0.03,0.50,-0.13],[-0.02,0.10,-0.14]],[[-0.02,0.10,-0.14],[0.16,0.04,-0.14]]],
  lean:[[[0,0.93,0],[0.01,1.12,0]],[[0.01,1.12,0],[0.02,1.40,0]],[[0.02,1.40,0],[0.01,1.62,0]],[[0.01,1.62,0],[0,1.90,0]],[[0,1.50,0.21],[0.02,1.40,0.36]],[[0.02,1.40,0.36],[0.20,1.52,0.17]],[[0.20,1.52,0.17],[0.27,1.54,0.16]],[[0,1.50,-0.21],[0.02,1.40,-0.36]],[[0.02,1.40,-0.36],[0.20,1.52,-0.17]],[[0.20,1.52,-0.17],[0.27,1.54,-0.16]],[[0,0.93,0.10],[-0.05,0.58,0.17]],[[-0.05,0.58,0.17],[-0.30,0.88,0.16]],[[-0.30,0.88,0.16],[-0.40,0.84,0.16]],[[0,0.93,-0.10],[0.08,0.50,-0.13]],[[0.08,0.50,-0.13],[0,0.10,-0.11]],[[0,0.10,-0.11],[0.28,0.04,-0.10]]],
@@ -758,11 +769,27 @@ function uvcV2Template(model,look){return uvcDetailedTemplate(model,look);}
   for(var i=0;i<tries.length;i++){try{gl=cv.getContext('webgl',tries[i])||cv.getContext('experimental-webgl',tries[i]);}catch(e){gl=null;}if(gl)break;}
   if(!gl){status.textContent='3D preview unavailable here — your saved look still works';return false;}
   var VS='attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;uniform mat4 mvp;uniform mat4 model;varying vec3 vn;varying vec4 vc;varying vec2 vuv;void main(){gl_Position=mvp*vec4(p,1.0);vn=normalize(mat3(model)*n);vc=c;vuv=uv;}';
-  var FS='PRECISION float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;void main(){vec4 base=vc;if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(.299,.587,.114));float detail=clamp(lum/max(vc.a,.05),.32,1.65);detail=pow(detail,1.18);base=vec4(vc.rgb*detail,1.);if(useTat>.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(.30,.70,tt.a));}}else if(useTex>.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}vec3 N=normalize(vn);vec3 L=normalize(vec3(.4,.85,.55));vec3 L2=normalize(vec3(-.55,.35,-.45));float dif=max(dot(N,L),0.)*.95+max(dot(N,L2),0.)*.34;vec3 H=normalize(L+vec3(1.,.15,0.));float spec=pow(max(dot(N,H),0.),42.)*.16;float rim=pow(1.-abs(N.x),3.)*.10;vec3 col=base.rgb*(.34+dif)+vec3(spec)+vec3(.55,.65,.9)*rim;float grey=dot(col,vec3(.299,.587,.114));col=mix(vec3(grey),col,1.07);gl_FragColor=vec4(clamp(col,0.,1.),base.a);}';
+  var FS='PRECISION float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;uniform float uPhoto;void main(){vec4 base=vc;float detG=1.;float skinM=0.;if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(.299,.587,.114));float detail=clamp(lum/max(vc.a,.05),.34,1.72);detail=pow(detail,1.22);detG=detail;skinM=smoothstep(.55,.75,vc.a);base=vec4(vc.rgb*detail,1.);if(useTat>.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(.30,.70,tt.a));}}else if(useTex>.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}vec3 N=normalize(vn);vec3 L=normalize(vec3(.4,.85,.55));vec3 L2=normalize(vec3(-.55,.35,-.45));float dif=max(dot(N,L),0.)*.95+max(dot(N,L2),0.)*.34;vec3 H=normalize(L+vec3(1.,.15,0.));float spec=pow(max(dot(N,H),0.),42.)*.16;float rim=pow(1.-abs(N.x),3.)*.10;vec3 col=base.rgb*(.34+dif)+vec3(spec)+vec3(.55,.65,.9)*rim;float grey=dot(col,vec3(.299,.587,.114));col=mix(vec3(grey),col,1.07);
+if(uPhoto>.5){float ndl=dot(N,L);float wrap=pow(clamp((ndl+.62)/1.62,0.,1.),1.45);
+float wrap2=pow(clamp((dot(N,L2)+.45)/1.45,0.,1.),1.8);
+vec3 hemi=mix(vec3(.09,.08,.10),vec3(.34,.38,.48),N.y*.5+.5);
+vec3 bounce=vec3(.30,.24,.16)*clamp(.5-N.y*.5,0.,1.)*.55;
+float fighter=useTex>1.5?1.:0.;
+float cavity=mix(1.,clamp(.55+.45*detG,.62,1.12),fighter);
+vec3 sss=vec3(.85,.32,.22)*skinM*fighter*pow(clamp((ndl+.35)/1.35,0.,1.),2.2)*.16;
+float rough=mix(.55,.30,skinM*fighter)+.18*clamp(detG-.8,0.,.7);
+float sweat=skinM*fighter*(.55+.45*clamp(detG,.4,1.4));
+vec3 spec2=vec3(1.,.97,.92)*(pow(max(dot(N,H),0.),mix(140.,26.,rough))*(.10+.30*sweat)+pow(max(dot(N,H),0.),18.)*.05*sweat);
+float rim2=pow(1.-abs(N.x),2.6)*.22;
+col=base.rgb*(hemi+bounce+wrap*1.02+wrap2*.34)*cavity+sss+spec2+rim2*vec3(.62,.74,1.);
+col=col*1.12;col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
+float gr2=dot(col,vec3(.299,.587,.114));col=mix(vec3(gr2),col,1.10);
+col=pow(clamp(col,0.,1.),vec3(.96));}
+gl_FragColor=vec4(clamp(col,0.,1.),base.a);}';
   function shader(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
   try{var built=false;['precision highp','precision mediump'].forEach(function(prec){if(built)return;try{var pr=gl.createProgram();gl.attachShader(pr,shader(gl.VERTEX_SHADER,VS));gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,FS.replace('PRECISION',prec)));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error('link');prog=pr;built=true;}catch(e2){}});if(!built)throw new Error('shader');gl.useProgram(prog);}catch(e){status.textContent='3D preview unavailable here — your saved look still works';return false;}
   A={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),c:gl.getAttribLocation(prog,'c'),uv:gl.getAttribLocation(prog,'uv')};
-  U={mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),tex:gl.getUniformLocation(prog,'tex'),useTex:gl.getUniformLocation(prog,'useTex'),tat:gl.getUniformLocation(prog,'tat'),useTat:gl.getUniformLocation(prog,'useTat'),tat:gl.getUniformLocation(prog,'tat'),useTat:gl.getUniformLocation(prog,'useTat')};
+  U={mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),tex:gl.getUniformLocation(prog,'tex'),useTex:gl.getUniformLocation(prog,'useTex'),tat:gl.getUniformLocation(prog,'tat'),useTat:gl.getUniformLocation(prog,'useTat'),photo:gl.getUniformLocation(prog,'uPhoto')};
   posBuf=gl.createBuffer();norBuf=gl.createBuffer();uvBuf=gl.createBuffer();colBuf=gl.createBuffer();idxBuf=gl.createBuffer();attBuf=gl.createBuffer();tatTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tatTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,0]));
   return true;}
  function loadBetaModel(){
@@ -922,11 +949,11 @@ function uvcV2Template(model,look){return uvcDetailedTemplate(model,look);}
   if(!ready)return;if(dirty)update();
   var L=readLook(),bulk=BETA_MODELS?1:L.build==='Chunky'?1.05:L.build==='Slim'?0.96:1;
   if(!BETA_MODELS&&String(L.division||'').indexOf('Women')===0)bulk*=0.94;
-  var hs=clamp(L.height/70,0.92,1.08),sway=Math.sin(ts/1400)*0.025,ry=yaw+sway;
+  var hs=clamp(L.height/70,0.92,1.08),sway=Math.sin(ts/1400)*0.025,ry=yaw+sway+(BETA_MODELS&&model?uvcDetailedYaw(model.kind):0);
   var cy=Math.cos(ry),sy=Math.sin(ry);
   var modelM=[cy*bulk,0,-sy*bulk,0,0,hs,0,0,sy*bulk,0,cy*bulk,0,0,-0.96*hs,0,1];
   var eye=[dist,0.18+Math.sin(pitch)*1.2,0],mvp=mul(persp(0.72,w/h),mul(lookAt(eye,[0,0,0]),modelM));
-  gl.uniformMatrix4fv(U.mvp,false,mvp);gl.uniformMatrix4fv(U.model,false,modelM);
+  gl.uniformMatrix4fv(U.mvp,false,mvp);gl.uniformMatrix4fv(U.model,false,modelM);if(U.photo)gl.uniform1f(U.photo,BETA_MODELS?1:0);
   gl.bindBuffer(gl.ARRAY_BUFFER,attBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(attVerts),gl.DYNAMIC_DRAW);bindAttribs();
   gl.uniform1f(U.useTex,0);gl.uniform1f(U.useTat,0);gl.drawArrays(gl.TRIANGLES,0,attVerts.length/12);
   gl.bindBuffer(gl.ARRAY_BUFFER,posBuf);gl.enableVertexAttribArray(A.p);gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,0,0);
@@ -7548,7 +7575,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-3dv2-detailed-variants';
+const SITE_VERSION='2026-12-27-3dv2-facing-photoreal';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -13015,7 +13042,9 @@ function heavybag3DScript(me){
   var morphT=model.kind==='female'?(look.build==='Chunky'?1:look.build==='Slim'?-1:0):model.detailed?0:(look.build==='Chunky'?1:look.build==='Slim'?-1:0);
   if(!model.detailed&&String(look.division||'').indexOf('Women')===0)bulk*=0.94;
   var FS=1.12*clamp((look.height||70)/70,0.92,1.08);
-  var cy=Math.cos(pose.yaw),sy=Math.sin(pose.yaw);
+  var modelYaw=model.detailed&&typeof uvcDetailedYaw==='function'?
+   uvcDetailedYaw(model.kind):0;
+  var cy=Math.cos(pose.yaw+modelYaw),sy=Math.sin(pose.yaw+modelYaw);
   var nv=model.nv,pos=model.pos,nor=model.nor;
   if(!buildGLBFighter._sp||buildGLBFighter._sp.length<nv*3){
    buildGLBFighter._sp=new Float32Array(nv*3);
@@ -13065,7 +13094,8 @@ function heavybag3DScript(me){
    glbOut[o+6]=tpl.col[t*4];glbOut[o+7]=tpl.col[t*4+1];
    glbOut[o+8]=tpl.col[t*4+2];glbOut[o+9]=tpl.col[t*4+3];
    glbOut[o+10]=model.uv[t*2];glbOut[o+11]=model.uv[t*2+1];}
-  buildHairAttach(look,pose);
+  buildHairAttach(look,modelYaw?Object.assign({},pose,
+   {yaw:pose.yaw+modelYaw}):pose);
   /* Tattoos are painted into the GLB body texture UV layer at
      load (glbTatTex) — no decal geometry over the body. */}
  function drawGLB(mvp,eye){
@@ -15005,13 +15035,39 @@ function threeDBetaPage(user,t,opts={}){
  /* 3DV2 smooth pass: wrap lighting so curved muscle rolls
     through light instead of stepping facet to facet, sky/
     ground hemisphere fill, tighter spec, stronger rim. */
- 'if(uV2>0.5){float wrap=pow(clamp((dot(N,L)+0.55)/1.55,0.0,1.0),1.6);'+
- 'float wrap2=pow(clamp((dot(N,L2)+0.4)/1.4,0.0,1.0),1.8);'+
- 'vec3 hemi=mix(vec3(0.10,0.09,0.11),vec3(0.30,0.34,0.44),N.y*0.5+0.5);'+
- 'float spec2=pow(max(dot(N,H),0.0),64.0)*0.22;'+
- 'float rim2=pow(1.0-max(dot(N,V),0.0),2.4)*0.30;'+
- 'col=base.rgb*(hemi+wrap*0.95+wrap2*0.32)+spec2+rim2*vec3(0.62,0.74,1.0);'+
- 'float gr=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(gr),col,1.08);}'+
+ /* Photoreal pass (Jay Dec 27: more humanistic, photorealistic):
+    subsurface-ish wrap + backlight translucency on skin, sweat
+    sheen (two-lobe spec, texture-driven roughness), cavity/AO
+    from diffuse detail so muscle shading reads, arena bounce
+    (cool LED fill + warm canvas bounce), soft hemisphere,
+    ACES tone mapping + contrast. Fighter-only terms gate on
+    useTex>1.5; arena gets bounce/tone only. One extra texture
+    fetch already paid; mobile cost is arithmetic only and the
+    adaptive render scale still guards frame time. */
+ 'if(uV2>0.5){float ndl=dot(N,L);'+
+ 'float wrap=pow(clamp((ndl+0.62)/1.62,0.0,1.0),1.45);'+
+ 'float wrap2=pow(clamp((dot(N,L2)+0.45)/1.45,0.0,1.0),1.8);'+
+ 'vec3 hemi=mix(vec3(0.09,0.08,0.10),vec3(0.34,0.38,0.48),N.y*0.5+0.5);'+
+ 'vec3 bounce=vec3(0.30,0.24,0.16)*clamp(0.5-N.y*0.5,0.0,1.0)*0.55;'+
+ 'float fighter=useTex>1.5?1.0:0.0;'+
+ 'float cavity=mix(1.0,clamp(0.55+0.45*detG,0.62,1.12),fighter);'+
+ 'float ao=mix(1.0,clamp(0.72+0.28*smoothstep(0.0,1.15,vwp.y),0.72,1.0),fighter);'+
+ 'vec3 sss=vec3(0.85,0.32,0.22)*skinM*fighter*'+
+ 'pow(clamp((ndl+0.35)/1.35,0.0,1.0),2.2)*0.16;'+
+ 'float back=pow(clamp(dot(V,-L)*0.5+0.5,0.0,1.0),3.0);'+
+ 'sss+=vec3(0.90,0.38,0.26)*skinM*fighter*back*0.20;'+
+ 'float rough=mix(0.55,0.30,skinM*fighter)+0.18*clamp(detG-0.8,0.0,0.7);'+
+ 'float specPow=mix(140.0,26.0,rough);'+
+ 'float fres=pow(1.0-max(dot(N,V),0.0),5.0);'+
+ 'float sweat=skinM*fighter*(0.55+0.45*clamp(detG,0.4,1.4));'+
+ 'vec3 spec2=vec3(1.0,0.97,0.92)*(pow(max(dot(N,H),0.0),specPow)*'+
+ '(0.10+0.30*sweat)+pow(max(dot(N,H),0.0),18.0)*0.05*sweat)*(0.35+0.65*fres+0.4);'+
+ 'float rim2=pow(1.0-max(dot(N,V),0.0),2.6)*0.26;'+
+ 'col=base.rgb*(hemi+bounce+wrap*1.02+wrap2*0.34)*cavity*ao+sss+spec2+'+
+ 'rim2*vec3(0.62,0.74,1.0);'+
+ 'col=col*1.12;col=(col*(2.51*col+0.03))/(col*(2.43*col+0.59)+0.14);'+
+ 'float gr=dot(col,vec3(0.299,0.587,0.114));'+
+ 'col=mix(vec3(gr),col,1.10);col=pow(clamp(col,0.0,1.0),vec3(0.96));}'+
  'float fog=smoothstep(20.0,48.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.65);'+
  'gl_FragColor=vec4(col,base.a);}';
  var A=null,U=null,buf=null;
@@ -16665,7 +16721,9 @@ function threeDBetaPage(user,t,opts={}){
   var morphT=model.kind==='female'?(look.build==='Chunky'?1:look.build==='Slim'?-1:0):model.detailed?0:(look.build==='Chunky'?1:look.build==='Slim'?-1:0);
   if(!model.detailed&&String(look.division||'').indexOf('Women')===0)bulk*=0.94;
   var FS=1.12*clamp((look.height||70)/70,0.92,1.08);
-  var cy=Math.cos(pose.yaw),sy=Math.sin(pose.yaw);
+  var modelYaw=model.detailed&&typeof uvcDetailedYaw==='function'?
+   uvcDetailedYaw(model.kind):0;
+  var cy=Math.cos(pose.yaw+modelYaw),sy=Math.sin(pose.yaw+modelYaw);
   var nv=model.nv,pos=model.pos,nor=model.nor;
   if(!buildGLBFighter._sp||buildGLBFighter._sp.length<nv*3){
    buildGLBFighter._sp=new Float32Array(nv*3);
@@ -16715,7 +16773,8 @@ function threeDBetaPage(user,t,opts={}){
    glbOut[o+6]=tpl.col[t*4];glbOut[o+7]=tpl.col[t*4+1];
    glbOut[o+8]=tpl.col[t*4+2];glbOut[o+9]=tpl.col[t*4+3];
    glbOut[o+10]=model.uv[t*2];glbOut[o+11]=model.uv[t*2+1];}
-  buildHairAttach(look,pose);
+  buildHairAttach(look,modelYaw?Object.assign({},pose,
+   {yaw:pose.yaw+modelYaw}):pose);
   /* Tattoos are painted into the GLB body texture UV layer at
      load (glbTatTex) — no decal geometry over the body. */}
  function drawGLB(mvp,eye){
@@ -17700,18 +17759,22 @@ function threeDBetaPage(user,t,opts={}){
        the gate, slow orbit closeup for the signature moment
        (face, then back tattoo), behind him to the corner */
     var ph=walkPhase(introProg);
-    var baseYaw=st.side===0?0.75:-2.39;
+    /* Front-side camera (Jay Dec 27: fighters read backwards):
+       eye on the chest side of the fighter's own facing, never
+       behind his back. Signature orbit still sweeps face ->
+       back tattoo, then corner returns to the front side. */
+    var baseYaw=fp.yaw+0.7;
     if(ph==='tunnel')return{yaw:baseYaw+Math.sin(e*Math.PI)*0.35,
      pitch:0.3,dist:7.6-e*1.4,target:[fp.x,1.05,fp.z]};
-    if(ph==='gate')return{yaw:baseYaw+0.5,pitch:0.42,dist:9.2,
+    if(ph==='gate')return{yaw:baseYaw+0.3,pitch:0.42,dist:9.2,
      target:[fp.x*0.7,1.0,fp.z*0.7]};
-    if(ph==='close')return{yaw:baseYaw+0.9,pitch:0.3,dist:6.4,
+    if(ph==='close')return{yaw:baseYaw+0.5,pitch:0.3,dist:6.4,
      target:[fp.x,1.1,fp.z]};
     if(ph==='signature'){
      var q=clamp((introProg-0.52)/0.22,0,1);
-     return{yaw:baseYaw+0.9+q*2.1,pitch:0.26,dist:4.6-q*0.5,
+     return{yaw:baseYaw+q*2.1,pitch:0.26,dist:4.6-q*0.5,
       target:[fp.x,1.05,fp.z]};}
-    return{yaw:baseYaw+2.6,pitch:0.34,dist:6.2,
+    return{yaw:baseYaw,pitch:0.34,dist:6.2,
      target:[fp.x,1.05,fp.z]};}
    return{yaw:st.side===0?0.75:-2.39,pitch:0.34,dist:8.4,
     target:[fp.x,1.0,fp.z]};}
@@ -17860,6 +17923,10 @@ function threeDBetaPage(user,t,opts={}){
   showIntroStage();setPlaying(!!autoplay);}
  function endIntro(autoplay){
   introActive=false;
+  /* never carry the walkout orbit's back-side yaw into the
+     fight (skip-intro included): reset to broadcast front */
+  yaw=0.5;pitch=0.30;dist=7.6;camYawS=null;camPitchS=null;
+  camDistS=null;camTargetS=null;
   var inset2=document.getElementById('v2WalkInset');
   if(inset2)inset2.hidden=true;
   if(introOverlay)introOverlay.hidden=true;
@@ -18166,6 +18233,20 @@ function threeDBetaPage(user,t,opts={}){
    var urgent=want==='close';
    if(want!==dirShot&&(urgent||ts-dirShotAt>1200)){dirShot=want;dirShotAt=ts;}
    if(dirShot===want){dist+=(wantDist-dist)*0.04;pitch+=(wantPitch-pitch)*0.04;}
+   /* Front-side director (Jay Dec 27 backwards fighters): the
+      walkout orbit used to leave yaw behind the pair into the
+      fight. In director mode the eye tracks the chest side of
+      the pair axis (track ang -> cam yaw -ang+0.85, the old
+      broadcast .5 at the opening ang .35), so faces/chests
+      read to camera while they circle. Manual drag switches
+      camMode off director and keeps full control. */
+   if(DATA.v2&&camMode==='director'&&idx>=0){
+    var trA=cageTrackAt(idx,prog).ang;
+    var wantYaw=-trA+0.85;
+    var dy2=wantYaw-yaw;
+    while(dy2>Math.PI)dy2-=Math.PI*2;
+    while(dy2<-Math.PI)dy2+=Math.PI*2;
+    yaw+=dy2*0.045;}
   }
  Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'),function(b){
   b.onclick=function(){if(introActive)introCamOff=true;
@@ -18463,6 +18544,20 @@ function threeDBetaPage(user,t,opts={}){
   verts=[];alphaVerts=[];lines=[];sceneVerts=verts;
   buildArena(time,quality==='auto'?(window.innerWidth<700?'low':'high'):quality);
   buildOctagon();
+  if(DATA.v2){ /* soft contact shadows: layered alpha discs
+     ground the fighters (no shadow map cost on phones) */
+   for(var shd=0;shd<2;shd++){
+    var sp=poses[shd];if(!sp)continue;
+    var lift=clamp(sp.hipY==null?0.9:sp.hipY,0.15,1.1);
+    var sr=0.62+ (1.1-lift)*0.35,sa=0.34*lift/1.1+0.10;
+    for(var ring=3;ring>=1;ring--){
+     var rr=sr*ring/3,aa=sa*(1.15-ring*0.28);
+     for(var sg=0;sg<20;sg++){
+      var a0=sg/20*Math.PI*2,a1=(sg+1)/20*Math.PI*2;
+      tri([sp.x+0.08,0.015,sp.z+0.05],
+       [sp.x+0.08+Math.cos(a0)*rr,0.015,sp.z+0.05+Math.sin(a0)*rr*0.72],
+       [sp.x+0.08+Math.cos(a1)*rr,0.015,sp.z+0.05+Math.sin(a1)*rr*0.72],
+       [0,1,0],[0.01,0.01,0.02],aa);}}}}
   if(DATA.v2&&introActive){
    buildWalkoutExtras(time,poses);
    var wc=walkCaptionText();
