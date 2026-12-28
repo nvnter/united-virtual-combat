@@ -2808,7 +2808,7 @@ function maybeQueueChristmasCardMovedAnnouncement(){
  if(Date.now()>CHRISTMAS_CARD_AT+15*60e3)return false;
  db.settings.christmasCardMovedAnnouncedAt=new Date().toISOString();
  if(db.bracket&&db.bracket.status!=='complete')db.bracket.date=CHRISTMAS_BELL_LABEL;
- wire('🚨🎄 @Fighter CHRISTMAS CARD MOVED UP — TODAY '+CHRISTMAS_BELL_SHORT+' bell! Approaches LOCK '+CHRISTMAS_LOCK_LABEL+' — set your approach NOW on your dashboard. 6 winners, 6 gyms, win and take the keys 🔑 Fight by fight on the Card tab: https://united-virtual-combat.onrender.com/card');
+ wire('🚨🎄 @Fighter CHRISTMAS CARD MOVED UP — TODAY '+CHRISTMAS_BELL_SHORT+' bell! Approaches LOCK '+CHRISTMAS_LOCK_LABEL+' — set your approach NOW on your dashboard. 6 winners, 6 gyms, win and take the keys 🔑 Fight by fight on the Card tab: https://united-virtual-combat-production.up.railway.app/card');
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='christmas-card-moved';ev.scheduledFor=new Date(CHRISTMAS_CARD_AT).toISOString();}
  audit('system','christmas card moved announcement queued @Fighter');saveDB();return true;}
@@ -5764,7 +5764,7 @@ function maybeStrikeFirstRebrand(){
  if(gym.name!=='Jay Spacely Gym'&&gym.name!=='Strike First Fight Team')return false;
  const now=new Date().toISOString(),from=gym.name;
  gym.name='Strike First Fight Team';gym.logo='🥊';gym.color='#e01e26';
- gym.logoUrl='https://united-virtual-combat.onrender.com/gym-logo-strike-first.jpg';
+ gym.logoUrl='https://united-virtual-combat-production.up.railway.app/gym-logo-strike-first.jpg';
  gym.logoEmojiId=null;gym.logoEmojiName=null;gym.logoMessageId=null;
  gym.logoUpdatedAt=now;
  gym.discordRoleName=gymRoleName(gym);gym.discordRoleSyncQueuedAt=now;
@@ -8561,7 +8561,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-monday-mania';
+const SITE_VERSION='2026-12-28-canonical-url';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9207,7 +9207,7 @@ function layout(title,user,body,opts={}){
  const fifthIcon=auctionLive?'🔨':'📣';
  const nav=`<a href="/" data-nav="/">Home</a><a href="/dashboard" data-nav="/dashboard">Fighter</a><a href="/card" data-nav="/card">Card</a><a href="/hub" data-nav="/hub">UVC Hub</a><a href="${fifthHref}" data-nav="${fifthHref}">${fifthLabel}</a>`;
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07070c"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
+<meta name="theme-color" content="#07070c"><link rel="canonical" href="https://united-virtual-combat-production.up.railway.app/"><meta property="og:url" content="https://united-virtual-combat-production.up.railway.app/"><meta property="og:type" content="website"><meta property="og:site_name" content="United Virtual Combat"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css">${MOBILE_CSS}${INFINITY_CSS}<script defer src="/app.js"></script><script>/* Submitter mirror: app.js disables the first submit button inside its submit handler (Working… state); a disabled submitter is dropped from form data, which ate pick=clear on Deselect and pick=a on Stack/pick-A buttons (HOLD ON, Dec 26 video). Mirror the tapped button name/value into a hidden field in the capture phase, before that handler runs. Duplicates are same-value, last wins server-side. */document.addEventListener('submit',function(e){try{var b=e.submitter,f=e.target;if(b&&b.name&&f&&f.tagName==='FORM'){var h=document.createElement('input');h.type='hidden';h.name=b.name;h.value=b.value;f.appendChild(h);}}catch(_){}},true);</script></head><body>
 <div class="arena-glow"></div>
 <div class="site-head"><header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
@@ -10873,7 +10873,7 @@ function cardFighterPayload(id,name){
   style:f.style||null,elo:f.elo||1000,rep:f.reputation||0,fans:f.fans||0,gym:gymOf(f).name};}
 function upcomingCardPayload(){
  const override=db.settings?.nextCard||{};
- const url=override.url||'https://united-virtual-combat.onrender.com/card';
+ const url=override.url||'https://united-virtual-combat-production.up.railway.app/card';
  const br=db.bracket;
  if(br&&(br.matches||[]).length&&br.status!=='complete'){
   const sum=christmasCardSummary();
@@ -10936,7 +10936,7 @@ function upcomingCardPayload(){
    titles, gyms, recent results, schedule, history counts. Mason
    never invents a record — if this payload is down he says so and
    hands over the official page instead. Read-only; no writes. */
-const SITE_URL='https://united-virtual-combat.onrender.com';
+const SITE_URL='https://united-virtual-combat-production.up.railway.app';
 function frontdeskPayload(){
  syncAllDynamicCardOrders();
  const fighters=db.fighters.filter(f=>!f.retired&&!f.cpu).map(f=>({...poolEntry(f),
@@ -24867,6 +24867,7 @@ function filmScoutingHtml(user){
 
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
+ const host=String(req.headers.host||'').toLowerCase();if(host.startsWith('www.')){res.writeHead(301,{Location:'https://united-virtual-combat-production.up.railway.app'+req.url});return res.end();}
  const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);if(user)user.isAdmin=isAdminUser(user);
  try{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}checkAuctionExpiry();try{applyRepFanDecay();}catch(e){console.error('rep decay',e.message);}
   if(req.method==='GET'&&url.searchParams.get('ref')&&!p.startsWith('/api/')){
