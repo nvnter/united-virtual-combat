@@ -8549,7 +8549,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-billing-audit-fix';
+const SITE_VERSION='2026-12-28-perk-settlement';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -12166,6 +12166,15 @@ function lsGuestCard(){return `<section class="card"><h2>👀 Spectators welcome
    lastRepMilestone=floor(lifetime/100), so nobody gets a retroactive
    Rep burst for thresholds crossed before rewards existed. */
 const AG_INKS={'#14141c':'Black marker','#c8102e':'UVC red','#1d4ed8':'Blue marker','#b8860b':'Gold marker'};
+/* Supporter perk: extra autograph ink colors (Jay, Dec 28). */
+const AG_SUPPORTER_INKS={'#7c3aed':'Royal purple','#059669':'Emerald marker','#ec4899':'Hot pink','#f97316':'Sunset orange','#06b6d4':'Ice cyan','#84cc16':'Lime marker'};
+function agInksFor(user){
+ const inks={...AG_INKS};
+ if(user&&typeof supportActive==='function'&&supportActive(user,'supporter')){
+  Object.assign(inks,AG_SUPPORTER_INKS);
+  const custom=user.support&&user.support.ink;
+  if(/^#[0-9a-f]{6}$/i.test(custom||''))inks[custom.toLowerCase()]='Your supporter ink';}
+ return inks;}
 const AG_MAX_STROKES=40,AG_MAX_POINTS=4000,AG_MAX_BYTES=120000,AG_MAX_POSTERS=200;
 function autographGame(){db.autographs=db.autographs||{records:{}};
  db.autographs.records=db.autographs.records||{};return db.autographs;}
@@ -12210,7 +12219,7 @@ function agProgress(user){const r=agRecord(user,false);
   nextRepAt:(Math.floor(lifetime/100)+1)*100,
   lastRepMilestone:r?(r.lastRepMilestone||0):0};}
 function agSignatureSvg(sig,cls){if(!sig||!Array.isArray(sig.strokes))return'';
- const ink=AG_INKS[sig.ink]?sig.ink:'#14141c';
+ const ink=/^#[0-9a-f]{6}$/i.test(sig.ink||'')?sig.ink:'#14141c';
  const lines=sig.strokes.map(st=>`<polyline points="${st.map(pt=>
   (Math.round(pt[0]*6000)/10)+','+(Math.round(pt[1]*1800)/10)).join(' ')}"
   fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
@@ -12313,7 +12322,7 @@ function agCollectionHtml(user){const r=agRecord(user,false);
   <div class="ag-collection">${posters.map(sig=>{
    const f=db.fighters.find(x=>String(x.id)===String(sig.fighterId));
    return `<div class="ag-col-item">${agCardHtml(f,{mini:true,signature:sig,snapshot:sig.snapshot,fighterId:sig.fighterId,edition:sig.edition})}
-    <p class="muted" style="margin:0">Edition #${sig.edition} · signed ${esc(String(sig.signedAt||'').slice(0,10))}${sig.updatedAt&&sig.updatedAt!==sig.signedAt?' · re-signed '+esc(String(sig.updatedAt).slice(0,10)):''} · ${esc(AG_INKS[sig.ink]||'Black marker')}</p>
+    <p class="muted" style="margin:0">Edition #${sig.edition} · signed ${esc(String(sig.signedAt||'').slice(0,10))}${sig.updatedAt&&sig.updatedAt!==sig.signedAt?' · re-signed '+esc(String(sig.updatedAt).slice(0,10)):''} · ${esc(AG_INKS[sig.ink]||AG_SUPPORTER_INKS[sig.ink]||'Supporter ink')}</p>
     <p style="margin:0"><button class="btn small" type="button" data-ag-resign="${esc(String(sig.id))}">✍️ Re-sign</button>
     <button class="btn small ghost" type="button" data-ag-remove="${esc(String(sig.id))}">Remove</button></p></div>`;}).join('')}
   </div></section>`;}
@@ -12336,7 +12345,7 @@ function autographPageHtml(user,queryPosterId){const me=fighterOf(user);const ca
    <div class="ag-controls">
     <h2 style="margin-top:0" id="ag-now">${resignPoster?'Re-signing your Edition #'+edition+' poster':'Now signing: your Edition #'+edition+' poster'}</h2>
     <p>Draw your autograph in the <b>SIGN HERE</b> strip at the bottom of your poster, then <b>swipe the poster right</b> to hand it over. Finger, stylus or mouse. The Sign poster button works too.</p>
-    <div class="ag-inks" id="ag-inks">${Object.entries(AG_INKS).map(([hex,name],i)=>
+    <div class="ag-inks" id="ag-inks">${Object.entries(agInksFor(user)).map(([hex,name],i)=>
      `<button type="button" class="ag-ink${i===0?' sel':''}" data-ink="${hex}" title="${name}" aria-label="${name}" style="background:${hex}"></button>`).join('')}</div>
     <p>
      <button class="btn big" id="ag-sign" type="button" disabled>✍️ Sign poster</button>
@@ -12540,7 +12549,7 @@ function agSign(user,me,b){
  if(b.fighterId!=null&&String(b.fighterId)!==String(me.id))
   return{error:'You sign posters of yourself, not other fighters.'};
  const v=agValidateStrokes(b.strokes);if(v.error)return v;
- const ink=AG_INKS[b.ink]?b.ink:'#14141c';
+ const ink=agInksFor(user)[String(b.ink||'').toLowerCase()]?String(b.ink).toLowerCase():'#14141c';
  const r=agRecord(user,true);const now=new Date().toISOString();
  /* Idempotent settle: the client sends one signAttemptId per poster on
     the table. A duplicate submit/retry of the same attempt returns the
@@ -23883,7 +23892,7 @@ function supportActive(u,tier,now=Date.now()){
  const live=supportEntries(u).filter(e=>entryLive(e,now));
  if(tier==='founding')return !!s.founding;
  if(tier==='allaccess')return live.some(e=>e.tier==='allaccess');
- if(tier==='supporter')return !!s.founding||live.length>0;
+ if(tier==='supporter')return live.length>0; /* founding badge/role/wall permanent, supporter perks ride the paid period (30d AA included) */
  return false;}
 function supportLabel(u){
  if(supportActive(u,'founding'))return '🏅 Founding Supporter';
@@ -23950,6 +23959,7 @@ function grantSupport(userId,tier,days,provider,subId,opts={}){
   grantKey:opts.grantKey||null,amountCents:opts.amountCents||null,
   action:'grant',expiresAt:s.expiresAt,at:new Date(now).toISOString()});
  const f=(db.fighters||[]).find(x=>x.userId===u.id&&!x.retired);
+ if(f&&supportActive(u,'allaccess'))maybeDailyAllAccessCredits(f); /* settle +2 credits at purchase, not next page load */
  if(f)discordEvent('support_tier',f,`${f.name} is now ${supportLabel(u)} — thank you for keeping UVC running.`,supportRolesFor(u));
  audit('billing','grant '+tier+' to '+(u.discord||u.id)+' via '+(provider||'manual'));
  saveDB();return s;}
@@ -24202,17 +24212,30 @@ async function handleStripeWebhook(req,res){
      {grantKey:'stripe:checkout:'+o.id,aliases:o.payment_intent?['stripe:pi:'+o.payment_intent]:[],
       customerId:o.customer,paymentId:o.payment_intent,amountCents:o.amount_total});
    else{
-    const r=await resolveStripeSubscription(o.subscription,{userId,tier,customerId:o.customer});
-    if(!r||String(r.userId)!==String(userId)||r.tier!==tier||(r.priceTier&&r.priceTier!==tier)||!r.periodEnd)
-     audit('billing','stripe checkout subscription mismatch '+(o.id||''));
-    else grantSupport(userId,tier,31,'stripe',o.subscription,
-     {grantKey:'stripe:sub:'+o.subscription+':period:'+Math.floor(r.periodEnd/1000),
-      customerId:r.customerId,amountCents:o.amount_total,periodEnd:r.periodEnd});}}
+    let r=null;
+    try{r=await resolveStripeSubscription(o.subscription,{userId,tier,customerId:o.customer});}
+    catch(e){/* Paid + amount + server-set metadata already verified by
+       signature; settle now, invoice.paid reconciles exact period end
+       (grant expiry is max(), never stacked). */
+     audit('billing','stripe checkout settle fallback '+(o.id||'')+' '+e.message);
+     grantSupport(userId,tier,31,'stripe',o.subscription,
+      {grantKey:'stripe:checkout:'+o.id,customerId:o.customer,amountCents:o.amount_total});}
+    if(r){
+     if(String(r.userId)!==String(userId)||r.tier!==tier||(r.priceTier&&r.priceTier!==tier)||!r.periodEnd)
+      audit('billing','stripe checkout subscription mismatch '+(o.id||''));
+     else grantSupport(userId,tier,31,'stripe',o.subscription,
+      {grantKey:'stripe:sub:'+o.subscription+':period:'+Math.floor(r.periodEnd/1000),
+       customerId:r.customerId,amountCents:o.amount_total,periodEnd:r.periodEnd});}}}
   else if(ev.type==='invoice.paid'){
    const subId=o.subscription||(((o.parent||{}).subscription_details||{}).subscription)||
     (((((o.lines||{}).data||[])[0]||{}).parent||{}).subscription_item_details||{}).subscription;
-   const r=subId?await resolveStripeSubscription(subId,
-     {userId:(o.metadata||{}).userId,tier:(o.metadata||{}).tier,customerId:o.customer}):null;
+   let r=null;
+   try{r=subId?await resolveStripeSubscription(subId,
+     {userId:(o.metadata||{}).userId,tier:(o.metadata||{}).tier,customerId:o.customer}):null;}
+   catch(e){const u=findUserByBilling({subscriptionId:subId,customerId:o.customer});
+    const ent=u&&u.support&&u.support.subscriptions&&u.support.subscriptions['stripe:'+subId];
+    if(u&&ent)r={userId:u.id,tier:ent.tier,customerId:o.customer,periodEnd:0};
+    else throw e;}
    const line=(((o.lines||{}).data||[])[0]||{});
    const periodEnd=(line.period&&line.period.end?line.period.end*1000:0)||(r&&r.periodEnd)||0;
    if(!r||!r.userId||!supportTiers()[r.tier]||(r.priceTier&&r.priceTier!==r.tier)||
@@ -24294,8 +24317,25 @@ async function resolvePaypalSubscription(subId,fallback={}){
   periodEnd:bi.next_billing_time?Date.parse(bi.next_billing_time):0,
   lastPayment:bi.last_payment||null,
   payerId:sub.subscriber&&sub.subscriber.payer_id};}
-async function grantPaypalSubscriptionPeriod(subId,fallback,amount,eventLabel){
- const r=await resolvePaypalSubscription(subId,fallback);
+async function grantPaypalSubscriptionPeriod(subId,fallback,amount,eventLabel,resource){
+ let r=null;
+ try{r=await resolvePaypalSubscription(subId,fallback);}
+ catch(e){/* Signature-verified event carries custom_id/plan/amount;
+    settle from it if the subscription fetch is down. */
+  const planTier=resource&&tierForPaypalPlan(resource.plan_id);
+  const tier=(fallback&&fallback.tier)||planTier;
+  const amt=amount||(resource&&resource.billing_info&&resource.billing_info.last_payment&&
+   paypalAmountCents(resource.billing_info.last_payment.amount));
+  const end=resource&&resource.billing_info&&resource.billing_info.next_billing_time?
+   Date.parse(resource.billing_info.next_billing_time):0;
+  if(fallback&&fallback.userId&&tier&&tier!=='founding'&&(!planTier||planTier===tier)&&
+     amt&&tierAmountOk(tier,amt.cents,amt.currency)){
+   audit('billing','paypal settle fallback '+eventLabel+' '+(subId||''));
+   grantSupport(fallback.userId,tier,31,'paypal',subId,
+    {grantKey:end?'paypal:sub:'+subId+':period:'+Math.floor(end/1000)
+      :'paypal:sale:'+((resource&&resource.id)||subId),
+     amountCents:amt.cents,periodEnd:end||undefined});return;}
+  throw e;}
  if(!r||!r.userId||!supportTiers()[r.tier]||r.tier==='founding'||
     (r.planTier&&r.planTier!==r.tier)||!r.periodEnd){
   audit('billing','paypal '+eventLabel+' ignored unresolved/mismatch '+(subId||''));return;}
@@ -24327,12 +24367,12 @@ async function handlePaypalWebhook(req,res){
  try{
   if(type==='BILLING.SUBSCRIPTION.ACTIVATED'||type==='BILLING.SUBSCRIPTION.RE-ACTIVATED'){
    const parsed=parseCustomId(r.custom_id);
-   await grantPaypalSubscriptionPeriod(r.id,parsed||{},null,type);}
+   await grantPaypalSubscriptionPeriod(r.id,parsed||{},null,type,r);}
   else if(type==='PAYMENT.SALE.COMPLETED'){
    if(String(r.state||'').toLowerCase()!=='completed')
     audit('billing','paypal sale ignored state '+(r.state||''));
    else await grantPaypalSubscriptionPeriod(r.billing_agreement_id,
-     parseCustomId(r.custom_id)||{},paypalAmountCents(r.amount),type);}
+     parseCustomId(r.custom_id)||{},paypalAmountCents(r.amount),type,r);}
   else if(type==='BILLING.SUBSCRIPTION.CANCELLED'||type==='BILLING.SUBSCRIPTION.SUSPENDED'){
    const parsed=parseCustomId(r.custom_id);
    let userId=parsed&&parsed.userId;
