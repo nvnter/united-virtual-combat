@@ -675,8 +675,11 @@ function studioPreviewHtml(division,opts){
   else if(hs==='dreads'){cap(0.118,0.088,0.108,1.83);
    for(var dr=0;dr<11;dr++){var da=dr/11*6.283,dx=-0.025+Math.cos(da)*0.1,dz=Math.sin(da)*0.1;if(dx>0.055)continue;
     cyl([dx,1.84,dz],[dx*1.08,1.5-(dr%3)*0.035,dz*1.08],0.017,0.013,hair);ell([dx*1.08,1.5-(dr%3)*0.035,dz*1.08],0.016,0.016,0.016,accent);}}
-  else if(hs==='long'||hs==='mullet'){cap();ell([-0.115,1.62,0],0.042,0.27,0.098,hair);
-   if(hs==='long'){ell([-0.03,1.63,0.098],0.075,0.24,0.03,hair);ell([-0.03,1.63,-0.098],0.075,0.24,0.03,hair);}}
+  else if(hs==='long'||hs==='mullet'){cap();var hDrop=hs==='long'?1.42:1.55;
+   for(var hl=0;hl<9;hl++){var hz=(hl-4)*0.022,hx=-0.115-Math.abs(hl-4)*0.005;
+    cyl([hx,1.86,hz],[hx-0.03,hDrop+Math.abs(hl-4)*0.016,hz*1.1],0.019,0.01,hl%2?hair:hairL);}
+   if(hs==='long')for(var hs2=-1;hs2<=1;hs2+=2)for(var hl2=0;hl2<3;hl2++)
+    cyl([-0.05-hl2*0.022,1.84,hs2*0.098],[-0.075-hl2*0.018,hDrop+0.05+hl2*0.03,hs2*0.104],0.016,0.009,hl2%2?hairL:hair);}
   else if(hs==='cornrows'){cap(0.112,0.078,0.103,1.82);for(var co=-2;co<=2;co++)box(-0.025,1.9-Math.abs(co)*0.012,co*0.04,0.19,0.024,0.02,co%2?hair:hairL);}
   else if(hs==='waves'){cap(0.113,0.072,0.104,1.818);for(var wv=-1;wv<=1;wv++)box(-0.01,1.888-Math.abs(wv)*0.01,wv*0.05,0.16,0.02,0.032,wv?hair:hairL);}
   else if(hs==='slick'||hs==='undercut'||hs==='fade'){cap(0.112,0.076,0.102,1.82);}
@@ -7391,7 +7394,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-3dv2-pack-bellator';
+const SITE_VERSION='2026-12-28-full-audit-heavybag-restore';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -10175,6 +10178,31 @@ function hbRecord(f,create){if(!f)return null;const g=heavybagGame();let r=g.rec
    days:{},bestDay:{date:null,count:0},claimed:[],session:null,createdAt:new Date().toISOString()};
   g.records[f.id]=r;}
  if(r){r.name=f.name;const gym=gymOf(f);r.gymId=gym&&!gym.local?gym.id:null;
+  /* Dec 28 rollback repair: Jay's phone proved 9,996 then the
+     server record fell to 9,204, and his later screenshot proved
+     10,011 today/lifetime with milestone #1 claimed. Restore that
+     floor once (plus any legit punches already above it stand),
+     and keep a monotonic high-water mark on every record so a
+     stale snapshot can never quietly lower a count again. */
+  if(f.name==='Jay Spacely'&&!r.rollbackRestoredDec28){
+   const floor=10011,life0=r.lifetime||0;
+   if(life0<floor){const delta=floor-life0;
+    const split=(r.left||0)+(r.right||0);
+    const addL=split?Math.round(delta*(r.left||0)/split):Math.floor(delta/2);
+    r.left=(r.left||0)+addL;r.right=(r.right||0)+(delta-addL);
+    r.lifetime=floor;r.days=r.days||{};
+    r.days['2026-12-27']=Math.max(r.days['2026-12-27']||0,floor);
+    if(floor>((r.bestDay||{}).count||0))r.bestDay={date:'2026-12-27',count:floor};}
+   r.claimed=Array.isArray(r.claimed)?r.claimed:[];
+   if(!r.claimed.some(c=>c.n===1))r.claimed.push({n:1,attribute:'Restored milestone',amount:1,threshold:10000,lifetimeAtClaim:Math.max(r.lifetime||0,10011),at:'2026-12-28T06:58:00.000Z',restored:true});
+   r.rollbackRestoredDec28=new Date().toISOString();}
+  r.highWater=r.highWater||{};
+  r.lifetime=Math.max(r.lifetime||0,r.highWater.lifetime||0);
+  r.left=Math.max(r.left||0,r.highWater.left||0);
+  r.right=Math.max(r.right||0,r.highWater.right||0);
+  r.days=r.days||{};if(r.highWater.date)r.days[r.highWater.date]=Math.max(r.days[r.highWater.date]||0,r.highWater.today||0);
+  r.highWater={lifetime:r.lifetime||0,left:r.left||0,right:r.right||0,
+   date:chicagoDay(5),today:hbTodayCount(r,chicagoDay(5))};
   r.gymName=gym&&!gym.local?gym.name:'Independent Gym';
   if(!r.days)r.days={};if(!Array.isArray(r.claimed))r.claimed=[];}
  return r||null;}
@@ -10375,6 +10403,24 @@ function hbApplyBatch(f,payload,now=Date.now()){
   cooldown:hbCooldownInfo(r,now),claimGate:!!pendingAfter,
   milestonePending:pendingAfter,
   milestoneUnlocked:after.available>before.available};}
+function hbRestoreHighWater(f,payload){
+ if(!f||f.retired||f.cpu||f.botPlaceholder)return{error:'An active fighter is required.'};
+ const r=hbRecord(f,true),sess=r.session;
+ if(!sess||!payload||payload.session!==sess.id)return{error:'Session expired. Refresh Heavybag Heaven.',code:'session'};
+ const wantLife=Math.floor(+payload.lifetime||0),wantToday=Math.floor(+payload.today||0);
+ const date=String(payload.date||'');
+ const delta=wantLife-(r.lifetime||0);
+ if(delta<=0)return{ok:true,restored:0,record:hbPublic(r,true)};
+ if(delta>2500)return{error:'Restore amount too large to auto-apply.',code:'restore-cap'};
+ const split=(r.left||0)+(r.right||0);
+ const addL=split?Math.round(delta*(r.left||0)/split):Math.floor(delta/2);
+ r.left=(r.left||0)+addL;r.right=(r.right||0)+(delta-addL);r.lifetime=wantLife;
+ if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&wantToday>0){
+  r.days[date]=Math.max(r.days[date]||0,Math.min(wantToday,wantLife));
+  if(r.days[date]>((r.bestDay||{}).count||0))r.bestDay={date,count:r.days[date]};}
+ r.highWater={lifetime:r.lifetime,left:r.left,right:r.right,date:chicagoDay(5),today:hbTodayCount(r,chicagoDay(5))};
+ audit('Heavybag restore',f.name+' high-water restore +'+delta+' to '+r.lifetime+' lifetime (stale snapshot guard)');
+ return{ok:true,restored:delta,record:hbPublic(r,true),milestonePending:hbPending(r),claimGate:!!hbPending(r)};}
 function hbClaimMilestone(f,attribute,milestoneN){
  if(!f||f.retired||f.cpu||f.botPlaceholder)return{error:'An active fighter is required to claim a milestone.'};
  const r=hbRecord(f,true),m=hbMilestones(r);
@@ -12786,9 +12832,11 @@ function heavybag3DScript(me){
          0.026,0.018,hair);
     ball(add(head,[dx*1.15,-0.30-(dr%3)*0.05,dz*1.15]),0.024,accent);}}
   else if(hs==='long'||hs==='mullet'){
-   ell(add(head,[-0.13,-0.12,0]),0.07,0.30,0.115,hair);
-   ell(add(head,[-0.04,-0.14,0.115]),0.08,0.26,0.045,hair);
-   ell(add(head,[-0.04,-0.14,-0.115]),0.08,0.26,0.045,hair);}}
+   var hDrop=hs==='long'?-0.44:-0.30;
+   for(var hl=0;hl<9;hl++){var hz=(hl-4)*0.024,hx=-0.115-Math.abs(hl-4)*0.006;
+    limb(add(head,[hx,0.10,hz]),add(head,[hx-0.035,hDrop+Math.abs(hl-4)*0.018,hz*1.12]),0.021,0.011,hl%2?hair:hairL);}
+   for(var hs2=-1;hs2<=1;hs2+=2)for(var hl2=0;hl2<3;hl2++)
+    limb(add(head,[-0.055-hl2*0.025,0.08,hs2*0.102]),add(head,[-0.085-hl2*0.02,hDrop+0.05+hl2*0.03,hs2*0.108]),0.018,0.01,hl2%2?hairL:hair);}}
  function buildGLBFighter(sideIdx,pose){
   var look=DATA.looks[sideIdx];
   var model=glb;
@@ -13041,7 +13089,7 @@ function heavybag3DScript(me){
     var a0=j/seg*Math.PI*2,a1=(j+1)/seg*Math.PI*2;
     var p00=ringPoint(t0,a0),p01=ringPoint(t0,a1);
     var p10=ringPoint(t1,a0),p11=ringPoint(t1,a1);
-    var u0=j/seg,u1=(j+1)/seg;
+    var u0=1-j/seg,u1=1-(j+1)/seg; /* mirrored-text fix: u runs against ring angle */
     tri(p00.pos,p10.pos,p11.pos,p00.n,[1,1,1],1,
      [[u0,1-t0],[u0,1-t1],[u1,1-t1]]);
     tri(p00.pos,p11.pos,p01.pos,p00.n,[1,1,1],1,
@@ -13465,6 +13513,20 @@ function heavybagPageHtml(user){
 (function(){
  var session=${JSON.stringify(session)},seq=0,queue=[],batchStart=0,flushing=false;
  var today=${pub.today},life=${pub.lifetime},left=${pub.left},right=${pub.right};
+ var hbDate=${JSON.stringify(chicagoDay(5))};
+ /* Rollback guard (Dec 28): phone keeps the highest count it has
+    honestly shown; if a stale server snapshot answers lower, the
+    display never drops and the server restores from high-water. */
+ var hw=null;try{hw=JSON.parse(localStorage.getItem('hb-highwater-v1')||'null');}catch(e){}
+ function saveHW(){try{var prev=JSON.parse(localStorage.getItem('hb-highwater-v1')||'null')||{};
+  localStorage.setItem('hb-highwater-v1',JSON.stringify({
+   lifetime:Math.max(prev.lifetime||0,life),today:prev.date===hbDate?Math.max(prev.today||0,today):today,
+   date:hbDate,left:Math.max(prev.left||0,left),right:Math.max(prev.right||0,right)}));}catch(e){}}
+ if(hw&&hw.lifetime>life&&hw.lifetime-life<=2500){
+  fetch('/heavybag-heaven/restore',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({session:session,lifetime:hw.lifetime,today:hw.date===hbDate?hw.today:0,date:hw.date})})
+  .then(function(r){return r.json();}).then(function(d){
+   if(d&&d.ok&&d.restored>0)location.reload();}).catch(function(){});}
  var cooldownUntil=${cd.active?cd.until:0};
  var claimedCount=${pub.milestonesClaimed},availableCount=${pub.milestonesAvailable};
  var gated=availableCount>0,gateConfirmed=gated,claiming=false;
@@ -13642,9 +13704,9 @@ function heavybagPageHtml(user){
    settleBtn.textContent='SETTLE '+hbAmtText(pendingMilestone||1)+' ATTRIBUTE';
    var d=out.d;
    if(d&&d.ok&&d.claim){
-    today=d.record.today;life=d.record.lifetime;
-    left=d.record.left;right=d.record.right;
-    paint();paintMilestones(d.record);rebuildAttrs(d.attributes);
+    today=Math.max(today,d.record.today);life=Math.max(life,d.record.lifetime);
+    left=Math.max(left,d.record.left);right=Math.max(right,d.record.right);
+    paint();saveHW();paintMilestones(d.record);rebuildAttrs(d.attributes);
     pickerEl.hidden=true;claimBtn.hidden=true;
     gateSuccess.hidden=false;
     gateSuccess.textContent='✅ +'+(d.claim.amount||1)+' '+d.claim.attribute+' — '+
@@ -13679,7 +13741,7 @@ function heavybagPageHtml(user){
   if(!queue.length)batchStart=now;
   queue.push({s:side,t:Math.round(now-batchStart)});
   today++;life++;if(side==='L')left++;else right++;
-  paint();
+  paint();saveHW();
   if(life>=hbThr(claimedCount+1)){
    /* crossing punch: bag explodes NOW, claim button up, gate shut.
       The batch flushes immediately to confirm + settle server-side. */
@@ -13693,8 +13755,16 @@ function heavybagPageHtml(user){
    body:JSON.stringify({session:session,seq:seq,punches:batch}),keepalive:true})
   .then(function(r){return r.json();}).then(function(d){
    flushing=false;
-   if(d&&d.ok){today=d.record.today;life=d.record.lifetime;
-    left=d.record.left;right=d.record.right;paint();
+   if(d&&d.ok){var qLeft=queue.length;
+    /* never paint a rollback: server + still-queued punches, or
+       the count already shown, whichever is higher */
+    life=Math.max(life,d.record.lifetime+qLeft);
+    today=Math.max(today,d.record.today+qLeft);
+    left=Math.max(left,d.record.left);right=Math.max(right,d.record.right);
+    paint();saveHW();
+    if(d.record.lifetime+qLeft<life)fetch('/heavybag-heaven/restore',{method:'POST',
+     headers:{'Content-Type':'application/json'},body:JSON.stringify({session:session,
+      lifetime:life-qLeft,today:today-qLeft,date:hbDate})}).catch(function(){});
     paintMilestones(d.record);
     if(d.cooldown&&d.cooldown.active)setCooldown(d.cooldown);
     if(d.milestonePending){
@@ -15793,11 +15863,11 @@ function threeDBetaPage(user,t,opts={}){
            0.026,0.024,0.018,hair);
     ball(add(head,[dx*1.15,-0.3-(dr%3)*0.05,dz*1.15]),0.024,accent,1);}}
   else if(hs==='long'||hs==='mullet'){cap(0.136,0.055,-0.03,1.18);
-   var drop=hs==='long'?-0.52:-0.34;
-   ell(add(head,[-0.13,-0.12,0]),0.07,0.3,0.115,hair);
-   ell(add(head,[-0.04,-0.14,0.115]),0.08,0.26,0.045,hair);
-   ell(add(head,[-0.04,-0.14,-0.115]),0.08,0.26,0.045,hair);
-   ell(add(head,[-0.12,drop+0.32,0]),0.06,0.1,0.1,hairD);}
+   var drop=hs==='long'?-0.44:-0.30;
+   for(var hl=0;hl<9;hl++){var hz=(hl-4)*0.024,hx=-0.115-Math.abs(hl-4)*0.006;
+    muscle(add(head,[hx,0.10,hz]),add(head,[hx-0.035,drop+Math.abs(hl-4)*0.018,hz*1.12]),0.021,0.018,0.011,hl%2?hair:hairL);}
+   for(var hs2=-1;hs2<=1;hs2+=2)for(var hl2=0;hl2<3;hl2++)
+    muscle(add(head,[-0.055-hl2*0.025,0.08,hs2*0.102]),add(head,[-0.085-hl2*0.02,drop+0.05+hl2*0.03,hs2*0.108]),0.018,0.015,0.01,hl2%2?hairL:hair);}
   else{cap(0.134,0.055,-0.025,1.16); /* textured crop */
    for(var tc2=0;tc2<6;tc2++)
     bx(add(head,[0.07-tc2*0.028,0.155,(tc2%3-1)*0.055]),
@@ -16957,9 +17027,11 @@ function threeDBetaPage(user,t,opts={}){
          0.026,0.018,hair);
     ball(add(head,[dx*1.15,-0.30-(dr%3)*0.05,dz*1.15]),0.024,accent);}}
   else if(hs==='long'||hs==='mullet'){
-   ell(add(head,[-0.13,-0.12,0]),0.07,0.30,0.115,hair);
-   ell(add(head,[-0.04,-0.14,0.115]),0.08,0.26,0.045,hair);
-   ell(add(head,[-0.04,-0.14,-0.115]),0.08,0.26,0.045,hair);}}
+   var hDrop=hs==='long'?-0.44:-0.30;
+   for(var hl=0;hl<9;hl++){var hz=(hl-4)*0.024,hx=-0.115-Math.abs(hl-4)*0.006;
+    limb(add(head,[hx,0.10,hz]),add(head,[hx-0.035,hDrop+Math.abs(hl-4)*0.018,hz*1.12]),0.021,0.011,hl%2?hair:hairL);}
+   for(var hs2=-1;hs2<=1;hs2+=2)for(var hl2=0;hl2<3;hl2++)
+    limb(add(head,[-0.055-hl2*0.025,0.08,hs2*0.102]),add(head,[-0.085-hl2*0.02,hDrop+0.05+hl2*0.03,hs2*0.108]),0.018,0.01,hl2%2?hairL:hair);}}
  function buildGLBFighter(sideIdx,pose){
   var look=DATA.looks[sideIdx];
   var model=modelForSide(sideIdx);
@@ -23206,7 +23278,13 @@ const server=http.createServer(async(req,res)=>{
    const out=hbApplyBatch(me,b);
    if(out.error)return json(res,out.code==='rate'?429:400,out);
    if(me.energy!==energyBefore)me.energy=energyBefore; /* zero energy, always */
-   saveDB();return json(res,200,out);}
+   await saveCritical();return json(res,200,out);}
+  if(p==='/heavybag-heaven/restore'&&req.method==='POST'){
+   const me=fighterOf(user);
+   if(!me)return json(res,401,{error:'Sign in with an active fighter.'});
+   const out=hbRestoreHighWater(me,await jsonBody(req));
+   if(out.error)return json(res,400,out);
+   await saveCritical();return json(res,200,out);}
   if(p==='/heavybag-heaven/claim'&&req.method==='POST'){
    const me=fighterOf(user);
    const wantsJson=String(req.headers['content-type']||'').includes('application/json');
@@ -23214,7 +23292,7 @@ const server=http.createServer(async(req,res)=>{
    const b=wantsJson?await jsonBody(req):await body(req);
    const out=hbClaimMilestone(me,String(b.attribute||''),b.milestone);
    if(out.error)return wantsJson?json(res,400,out):errPage(res,user,out.error,'/heavybag-heaven');
-   saveDB();
+   await saveCritical();
    return wantsJson?json(res,200,out):redirect(res,'/heavybag-heaven');}
   if(p==='/judge-the-judges'&&req.method==='GET'){
    return send(res,200,layout('Judge the Judges',user,judgePageHtml(user,url)));}
