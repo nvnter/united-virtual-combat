@@ -788,7 +788,7 @@ function studioPreviewHtml(division,opts){
 
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
-bouts:[],mondayMania:null,mondayManiaCard:null,mondayManiaHistory:[],walkonRecords:{},betaTests:[],sparSessions:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
+bouts:[],mondayMania:null,mondayManiaCard:null,mondayManiaHistory:[],mondayManiaChampions:{},mondayManiaTitleHistory:[],walkonRecords:{},betaTests:[],sparSessions:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
 audit:[],viewerFxpLedger:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false,uploads:0,uploadBytes:0,skippedIdentical:0,coalesced:0,lastSnapshotBytes:null,lastCompressedBytes:null};
@@ -1170,7 +1170,7 @@ function maybeRestoreGymLogos(){
  if(restored)saveDB();
  return restored>0;}
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.divisionTournaments=db.divisionTournaments||[];db.mondayMania=db.mondayMania||null;db.mondayManiaCard=db.mondayManiaCard||null;db.mondayManiaHistory=db.mondayManiaHistory||[];db.championships=db.championships||[];db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);ensureWeightBase(f);recalcOvr(f);});db.walkonRecords=db.walkonRecords||{};[db.card,db.wednesdayCard,db.midweekCard,db.mondayManiaCard].forEach((c,i)=>{if(c&&(c.bouts||[]).length)ensureCardInstance(c,['saturday','wednesday','callout','monday-mania'][i]);});migrateRecords();backfillWalkonRecords();ensureJayIndependentPro();
+ db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.divisionTournaments=db.divisionTournaments||[];db.mondayMania=db.mondayMania||null;db.mondayManiaCard=db.mondayManiaCard||null;db.mondayManiaHistory=db.mondayManiaHistory||[];db.mondayManiaChampions=db.mondayManiaChampions||{};db.mondayManiaTitleHistory=db.mondayManiaTitleHistory||[];db.championships=db.championships||[];db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);ensureWeightBase(f);recalcOvr(f);});db.walkonRecords=db.walkonRecords||{};[db.card,db.wednesdayCard,db.midweekCard,db.mondayManiaCard].forEach((c,i)=>{if(c&&(c.bouts||[]).length)ensureCardInstance(c,['saturday','wednesday','callout','monday-mania'][i]);});migrateRecords();backfillWalkonRecords();ensureJayIndependentPro();
  /* Roster arrays hold ACTIVE fighters only (retired signed spot is
     open; a retired owner keeps their gym). Max 2 counts actives. */
  for(const g of db.gyms)g.roster=(g.roster||[]).filter(id=>{const f=db.fighters.find(x=>x.id===id);
@@ -1281,6 +1281,8 @@ function removeRolesFor(f){
  if(isOwner)out.push('Gym Owner Eligible');
  const su=(db.users||[]).find(x=>x.id===f.userId);const held=new Set(typeof supportRolesFor==='function'?supportRolesFor(su):[]);
  for(const rn of ['Supporter','All-Access','Founding Supporter'])if(!held.has(rn))out.push(rn);
+ const maniaHeld=new Set(typeof mondayManiaChampionRolesFor==='function'?mondayManiaChampionRolesFor(f):[]);
+ for(const rn of mondayManiaChampionRoleNames())if(!maniaHeld.has(rn))out.push(rn);
  return [...new Set(out.filter(Boolean))];}
 /* Fighter-log counts (Jay, Dec 25: 13 -> 12 check). /version fighters
    has always meant ACTIVE (non-retired), so a retirement drops it by
@@ -8199,7 +8201,10 @@ function runNextCardFightInner(card,opts={}){
  const proRegional=!!bt.proRegional;
  const r=simBout(A,B);
  const fightKey=(kind==='monday-mania'?'mania-':kind==='callout'?'smoke-':kind==='wednesday'?'wed-':'sat-')+A.id+'-'+B.id+'-'+Date.now();
- const baseA=regional?0:contractSalary(A),baseB=regional?0:contractSalary(B);
+ const maniaChampA=kind==='monday-mania'&&isMondayManiaChampion(A,bt.mondayMania?.division||A.division);
+ const maniaChampB=kind==='monday-mania'&&isMondayManiaChampion(B,bt.mondayMania?.division||B.division);
+ bt.maniaChampionPay={A:maniaChampA,B:maniaChampB,show:100000,win:100000};
+ const baseA=regional?0:(maniaChampA?100000:contractSalary(A)),baseB=regional?0:(maniaChampB?100000:contractSalary(B));
  let purseA=baseA+(r.winner==='me'?baseA:0),purseB=baseB+(r.winner==='opp'?baseB:0);
  const missA=!regional&&A.weight>(FRAME[A.division]?.w[1]??999);
  const missB=!regional&&B.weight>(FRAME[B.division]?.w[1]??999);
@@ -8561,7 +8566,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-custom-domain';
+const SITE_VERSION='2026-12-28-mania-champions';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -23840,6 +23845,137 @@ function seasonStructurePreviewHtml(){
    exactly one contracted Fight Card. Wednesday/Saturday cards,
    callouts and Week 4-6 are untouched. Jay launches each
    edition from the Control Room — nothing auto-launches. */
+
+/* Monday Mania Champions (Jay, Dec 28, 2026): the belt is defended
+   week to week. A reigning champion earns $100,000 show / $100,000
+   win in every Monday Mania bout while champion (bonuses, gate,
+   sponsor and popularity stay separate). Win and defend; lose a
+   Mania bout and the belt passes to the opponent who beat you,
+   who must then defend it in their next Mania bout the same day.
+   A draw retains. The tournament final crowns a champion when the
+   belt is vacant. This is NOT the division championship (Week 5)
+   and never transfers into Gym Wars. Discord role per division:
+   🔥 Monday Mania Champion — <division>, created/granted/stripped
+   automatically by Mason from desired state. */
+function mondayManiaChampionRoleName(division){
+ return '🔥 Monday Mania Champion — '+division;}
+function mondayManiaChampionRoleNames(){
+ return DIVISIONS.map(mondayManiaChampionRoleName);}
+function mondayManiaChampionOf(division){
+ db.mondayManiaChampions=db.mondayManiaChampions||{};
+ const c=db.mondayManiaChampions[division]||null;
+ if(!c)return null;
+ const f=db.fighters.find(x=>x.id===c.fighterId);
+ if(!f||f.retired||f.division!==division)return null;
+ return{...c,fighterName:f.name};}
+function isMondayManiaChampion(f,division){
+ if(!f)return false;
+ const c=mondayManiaChampionOf(division||f.division);
+ return !!c&&c.fighterId===f.id;}
+function mondayManiaChampionRolesFor(f){
+ if(!f||f.retired)return[];
+ return DIVISIONS.filter(d=>isMondayManiaChampion(f,d))
+  .map(mondayManiaChampionRoleName);}
+function mondayManiaChampionsHtml(){
+ const rows=DIVISIONS.map(d=>{
+  const c=mondayManiaChampionOf(d);
+  return `<div class="slotrow"><span>🔥 <b>${esc(d)}</b></span><b>${c?esc(c.fighterName)+' · '+(c.defenses||0)+' defense'+((c.defenses||0)===1?'':'s'):'Vacant'}</b></div>`;}).join('');
+ return `<section class="card gold"><h3>🔥 Monday Mania Champions</h3>
+ <p class="muted">Belt defended week to week. Champion pay in Mania bouts: <b>$100,000 show / $100,000 win</b>. Win and defend, lose and the belt passes to the opponent. Not the division championship.</p>${rows}</section>`;}
+function setMondayManiaChampion(division,winner,opts={}){
+ db.mondayManiaChampions=db.mondayManiaChampions||{};
+ db.mondayManiaTitleHistory=db.mondayManiaTitleHistory||[];
+ const prev=mondayManiaChampionOf(division);
+ const now=opts.at||new Date().toISOString();
+ if(!winner){
+  if(prev){delete db.mondayManiaChampions[division];
+   db.mondayManiaTitleHistory.unshift({division,event:'vacated',
+    fromFighterId:prev.fighterId,fromName:prev.fighterName,
+    reason:opts.reason||'vacated',at:now,tournamentId:opts.tournamentId||null});}
+  return null;}
+ if(prev&&prev.fighterId===winner.id)return prev;
+ const c={fighterId:winner.id,fighterName:winner.name,division,
+  since:now,defenses:0,tournamentId:opts.tournamentId||null,
+  method:opts.method||null};
+ db.mondayManiaChampions[division]=c;
+ db.mondayManiaTitleHistory.unshift({division,
+  event:prev?'belt-passed':'crowned',
+  fromFighterId:prev?prev.fighterId:null,fromName:prev?prev.fighterName:null,
+  toFighterId:winner.id,toName:winner.name,method:opts.method||null,
+  stage:opts.stage||null,at:now,tournamentId:opts.tournamentId||null});
+ db.mondayManiaTitleHistory=db.mondayManiaTitleHistory.slice(0,200);
+ if(opts.announce!==false)wire(prev
+  ?`🔥 MONDAY MANIA BELT PASSES — ${winner.name} beats ${prev.fighterName} and takes the ${division} Monday Mania Championship. Champion pay $100,000 show / $100,000 win in Mania bouts. /monday-mania`
+  :`🔥 MONDAY MANIA CHAMPION — ${winner.name} is crowned ${division} Monday Mania Champion. Champion pay $100,000 show / $100,000 win in Mania bouts, belt defended week to week. /monday-mania`,
+  {headline:true});
+ return c;}
+function settleMondayManiaBelt(bt,div,match){
+ /* Belt on the line in every champion bout. Decisive loss passes
+    it; a draw retains; CPU journeyman can never hold it. */
+ if(!bt.winnerId)return null;
+ const winner=db.fighters.find(f=>f.id===bt.winnerId);
+ if(!winner)return null;
+ const loserId=bt.winnerId===match.aId?match.bId:match.aId;
+ const prev=mondayManiaChampionOf(div.division);
+ const eligible=!(winner.cpu&&!winner.botPlaceholder)
+  &&!(winner.championshipEligible===false&&!winner.botPlaceholder);
+ if(prev&&prev.fighterId===winner.id){
+  const c=db.mondayManiaChampions[div.division];
+  c.defenses=(c.defenses||0)+1;c.lastDefenseAt=match.at||new Date().toISOString();
+  db.mondayManiaTitleHistory=db.mondayManiaTitleHistory||[];
+  db.mondayManiaTitleHistory.unshift({division:div.division,event:'defense',
+   toFighterId:winner.id,toName:winner.name,defenses:c.defenses,
+   method:match.method||null,stage:match.stage,at:c.lastDefenseAt,
+   tournamentId:bt.mondayMania?.tournamentId||null});
+  bt.maniaTitle={event:'defense',champion:winner.name,defenses:c.defenses};
+  return c;}
+ if(prev&&prev.fighterId===loserId){
+  if(!eligible){
+   setMondayManiaChampion(div.division,null,{at:match.at,
+    tournamentId:bt.mondayMania?.tournamentId,
+    reason:'Regional Journeyman CPU beat the champion — belt vacant, CPU never holds it'});
+   bt.maniaTitle={event:'vacated',from:prev.fighterName};
+   wire(`🔥 MONDAY MANIA BELT VACANT — ${div.division} champion ${prev.fighterName} fell to the Regional Journeyman CPU. The CPU never holds the belt; next Mania final crowns a champion. /monday-mania`,{headline:true});
+   return null;}
+  const c=setMondayManiaChampion(div.division,winner,{at:match.at,
+   method:match.method,stage:match.stage,
+   tournamentId:bt.mondayMania?.tournamentId});
+  bt.maniaTitle={event:'belt-passed',from:prev.fighterName,to:winner.name};
+  return c;}
+ if(!prev&&match.stage==='final'&&eligible){
+  const c=setMondayManiaChampion(div.division,winner,{at:match.at,
+   method:match.method,stage:match.stage,
+   tournamentId:bt.mondayMania?.tournamentId,announce:false});
+  bt.maniaTitle={event:'crowned',champion:winner.name};
+  return c;}
+ return prev;}
+function maybeCrownMondayManiaChampions(){
+ /* One-time seed from the completed Dec 28, 2026 edition (and any
+    completed edition already on record). Idempotent: the flag plus
+    per-division existing champions stop any re-crown/re-announce. */
+ db.settings=db.settings||{};
+ if(db.settings.mondayManiaChampionsSeededAt)return false;
+ const editions=[db.mondayMania,...(db.mondayManiaHistory||[])]
+  .filter(t=>t&&t.status==='complete'&&(t.champions||[]).length);
+ if(!editions.length)return false;
+ const crowned=[];
+ for(const t of editions)for(const ch of t.champions||[]){
+  if(mondayManiaChampionOf(ch.division))continue;
+  const f=db.fighters.find(x=>x.id===ch.fighterId);
+  if(!f||f.retired)continue;
+  const div=(t.divisions||[]).find(d=>d.division===ch.division);
+  setMondayManiaChampion(ch.division,f,{at:div?.champion?.at||t.completedAt,
+   method:div?.champion?.method||null,stage:'final',
+   tournamentId:t.id,announce:false});
+  crowned.push(ch.division+': '+f.name);}
+ db.settings.mondayManiaChampionsSeededAt=new Date().toISOString();
+ if(crowned.length){
+  wire(`🔥 MONDAY MANIA CHAMPIONS CROWNED — ${crowned.join(' · ')}. Belt defended week to week: win and defend, lose and it passes to your opponent. Champion pay $100,000 show / $100,000 win in Monday Mania bouts. Discord champion roles settle automatically. /monday-mania`,{headline:true});
+  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';
+   ev.announcement='monday-mania-champions-crowned';}
+  audit('system','Monday Mania champions crowned '+crowned.join(', '));}
+ saveDB();return crowned.length>0;}
 function mondayManiaBellAt(overallWeek){
  /* Saturday 8 PM CT + 2 days - 6h = Monday 2 PM CT. */
  return saturdayBellAt(overallWeek)+2*864e5-6*3600e3;}
@@ -23955,7 +24091,7 @@ function mondayManiaAnnouncementText(t){
   +`Division tournaments. Every Pro in. Seeds by ranking, top seeds bye where the bracket needs it, winners advance same day until one Mania champion per division.\n`
   +(lines.length?lines.join('\n')+'\n':'')
   +`Approaches, press stakes and bet refunds lock 1:45 PM CT. Fight by fight every 2 minutes in official 3D. Bet FXP, stack predictions, stake Rep at the press conference.\n`
-  +`Standard contract every bout. Elo and Rep move. Fatigue carries round to round, so win fast. Whole tournament counts as one Fight Card on your contract.\n`
+  +`Standard contract every bout, champion pay $100,000 show / $100,000 win for reigning Monday Mania Champions. Belt defended week to week: lose and it passes to your opponent. Elo and Rep move. Fatigue carries round to round, so win fast. Whole tournament counts as one Fight Card on your contract.\n`
   +`Wednesday Grind is untouched. Monday Mania runs Weeks 1-3 only and ends when the Week 4 individual playoffs begin.\n`
   +`Watch + bet: https://unitedvirtualcombat.com/monday-mania`;}
 function mondayManiaCardBout(t,div,match){
@@ -24109,6 +24245,7 @@ function advanceMondayManiaFromCardBout(bt){
   ||(advId===match.aId?match.aName:match.bName);
  match.result=bt.winnerId?'decided':'draw — higher seed advances';
  match.at=bt.at||new Date().toISOString();
+ try{settleMondayManiaBelt(bt,div,match);}catch(e){console.error('mania belt settle',e.message);}
  if(match.stage==='final'){
   const winner=db.fighters.find(f=>f.id===advId);
   if(!winner||(winner.cpu&&!winner.botPlaceholder)
@@ -24119,6 +24256,9 @@ function advanceMondayManiaFromCardBout(bt){
   else{
    div.champion={fighterId:winner.id,fighterName:winner.name,
     method:match.method,at:match.at};
+   if(!isMondayManiaChampion(winner,div.division))
+    setMondayManiaChampion(div.division,winner,{at:match.at,
+     method:match.method,stage:'final',tournamentId:t.id,announce:false});
    t.champions=t.champions||[];
    if(!t.champions.some(c=>c.division===div.division))
     t.champions.push({division:div.division,fighterId:winner.id,
@@ -24130,7 +24270,7 @@ function advanceMondayManiaFromCardBout(bt){
      '🔥 Monday Mania Champion — '+div.division,
      'Won '+t.label+' '+div.division+' tournament'
      +(match.method?' — '+match.method:'')+'.');
-    wire(`🔥 MONDAY MANIA CHAMPION — ${winner.name} takes ${div.division}. +5 Rep, +10 FXP. /monday-mania`);}}}
+    wire(`🔥 MONDAY MANIA CHAMPION — ${winner.name} takes ${div.division}. +5 Rep, +10 FXP. Belt defended week to week at $100,000 show / $100,000 win in Mania bouts. /monday-mania`,{headline:true});}}}
  /* Fill downstream matches; append newly-known bouts to the card.
     Appended bouts run after everything already queued, so rounds
     stay in order. Press/bets open the moment the pairing is known
@@ -24323,7 +24463,7 @@ function mondayManiaPageHtml(user,req){
   <p class="muted">Preview seeds from live rankings — Jay launches the bracket from the Control Room. ${pv.fighterCount} Pros · ${pv.boutCount} bouts.</p>
   <h2 class="card-headline">🏆 Bracket Preview</h2>${mondayManiaPreviewBracketHtml(pv)}`
   :'<p class="lead">Monday Mania has ended for the season — Week 4 individual playoffs are next. It never transfers into Gym Wars Week 6.</p>'}
-  <p class="muted">Runs Mondays Weeks 1-3, ends when Week 4 individual playoffs begin. Wednesday Grind untouched.</p></div>`;}
+  <p class="muted">Runs Mondays Weeks 1-3, ends when Week 4 individual playoffs begin. Wednesday Grind untouched.</p></div>${mondayManiaChampionsHtml()}`;}
  syncDynamicCardOrder(card,'monday-mania');
  const bell=Date.parse(card.scheduledAt),lock=Date.parse(card.lockAt);
  const vk=viewerKeyFor(req,user);
@@ -24347,12 +24487,13 @@ function mondayManiaPageHtml(user,req){
  ${(card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,nextAt:card.nextFightAt,admin:false,announceAction:'/admin/monday-mania-announce-next',runAction:'/admin/monday-mania-run-next',runLabel:nx?.slot,watchKind:'monday-mania',doneText:'Monday Mania complete. Watch from Beginning above — no spoilers until you reveal.'}):''}
  </div>
  <h2 class="card-headline">🏆 Brackets</h2>
+ ${mondayManiaChampionsHtml()}
  <p class="muted">Every division, seed by seed. <b>BYE</b> means that fighter starts in the round shown — top seeds sit out the opening round, they are not off the card. Winners advance left to right (top to bottom on your phone) to the Champion slot.</p>
  ${mondayManiaBracketHtml(t)}
  ${stackPanelHtml(card,user,'Monday Mania')}
  ${fightCarouselHtml('mania-fights',slides,(card.bouts||[]).length,'Monday Mania fights')}
  <div class="card"><h3>How Monday Mania works</h3>
- <p class="muted">Every eligible human Pro seeds by Ranking Elo, and the Independent Pro bot placeholder seeds below the humans — that is why he is there (Monday Mania only; Week 4 title tournament unchanged). Top seeds bye where the bracket needs it (6 fighters: top 2 bye). One Regional Journeyman CPU only if a division has exactly 1 human and no placeholder, and that CPU can never take the crown. Standard contract $10k/$10k every bout, Pro Elo and Rep move, sponsor appearance once per gym for the whole tournament, all rounds count as one contracted Fight Card. Semifinal/final pairings open press stakes and FXP bets the moment they are set. Mondays Weeks 1-3 only — ends at Week 4 individual playoffs, never transfers to Gym Wars Week 6. Wednesday Grind untouched.</p></div>`;}
+ <p class="muted">Every eligible human Pro seeds by Ranking Elo, and the Independent Pro bot placeholder seeds below the humans — that is why he is there (Monday Mania only; Week 4 title tournament unchanged). Top seeds bye where the bracket needs it (6 fighters: top 2 bye). One Regional Journeyman CPU only if a division has exactly 1 human and no placeholder, and that CPU can never take the crown. Standard contract $10k/$10k every bout, reigning Monday Mania Champions earn $100,000 show / $100,000 win in Mania bouts and defend the belt week to week (lose and it passes to the opponent; a draw retains), Pro Elo and Rep move, sponsor appearance once per gym for the whole tournament, all rounds count as one contracted Fight Card. Semifinal/final pairings open press stakes and FXP bets the moment they are set. Mondays Weeks 1-3 only — ends at Week 4 individual playoffs, never transfers to Gym Wars Week 6. Wednesday Grind untouched.</p></div>`;}
 function mondayManiaAdminHtml(){
  const t=db.mondayMania,card=db.mondayManiaCard;
  const slot=nextMondayManiaSlot();
@@ -24410,7 +24551,7 @@ function rolesFor(f,u){
  if(isOwner)roles.push('Gym Owner','Head Coach');
  const gymRole=gymRoleName(gymMembershipFor(f));
  if(gymRole)roles.push(gymRole);
- roles.push(...supportRolesFor(u),...badgeRolesFor(f));
+ roles.push(...supportRolesFor(u),...badgeRolesFor(f),...mondayManiaChampionRolesFor(f));
  return [...new Set(roles)];
 }
 const json=(res,code,obj,headers={})=>{
@@ -28095,6 +28236,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeCanonicalDomainUrls();}catch(e){console.error('canonical domain urls',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile tick',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeCanonicalDomainUrls();}catch(e){console.error('canonical domain urls',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed boot',e.message);}try{maybeCrownMondayManiaChampions();}catch(e){console.error('mania champions crown boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile tick',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
