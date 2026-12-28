@@ -5139,6 +5139,12 @@ function legacyPageHtml(user,url){
  ${hall.records.event.longestStreak?'longest win streak: <b>'+esc(hall.records.event.longestStreak.name)+'</b> ('+hall.records.event.longestStreak.bestStreak+')':''}</p></section>
  <section class="card"><h3>🏛️ Retired fighters — searchable forever (${hall.retired.length})</h3>
  ${hall.retired.length?hall.retired.map(c=>row(c,'Retired '+(c.retiredAt?String(c.retiredAt).slice(0,10):'')+' · '+c.record+' · '+c.milestones.join(' · '))).join(''):'<p class="muted">No retired careers yet. When a fighter retires, their full record stays here.</p>'}</section>
+ <section class="card"><h3>🏅 Founding Supporters wall</h3>
+ ${(()=>{const fs=(db.users||[]).filter(u=>u.support&&u.support.founding);
+   return fs.length?fs.map(u=>{const f=(db.fighters||[]).find(x=>x.userId===u.id&&!x.retired);
+    return `<div class="slotrow"><span>🏅 <b>${esc(f?f.name:(u.discord||'member'))}</b></span><b>Founding Supporter</b></div>`;}).join('')
+   :'<p class="muted">No Founding Supporters yet. The wall is permanent once a name lands here.</p>';})()}
+ <p class="muted">Founding badge and wall are permanent; included All-Access perks run 30 days.</p></section>
  <section class="card"><h3>🗄️ Multi-season archives</h3>
  <p>${seasons.length?'Archived seasons on file: '+seasons.map(s=>'Season '+s).join(' · ')+'. ':'Christmas Week 0 and Season 1 are being written now. '}
  Every finished card, result and replay lives in the <a href="/archive">Archive</a>; championship history lives on <a href="/titles">Titles</a>; rankings history is preserved in stored bouts and Elo records. History is never overwritten when systems upgrade.</p>
@@ -8543,7 +8549,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-hub-support-tile';
+const SITE_VERSION='2026-12-28-billing-audit-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -23824,50 +23830,194 @@ function supportTiers(){return{
   perks:['Everything in Supporter','+2 Training Credits per day (energy and caps still apply)','+3 energy per hour recovery','Personal Film Room scouting on your next opponent','5 saved gameplans','Mic Takeovers: 2x Rep for successful mic moments','League Wire name color','Dev vote on quality-of-life features','Gym Film Room still gives deeper team scouting']},
  founding:{key:'founding',name:'Founding Supporter',price:'$12.99 one-time',cents:1299,recurring:false,
   perks:['Permanent Founding badge and profile frame','Name on Legacy supporters wall','30 days of All-Access included']}};}
-function supportOf(u){if(!u)return null;u.support=u.support||{};return u.support;}
+function supportOf(u){if(!u)return null;u.support=u.support||{};const s=u.support;
+ s.subscriptions=s.subscriptions||{};
+ /* Migrate pre-audit single-slot grants into an entitlement entry once. */
+ if(!s._billingMigrated){s._billingMigrated=true;
+  const exp=s.expiresAt?Date.parse(s.expiresAt):0;
+  if(s.founding&&exp&&!s.foundingPerksExpiresAt)s.foundingPerksExpiresAt=s.expiresAt;
+  if(exp>Date.now()&&s.tier&&s.tier!=='founding'&&!Object.keys(s.subscriptions).length&&!s.manual){
+   const key=(s.provider||'manual')+':'+(s.subscriptionId||'legacy');
+   s.subscriptions[key]={provider:s.provider||'manual',tier:s.tier,
+    subscriptionId:s.subscriptionId||null,customerId:s.customerId||null,
+    expiresAt:s.expiresAt,status:s.status==='revoked'?'revoked':'active',
+    cancelAtPeriodEnd:false,legacy:true};}
+  if(s.provider==='stripe'&&s.subscriptionId&&!s.stripeSubscriptionId)s.stripeSubscriptionId=s.subscriptionId;
+  if(s.provider==='paypal'&&s.subscriptionId&&!s.paypalSubscriptionId)s.paypalSubscriptionId=s.subscriptionId;}
+ return s;}
+function supportEntries(u){
+ const s=supportOf(u);if(!s)return[];
+ const out=[];
+ for(const e of Object.values(s.subscriptions||{}))
+  out.push({...e,expiresMs:e.expiresAt?Date.parse(e.expiresAt)||0:0});
+ if(s.manual&&s.manual.expiresAt)
+  out.push({provider:'manual',tier:s.manual.tier,subscriptionId:null,
+   expiresAt:s.manual.expiresAt,expiresMs:Date.parse(s.manual.expiresAt)||0,
+   status:s.manual.status||'active',cancelAtPeriodEnd:false});
+ if(s.foundingPerksExpiresAt)
+  out.push({provider:s.foundingProvider||'founding',tier:'allaccess',foundingPerks:true,
+   subscriptionId:null,expiresAt:s.foundingPerksExpiresAt,
+   expiresMs:Date.parse(s.foundingPerksExpiresAt)||0,
+   status:s.founding?'active':'revoked',cancelAtPeriodEnd:false});
+ return out;}
+function entryLive(e,now){return e.expiresMs>now&&
+ !['revoked','refunded','disputed','expired','unpaid'].includes(e.status);}
+function recomputeSupport(u,now=Date.now()){
+ const s=supportOf(u);if(!s)return null;
+ const live=supportEntries(u).filter(e=>entryLive(e,now))
+  .sort((a,b)=>((b.tier==='allaccess')-(a.tier==='allaccess'))||b.expiresMs-a.expiresMs);
+ const best=live[0]||null;
+ if(best){s.tier=best.tier;s.expiresAt=new Date(Math.max(...live.map(e=>e.expiresMs))).toISOString();s.provider=best.provider;
+  s.status=best.cancelAtPeriodEnd?'cancelled':(best.status||'active');
+  if(best.subscriptionId)s.subscriptionId=best.subscriptionId;
+  if(best.customerId)s.customerId=best.customerId;}
+ else{s.tier=null;s.status=s.founding?'founding':'expired';
+  const exps=supportEntries(u).map(e=>e.expiresMs).filter(Boolean);
+  s.expiresAt=exps.length?new Date(Math.max(...exps)).toISOString():(s.expiresAt||null);
+  /* provider/subscription/customer IDs are preserved for refund lookup */}
+ s.updatedAt=new Date(now).toISOString();
+ return s;}
 function supportActive(u,tier,now=Date.now()){
  const s=u&&u.support;if(!s)return false;
- const exp=s.expiresAt?Date.parse(s.expiresAt):0;
- const paidActive=exp>now&&s.status!=='revoked';
+ supportOf(u);
+ const live=supportEntries(u).filter(e=>entryLive(e,now));
  if(tier==='founding')return !!s.founding;
- if(tier==='allaccess')return paidActive&&(s.tier==='allaccess'||s.tier==='founding');
- if(tier==='supporter')return !!s.founding||paidActive;
+ if(tier==='allaccess')return live.some(e=>e.tier==='allaccess');
+ if(tier==='supporter')return !!s.founding||live.length>0;
  return false;}
 function supportLabel(u){
  if(supportActive(u,'founding'))return '🏅 Founding Supporter';
  if(supportActive(u,'allaccess'))return '⭐ All-Access';
  if(supportActive(u,'supporter'))return '💛 Supporter';
  return '';}
+function billingGrantSeen(keys){
+ db.billingGrants=db.billingGrants||{};
+ return (keys||[]).filter(Boolean).some(k=>db.billingGrants[k]);}
+function billingGrantRecord(keys,rec){
+ db.billingGrants=db.billingGrants||{};
+ for(const k of (keys||[]).filter(Boolean))db.billingGrants[k]=rec;}
+function preserveBillingIds(s,provider,subId,opts={}){
+ if(provider==='stripe'){
+  if(subId)s.stripeSubscriptionId=String(subId);
+  if(opts.customerId)s.stripeCustomerId=String(opts.customerId);}
+ if(provider==='paypal'){
+  if(subId)s.paypalSubscriptionId=String(subId);
+  if(opts.customerId)s.paypalPayerId=String(opts.customerId);
+  if(opts.orderId)s.paypalOrderId=String(opts.orderId);}
+ if(opts.customerId)s.customerId=String(opts.customerId);
+ if(subId&&provider!=='manual')s.subscriptionId=String(subId);}
+/* Single grant per paid period: opts.grantKey (provider:sub:periodEnd,
+   invoice/order/capture id) dedupes checkout+invoice, activated+sale and
+   provider retries. Expiry is the paid period end, never stacked days. */
 function grantSupport(userId,tier,days,provider,subId,opts={}){
  const u=(db.users||[]).find(x=>String(x.id)===String(userId));
  if(!u||!supportTiers()[tier])return null;
  const s=supportOf(u),now=Date.now();
- const base=Math.max(now,s.expiresAt?Date.parse(s.expiresAt)||0:0);
- if(tier==='founding'){s.founding=true;s.foundingAt=s.foundingAt||new Date(now).toISOString();
-  s.tier='allaccess';s.expiresAt=new Date(base+30*86400e3).toISOString();}
- else{s.tier=tier;s.expiresAt=new Date(base+(days||30)*86400e3).toISOString();}
- s.status='active';s.provider=provider||s.provider||'manual';
- if(subId)s.subscriptionId=String(subId);
- s.updatedAt=new Date(now).toISOString();
+ const keys=[opts.grantKey,...(opts.aliases||[])].filter(Boolean);
+ if(keys.length&&billingGrantSeen(keys)){opts.duplicate=true;
+  preserveBillingIds(s,provider,subId,opts);recomputeSupport(u,now);return s;}
+ const periodEndMs=opts.periodEnd?(typeof opts.periodEnd==='number'?opts.periodEnd:Date.parse(opts.periodEnd)):0;
+ if(tier==='founding'){
+  s.founding=true;s.foundingAt=s.foundingAt||new Date(now).toISOString();
+  s.foundingProvider=provider||s.foundingProvider||'manual';
+  if(opts.paymentId)s.foundingPaymentId=String(opts.paymentId);
+  if(opts.orderId)s.foundingOrderId=String(opts.orderId);
+  if(subId)s.foundingPaymentId=s.foundingPaymentId||String(subId);
+  const cur=s.foundingPerksExpiresAt?Date.parse(s.foundingPerksExpiresAt)||0:0;
+  s.foundingPerksExpiresAt=new Date(Math.max(now,cur)+30*86400e3).toISOString();}
+ else if(provider==='manual'&&!subId){
+  const cur=(s.manual&&s.manual.tier===tier&&s.manual.expiresAt)?Date.parse(s.manual.expiresAt)||0:0;
+  s.manual={tier,status:'active',
+   expiresAt:new Date(Math.max(now,cur)+(days||30)*86400e3).toISOString()};}
+ else{
+  const key=provider+':'+subId;
+  const prev=s.subscriptions[key]||{};
+  const expiryMs=Math.max(periodEndMs||(now+(days||30)*86400e3),
+   prev.status==='revoked'?0:(Date.parse(prev.expiresAt||'')||0));
+  s.subscriptions[key]={...prev,provider,tier,subscriptionId:String(subId),
+   customerId:opts.customerId?String(opts.customerId):(prev.customerId||null),
+   expiresAt:new Date(expiryMs).toISOString(),status:'active',
+   cancelAtPeriodEnd:false,lastGrantKey:opts.grantKey||prev.lastGrantKey||null,
+   lastPaymentId:opts.paymentId?String(opts.paymentId):(prev.lastPaymentId||null)};}
+ preserveBillingIds(s,provider,tier==='founding'?null:subId,opts);
+ recomputeSupport(u,now);
+ if(keys.length)billingGrantRecord(keys,{userId:u.id,tier,provider,
+  subscriptionId:subId||null,expiresAt:s.expiresAt,at:new Date(now).toISOString()});
  db.billingLedger=db.billingLedger||[];
- db.billingLedger.push({id:nid(),userId:u.id,tier,provider:s.provider,
-  subscriptionId:s.subscriptionId||null,action:'grant',days:days||30,
-  expiresAt:s.expiresAt,at:s.updatedAt,...opts});
+ db.billingLedger.push({id:nid(),userId:u.id,tier,provider:provider||'manual',
+  subscriptionId:subId||null,customerId:opts.customerId||null,
+  paymentId:opts.paymentId||null,orderId:opts.orderId||null,
+  grantKey:opts.grantKey||null,amountCents:opts.amountCents||null,
+  action:'grant',expiresAt:s.expiresAt,at:new Date(now).toISOString()});
  const f=(db.fighters||[]).find(x=>x.userId===u.id&&!x.retired);
  if(f)discordEvent('support_tier',f,`${f.name} is now ${supportLabel(u)} — thank you for keeping UVC running.`,supportRolesFor(u));
- audit('billing','grant '+tier+' to '+(u.discord||u.id)+' via '+s.provider);
+ audit('billing','grant '+tier+' to '+(u.discord||u.id)+' via '+(provider||'manual'));
  saveDB();return s;}
-function revokeSupport(userId,provider,subId,reason){
+function billingLedgerPush(u,action,provider,subId,reason,opts={}){
+ db.billingLedger=db.billingLedger||[];
+ db.billingLedger.push({id:nid(),userId:u.id,tier:opts.tier||null,
+  provider:provider||'manual',subscriptionId:subId||null,
+  paymentId:opts.paymentId||null,action,reason:reason||'',
+  at:new Date().toISOString()});}
+/* Cancellation keeps paid perks to period end; only expiry/refund/
+   chargeback/unpaid ends them early. */
+function cancelSupportAtPeriodEnd(userId,provider,subId,periodEnd,reason){
  const u=(db.users||[]).find(x=>String(x.id)===String(userId));
  if(!u)return null;const s=supportOf(u);
- if(subId&&s.subscriptionId&&String(s.subscriptionId)!==String(subId))return s;
- s.status='revoked';s.expiresAt=new Date().toISOString();
- s.updatedAt=s.expiresAt; /* founding badge/wall permanent, perks end */
- db.billingLedger=db.billingLedger||[];
- db.billingLedger.push({id:nid(),userId:u.id,tier:s.tier||null,provider:provider||'manual',
-  subscriptionId:subId||s.subscriptionId||null,action:'revoke',reason:reason||'',at:s.updatedAt});
+ const key=provider+':'+subId,e=s.subscriptions[key];
+ if(!e)return null;
+ const endMs=periodEnd?(typeof periodEnd==='number'?periodEnd:Date.parse(periodEnd)):0;
+ const changed=!e.cancelAtPeriodEnd||(endMs&&Date.parse(e.expiresAt)!==endMs);
+ e.cancelAtPeriodEnd=true;if(e.status==='active')e.status='cancelled';
+ if(endMs)e.expiresAt=new Date(endMs).toISOString();
+ preserveBillingIds(s,provider,subId,{customerId:e.customerId});
+ recomputeSupport(u);
+ if(changed){billingLedgerPush(u,'cancel_at_period_end',provider,subId,reason,{tier:e.tier});
+  audit('billing','cancel at period end '+(u.discord||u.id)+' '+(reason||''));}
+ saveDB();return s;}
+function revokeSupport(userId,provider,subId,reason,opts={}){
+ const u=(db.users||[]).find(x=>String(x.id)===String(userId));
+ if(!u)return null;const s=supportOf(u),now=new Date().toISOString();
+ let touched=false;
+ const foundingMatch=opts.founding||(subId&&s.founding&&
+  [s.foundingPaymentId,s.foundingOrderId].filter(Boolean).map(String).includes(String(subId)));
+ if(foundingMatch&&s.founding){
+  s.founding=false;s.foundingRefundedAt=now;s.foundingPerksExpiresAt=now;touched=true;}
+ if(subId&&s.subscriptions[provider+':'+subId]){
+  const e=s.subscriptions[provider+':'+subId];
+  if(e.status!=='revoked'){e.revokedExpiry=e.expiresAt;e.status=opts.status||'revoked';
+   e.expiresAt=now;e.cancelAtPeriodEnd=false;touched=true;}}
+ else if((!subId&&!opts.founding)||provider==='manual'){
+  for(const e of Object.values(s.subscriptions))
+   if(e.status!=='revoked'){e.revokedExpiry=e.expiresAt;e.status='revoked';e.expiresAt=now;touched=true;}
+  if(s.manual&&s.manual.status!=='revoked'){s.manual.status='revoked';s.manual.expiresAt=now;touched=true;}
+  if(s.foundingPerksExpiresAt&&Date.parse(s.foundingPerksExpiresAt)>Date.now()){
+   s.foundingPerksExpiresAt=now;touched=true;} /* badge stays permanent on admin revoke */}
+ if(!touched)return s;
+ recomputeSupport(u);
+ billingLedgerPush(u,'revoke',provider,subId,reason,{paymentId:opts.paymentId});
  audit('billing','revoke '+(u.discord||u.id)+' '+(reason||''));
  saveDB();return s;}
+function restoreSupport(userId,provider,subId,reason){
+ const u=(db.users||[]).find(x=>String(x.id)===String(userId));
+ if(!u)return null;const s=supportOf(u);
+ const e=s.subscriptions[provider+':'+subId];
+ if(e&&e.revokedExpiry&&Date.parse(e.revokedExpiry)>Date.now()){
+  e.expiresAt=e.revokedExpiry;e.status='active';recomputeSupport(u);
+  billingLedgerPush(u,'restore',provider,subId,reason,{tier:e.tier});saveDB();}
+ return s;}
+function findUserByBilling(q={}){
+ return (db.users||[]).find(u=>{const s=u.support;if(!s)return false;supportOf(u);
+  if(q.subscriptionId&&Object.values(s.subscriptions||{})
+    .some(e=>String(e.subscriptionId)===String(q.subscriptionId)))return true;
+  if(q.subscriptionId&&[s.stripeSubscriptionId,s.paypalSubscriptionId,s.subscriptionId]
+    .filter(Boolean).map(String).includes(String(q.subscriptionId)))return true;
+  if(q.customerId&&[s.stripeCustomerId,s.paypalPayerId,s.customerId]
+    .filter(Boolean).map(String).includes(String(q.customerId)))return true;
+  const payIds=[s.foundingPaymentId,s.foundingOrderId,s.paypalOrderId].filter(Boolean).map(String);
+  if(q.paymentId&&payIds.includes(String(q.paymentId)))return true;
+  if(q.orderId&&payIds.includes(String(q.orderId)))return true;
+  return false;})||null;}
 function supportRolesFor(u){
  const roles=[];
  if(supportActive(u,'supporter'))roles.push('Supporter');
@@ -23950,7 +24100,10 @@ async function stripeCheckout(req,user,tierKey){
   'subscription_data[metadata][userId]':String(user.id),
   'subscription_data[metadata][tier]':tierKey});
  if(!tier.recurring){form.delete('subscription_data[metadata][userId]');
-  form.delete('subscription_data[metadata][tier]');}
+  form.delete('subscription_data[metadata][tier]');
+  form.set('customer_creation','always');
+  form.set('payment_intent_data[metadata][userId]',String(user.id));
+  form.set('payment_intent_data[metadata][tier]',tierKey);}
  if(user.email)form.set('customer_email',user.email);
  const r=await httpsJson('api.stripe.com','/v1/checkout/sessions','POST',
   {'Content-Type':'application/x-www-form-urlencoded',
@@ -23958,66 +24111,275 @@ async function stripeCheckout(req,user,tierKey){
  if(!r.json.url)throw new Error('Stripe checkout failed: '+JSON.stringify(r.json).slice(0,200));
  return r.json.url;}
 function rawBody(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>2e6)req.destroy();});req.on('end',()=>r(d));});}
-function billingSeen(id){
+/* Retry-safe dedupe: an event is marked done only after it processes.
+   A crash/500 before that leaves it unmarked so the provider retry
+   reprocesses; grant keys make that reprocess a no-op if it had granted. */
+function billingEventSeen(id){
  if(!id)return false;db.billingEvents=db.billingEvents||{};
- if(db.billingEvents[id])return true;
- db.billingEvents[id]=new Date().toISOString();return false;}
+ return !!db.billingEvents[id];}
+function billingEventDone(id){
+ if(!id)return;db.billingEvents=db.billingEvents||{};
+ db.billingEvents[id]=new Date().toISOString();
+ const keys=Object.keys(db.billingEvents);
+ if(keys.length>5000)for(const k of keys.slice(0,keys.length-5000))delete db.billingEvents[k];}
 function parseCustomId(v){
  const m=String(v||'').match(/^([^:]+):(supporter|allaccess|founding)$/);
  return m?{userId:m[1],tier:m[2]}:null;}
+function tierAmountOk(tier,cents,currency){
+ const t=supportTiers()[tier];
+ return !!t&&Number(cents)===t.cents&&String(currency||'').toLowerCase()==='usd';}
+async function stripeGet(pathName){
+ const r=await httpsJson('api.stripe.com',pathName,'GET',
+  {Authorization:'Bearer '+process.env.STRIPE_SECRET_KEY});
+ if(r.status>=400)throw new Error('Stripe GET '+pathName+' '+r.status);
+ return r.json;}
+function stripePriceForTier(tier){return{supporter:process.env.STRIPE_PRICE_SUPPORTER,
+ allaccess:process.env.STRIPE_PRICE_ALL_ACCESS,
+ founding:process.env.STRIPE_PRICE_FOUNDING}[tier]||null;}
+function tierForStripePrice(priceId){
+ for(const t of['supporter','allaccess','founding'])
+  if(priceId&&stripePriceForTier(t)===priceId)return t;
+ return null;}
+/* Invoices carry no metadata of ours: resolve user/tier/price/period
+   from the subscription (metadata set at checkout) and customer. */
+async function resolveStripeSubscription(subId,fallback={}){
+ if(!subId)return null;
+ const sub=await stripeGet('/v1/subscriptions/'+encodeURIComponent(subId));
+ const md=sub.metadata||{};
+ const item=((sub.items||{}).data||[])[0]||{};
+ const priceId=item.price&&item.price.id;
+ const priceTier=tierForStripePrice(priceId);
+ const tier=md.tier||fallback.tier||priceTier;
+ let userId=md.userId||fallback.userId||null;
+ if(!userId){const u=findUserByBilling({subscriptionId:subId,customerId:sub.customer});
+  if(u)userId=u.id;}
+ return{sub,userId,tier,priceId,priceTier,customerId:sub.customer||fallback.customerId||null,
+  periodEnd:(sub.current_period_end||item.current_period_end||0)*1000,
+  status:sub.status,cancelAtPeriodEnd:!!sub.cancel_at_period_end,
+  cancelAt:sub.cancel_at?sub.cancel_at*1000:0};}
+async function resolveStripeChargeUser(o){
+ const md=o.metadata||{};
+ if(md.userId)return{userId:md.userId,tier:md.tier||null};
+ let u=findUserByBilling({paymentId:o.payment_intent});
+ if(u&&u.support&&u.support.founding&&
+    String(u.support.foundingPaymentId||'')===String(o.payment_intent||''))
+  return{userId:u.id,tier:'founding',paymentId:o.payment_intent};
+ if(o.invoice){try{const inv=await stripeGet('/v1/invoices/'+encodeURIComponent(o.invoice));
+   const subId=inv.subscription||(((inv.parent||{}).subscription_details||{}).subscription);
+   if(subId){const r=await resolveStripeSubscription(subId,{customerId:o.customer});
+    if(r&&r.userId)return{userId:r.userId,tier:r.tier,subscriptionId:subId};}}catch(e){}}
+ if(o.payment_intent){try{
+   const pi=await stripeGet('/v1/payment_intents/'+encodeURIComponent(o.payment_intent));
+   const pmd=pi.metadata||{};
+   if(pmd.userId)return{userId:pmd.userId,tier:pmd.tier||null,paymentId:o.payment_intent};
+  }catch(e){}}
+ u=findUserByBilling({customerId:o.customer,paymentId:o.payment_intent});
+ if(u)return{userId:u.id,tier:null};
+ return{userId:null,tier:null};}
 async function handleStripeWebhook(req,res){
  const raw=await rawBody(req);
  const secret=process.env.STRIPE_WEBHOOK_SECRET;
- if(secret){
-  const sig=req.headers['stripe-signature']||'';
-  const t=(sig.match(/t=(\d+)/)||[])[1],v1=(sig.match(/v1=([a-f0-9]+)/)||[])[1];
-  const expect=crypto.createHmac('sha256',secret).update(t+'.'+raw).digest('hex');
-  if(!v1||expect.length!==v1.length||!crypto.timingSafeEqual(Buffer.from(expect),Buffer.from(v1)))
-   return json(res,400,{error:'bad signature'});}
+ if(!secret)return json(res,503,{error:'webhook secret not configured'});
+ const sig=req.headers['stripe-signature']||'';
+ const t=(sig.match(/t=(\d+)/)||[])[1],v1=(sig.match(/v1=([a-f0-9]+)/)||[])[1];
+ if(!t||Math.abs(Date.now()/1000-Number(t))>300)
+  return json(res,400,{error:'stale signature'});
+ const expect=crypto.createHmac('sha256',secret).update(t+'.'+raw).digest('hex');
+ if(!v1||expect.length!==v1.length||!crypto.timingSafeEqual(Buffer.from(expect),Buffer.from(v1)))
+  return json(res,400,{error:'bad signature'});
  let ev={};try{ev=JSON.parse(raw);}catch(e){return json(res,400,{error:'bad json'});}
- if(billingSeen('stripe:'+ev.id))return json(res,200,{ok:true,duplicate:true});
+ if(!ev.id)return json(res,400,{error:'no event id'});
+ if(billingEventSeen('stripe:'+ev.id))return json(res,200,{ok:true,duplicate:true});
  const o=(ev.data&&ev.data.object)||{};
- const md=o.metadata||{};
- const userId=md.userId||o.client_reference_id;
- const tier=md.tier;
- if(ev.type==='checkout.session.completed'&&userId&&tier)
-  grantSupport(userId,tier,tier==='founding'?30:31,'stripe',o.subscription||o.id);
- else if(ev.type==='invoice.paid'&&userId&&tier)
-  grantSupport(userId,tier,31,'stripe',o.subscription);
- else if((ev.type==='customer.subscription.deleted'||ev.type==='customer.subscription.updated')
-   &&userId&&(o.status==='canceled'||o.status==='unpaid'||o.status==='incomplete_expired'))
-  revokeSupport(userId,'stripe',o.id,ev.type+':'+o.status);
- else if(ev.type==='invoice.payment_failed'&&userId)
-  audit('billing','stripe payment failed '+(userId||''));
+ try{
+  if(ev.type==='checkout.session.completed'){
+   const md=o.metadata||{},userId=md.userId||o.client_reference_id,tier=md.tier;
+   if(o.payment_status!=='paid'||!userId||!supportTiers()[tier]||
+      !tierAmountOk(tier,o.amount_total,o.currency))
+    audit('billing','stripe checkout ignored unpaid/mismatch '+(o.id||''));
+   else if(tier==='founding')
+    grantSupport(userId,'founding',30,'stripe',null,
+     {grantKey:'stripe:checkout:'+o.id,aliases:o.payment_intent?['stripe:pi:'+o.payment_intent]:[],
+      customerId:o.customer,paymentId:o.payment_intent,amountCents:o.amount_total});
+   else{
+    const r=await resolveStripeSubscription(o.subscription,{userId,tier,customerId:o.customer});
+    if(!r||String(r.userId)!==String(userId)||r.tier!==tier||(r.priceTier&&r.priceTier!==tier)||!r.periodEnd)
+     audit('billing','stripe checkout subscription mismatch '+(o.id||''));
+    else grantSupport(userId,tier,31,'stripe',o.subscription,
+     {grantKey:'stripe:sub:'+o.subscription+':period:'+Math.floor(r.periodEnd/1000),
+      customerId:r.customerId,amountCents:o.amount_total,periodEnd:r.periodEnd});}}
+  else if(ev.type==='invoice.paid'){
+   const subId=o.subscription||(((o.parent||{}).subscription_details||{}).subscription)||
+    (((((o.lines||{}).data||[])[0]||{}).parent||{}).subscription_item_details||{}).subscription;
+   const r=subId?await resolveStripeSubscription(subId,
+     {userId:(o.metadata||{}).userId,tier:(o.metadata||{}).tier,customerId:o.customer}):null;
+   const line=(((o.lines||{}).data||[])[0]||{});
+   const periodEnd=(line.period&&line.period.end?line.period.end*1000:0)||(r&&r.periodEnd)||0;
+   if(!r||!r.userId||!supportTiers()[r.tier]||(r.priceTier&&r.priceTier!==r.tier)||
+      !tierAmountOk(r.tier,o.amount_paid,o.currency)||!periodEnd)
+    audit('billing','stripe invoice ignored unresolved/mismatch '+(o.id||''));
+   else grantSupport(r.userId,r.tier,31,'stripe',subId,
+    {grantKey:'stripe:sub:'+subId+':period:'+Math.floor(periodEnd/1000),
+     aliases:['stripe:invoice:'+o.id],customerId:r.customerId,
+     paymentId:o.payment_intent||o.charge||null,amountCents:o.amount_paid,periodEnd});}
+  else if(ev.type==='customer.subscription.updated'){
+   const r={userId:(o.metadata||{}).userId,tier:(o.metadata||{}).tier,
+    customerId:o.customer,periodEnd:(o.current_period_end||0)*1000,
+    priceTier:tierForStripePrice((((o.items||{}).data||[])[0]||{}).price?.id)};
+   if(!r.userId){const u=findUserByBilling({subscriptionId:o.id,customerId:o.customer});
+    if(u)r.userId=u.id;}
+   if(r.userId&&(!r.priceTier||!r.tier||r.priceTier===r.tier)){
+    if(o.cancel_at_period_end||o.cancel_at)
+     cancelSupportAtPeriodEnd(r.userId,'stripe',o.id,
+      o.cancel_at?o.cancel_at*1000:r.periodEnd,'stripe subscription updated');
+    else if(['canceled','unpaid','incomplete_expired'].includes(o.status))
+     revokeSupport(r.userId,'stripe',o.id,'stripe subscription '+o.status);
+    else if(o.status==='past_due')
+     audit('billing','stripe subscription past_due '+r.userId);
+    /* active updates never grant alone; checkout/invoice paid grants */}}
+  else if(ev.type==='customer.subscription.deleted'){
+   let userId=(o.metadata||{}).userId;
+   if(!userId){const u=findUserByBilling({subscriptionId:o.id,customerId:o.customer});
+    if(u)userId=u.id;}
+   if(userId)revokeSupport(userId,'stripe',o.id,'stripe subscription deleted');}
+  else if(ev.type==='invoice.payment_failed'){
+   const subId=o.subscription||(((o.parent||{}).subscription_details||{}).subscription);
+   audit('billing','stripe payment failed sub '+(subId||'')+' customer '+(o.customer||''));}
+  else if(ev.type==='charge.refunded'){
+   if(Number(o.amount_refunded||0)>=Number(o.amount||0)&&Number(o.amount)>0){
+    const r=await resolveStripeChargeUser(o);
+    if(r.userId)revokeSupport(r.userId,'stripe',r.subscriptionId||null,
+     'stripe refund',{founding:r.tier==='founding',paymentId:o.payment_intent||o.id,
+      status:'refunded'});}}
+  else if(ev.type==='charge.dispute.created'){
+   const r=await resolveStripeChargeUser(o);
+   if(r.userId)revokeSupport(r.userId,'stripe',r.subscriptionId||null,
+    'stripe chargeback',{founding:r.tier==='founding',paymentId:o.payment_intent||o.charge,
+     status:'disputed'});}
+  else if(ev.type==='charge.dispute.closed'&&o.status==='won'){
+   const r=await resolveStripeChargeUser(o);
+   if(r.userId&&r.subscriptionId)restoreSupport(r.userId,'stripe',r.subscriptionId,'dispute won');}
+ }catch(e){console.error('stripe webhook',e.message);
+  return json(res,500,{error:'processing failed, retry'});}
+ billingEventDone('stripe:'+ev.id);
  saveDB();return json(res,200,{ok:true});}
+async function paypalGet(pathName){
+ const{token,host}=await paypalToken();
+ const r=await httpsJson(host,pathName,'GET',
+  {'Content-Type':'application/json',Authorization:'Bearer '+token});
+ if(r.status>=400)throw new Error('PayPal GET '+pathName+' '+r.status);
+ return r.json;}
+function paypalPlanForTier(tier){return{supporter:process.env.PAYPAL_PLAN_SUPPORTER,
+ allaccess:process.env.PAYPAL_PLAN_ALL_ACCESS}[tier]||null;}
+function tierForPaypalPlan(planId){
+ for(const t of['supporter','allaccess'])
+  if(planId&&paypalPlanForTier(t)===planId)return t;
+ return null;}
+function paypalAmountCents(a){
+ if(!a)return null;
+ const v=a.value!==undefined?a.value:(a.total!==undefined?a.total:null);
+ if(v===null)return null;
+ return{ cents:Math.round(parseFloat(v)*100),
+  currency:a.currency_code||a.currency||''};}
+async function resolvePaypalSubscription(subId,fallback={}){
+ if(!subId)return null;
+ const sub=await paypalGet('/v1/billing/subscriptions/'+encodeURIComponent(subId));
+ const parsed=parseCustomId(sub.custom_id);
+ const planTier=tierForPaypalPlan(sub.plan_id);
+ const tier=(parsed&&parsed.tier)||fallback.tier||planTier;
+ let userId=(parsed&&parsed.userId)||fallback.userId||null;
+ if(!userId){const u=findUserByBilling({subscriptionId:subId});if(u)userId=u.id;}
+ const bi=sub.billing_info||{};
+ return{sub,userId,tier,planId:sub.plan_id,planTier,status:sub.status,
+  periodEnd:bi.next_billing_time?Date.parse(bi.next_billing_time):0,
+  lastPayment:bi.last_payment||null,
+  payerId:sub.subscriber&&sub.subscriber.payer_id};}
+async function grantPaypalSubscriptionPeriod(subId,fallback,amount,eventLabel){
+ const r=await resolvePaypalSubscription(subId,fallback);
+ if(!r||!r.userId||!supportTiers()[r.tier]||r.tier==='founding'||
+    (r.planTier&&r.planTier!==r.tier)||!r.periodEnd){
+  audit('billing','paypal '+eventLabel+' ignored unresolved/mismatch '+(subId||''));return;}
+ const amt=amount||(r.lastPayment&&paypalAmountCents(r.lastPayment.amount));
+ if(!amt||!tierAmountOk(r.tier,amt.cents,amt.currency)){
+  audit('billing','paypal '+eventLabel+' ignored amount mismatch '+(subId||''));return;}
+ grantSupport(r.userId,r.tier,31,'paypal',subId,
+  {grantKey:'paypal:sub:'+subId+':period:'+Math.floor(r.periodEnd/1000),
+   customerId:r.payerId,amountCents:amt.cents,periodEnd:r.periodEnd});}
 async function handlePaypalWebhook(req,res){
  const raw=await rawBody(req);
+ if(!process.env.PAYPAL_WEBHOOK_ID||!process.env.PAYPAL_CLIENT_ID||!process.env.PAYPAL_CLIENT_SECRET)
+  return json(res,503,{error:'webhook not configured'});
  let ev={};try{ev=JSON.parse(raw);}catch(e){return json(res,400,{error:'bad json'});}
- if(process.env.PAYPAL_WEBHOOK_ID){
-  try{const{token,host}=await paypalToken();
-   const r=await httpsJson(host,'/v1/notifications/verify-webhook-signature','POST',
-    {'Content-Type':'application/json',Authorization:'Bearer '+token},JSON.stringify({
-     auth_algo:req.headers['paypal-auth-algo'],cert_url:req.headers['paypal-cert-url'],
-     transmission_id:req.headers['paypal-transmission-id'],
-     transmission_sig:req.headers['paypal-transmission-sig'],
-     transmission_time:req.headers['paypal-transmission-time'],
-     webhook_id:process.env.PAYPAL_WEBHOOK_ID,webhook_event:ev}));
-   if(r.json.verification_status!=='SUCCESS')
-    return json(res,400,{error:'bad signature'});}
-  catch(e){return json(res,400,{error:'verify failed'});}}
- if(billingSeen('paypal:'+ev.id))return json(res,200,{ok:true,duplicate:true});
- const r=ev.resource||{};
- const parsed=parseCustomId(r.custom_id);
- const userId=parsed&&parsed.userId,tier=parsed&&parsed.tier;
- const type=ev.event_type||'';
- if(userId&&tier&&['BILLING.SUBSCRIPTION.ACTIVATED','BILLING.SUBSCRIPTION.RE-ACTIVATED','PAYMENT.SALE.COMPLETED'].includes(type))
-  grantSupport(userId,tier,31,'paypal',r.id||r.billing_agreement_id);
- else if(userId&&['BILLING.SUBSCRIPTION.CANCELLED','BILLING.SUBSCRIPTION.EXPIRED','BILLING.SUBSCRIPTION.SUSPENDED'].includes(type))
-  revokeSupport(userId,'paypal',r.id,type);
- else if(type==='CHECKOUT.ORDER.APPROVED'||type==='PAYMENT.CAPTURE.COMPLETED'){
-  const pu=(r.purchase_units||[])[0]||{};
-  const p2=parseCustomId(pu.custom_id||r.custom_id);
-  if(p2)grantSupport(p2.userId,'founding',30,'paypal',r.id);}
+ try{const{token,host}=await paypalToken();
+  const r=await httpsJson(host,'/v1/notifications/verify-webhook-signature','POST',
+   {'Content-Type':'application/json',Authorization:'Bearer '+token},JSON.stringify({
+    auth_algo:req.headers['paypal-auth-algo'],cert_url:req.headers['paypal-cert-url'],
+    transmission_id:req.headers['paypal-transmission-id'],
+    transmission_sig:req.headers['paypal-transmission-sig'],
+    transmission_time:req.headers['paypal-transmission-time'],
+    webhook_id:process.env.PAYPAL_WEBHOOK_ID,webhook_event:ev}));
+  if(r.json.verification_status!=='SUCCESS')
+   return json(res,400,{error:'bad signature'});}
+ catch(e){return json(res,400,{error:'verify failed'});}
+ if(!ev.id)return json(res,400,{error:'no event id'});
+ if(billingEventSeen('paypal:'+ev.id))return json(res,200,{ok:true,duplicate:true});
+ const r=ev.resource||{},type=ev.event_type||'';
+ try{
+  if(type==='BILLING.SUBSCRIPTION.ACTIVATED'||type==='BILLING.SUBSCRIPTION.RE-ACTIVATED'){
+   const parsed=parseCustomId(r.custom_id);
+   await grantPaypalSubscriptionPeriod(r.id,parsed||{},null,type);}
+  else if(type==='PAYMENT.SALE.COMPLETED'){
+   if(String(r.state||'').toLowerCase()!=='completed')
+    audit('billing','paypal sale ignored state '+(r.state||''));
+   else await grantPaypalSubscriptionPeriod(r.billing_agreement_id,
+     parseCustomId(r.custom_id)||{},paypalAmountCents(r.amount),type);}
+  else if(type==='BILLING.SUBSCRIPTION.CANCELLED'||type==='BILLING.SUBSCRIPTION.SUSPENDED'){
+   const parsed=parseCustomId(r.custom_id);
+   let userId=parsed&&parsed.userId;
+   if(!userId){const u=findUserByBilling({subscriptionId:r.id});if(u)userId=u.id;}
+   const end=r.billing_info&&r.billing_info.next_billing_time?
+    Date.parse(r.billing_info.next_billing_time):0;
+   if(userId)cancelSupportAtPeriodEnd(userId,'paypal',r.id,end,type);}
+  else if(type==='BILLING.SUBSCRIPTION.EXPIRED'){
+   const parsed=parseCustomId(r.custom_id);
+   let userId=parsed&&parsed.userId;
+   if(!userId){const u=findUserByBilling({subscriptionId:r.id});if(u)userId=u.id;}
+   if(userId)revokeSupport(userId,'paypal',r.id,type,{status:'expired'});}
+  else if(type==='PAYMENT.CAPTURE.COMPLETED'){
+   const parsed=parseCustomId(r.custom_id);
+   const amt=paypalAmountCents(r.amount);
+   const orderId=r.supplementary_data&&r.supplementary_data.related_ids&&
+    r.supplementary_data.related_ids.order_id;
+   if(!parsed||parsed.tier!=='founding'||String(r.status||'').toUpperCase()!=='COMPLETED'||
+      !amt||!tierAmountOk('founding',amt.cents,amt.currency))
+    audit('billing','paypal capture ignored mismatch '+(r.id||''));
+   else grantSupport(parsed.userId,'founding',30,'paypal',null,
+    {grantKey:orderId?'paypal:order:'+orderId:'paypal:capture:'+r.id,
+     aliases:['paypal:capture:'+r.id],paymentId:r.id,orderId:orderId||null,
+     amountCents:amt.cents});}
+  else if(type==='CHECKOUT.ORDER.APPROVED')
+   audit('billing','paypal order approved, awaiting capture '+(r.id||''));
+  else if(type==='PAYMENT.SALE.REFUNDED'||type==='PAYMENT.SALE.REVERSED'){
+   let subId=r.billing_agreement_id||null;
+   const saleLink=(r.links||[]).find(l=>l.rel==='sale');
+   const saleId=r.sale_id||(saleLink?String(saleLink.href).split('/').pop():null);
+   if(!subId&&saleId){try{const sale=await paypalGet('/v1/payments/sale/'+encodeURIComponent(saleId));
+     subId=sale.billing_agreement_id;}catch(e){}}
+   const u=subId?findUserByBilling({subscriptionId:subId}):null;
+   if(u&&subId)revokeSupport(u.id,'paypal',subId,type,{status:'refunded',paymentId:r.id});}
+  else if(type==='PAYMENT.CAPTURE.REFUNDED'||type==='PAYMENT.CAPTURE.REVERSED'){
+   const upLink=(r.links||[]).find(l=>l.rel==='up');
+   const captureId=upLink?String(upLink.href).split('/').pop():null;
+   const u=captureId?findUserByBilling({paymentId:captureId}):null;
+   if(u)revokeSupport(u.id,'paypal',null,type,{founding:true,paymentId:captureId,status:'refunded'});}
+  else if(type==='CUSTOMER.DISPUTE.CREATED'){
+   for(const tx of r.disputed_transactions||[]){
+    const txId=tx.seller_transaction_id;
+    const u=txId?findUserByBilling({paymentId:txId}):null;
+    if(u)revokeSupport(u.id,'paypal',null,type,{founding:true,paymentId:txId,status:'disputed'});}}
+ }catch(e){console.error('paypal webhook',e.message);
+  return json(res,500,{error:'processing failed, retry'});}
+ billingEventDone('paypal:'+ev.id);
  saveDB();return json(res,200,{ok:true});}
 function supportPageHtml(user){
  const tiers=supportTiers(),cfg=billingConfigured();
@@ -24055,7 +24417,8 @@ function supportPageHtml(user){
  return `<h1 class="page-title">💛 Support UVC</h1>
  <p class="lead">Core game stays free. Same caps, same Rep path, same title path. Supporter tiers help cover hosting and add convenience, never wins.</p>
  ${user?`<div class="card"><h2>Your tier: ${esc(supportLabel(user)||'Free Fighter')}</h2>
- ${s&&s.expiresAt&&supportActive(user,'supporter')?`<p class="muted">Paid perks through ${esc(String(s.expiresAt).slice(0,10))} · provider ${esc(s.provider||'manual')}</p>`:''}
+ ${s&&s.expiresAt&&Date.parse(s.expiresAt)>Date.now()&&(supportActive(user,'allaccess')||supportActive(user,'supporter'))?`<p class="muted">Paid perks through ${esc(String(s.expiresAt).slice(0,10))} · provider ${esc(s.provider||'manual')}${s.status==='cancelled'?' · cancelled, runs to period end':''}</p>`:''}
+ ${supportActive(user,'founding')?'<p class="muted">🏅 Founding badge, frame and Legacy wall are permanent. Included All-Access runs 30 days from purchase.</p>':''}
  <p class="muted">Cancel anytime in PayPal or Stripe. Perks run to the end of the paid period; Founding badge and Legacy wall are permanent.</p></div>`:''}
  <div class="grid">${card(tiers.supporter)}${card(tiers.allaccess)}${card(tiers.founding)}</div>
  ${prefs}${gameplans}
@@ -24247,11 +24610,28 @@ const server=http.createServer(async(req,res)=>{
     return redirect(res,url);}
    catch(e){return errPage(res,user,'Checkout could not start: '+e.message,'/support');}}
   if(p==='/support/paypal/capture'&&req.method==='GET'){
+   if(!user)return redirect(res,'/login');
    const token=url.searchParams.get('token');
-   try{const out=await paypalCapture(token);
-    const pu=(out.purchase_units||[])[0]||{};
-    const parsed=parseCustomId(pu.custom_id);
-    if(out.status==='COMPLETED'&&parsed)grantSupport(parsed.userId,'founding',30,'paypal',out.id);
+   try{
+    if(token&&!billingGrantSeen(['paypal:order:'+token])){
+     let out=await paypalCapture(token);
+     if(out.status!=='COMPLETED'){
+      /* Replay after a successful capture: read the order back instead
+         of capturing twice; the grant key still grants exactly once. */
+      try{out=await paypalGet('/v2/checkout/orders/'+encodeURIComponent(token));}catch(e){}}
+     const pu=(out.purchase_units||[])[0]||{};
+     const parsed=parseCustomId(pu.custom_id);
+     const cap=(((pu.payments||{}).captures||[])[0]||{});
+     const amt=paypalAmountCents(cap.amount||pu.amount);
+     if(out.status==='COMPLETED'&&parsed&&parsed.tier==='founding'&&
+        String(parsed.userId)===String(user.id)&&
+        String(cap.status||'COMPLETED').toUpperCase()==='COMPLETED'&&
+        amt&&tierAmountOk('founding',amt.cents,amt.currency))
+      grantSupport(parsed.userId,'founding',30,'paypal',null,
+       {grantKey:'paypal:order:'+(out.id||token),
+        aliases:cap.id?['paypal:capture:'+cap.id]:[],
+        paymentId:cap.id||null,orderId:out.id||token,amountCents:amt.cents});
+     else audit('billing','paypal founding capture ignored mismatch '+(token||''));}
    }catch(e){console.error('paypal capture',e.message);}
    return redirect(res,'/support?paypal=done');}
   if(p==='/support/prefs'&&req.method==='POST'){
@@ -24297,7 +24677,7 @@ const server=http.createServer(async(req,res)=>{
    <form method="post" action="/admin/support/revoke" class="form">
    <label>Discord username <input name="discord" required></label>
    <button class="btn red">Revoke paid perks</button></form>
-   <p class="muted">Billing configured: ${esc(JSON.stringify(billingConfigured()))}. Env: PAYPAL_CLIENT_ID/SECRET/WEBHOOK_ID/PLAN_SUPPORTER/PLAN_ALL_ACCESS, STRIPE_SECRET_KEY/WEBHOOK_SECRET/PRICE_SUPPORTER/PRICE_ALL_ACCESS/PRICE_FOUNDING, PUBLIC_BASE_URL. Webhooks: /webhooks/paypal and /webhooks/stripe.</p></div>
+   <p class="muted">Billing configured: ${esc(JSON.stringify(billingConfigured()))}. Env: PAYPAL_CLIENT_ID/SECRET/WEBHOOK_ID/PLAN_SUPPORTER/PLAN_ALL_ACCESS, STRIPE_SECRET_KEY/WEBHOOK_SECRET/PRICE_SUPPORTER/PRICE_ALL_ACCESS/PRICE_FOUNDING, PUBLIC_BASE_URL. Webhooks: /webhooks/paypal (BILLING.SUBSCRIPTION.ACTIVATED/RE-ACTIVATED/CANCELLED/SUSPENDED/EXPIRED, PAYMENT.SALE.COMPLETED/REFUNDED/REVERSED, PAYMENT.CAPTURE.COMPLETED/REFUNDED/REVERSED, CUSTOMER.DISPUTE.CREATED) and /webhooks/stripe (checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.updated/deleted, charge.refunded, charge.dispute.created/closed). Both fail closed without webhook secrets.</p></div>
    <div class="card"><div class="tablewrap"><table><tr><th>Fighter</th><th>Discord</th><th>Tier</th><th>Through</th><th>Provider</th></tr>${rows}</table></div></div>`));}
   if((p==='/admin/support/grant'||p==='/admin/support/revoke')&&req.method==='POST'){
    if(!user?.isAdmin)return send(res,403,layout('Support admin',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
