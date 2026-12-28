@@ -7391,7 +7391,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-beta-studio-uvc-reference';
+const SITE_VERSION='2026-12-27-beta-studio-render-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -14527,10 +14527,10 @@ function betaFighterStudioPage(user){
  return layout('Beta Fighter Studio — Control Room',user,`<div class="card hero-card">
  <p class="eyebrow">🧬 BETA FIGHTER STUDIO · CONTROL ROOM ONLY · NEW CHARACTER</p>
  <h1>UVC Reference Fighter</h1>
- <p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">Bald muscular fighter · green eyes · thick brows · black UVC diagonal shorts · black UVC fingerless gloves · bare feet</b></p>
+ <p style="text-align:center;margin:.6rem 0"><b style="display:block;box-sizing:border-box;max-width:100%;overflow-wrap:break-word;background:#f5c542;color:#111;padding:.55rem .8rem;border-radius:16px;line-height:1.35">Bald muscular fighter · green eyes · thick brows · black UVC diagonal shorts · black UVC fingerless gloves · bare feet</b></p>
  <p class="muted" style="text-align:center">Drag to rotate · pinch or scroll to zoom. This studio replaces the live 3DV2 fight beta for now. Official viewing is untouched.</p>
  <div style="position:relative;background:radial-gradient(ellipse at 50% 30%,#232a44,#10131f 70%);border:1px solid rgba(245,197,66,.45);border-radius:16px;overflow:hidden">
-  <canvas id="bsCanvas" style="display:block;width:100%;height:min(68vh,640px);touch-action:none;cursor:grab"></canvas>
+  <canvas id="bsCanvas" style="display:block;width:100%;height:min(58vh,560px);touch-action:none;cursor:grab"></canvas>
   <div id="bsStatus" style="position:absolute;left:.7rem;top:.7rem;background:rgba(0,0,0,.55);color:#f5c542;padding:.3rem .7rem;border-radius:999px;font-size:.82rem">Loading UVC Reference Fighter…</div>
  </div>
  <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem" role="group" aria-label="Views">
@@ -14609,8 +14609,8 @@ function betaFighterStudioPage(user){
    'float band=li<0.55?0.52:li<0.82?0.78:1.02;'+
    'if(wire>0.5){gl_FragColor=vec4(0.45,0.78,1.0,1.0);return;}'+
    'gl_FragColor=vec4(col*band,1.0);}';
-  function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s;}
-  var prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+  function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error('shader: '+gl.getShaderInfoLog(s));return s;}
+  var prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){status.textContent='Studio shader failed: '+gl.getProgramInfoLog(prog);return;}gl.useProgram(prog);
   var A={};['p','n','c','m0','m1'].forEach(function(k){A[k]=gl.getAttribLocation(prog,k);});
   var U={};['yaw','pitch','zoom','cy','build','cls','hairMode','tint','facial','wire'].forEach(function(k){U[k]=gl.getUniformLocation(prog,k);});
   var meshes=[],yaw=0.45,pitch=0.06,zoom=1.0,cy=0.98,ready=false;
@@ -14628,9 +14628,10 @@ function betaFighterStudioPage(user){
     var m0=pr.targets?acc(pr.targets[0].POSITION).data:zero;
     var m1=pr.targets?acc(pr.targets[1].POSITION).data:zero;
     function buf(data,target){var b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b;}
-    meshes.push({cls:mi,count:idx.count,idxType:idx.data instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,
+    var idx16=idx.data instanceof Uint32Array?new Uint16Array(idx.data):idx.data;
+     meshes.push({cls:mi,count:idx.count,idxType:gl.UNSIGNED_SHORT,
      p:buf(pos.data,gl.ARRAY_BUFFER),n:buf(nor.data,gl.ARRAY_BUFFER),c:buf(col.data,gl.ARRAY_BUFFER),
-     m0:buf(m0,gl.ARRAY_BUFFER),m1:buf(m1,gl.ARRAY_BUFFER),i:buf(idx.data,gl.ELEMENT_ARRAY_BUFFER)});});
+     m0:buf(m0,gl.ARRAY_BUFFER),m1:buf(m1,gl.ARRAY_BUFFER),i:buf(idx16,gl.ELEMENT_ARRAY_BUFFER)});});
    return json;}
   function tintFor(cls){
    function v(id){return document.getElementById(id).value.split(',').map(Number);}
@@ -14640,7 +14641,7 @@ function betaFighterStudioPage(user){
    
    return [1,1,1];}
   function resize(){var r=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);
-   canvas.width=Math.max(320,r.width*dpr);canvas.height=Math.max(320,r.height*dpr);gl.viewport(0,0,canvas.width,canvas.height);}
+   var w=Math.max(320,Math.round(r.width*dpr)),h=Math.max(320,Math.round(r.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,canvas.width,canvas.height);}
   function draw(){
    if(!ready)return;resize();
    gl.clearColor(0.06,0.07,0.11,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
@@ -14658,10 +14659,10 @@ function betaFighterStudioPage(user){
      gl.bindBuffer(gl.ARRAY_BUFFER,x[1]);gl.enableVertexAttribArray(A[x[0]]);gl.vertexAttribPointer(A[x[0]],x[2],gl.FLOAT,false,0,0);});
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.i);
     gl.drawElements(wire?gl.LINES:gl.TRIANGLES,m.count,m.idxType,0);});}
-  fetch('/admin/3dv2/studio-fighter.glb',{credentials:'same-origin'}).then(function(r){return r.arrayBuffer();}).then(function(buf){
+  fetch('/admin/3dv2/studio-fighter.glb',{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){
    var json=parseGLB(buf);ready=true;
    status.textContent='🧬 UVC Reference Fighter · '+meshes.length+' modular parts · 16-joint rig · '+(json.animations?json.animations.length:0)+' animations';
-   draw();}).catch(function(e){status.textContent='UVC Reference Fighter failed to load: '+e.message;});
+   requestAnimationFrame(draw);}).catch(function(e){status.style.background='#7a1020';status.style.color='#fff';status.textContent='⚠️ Fighter failed to load: '+e.message+' — tap to retry';status.onclick=function(){location.reload();};});
   var dragging=false,lx=0,ly=0,pinch=0;
   canvas.addEventListener('pointerdown',function(e){dragging=true;lx=e.clientX;ly=e.clientY;canvas.setPointerCapture(e.pointerId);});
   canvas.addEventListener('pointermove',function(e){if(!dragging)return;yaw+=(e.clientX-lx)*0.012;pitch=Math.max(-0.7,Math.min(0.7,pitch+(e.clientY-ly)*0.008));lx=e.clientX;ly=e.clientY;draw();});
@@ -14785,7 +14786,7 @@ function threeDBetaPage(user,t,opts={}){
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':v2?'♾️ 3DV2 REVAMP 3 — Master Template, hands off hips · wireframe inspection · crowd stripped · Jay only · result sealed until the ending':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
  ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span><a class="btn ghost" href="/admin/live-beta?view=2d">🎬 2D live</a></p>`:''}`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
- ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
+ ${official?`<p style="text-align:center;margin:.6rem 0"><b style="display:block;box-sizing:border-box;max-width:100%;overflow-wrap:break-word;background:#f5c542;color:#111;padding:.55rem .8rem;border-radius:16px;line-height:1.35">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
  <p style="text-align:center" class="muted">Drag to orbit · pinch to zoom. Fighters travel the whole cage — pressure to the fence, circling out, escapes back to center. Exchanges run at the <b>new official pace — twice as fast</b> as the old broadcast (0.5x if you want the old pace). The official text broadcast runs under the cage, exchange by exchange, sealed ahead of the bell. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[0,0])[0]} Rep · ${bName} ${(t.promoStake||[0,0])[1]} Rep</b> — winner took the mic and gained their stake, loser dropped theirs.</p>
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}`
  :`<p style="text-align:center" class="muted">${nextV?'Press <b>▶ Play</b> — arena lights, equal walkups, tale of the tape, faceoff, then the bell. <b>⏩ Skip intro</b> jumps straight to exchange 1; Restart replays the intro. ':''}${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in the cage.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — now with adaptive sharpness, smoother range of motion and continuous cage travel. Unpublished until Jay approves.</p>`}
@@ -18728,7 +18729,7 @@ function actionReplayBetaPage(user,t,opts={}){
  <h1>${aName} vs ${bName}</h1>
  ${official?replayViewSwitchHtml(t,opts,'2d'):''}
  ${opts.watchMode?`<p style="text-align:center"><b id="aWatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell':'▶ WATCHING FROM BEGINNING — no spoilers'}</b></p>`:''}
- ${official?`<p style="text-align:center"><b style="background:#f5c542;color:#111;padding:.35rem .8rem;border-radius:999px">🎬 2D V8 VIEW — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
+ ${official?`<p style="text-align:center;margin:.6rem 0"><b style="display:block;box-sizing:border-box;max-width:100%;overflow-wrap:break-word;background:#f5c542;color:#111;padding:.55rem .8rem;border-radius:16px;line-height:1.35">🎬 2D V8 VIEW — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':BETA_TEST_LABEL+' — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord'}</b></p>
  ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><a class="btn ghost" href="/admin/live-beta">🧊 3D live</a><span class="btn gold" aria-current="page">🎬 2D live</span></p>`:''}`}
  ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). Exchanges run at the <b>new official pace — twice as fast</b> as the old broadcast (0.5x for the old pace); walkouts, tape and ceremony keep their clocks. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a></p>`
