@@ -7394,7 +7394,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-3dv2-polyfighter';
+const SITE_VERSION='2026-12-28-3dv2-hud-names';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -7673,7 +7673,14 @@ code{white-space:normal;overflow-wrap:anywhere}
 #d3Stage:not(:fullscreen) .nv-tape-rows{font-size:clamp(.58rem,2.7vw,.98rem)}
 #d3Stage:not(:fullscreen) .nv-tape-cell{padding:.08rem .4rem;line-height:1.15}
 @media(orientation:landscape) and (max-height:520px){.nv-tape-rows{font-size:clamp(.68rem,3.4vh,.98rem)}.nv-tape-cell{padding:.13rem .45rem;line-height:1.18}}
-.v2-hud{position:absolute;left:50%;transform:translateX(-50%);bottom:.55rem;z-index:20;pointer-events:none;background:rgba(5,6,12,.82);border:1px solid rgba(245,197,66,.55);border-radius:14px;padding:.35rem .9rem .45rem;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.v2-hud{position:absolute;left:50%;transform:translateX(-50%);bottom:.55rem;z-index:20;pointer-events:none;background:rgba(5,6,12,.86);border:1px solid rgba(245,197,66,.55);border-radius:14px;padding:.35rem .9rem .45rem;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.5);box-sizing:border-box;max-width:calc(100% - .7rem)}
+.v2-name{font-size:clamp(.72rem,2.6vw,.95rem);font-weight:900;line-height:1.1;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 4px #000;min-width:0}
+.v2-name.red{color:#ff8a8a;text-align:right}
+.v2-name.blue{color:#8ec9ff;text-align:left}
+#d3Stage:fullscreen .v2-hud{bottom:max(.7rem,env(safe-area-inset-bottom,0px));padding:.5rem 1.1rem .6rem}
+#d3Stage:fullscreen .v2-name{font-size:clamp(.95rem,2.6vmin,1.35rem)}
+#d3Stage:fullscreen .v2-side{width:min(30vw,300px)}
+#d3Stage:fullscreen .v2-bar{height:12px}
 .v2-clock{text-align:center;min-width:6.2rem}
 .v2-round{font-size:.66rem;font-weight:900;letter-spacing:.28em;color:#f5c542}
 .v2-time{font-size:clamp(1.35rem,6vw,2rem);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 2px 10px #000}
@@ -7687,7 +7694,7 @@ code{white-space:normal;overflow-wrap:anywhere}
 .v2-bar.st i{background:linear-gradient(90deg,#2ea6ff,#37e08b)}
 .v2-balance{position:relative;height:5px;margin-top:.3rem;background:rgba(255,255,255,.14);border-radius:99px}
 .v2-balance i{position:absolute;top:-2px;left:50%;width:9px;height:9px;margin-left:-4px;border-radius:50%;background:#f5c542;transition:left .45s ease}
-@media(max-width:640px){.v2-hud{bottom:.35rem;padding:.3rem .7rem}.v2-clock{min-width:5.2rem}}
+@media(max-width:640px){.v2-hud{bottom:.35rem;padding:.3rem .55rem;max-width:calc(100% - .5rem)}.v2-clock{min-width:4.6rem}.v2-bars{gap:.45rem}.v2-side{width:min(27vw,180px)}.v2-name{font-size:clamp(.66rem,3.2vw,.85rem)}.v2-time{font-size:clamp(1.15rem,6vw,1.6rem)}}
 
 .walkout-grid{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.6rem;align-items:center;text-align:center}
 .walkout-side{display:flex;flex-direction:column;gap:.2rem;padding:.8rem;border:1px solid rgba(245,197,66,.35);border-radius:14px;min-width:0;overflow-wrap:anywhere}
@@ -15028,7 +15035,7 @@ function threeDBetaPage(user,t,opts={}){
    <b id="d3Clock" style="color:#f5c542;text-shadow:0 1px 4px #000">FACEOFF</b>
    <b style="color:#fff;text-shadow:0 1px 4px #000">${bName}</b>
   </div>
-  ${v2?`<div id="v2Hud" class="v2-hud" hidden><div class="v2-bars"><div class="v2-side"><div class="v2-bar hp"><i id="v2Hp0" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St0" style="width:100%"></i></div></div><div class="v2-clock"><div id="v2Round" class="v2-round">ROUND 1</div><div id="v2Time" class="v2-time">3:00</div><div id="v2Loc" class="v2-loc">CENTER</div><div class="v2-balance"><i id="v2Bal"></i></div></div><div class="v2-side flip"><div class="v2-bar hp"><i id="v2Hp1" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St1" style="width:100%"></i></div></div></div></div>`:''}
+  ${v2?`<div id="v2Hud" class="v2-hud" hidden role="status" aria-label="Fight HUD"><div class="v2-bars"><div class="v2-side"><div class="v2-name red" id="v2Name0" title="${aName}">${aName}</div><div class="v2-bar hp"><i id="v2Hp0" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St0" style="width:100%"></i></div></div><div class="v2-clock"><div id="v2Round" class="v2-round">ROUND 1</div><div id="v2Time" class="v2-time">3:00</div><div id="v2Loc" class="v2-loc">CENTER</div><div class="v2-balance"><i id="v2Bal"></i></div></div><div class="v2-side flip"><div class="v2-name blue" id="v2Name1" title="${bName}">${bName}</div><div class="v2-bar hp"><i id="v2Hp1" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St1" style="width:100%"></i></div></div></div></div>`:''}
   ${v2?'<button id="v2FsPlay" type="button" aria-label="Play or pause" style="display:none;position:absolute;top:.6rem;right:.6rem;z-index:30;width:3.2rem;height:3.2rem;border-radius:999px;border:1px solid rgba(245,197,66,.7);background:rgba(5,6,12,.72);color:#fff;font-size:1.35rem;line-height:1;cursor:pointer">▶</button>':''}
   ${v2?'<div id="v2WalkInset" hidden style="position:absolute;top:.6rem;right:.6rem;z-index:25;pointer-events:none;background:rgba(5,6,12,.82);border:1px solid rgba(245,197,66,.65);border-radius:12px;padding:.45rem .65rem;color:#fff;text-align:right;max-width:62%"><div style="font-size:.66rem;letter-spacing:.28em;color:#ff5a5a;font-weight:900">🔴 LIVE WALKOUT</div><div id="v2WalkInsetName" style="font-weight:900;line-height:1.15"></div><div id="v2WalkInsetSub" style="font-size:.74rem;color:#f5c542;font-weight:700"></div></div>':''}
   ${nextV?'<div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem '+(v2?'.6rem':'1.9rem')+';pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent)"></div>':''}
@@ -18288,6 +18295,9 @@ function threeDBetaPage(user,t,opts={}){
     loc:v2LocLabel(ev,idx,prog,v2Elapsed)};}
    function v2HudTick(){
     if(!DATA.v2)return;
+    var n0=document.getElementById('v2Name0'),n1=document.getElementById('v2Name1');
+    if(n0&&DATA.names&&DATA.names[0]){n0.textContent=DATA.names[0];n0.title=DATA.names[0];}
+    if(n1&&DATA.names&&DATA.names[1]){n1.textContent=DATA.names[1];n1.title=DATA.names[1];}
     var hc=v2HudClock();
     var rEl=document.getElementById('v2Round'),
         tEl=document.getElementById('v2Time'),
