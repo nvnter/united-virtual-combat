@@ -1166,6 +1166,9 @@ function removeRolesFor(f){
  }
  const mine=gymMembershipFor(f);
  for(const g of claimedGyms())if(!mine||g.id!==mine.id)out.push(gymRoleName(g));
+ const badgeRoles=new Set(badgeRolesFor(f));
+ for(const k of BADGE_PERSONALITY_KEYS){
+  const rn=badgeRoleName(k,null);if(rn&&!badgeRoles.has(rn))out.push(rn);}
  if(isOwner)out.push('Gym Owner Eligible');
  return [...new Set(out.filter(Boolean))];}
 /* Fighter-log counts (Jay, Dec 25: 13 -> 12 check). /version fighters
@@ -7347,7 +7350,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-autograph-rewards';
+const SITE_VERSION='2026-12-27-season-rewards-badges';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9688,7 +9691,7 @@ function frontdeskPayload(){
   renewalWindow:f.renewalWindow?.status==='open'?{gymName:f.renewalWindow.gymName,
    deadlineAt:f.renewalWindow.deadlineAt,minimumOffer:f.renewalWindow.minimumOffer,
    offerSubmitted:!!f.renewalWindow.offer}:null,
-  independentNoContract:isIndependentNoContract(f),
+  independentNoContract:isIndependentNoContract(f),badges:badgesForFighter(f),
   url:SITE_URL+'/fighter/'+f.id}));
  const byId=id=>fighters.find(f=>f.id===id)||null;
  const rankList=(division,pro)=>db.fighters
@@ -9800,7 +9803,7 @@ function frontdeskPayload(){
    schedule:SITE_URL+'/schedule',standings:SITE_URL+'/standings',callouts:SITE_URL+'/callouts',
    showdown:SITE_URL+'/showdown',judge:SITE_URL+'/judge-the-judges',heavybag:SITE_URL+'/heavybag-heaven',lifestyle:SITE_URL+'/lifestyle',dashboard:SITE_URL+'/dashboard',
    league:SITE_URL+'/league'},
-  counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,judgeGame:{url:SITE_URL+'/judge-the-judges',home:SITE_URL+'/lifestyle',dailyCap:JUDGE_DAILY_CAP,rules:'Sixth room of the Fighter Lifestyle Arcade, the one Hub home for mini-game trainings. Pure skill arcade. Daily 3 ranked rounds, endless practice. Exact 100, right winner margin off by one 70, off by two 40, wrong winner 0. Zero crossover: no energy, attributes, XP, rankings, records, Rep, salary, Market Value or FXP.',leaderboards:judgeLeaderboards()},heavybag:{url:SITE_URL+'/heavybag-heaven',home:SITE_URL+'/lifestyle',milestone:HB_MILESTONE,step:HB_STEP,rules:'Room of the Fighter Lifestyle Arcade, the one Hub home for mini-game trainings. Arcade heavy bag. Tap left/right hooks, A/B keys. Zero energy, no training session. First 10,000 lifetime punches unlock one explicit +1 attribute claim; after that every 2,500 lifetime punches unlocks +0.25, same bag-explosion celebration, phase/archetype caps still apply. Daily resets 5:00 AM CT, lifetime never resets. Fair play: auto-clicker timing patterns earn a breather cooldown, counting pauses, no bans.',leaderboards:hbLeaderboards(),fairPlay:{cooldownsToday:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).cooldowns||{})[chicagoDay()]||0),0),totalCooldowns:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).totalCooldowns)||0),0),policy:'Auto-clicker patterns earn a breather cooldown (2m, then 5m, then 15m cap same day). Counting pauses, no bans, no penalties, no public marks.'}},
+  counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,badges:badgeFrontdesk(),judgeGame:{url:SITE_URL+'/judge-the-judges',home:SITE_URL+'/lifestyle',dailyCap:JUDGE_DAILY_CAP,rules:'Sixth room of the Fighter Lifestyle Arcade, the one Hub home for mini-game trainings. Pure skill arcade. Daily 3 ranked rounds, endless practice. Exact 100, right winner margin off by one 70, off by two 40, wrong winner 0. Zero crossover: no energy, attributes, XP, rankings, records, Rep, salary, Market Value or FXP.',leaderboards:judgeLeaderboards()},heavybag:{url:SITE_URL+'/heavybag-heaven',home:SITE_URL+'/lifestyle',milestone:HB_MILESTONE,step:HB_STEP,rules:'Room of the Fighter Lifestyle Arcade, the one Hub home for mini-game trainings. Arcade heavy bag. Tap left/right hooks, A/B keys. Zero energy, no training session. First 10,000 lifetime punches unlock one explicit +1 attribute claim; after that every 2,500 lifetime punches unlocks +0.25, same bag-explosion celebration, phase/archetype caps still apply. Daily resets 5:00 AM CT, lifetime never resets. Fair play: auto-clicker timing patterns earn a breather cooldown, counting pauses, no bans.',leaderboards:hbLeaderboards(),fairPlay:{cooldownsToday:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).cooldowns||{})[chicagoDay()]||0),0),totalCooldowns:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).totalCooldowns)||0),0),policy:'Auto-clicker patterns earn a breather cooldown (2m, then 5m, then 15m cap same day). Counting pauses, no bans, no penalties, no public marks.'}},
   lifestyle:{url:SITE_URL+'/lifestyle',padwork:SITE_URL+'/lifestyle/padwork',recovery:SITE_URL+'/lifestyle/recovery',micCheck:SITE_URL+'/lifestyle/mic-check',heavybag:SITE_URL+'/heavybag-heaven',autograph:SITE_URL+'/lifestyle/autograph',judge:SITE_URL+'/judge-the-judges',rules:'Fighter Lifestyle Arcade is the ONE home in the UVC Hub for every mini-game training: six rooms (Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table, Judge the Judges). No separate Hub tabs for them. Judge the Judges: pure skill, 3 ranked rounds/day plus endless practice, zero crossover. Autograph Table: fighters sign posters of THEMSELVES for the fans, own official V8 pixel fighter card, drawn signature in the bottom strip, then swipe the poster right (anywhere except the signing strip) to hand it over, each fresh poster gets the next edition number, signed copies collect with dates and ink, re-sign or remove a copy. Every completed fresh poster earns +1 Fan exactly once; every 100 lifetime autographs signed earns +1 Rep exactly once per threshold. Re-signing a copy pays nothing and removing a copy claws nothing back. Heavybag Heaven: zero energy, first 10,000 lifetime punches = +1 attribute, then every 2,500 = +0.25, bag explodes and claim gates the next bag. Padwork Pro: 6 energy rewarded session, 3 rewarded/day, grade fractional attribute max +0.10/session and +0.20/day, practice free after cap. Recovery Room: Breathing 3m +1, Ice Bath 5m +2, Mobility 8m +3, Full 15m +4, daily cap +5, server clock, persists. Mic Check: 5 questions, 6 styles, one rewarded interview/day up to +3 Rep, practice no Rep.'},
   schedule:{label:info.label,season:info.season,week:info.week,
    phase:info.phase,type:info.type,
@@ -11304,6 +11307,353 @@ function agDelete(user,b){const r=agRecord(user,false);
  return{ok:true,collection:prog.collection,today:prog.today,
   lifetimeSignatures:prog.lifetime,nextEdition:prog.nextEdition,
   repProgress:prog.repProgress,repProgressMax:prog.repProgressMax,nextRepAt:prog.nextRepAt};}
+/* ---------- Season Rewards Badge Engine (Jay, Dec 27 8:11 PM CT) ----------
+   Earned only, never bought, ZERO competitive effect: badges change
+   no attribute, Elo, Rep, purse, ranking or matchup. Every badge is
+   derived from stored records (retroactive current season + lifetime)
+   and persisted in db.badges.records so a source that later rotates
+   (Gym Wars tournament object) never takes an earned badge back.
+   Season badges carry a season tag (S1, S2...) and stay as the
+   archive; the new season must be re-earned. Lifetime badges never
+   reset. Mason mirrors every badge as a Discord role (created lazily,
+   only when somebody holds it): hoist off, mentionable off, sitting
+   under the gym roles. Personality badges are current-dominant only
+   and swap when the dominant style changes. */
+const BADGE_CATALOG=[
+ {key:'champion',icon:'👑',name:'Champion',scope:'season',color:'#f5c542',how:'Win your division final in Championship Week.'},
+ {key:'former-champion',icon:'👑',name:'Former Champion',scope:'lifetime',color:'#b45309',how:'Held a division championship in an earlier season.'},
+ {key:'title-finalist',icon:'🥈',name:'Title Finalist',scope:'season',color:'#cbd5e1',how:'Reach the division tournament final.'},
+ {key:'tournament-four',icon:'🏆',name:'Tournament Four',scope:'season',color:'#f59e0b',how:'Make the Week 4 top four in your division.'},
+ {key:'championship-gym',icon:'🏋️',name:'Championship Gym',scope:'season',color:'#f5c542',how:'Your gym wins Gym Wars.'},
+ {key:'gym-wars-finalist',icon:'🏋️',name:'Gym Wars Finalist',scope:'season',color:'#94a3b8',how:'Your gym reaches the Gym Wars final.'},
+ {key:'knockout-artist',icon:'💥',name:'Knockout Artist',scope:'season',color:'#ef4444',how:'3 KO/TKO wins in a season.'},
+ {key:'submission-specialist',icon:'🐍',name:'Submission Specialist',scope:'season',color:'#22c55e',how:'3 submission wins in a season.'},
+ {key:'win-streak',icon:'🔥',name:'Win Streak',scope:'season',color:'#f97316',how:'4 straight official wins in a season.'},
+ {key:'unstoppable',icon:'🌋',name:'Unstoppable',scope:'season',color:'#dc2626',how:'6 straight official wins in a season.'},
+ {key:'callout-king',icon:'🎤',name:'Callout King',scope:'season',color:'#a855f7',how:'Win 3 accepted winner-callout fights in a season.'},
+ {key:'press-star',icon:'📣',name:'Press Star',scope:'season',color:'#ec4899',how:'Stake Rep at 5 press conferences in a season.'},
+ {key:'headliner',icon:'⭐',name:'Headliner',scope:'season',color:'#facc15',how:'Main event a card.'},
+ {key:'main-event-regular',icon:'🌟',name:'Main Event Regular',scope:'season',color:'#eab308',how:'Main event 3 cards in a season.'},
+ {key:'bag-exploder',icon:'🥊',name:'Bag Exploder',scope:'lifetime',color:'#c8102e',how:'First 10,000 Heavybag Heaven lifetime punches.'},
+ {key:'bag-destroyer',icon:'💣',name:'Bag Destroyer',scope:'lifetime',color:'#7f1d1d',how:'50,000 Heavybag Heaven lifetime punches.'},
+ {key:'fan-favorite',icon:'✍️',name:'Fan Favorite',scope:'lifetime',color:'#38bdf8',how:'100 autographs signed at the Autograph Table.'},
+ {key:'convention-legend',icon:'🖊️',name:'Convention Legend',scope:'lifetime',color:'#0369a1',how:'500 autographs signed.'},
+ {key:'sharp-eye',icon:'🦅',name:'Sharp Eye',scope:'lifetime',color:'#14b8a6',how:'Judge the Judges: 80% winner accuracy over 25 ranked rounds.'},
+ {key:'chief-judge',icon:'🧑‍⚖️',name:'Chief Judge',scope:'lifetime',color:'#0d9488',how:'Win a Judge the Judges weekly board.'},
+ {key:'s-tier-hands',icon:'🎯',name:'S-Tier Hands',scope:'lifetime',color:'#f43f5e',how:'S grade on Padwork Pro fight pace (difficulty 3).'},
+ {key:'media-darling',icon:'🎙️',name:'Media Darling',scope:'lifetime',color:'#d946ef',how:'7 Mic Check interviews.'},
+ {key:'the-professional',icon:'🤝',name:'The Professional',scope:'lifetime',color:'#64748b',how:'Dominant Mic Check personality: professional / respectful.'},
+ {key:'the-menace',icon:'😈',name:'The Menace',scope:'lifetime',color:'#991b1b',how:'Dominant Mic Check personality: aggressive / unfiltered.'},
+ {key:'the-comedian',icon:'😂',name:'The Comedian',scope:'lifetime',color:'#fbbf24',how:'Dominant Mic Check personality: humorous.'},
+ {key:'ice-cold',icon:'🧊',name:'Ice Cold',scope:'lifetime',color:'#7dd3fc',how:'Complete 10 Recovery Room sessions.'},
+ {key:'showdown-regular',icon:'🎲',name:'Showdown Regular',scope:'lifetime',color:'#6366f1',how:'Play 10 Showdowns (draft votes or bets).'},
+ {key:'showdown-shark',icon:'🦈',name:'Showdown Shark',scope:'lifetime',color:'#4338ca',how:'10 Showdown betting wins.'},
+ {key:'market-mover',icon:'📈',name:'Market Mover',scope:'lifetime',color:'#16a34a',how:'First contract renewal at Market Value.'},
+ {key:'cornerman',icon:'🧑‍🏫',name:'Cornerman',scope:'lifetime',color:'#b45309',how:'Elected Assistant Head Coach by your gym coach.'},
+ {key:'founding-class',icon:'🌟',name:'Founding Class',scope:'lifetime',color:'#f5c542',how:'Founding Class fighter. Permanent.'}];
+const BADGE_BY_KEY=Object.fromEntries(BADGE_CATALOG.map(b=>[b.key,b]));
+const BADGE_PERSONALITY_KEYS=['the-professional','the-menace','the-comedian'];
+function badgeGame(){db.badges=db.badges||{records:{},ceremonies:{}};
+ db.badges.records=db.badges.records||{};db.badges.ceremonies=db.badges.ceremonies||{};
+ db.showdownStats=db.showdownStats||{};return db.badges;}
+function badgeRoleName(key,season){const b=BADGE_BY_KEY[key];if(!b)return null;
+ if(key==='founding-class')return 'Founding Class';
+ return b.icon+' '+b.name+(b.scope==='season'&&season?' S'+season:'');}
+function badgeSeasonOfDate(at){const t=Date.parse(at||'');
+ if(!Number.isFinite(t))return leagueScheduleInfo().season;
+ try{return leagueScheduleInfo(t).season;}catch(e){return 1;}}
+function badgeSeasonOfBout(b){if(b.overallWeek)return Math.max(1,Math.min(4,Math.ceil(b.overallWeek/6)));
+ return badgeSeasonOfDate(b.at);}
+function badgeFighterForUser(userId){const mine=(db.fighters||[]).filter(f=>f.userId===userId&&!f.cpu);
+ return mine.find(f=>!f.retired)||mine[0]||null;}
+/* Derive every earned badge from stored records. Returns
+   Map fighterId -> [{key,season,at,detail}]. Pure read. */
+function deriveBadges(){
+ const out=new Map();const curSeason=leagueScheduleInfo().season;
+ const add=(fighterId,key,season,at,detail)=>{if(!fighterId||!BADGE_BY_KEY[key])return;
+  const f=(db.fighters||[]).find(x=>x.id===fighterId);
+  if(!f||f.cpu||f.botPlaceholder)return;
+  if(!out.has(fighterId))out.set(fighterId,[]);
+  const list=out.get(fighterId);
+  if(list.some(x=>x.key===key&&(x.season||null)===(season||null)))return;
+  list.push({key,season:season||null,at:at||null,detail:detail||''});};
+ const addUser=(userId,key,at,detail)=>{const f=badgeFighterForUser(userId);
+  if(f)add(f.id,key,null,at,detail);};
+ /* Championships + division tournaments */
+ for(const c of db.championships||[]){
+  if(c.status!=='crowned'||!c.fighterId)continue;
+  add(c.fighterId,'champion',c.season||1,c.at,c.division+' champion');
+  if((c.season||1)<curSeason)add(c.fighterId,'former-champion',null,c.at,
+   'Season '+(c.season||1)+' '+c.division+' champion');}
+ for(const t of db.divisionTournaments||[]){
+  for(const s of t.seeds||[])if(s.fighterId&&!s.cpu)
+   add(s.fighterId,'tournament-four',t.season,t.createdAt,t.division+' top four');
+  if(t.final)for(const side of[t.final.a,t.final.b])
+   if(side&&side.fighterId&&!side.cpu)
+    add(side.fighterId,'title-finalist',t.season,t.completedAt||t.createdAt,t.division+' final');}
+ /* Gym Wars: current tournament object (records persist past rotation) */
+ const gt=db.gymTournament;
+ if(gt&&gt.final&&gt.final.winnerGymId){
+  const season=gt.season||curSeason;
+  const teamIds=(tie,gymId)=>{if(!tie)return[];
+   const team=gymId===tie.gymAId?tie.teamA:tie.teamB;
+   return team?[team.ownerId,team.signedId].filter(Boolean):[];};
+  for(const id of teamIds(gt.final,gt.final.winnerGymId))
+   add(id,'championship-gym',season,gt.prizesPaidAt||gt.seededAt,'Gym Wars champions');
+  for(const id of teamIds(gt.final,gt.final.loserGymId))
+   add(id,'gym-wars-finalist',season,gt.prizesPaidAt||gt.seededAt,'Gym Wars finalists');}
+ /* Official bouts: finishes + streaks, per season */
+ const OFFICIAL=new Set(['saturday','wednesday','callout','invitational',
+  'gym-tournament','filler','bracket','division-tournament']);
+ const byFighterSeason=new Map();
+ for(const b of db.bouts||[]){
+  if(!b.fighterId||!OFFICIAL.has(b.kind))continue;
+  const season=badgeSeasonOfBout(b);
+  const k=b.fighterId+'|'+season;
+  if(!byFighterSeason.has(k))byFighterSeason.set(k,[]);
+  byFighterSeason.get(k).push(b);}
+ for(const[k,rows]of byFighterSeason){
+  const[fighterId,season]=[+k.split('|')[0],+k.split('|')[1]];
+  rows.sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
+  let kos=0,subs=0,streak=0;
+  for(const b of rows){
+   if(b.result==='W'){
+    streak++;
+    if(streak===4)add(fighterId,'win-streak',season,b.at,'4 straight official wins');
+    if(streak===6)add(fighterId,'unstoppable',season,b.at,'6 straight official wins');
+    const m=String(b.method||(b.finish&&b.finish.method)||'');
+    if(/^(KO|TKO)/i.test(m)){kos++;if(kos===3)add(fighterId,'knockout-artist',season,b.at,'3 KO/TKO wins');}
+    if(/submission/i.test(m)){subs++;if(subs===3)add(fighterId,'submission-specialist',season,b.at,'3 submission wins');}
+   }else streak=0;}}
+ /* Callout King + Press Star */
+ const calloutWins=new Map(),pressStakes=new Map();
+ for(const c of db.callouts||[]){
+  if((c.kind||'callout')==='callout'&&c.status==='settled'&&c.winnerId){
+   const season=badgeSeasonOfDate(c.settledAt||c.at);
+   const k=c.winnerId+'|'+season;const n=(calloutWins.get(k)||0)+1;calloutWins.set(k,n);
+   if(n===3)add(c.winnerId,'callout-king',season,c.settledAt||c.at,'3 accepted callout wins');}
+  if(c.kind==='press'&&c.fromId){
+   const season=badgeSeasonOfDate(c.at);
+   const k=c.fromId+'|'+season;const n=(pressStakes.get(k)||0)+1;pressStakes.set(k,n);
+   if(n===5)add(c.fromId,'press-star',season,c.at,'5 press conference stakes');}}
+ /* Headliner: archived + live completed cards, main event slot only */
+ const mainCounts=new Map();
+ const countMain=(fighterId,season,at)=>{if(!fighterId)return;
+  const k=fighterId+'|'+season;const n=(mainCounts.get(k)||0)+1;mainCounts.set(k,n);
+  if(n===1)add(fighterId,'headliner',season,at,'Main event');
+  if(n===3)add(fighterId,'main-event-regular',season,at,'3 main events');};
+ const isMainSlot=slot=>/^(👑\s*)?Main Event\b/i.test(String(slot||'').trim());
+ for(const card of db.cardArchive||[]){
+  const season=card.season||(card.overallWeek?Math.ceil(card.overallWeek/6):badgeSeasonOfDate(card.completedAt));
+  for(const bt of card.bouts||[])if(bt.result&&isMainSlot(bt.slot)){
+   countMain(bt.aId,season,bt.at||card.completedAt);
+   countMain(bt.bId,season,bt.at||card.completedAt);}}
+ for(const card of[db.card,db.wednesdayCard,db.midweekCard]){
+  if(!card)continue;
+  const season=card.season||(card.overallWeek?Math.ceil(card.overallWeek/6):curSeason);
+  for(const bt of card.bouts||[])if(bt.result&&isMainSlot(bt.slot)){
+   /* Skip bouts already counted via the archive snapshot. */
+   const archived=(db.cardArchive||[]).some(c=>(c.bouts||[]).some(x=>
+    x.boutId&&bt.boutId&&x.boutId===bt.boutId));
+   if(archived)continue;
+   countMain(bt.aId,season,bt.at);countMain(bt.bId,season,bt.at);}}
+ const br=db.bracket;
+ if(br)for(const m of bracketMatches(br))
+  if(m.result&&isMainSlot(m.slot)){countMain(m.aId,1,m.at);countMain(m.bId,1,m.at);}
+ /* Heavybag */
+ for(const[id,r]of Object.entries(heavybagGame().records||{})){
+  const life=r.lifetime||0;
+  if(life>=10000)add(+id,'bag-exploder',null,null,life.toLocaleString()+' lifetime punches');
+  if(life>=50000)add(+id,'bag-destroyer',null,null,life.toLocaleString()+' lifetime punches');}
+ /* Autographs (records keyed by user) */
+ for(const[userId,r]of Object.entries(autographGame().records||{})){
+  const life=r.lifetimeSignatures||0;
+  if(life>=100)addUser(+userId,'fan-favorite',null,life+' autographs');
+  if(life>=500)addUser(+userId,'convention-legend',null,life+' autographs');}
+ /* Judge the Judges */
+ const judgeByUser=new Map();
+ for(const s of judgeGame().submissions||[]){
+  if(!s.ranked)continue;
+  if(!judgeByUser.has(s.userId))judgeByUser.set(s.userId,[]);
+  judgeByUser.get(s.userId).push(s);}
+ for(const[userId,subs]of judgeByUser){
+  const agg=judgeAggregate(subs);
+  if(agg.assignments>=25&&agg.winner>=80)
+   addUser(userId,'sharp-eye',null,agg.winner+'% over '+agg.assignments+' rounds');}
+ /* Chief Judge: completed Mon-Sun CT weeks, top points, 3+ rounds */
+ const weekKey=at=>{const d=new Date(new Date(at).toLocaleString('en-US',{timeZone:TZ}));
+  const dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+ const nowCt=new Date(new Date().toLocaleString('en-US',{timeZone:TZ}));
+ const thisWeek=weekKey(Date.now());
+ const byWeek=new Map();
+ for(const s of judgeGame().submissions||[]){
+  if(!s.ranked||!s.at)continue;
+  const wk=weekKey(s.at);if(wk>=thisWeek)continue; /* completed weeks only */
+  if(!byWeek.has(wk))byWeek.set(wk,new Map());
+  const m=byWeek.get(wk);
+  if(!m.has(s.userId))m.set(s.userId,{points:0,rounds:0,lastAt:s.at});
+  const e=m.get(s.userId);e.points+=s.points||0;e.rounds++;e.lastAt=s.at;}
+ for(const[wk,m]of byWeek){
+  const rows=[...m.entries()].filter(([,e])=>e.rounds>=3)
+   .sort((a,b)=>b[1].points-a[1].points);
+  if(rows.length)addUser(rows[0][0],'chief-judge',rows[0][1].lastAt,
+   'Weekly board winner, week of '+wk+' ('+rows[0][1].points+' pts)');}
+ /* Lifestyle rooms */
+ for(const[id,r]of Object.entries(lifestyleGame().records||{})){
+  const fid=+id;
+  if((r.padwork?.sessions||[]).some(s=>s.difficulty===3&&s.grade==='S'))
+   add(fid,'s-tier-hands',null,null,'S grade at fight pace');
+  const micHistory=(r.mic?.history||[]).length;
+  const micDays=Object.values(r.mic?.days||{}).reduce((a,d)=>a+(d.interviews||0),0);
+  const interviews=Math.max(micHistory,micDays);
+  if(interviews>=7)add(fid,'media-darling',null,null,interviews+' interviews');
+  const p=r.mic?.personality||{};
+  const buckets={'the-professional':(p.Professional||0)+(p.Respectful||0),
+   'the-menace':(p.Aggressive||0)+(p.Unfiltered||0),
+   'the-comedian':p.Humorous||0};
+  const ranked=Object.entries(buckets).sort((a,b)=>b[1]-a[1]);
+  if(ranked[0][1]>=3&&ranked[0][1]>ranked[1][1])
+   add(fid,ranked[0][0],null,null,'Dominant Mic Check personality');
+  const recHistory=(r.recovery?.history||[]).length;
+  const recDays=Object.values(r.recovery?.days||{}).reduce((a,d)=>a+(d.claims||0),0);
+  const recoveries=Math.max(recHistory,recDays);
+  if(recoveries>=10)add(fid,'ice-cold',null,null,recoveries+' recovery sessions');}
+ /* Showdown stats synced from Mason */
+ for(const[discord,st]of Object.entries(db.showdownStats||{})){
+  const u=(db.users||[]).find(x=>(x.discord||'').toLowerCase()===discord);
+  if(!u)continue;
+  if((st.plays||0)>=10)addUser(u.id,'showdown-regular',st.at,st.plays+' Showdowns played');
+  if((st.betWins||0)>=10)addUser(u.id,'showdown-shark',st.at,st.betWins+' betting wins');}
+ /* Market Mover + Cornerman + Founding Class */
+ for(const f of db.fighters||[]){
+  if(f.cpu||f.botPlaceholder)continue;
+  if(f.founding)add(f.id,'founding-class',null,f.createdAt,'Founding Class');
+  const renewed=(f.renewalHistory||[]).some(h=>h.event==='window-accepted')
+   ||(f.contract&&f.contract.termNumber>=2);
+  if(renewed)add(f.id,'market-mover',null,f.contract?.at||null,'Renewed at Market Value');}
+ for(const g of db.gyms||[]){
+  for(const h of g.cornermanHistory||[])
+   if(h.fighterId)add(h.fighterId,'cornerman',null,h.at,'AHC at '+g.name);
+  if(g.cornermanId)add(g.cornermanId,'cornerman',null,g.cornermanElectedAt,'AHC at '+g.name);}
+ return out;}
+/* Merge derived badges into persisted records (personality badges are
+   current-only and never stored). Saves only when something is new. */
+let _badgeDeriveCache={at:0,derived:null};
+function badgeSync(){
+ const g=badgeGame();
+ if(_badgeDeriveCache.derived&&Date.now()-_badgeDeriveCache.at<5000)
+  return{derived:_badgeDeriveCache.derived,changed:false};
+ const derived=deriveBadges();let changed=false;
+ for(const[fighterId,list]of derived){
+  const rec=g.records[fighterId]=g.records[fighterId]||[];
+  for(const d of list){
+   if(BADGE_PERSONALITY_KEYS.includes(d.key))continue;
+   if(rec.some(x=>x.key===d.key&&(x.season||null)===(d.season||null)))continue;
+   rec.push({key:d.key,season:d.season||null,
+    earnedAt:d.at||new Date().toISOString(),detail:d.detail||''});
+   changed=true;}}
+ if(changed)saveDB();
+ _badgeDeriveCache={at:Date.now(),derived};
+ return{derived,changed};}
+function badgesForFighter(f){
+ if(!f)return[];
+ const{derived}=badgeSync();
+ const stored=(badgeGame().records[f.id]||[]).map(r=>({key:r.key,season:r.season,
+  earnedAt:r.earnedAt,detail:r.detail}));
+ const live=(derived.get(f.id)||[]).filter(d=>BADGE_PERSONALITY_KEYS.includes(d.key))
+  .map(d=>({key:d.key,season:null,earnedAt:d.at,detail:d.detail}));
+ const curSeason=leagueScheduleInfo().season;
+ return[...stored,...live].filter(r=>BADGE_BY_KEY[r.key]).map(r=>{
+  const b=BADGE_BY_KEY[r.key];
+  return{key:r.key,icon:b.icon,name:b.name,scope:b.scope,how:b.how,color:b.color,
+   season:r.season||null,earnedAt:r.earnedAt||null,detail:r.detail||'',
+   role:badgeRoleName(r.key,r.season),
+   current:b.scope==='lifetime'||r.season===curSeason};})
+  .sort((a,b)=>(b.current-a.current)
+   ||String(b.earnedAt||'').localeCompare(String(a.earnedAt||'')));}
+function badgeRolesFor(f){return badgesForFighter(f).map(b=>b.role).filter(Boolean);}
+/* Role definitions Mason must create: only badges somebody holds. */
+function badgeRoleDefs(){
+ const byRole=new Map();
+ for(const f of db.fighters||[]){
+  if(f.cpu||f.botPlaceholder)continue;
+  const u=(db.users||[]).find(x=>x.id===f.userId);
+  for(const b of badgesForFighter(f)){
+   if(!byRole.has(b.role))byRole.set(b.role,{role:b.role,key:b.key,
+    season:b.season,color:b.color,icon:b.icon,scope:b.scope,how:b.how,holders:[]});
+   if(u?.discord)byRole.get(b.role).holders.push(u.discord);}}
+ return[...byRole.values()];}
+function badgeShelfHtml(f){
+ const badges=badgesForFighter(f);
+ const season=leagueScheduleInfo().season;
+ const chipHtml=b=>`<span class="chip ${b.current?'gold':''}" title="${esc(b.how)}${b.detail?' · '+esc(b.detail):''}">${b.icon} ${esc(b.name)}${b.season?' S'+b.season:''}</span>`;
+ const current=badges.filter(b=>b.current),archive=badges.filter(b=>!b.current);
+ return `<section class="card"><h2>🏅 Badge shelf</h2>
+  <p class="muted">Season rewards + lifetime honors. Earned only, mirrored as Discord roles by Mason. Badges change nothing in the cage.</p>
+  ${badges.length?`<div class="chips">${current.map(chipHtml).join('')}</div>
+  ${archive.length?`<p class="muted" style="margin-top:.6rem">Archive:</p><div class="chips">${archive.map(chipHtml).join('')}</div>`:''}`
+  :`<p class="muted">No badges yet. Season ${season} honors are on the table: Tournament Four, Headliner, Knockout Artist, Press Star and more. Lifetime: explode the bag, sign 100 posters, judge sharp. Full map in the <a href="/manual#season-rewards">Manual</a>.</p>`}
+ </section>`;}
+function badgeCeremonyText(season){
+ badgeSync();
+ const holders=new Map();
+ for(const f of db.fighters||[]){
+  if(f.cpu||f.botPlaceholder)continue;
+  for(const b of badgesForFighter(f))
+   if(b.scope==='season'&&b.season===season){
+    if(!holders.has(b.key))holders.set(b.key,[]);
+    holders.get(b.key).push(f.name);}}
+ const lines=[`🏆 SEASON ${season} BADGE CEREMONY — earned, never bought. Mason has granted every role.`];
+ for(const def of BADGE_CATALOG){
+  if(def.scope!=='season')continue;
+  const names=holders.get(def.key);
+  if(names&&names.length)lines.push(`${def.icon} **${def.name} S${season}** — ${names.join(', ')}`);}
+ if(lines.length===1)lines.push('No season badges were earned this season. The shelf stays hungry.');
+ lines.push('Season badges archive with their S'+season+' tag. Next season, everybody re-earns. Lifetime badges never reset. Full map: /manual#season-rewards · Your shelf: !badges');
+ return lines.join('\n');}
+function runBadgeCeremony(season,by){
+ const g=badgeGame();
+ if(g.ceremonies[season])return{ok:false,already:true,at:g.ceremonies[season]};
+ const text=badgeCeremonyText(season);
+ /* Chunk under the Discord embed cap; one event per chunk, posted in order. */
+ const chunks=[];let cur='';
+ for(const line of text.split('\n')){
+  if(cur&&cur.length+line.length+1>3400){chunks.push(cur);cur=line;}
+  else cur=cur?cur+'\n'+line:line;}
+ if(cur)chunks.push(cur);
+ db.discordEvents=db.discordEvents||[];
+ chunks.forEach((chunk,i)=>db.discordEvents.push({id:nid(),type:'badge_ceremony',
+  discord:null,fighter:'UVC',roles:[],text:chunk,at:new Date().toISOString(),
+  delivered:false,announcement:'badge-ceremony-s'+season+(chunks.length>1?'-'+(i+1):'')}));
+ g.ceremonies[season]=new Date().toISOString();
+ wire(`🏆 SEASON ${season} BADGE CEREMONY — season honors granted as Discord roles. Check your shelf: !badges`,{headline:true});
+ audit(by||'system','season '+season+' badge ceremony posted ('+chunks.length+' chunk(s))');
+ saveDB();return{ok:true,chunks:chunks.length};}
+/* Week 6: once Gym Wars completes, the ceremony posts itself. */
+function maybeBadgeCeremony(){
+ const info=leagueScheduleInfo();
+ if(info.week!==6)return false;
+ const gt=db.gymTournament;
+ if(!gt||gt.status!=='complete')return false;
+ const season=gt.season||info.season;
+ if(badgeGame().ceremonies[season])return false;
+ return runBadgeCeremony(season,'system').ok;}
+function badgeFrontdesk(){
+ badgeSync();
+ const members={};
+ for(const f of db.fighters||[]){
+  if(f.cpu||f.botPlaceholder)continue;
+  const u=(db.users||[]).find(x=>x.id===f.userId);
+  if(!u?.discord)continue;
+  const badges=badgesForFighter(f);
+  if(badges.length)members[u.discord.toLowerCase()]={fighter:f.name,
+   fighterId:f.id,discord:u.discord,badges};}
+ return{season:leagueScheduleInfo().season,
+  rules:'Season Rewards badges: earned only, never bought, zero competitive effect. Season badges carry an S-tag and archive; re-earn each season. Lifetime badges never reset. Mason mirrors every badge as a Discord role. !badges shows a member shelf.',
+  catalog:BADGE_CATALOG.map(b=>({key:b.key,icon:b.icon,name:b.name,scope:b.scope,how:b.how})),
+  members};}
+
 function lifestyleHubHtml(user){const me=fighterOf(user);
  const can=lsCanPlay(me);const s=can?lsSummary(me):null;
  /* Heavybag Heaven is the fourth Lifestyle room (Jay Dec 27 7:34 PM CT).
@@ -11373,6 +11723,7 @@ function lifestyleHubHtml(user){const me=fighterOf(user);
   ${agCard}
   ${jdCard}
  </section>
+ ${can?badgeShelfHtml(me):''}
  <p class="muted">All six mini-game trainings live here. <a href="/hub">🏟️ UVC Hub</a></p>
  ${LS_SOUND_JS}`;}
 function padworkPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
@@ -20504,6 +20855,7 @@ function rolesFor(f,u){
   if(isOwner)roles.push('Gym Owner','Head Coach');
   const gymRole=gymRoleName(gymMembershipFor(f));
   if(gymRole)roles.push(gymRole);
+  roles.push(...badgeRolesFor(f));
   return [...new Set(roles)];}
  const roles=['Fighter',f.division,phaseOf(f)];
  if(f.founding)roles.push('Founding Class');
@@ -20515,6 +20867,7 @@ function rolesFor(f,u){
  if(isOwner)roles.push('Gym Owner','Head Coach');
  const gymRole=gymRoleName(gymMembershipFor(f));
  if(gymRole)roles.push(gymRole);
+ roles.push(...badgeRolesFor(f));
  return [...new Set(roles)];
 }
 const json=(res,code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
@@ -20567,7 +20920,7 @@ const server=http.createServer(async(req,res)=>{
         reuses its cached payload and still re-reads Discord member
         roles to catch manual drift. No payload rebuild cost beyond
         the hash, no writes either side when nothing changed. */
-     const payload={counts:fighterCounts(),gymRoles:gymRoleDefs(),roles:botRoleRows()};
+     const payload={counts:fighterCounts(),gymRoles:gymRoleDefs(),badgeRoles:badgeRoleDefs(),roles:botRoleRows()};
      const hash=crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0,32);
      const etag='"'+hash+'"';
      if((req.headers['if-none-match']||'')===etag){
@@ -20616,6 +20969,22 @@ const server=http.createServer(async(req,res)=>{
      f.fxp=(f.fxp||0)+amt;const out={discord:u.discord,fighter:f.name,credited:amt,fxp:f.fxp};
      db.botKeys[key]=out;audit('bot',`FXP ${amt} to ${f.name} (${key})`);saveDB();
      return json(res,200,{ok:true,duplicate:false,...out});}
+   if(p==='/api/bot/showdown-stats'&&req.method==='POST'){
+     /* Mason syncs absolute Showdown counters (plays = draft votes or
+        bets, betWins = settled winning bets) for badge derivation.
+        Absolute values, max-merged: idempotent, never decreases. */
+     const b=await jsonBody(req);
+     const discord=String(b.discord||'').replace(/^@/,'').toLowerCase();
+     if(!discord)return json(res,400,{error:'discord required'});
+     badgeGame();
+     const prev=db.showdownStats[discord]||{plays:0,betWins:0};
+     const next={plays:Math.max(prev.plays||0,Math.max(0,Math.round(+b.plays||0))),
+      betWins:Math.max(prev.betWins||0,Math.max(0,Math.round(+b.betWins||0))),
+      at:new Date().toISOString()};
+     const changed=next.plays!==prev.plays||next.betWins!==prev.betWins;
+     db.showdownStats[discord]=next;
+     if(changed){_badgeDeriveCache={at:0,derived:null};saveDB();}
+     return json(res,200,{ok:true,discord,...next,changed});}
    if(p==='/api/bot/announce'&&req.method==='POST'){
      const b=await jsonBody(req);if(!b.text)return json(res,400,{error:'text required'});
      wire(String(b.text).slice(0,280));audit('bot','announce');saveDB();
@@ -21394,6 +21763,10 @@ const server=http.createServer(async(req,res)=>{
    <p><b>✍️ Autograph Table.</b> Sign posters of yourself for the fans at <a href="/lifestyle/autograph">/lifestyle/autograph</a> (Discord <code>!autograph</code>). The poster is your own official V8 pixel fighter card: your pixel artwork, name, gym branding, OVR, division, style and records, with a dedicated SIGN HERE strip along the bottom that never covers the artwork. Draw your signature with finger, stylus or mouse, clear or undo strokes, then swipe the poster right (anywhere on the card except the signing strip) to hand it over — or tap Sign poster — and watch the finished copy showcase into your collection. Every fresh poster gets the next edition number (Edition #1, #2, #3…), then the next unsigned copy of your own poster slides across. Collection shows your signed copies with edition, date and ink, plus posters signed today and lifetime. <b>Every completed fresh poster earns +1 Fan. Every 100 lifetime autographs signed (100, 200, 300…) earns +1 Rep.</b> Progress to the next Rep milestone shows on the table and the Lifestyle card. Re-sign replaces the signature on a copy after confirmation and pays no Fan or Rep; remove takes a copy out of the collection with no clawback.</p>
   <p><b>🎤 Mic Check.</b> Five randomized media questions, each with its own six answers written for that exact question, six response styles: Professional, Confident, Humorous, Aggressive, Respectful, Unfiltered. No obvious right answer, every personality is viable, reactions and a narrative hook follow. One rewarded interview a day pays up to <b>+3 Rep</b>; repeat interviews are practice with no Rep, so the mic never becomes the dominant Rep farm.</p>
    <p><b>🧑‍⚖️ Judge the Judges.</b> The sixth Lifestyle room, at <a href="/judge-the-judges">/judge-the-judges</a> (Discord <code>!judge</code>). Score stored UVC rounds against the official engine: 3 ranked rounds a day, endless practice, exact 100, right winner 70 or 40 by margin, wrong winner 0, congratulations when you nail it and a teaching moment when you do not. Pure skill, zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Full rules in 7.5 above.</p>`)}
+   ${ch('season-rewards','7.8 · Season Rewards badges',`
+   <p><b>Earned only. Never bought. Badges change nothing in the cage</b> — no attributes, no Elo, no Rep, no purse. They are honors, mirrored automatically as Discord roles by Mason under your gym role, and shown on your fighter profile badge shelf and in the <a href="/lifestyle">Fighter Lifestyle Arcade</a>. Discord: <code>!badges</code> or <code>!badges name</code>. When you earn one, Mason congratulates you in <b>#general</b>.</p>
+   <p><b>Season badges</b> carry a season tag (S1, S2...) and archive forever with that tag — next season everybody re-earns. 👑 <b>Champion</b> (win your division final; next season it becomes 👑 Former Champion, permanent) · 🥈 <b>Title Finalist</b> · 🏆 <b>Tournament Four</b> (Week 4 top four) · 🏋️ <b>Championship Gym</b> / <b>Gym Wars Finalist</b> (every member of the winning / runner-up gym) · 💥 <b>Knockout Artist</b> (3 KO/TKO wins) · 🐍 <b>Submission Specialist</b> (3 submission wins) · 🔥 <b>Win Streak</b> (4 straight) upgrading to 🌋 <b>Unstoppable</b> (6) · 🎤 <b>Callout King</b> (win 3 accepted winner-callout fights) · 📣 <b>Press Star</b> (stake Rep at 5 press conferences) · ⭐ <b>Headliner</b> (main event a card) · 🌟 <b>Main Event Regular</b> (3 main events). Week 6 Gym Wars night closes with the badge ceremony announcement.</p>
+   <p><b>Lifetime badges</b> never reset. 🥊 <b>Bag Exploder</b> (10,000 Heavybag punches) · 💣 <b>Bag Destroyer</b> (50,000) · ✍️ <b>Fan Favorite</b> (100 autographs) · 🖊️ <b>Convention Legend</b> (500) · 🦅 <b>Sharp Eye</b> (Judge the Judges 80% winner accuracy over 25 ranked rounds) · 🧑‍⚖️ <b>Chief Judge</b> (win a weekly judging board) · 🎯 <b>S-Tier Hands</b> (Padwork S at fight pace) · 🎙️ <b>Media Darling</b> (7 Mic Check interviews) · personality honors 🤝 <b>The Professional</b> / 😈 <b>The Menace</b> / 😂 <b>The Comedian</b> (your dominant Mic Check style; swaps if your style does) · 🧊 <b>Ice Cold</b> (10 Recovery Room sessions) · 🎲 <b>Showdown Regular</b> (10 Showdowns played) · 🦈 <b>Showdown Shark</b> (10 Showdown betting wins) · 📈 <b>Market Mover</b> (first renewal at Market Value) · 🧑‍🏫 <b>Cornerman</b> (elected Assistant Head Coach) · 🌟 <b>Founding Class</b> (permanent).</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, Christmas Card counts Pro; cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
@@ -21440,7 +21813,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>⭐ Rep &amp; Fans</h3><p>Rep is star power. Fans are audience money. Rankings are Elo. Rep sells the fight, it does not jump the list.</p></div>
    <div class="card"><h3>🏋️ Training right now?</h3><p><b>2.5x for everyone through January 1, 2027.</b> First 3 sessions free daily. Extra sessions use Training Credits if energy allows.</p></div>
    <div class="card"><h3>🎨 Where is my look?</h3><p>Fighter tab, Studio dropdown. 3D preview with skin, hair, facial hair, up to 4 pixel tattoos, kit schemes and gloves. Plain color names, no hex codes.</p></div>
-   <div class="card"><h3>🏅 Awards / wheel?</h3><p>Off for now. Earned balances and history stay.</p></div>
+   <div class="card"><h3>🏅 What are Season Rewards badges?</h3><p>Earned-only honors, mirrored as Discord roles by Mason, zero effect in the cage. Season badges (Champion, Tournament Four, Knockout Artist, Press Star, Headliner...) carry an S-tag and archive; re-earn each season. Lifetime badges (Bag Exploder, Fan Favorite, Sharp Eye, Showdown Shark...) never reset. Your shelf is on your fighter profile and in the <a href="/lifestyle">Lifestyle Arcade</a>; Discord <code>!badges</code>. Full map: <a href="/manual#season-rewards">Manual 7.8</a>. Mason congratulates every new badge in #general.</p></div>
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–5: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])} / 👑 ELITE Lv4 ${money(GYM_UPGRADE_COSTS[3])} / 💎 ICONIC Lv5 ${money(GYM_UPGRADE_COSTS[4])} per track, exact price with no discount or free-credit shortcut. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
    <div class="card"><h3>🎲 What is FXP and what does it buy?</h3>
@@ -21543,6 +21916,15 @@ const server=http.createServer(async(req,res)=>{
    const out=runDivisionTournamentBout(+b.tournamentId,b.stage==='final'?'final':'semi',+b.semiIndex||0);
    if(out.error)return errPage(res,user,out.error,'/admin/season-structure');
    await saveCritical();return redirect(res,'/admin/season-structure');}
+  if(p==='/admin/badges/ceremony'&&req.method==='POST'){
+   if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Badge Ceremony',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const b=await body(req);
+   if(String(b.confirm||'').trim()!=='CEREMONY')return errPage(res,user,'Type CEREMONY to post the season badge ceremony. Nothing changed.','/admin');
+   const season=Math.max(1,Math.min(4,+b.season||leagueScheduleInfo().season));
+   const out=runBadgeCeremony(season,user.email);
+   await saveCritical();
+   return errPage(res,user,out.ok?('Season '+season+' badge ceremony queued to Discord announcements ('+out.chunks+' post(s)). Mason grants the roles on his next sync.')
+    :('Season '+season+' ceremony already posted at '+out.at+'. Once per season, no double-post.'),'/admin');}
   if(p==='/admin/3d/fighter-pack'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
    res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'private, max-age=86400'});
@@ -21661,6 +22043,7 @@ const server=http.createServer(async(req,res)=>{
    <p class="muted">📊 Ranking Elo breakdown: ${rankingBreakdownTxt(f)} · Regional Elo ${regionalEloOf(f)} (separate path)</p><div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${celebrationBadgesHtml(f)}${fighterShopBadgesHtml(f)}${cornermanBadgeHtml(f)}${championshipOf(f.division)?.fighterId===f.id?chip('👑 '+f.division+' Champion','gold'):''}${f.cpu?chip('Regional Journeyman CPU — cannot be champion'):''}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
    ${marketValueHtml(f)}
    ${ovrProgressHtml(f)}
+   ${badgeShelfHtml(f)}
    ${careerTimelineHtml(f)}
    <section class="card"><h2>🖼️ Fighter merch</h2><p>Pixel poster — <b>${money(merchPriceFor(f))}</b> purse coins at ${esc(repTier(f).name)} tier (star power sets the price). Split: 50% fighter, 25% gym treasury, 25% league. Sold: ${f.merchSales||0} · Fans ${f.fans||0} (peak ${f.peakFans||f.fans||0})</p>
    ${fighterOf(user)&&fighterOf(user).id!==f.id?`<form method="post" action="/merch/buy"><input type="hidden" name="fighterId" value="${f.id}"><button class="btn small">Buy ${esc(f.name)} poster (${money(merchPriceFor(f))})</button></form>`:'<p class="muted">Sign in with your fighter to buy. You cannot buy your own poster.</p>'}</section>
@@ -22688,6 +23071,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1><p class="lead">Admin/Founder · Commissioner. Everywhere else, your account plays like every member's.</p>
    ${liveBetaPanelHtml()}
    <div class="card gold"><h3>💰 Fighter Market Value</h3><p class="muted">Rep + ranking renewal minimums, valuation config, breakdowns and recalculation history.</p><p><a class="btn" href="/admin/market-value">Open market value</a></p></div>
+   <div class="card gold"><h3>🏅 Season Rewards badges</h3><p class="muted">Earned-only honors mirrored as Discord roles by Mason. Badges sync automatically; Mason congratulates every new badge in #general. The ceremony posts itself Week 6 when Gym Wars completes — or fire it here (once per season).</p>
+   <form method="post" action="/admin/badges/ceremony" class="form" onsubmit="return confirm('Post the season badge ceremony to Discord announcements? Once per season.')"><label>Season<input name="season" type="number" min="1" max="4" value="${leagueScheduleInfo().season}"></label><label>Type CEREMONY to confirm<input name="confirm" placeholder="CEREMONY" required></label><button class="btn">🏆 Post badge ceremony</button></form></div>
    <div class="card gold"><h3>🏆 Season Structure — Week 4 / 5 / 6</h3><p class="muted">Week 4 division tournament semis · Week 5 Championship Week finals · Week 6 Gym Wars. Eligibility preview, CPU journeyman needs, bracket generation. Read-only until you confirm.</p><p><a class="btn" href="/admin/season-structure">Open season structure</a></p></div>
    <div class="statgrid"><div class="mini"><b>${db.users.length}</b><span>Accounts</span></div><div class="mini"><b>${active.length}</b><span>Active fighters</span></div>
    <div class="mini"><b>${db.gyms.length-1}/8</b><span>Pro gyms</span></div><div class="mini"><b>${db.bouts.length}</b><span>Bouts</span></div>
@@ -23265,6 +23650,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
