@@ -791,7 +791,19 @@ function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',
 bouts:[],walkonRecords:{},betaTests:[],sparSessions:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
 audit:[],viewerFxpLedger:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
-const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false};
+const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false,uploads:0,uploadBytes:0,skippedIdentical:0,coalesced:0,lastSnapshotBytes:null,lastCompressedBytes:null};
+/* Bandwidth leak fix (Dec 28): Render free tier blew 14.78GB, 14.05GB
+   service-initiated. Root cause: every saveDB() uploaded the FULL
+   uncompressed DB snapshot to Drive on an 800ms debounce, and
+   saveCritical() (Heavybag punch batches, bot acks, member actions)
+   flushed a full upload per call. Now: gzip snapshot (~9x smaller),
+   uploads coalesce to at most one per 45s (90s max wait), identical
+   snapshots are hash-skipped, upload bodies are never retried on
+   429/5xx/network (a retry re-sends the whole body), and failures
+   back off exponentially. Critical results (bracket/card finals,
+   Heavybag milestone claim, reset, backup) force an immediate flush. */
+const DRIVE_MIN_UPLOAD_MS=45000,DRIVE_MAX_WAIT_MS=90000;
+let driveLastUploadAt=0,driveLastHash=null,driveFailures=0,driveTimerAt=0,driveDirtySince=0,driveTimerExact=false;
 let driveAccessToken=null,driveTokenExp=0,driveTimer=null,driveUploading=false,driveDirty=false,driveInitPromise=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function driveToken(force=false){
@@ -810,15 +822,21 @@ async function driveToken(force=false){
   throw lastErr;
 }
 async function driveFetch(path,opts={},retryAuth=true){
+  /* singleAttempt (snapshot uploads): never re-send the body on
+     429/5xx/network failure — each retry is another full snapshot
+     of outbound bandwidth. One 401 token-refresh retry is allowed.
+     The coalesced scheduler retries later with backoff instead. */
+  const single=!!opts.singleAttempt;const fetchOpts={...opts};delete fetchOpts.singleAttempt;
   let lastErr;
   for(let attempt=0;attempt<3;attempt++){
     try{
       const tok=await driveToken(attempt>0&&retryAuth);
-      const r=await fetch(DRIVE_API_BASE+path,{...opts,headers:{Authorization:`Bearer ${tok}`,...(opts.headers||{})}});
+      const r=await fetch(DRIVE_API_BASE+path,{...fetchOpts,headers:{Authorization:`Bearer ${tok}`,...(opts.headers||{})}});
       if(r.status===401&&retryAuth&&attempt===0){driveAccessToken=null;continue;}
+      if(single)return r;
       if((r.status===429||r.status>=500)&&attempt<2){await sleep(600*(2**attempt));continue;}
       return r;
-    }catch(e){lastErr=e;if(attempt<2)await sleep(600*(2**attempt));}
+    }catch(e){lastErr=e;if(single)throw e;if(attempt<2)await sleep(600*(2**attempt));}
   }
   throw lastErr||new Error('Drive request failed');
 }
@@ -842,14 +860,21 @@ async function driveFindFile(){
 }
 function driveMultipart(metadata,content){
   const boundary='uvc-'+crypto.randomBytes(12).toString('hex');
-  const body=`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n--${boundary}--`;
-  return{body,headers:{'Content-Type':`multipart/related; boundary=${boundary}`}};
+  const head=Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/gzip\r\n\r\n`);
+  const tail=Buffer.from(`\r\n--${boundary}--`);
+  const body=Buffer.concat([head,Buffer.isBuffer(content)?content:Buffer.from(String(content)),tail]);
+  return{body,headers:{'Content-Type':`multipart/related; boundary=${boundary}`,'Content-Length':body.length}};
 }
 async function driveUploadNow(){
   if(!driveConfigured()||driveSync.blocked)return false;
   if(driveUploading){driveDirty=true;return false;}
+  const raw=JSON.stringify(db),versionAtStart=dbVersion;
+  const hash=crypto.createHash('sha256').update(raw).digest('hex');
+  if(hash===driveLastHash&&driveSync.fileId){
+    driveSync.skippedIdentical++;driveSync.pending=false;driveDirtySince=0;return true;}
   driveUploading=true;driveSync.pending=true;driveSync.lastAttempt=new Date().toISOString();
-  const snapshot=JSON.stringify(db),versionAtStart=dbVersion;
+  const snapshot=zlib.gzipSync(Buffer.from(raw),{level:6});
+  driveSync.lastSnapshotBytes=raw.length;driveSync.lastCompressedBytes=snapshot.length;
   try{
     if(!driveSync.fileId){
       const found=await driveFindFile();
@@ -859,42 +884,77 @@ async function driveUploadNow(){
     if(driveSync.fileId){
       const m=driveMultipart({},snapshot);
       result=await driveJson(`/upload/drive/v3/files/${encodeURIComponent(driveSync.fileId)}?uploadType=multipart&fields=id,modifiedTime`,
-        {method:'PATCH',headers:m.headers,body:m.body});
+        {method:'PATCH',headers:m.headers,body:m.body,singleAttempt:true});
     }else{
-      const metadata={name:DRIVE_FILE_NAME,mimeType:'application/json'};
+      const metadata={name:DRIVE_FILE_NAME,mimeType:'application/gzip'};
       if(driveSync.space==='appDataFolder')metadata.parents=['appDataFolder'];
       const m=driveMultipart(metadata,snapshot);
       try{
         result=await driveJson('/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime',
-          {method:'POST',headers:m.headers,body:m.body});
+          {method:'POST',headers:m.headers,body:m.body,singleAttempt:true});
       }catch(e){
         if(metadata.parents&&/403|scope|permission|parent/i.test(e.message)){
           driveSync.space='drive';delete metadata.parents;
           const m2=driveMultipart(metadata,snapshot);
           result=await driveJson('/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime',
-            {method:'POST',headers:m2.headers,body:m2.body});
+            {method:'POST',headers:m2.headers,body:m2.body,singleAttempt:true});
         }else throw e;
       }
       driveSync.fileId=result.id;
     }
     driveSync.lastOk=new Date().toISOString();driveSync.error=null;
+    driveLastHash=hash;driveLastUploadAt=Date.now();driveFailures=0;
+    driveSync.uploads++;driveSync.uploadBytes+=snapshot.length;
+    if(dbVersion===versionAtStart)driveDirtySince=0;
     if(dbVersion!==versionAtStart)driveDirty=true;
     return true;
   }catch(e){
-    driveSync.error=e.message;console.error('Drive sync failed:',e.message);return false;
+    driveSync.error=e.message;driveFailures++;
+    console.error('Drive sync failed:',e.message);
+    /* Backoff retry of the still-dirty snapshot: 5s doubling to a
+       30-minute cap. Never a tight retry loop burning bandwidth. */
+    driveDirty=true;
+    scheduleDriveUpload(Math.min(1800000,5000*(2**Math.min(driveFailures,9))),{exactDelay:true});
+    return false;
   }finally{
-    driveUploading=false;driveSync.pending=driveDirty;
-    if(driveDirty){driveDirty=false;scheduleDriveUpload(300);}
+    driveUploading=false;driveSync.pending=driveDirty||!!driveTimer;
+    if(driveDirty&&!driveTimer){driveDirty=false;scheduleDriveUpload(2000);}
+    else driveDirty=false;
   }
 }
-function scheduleDriveUpload(delay=800){
+function scheduleDriveUpload(delay=2000,opts={}){
   if(!driveConfigured()||driveSync.blocked)return;
-  driveSync.pending=true;clearTimeout(driveTimer);
-  driveTimer=setTimeout(()=>{driveUploadNow();},delay);
+  driveSync.pending=true;
+  const now=Date.now();
+  if(!driveDirtySince)driveDirtySince=now;
+  let target;
+  if(opts.exactDelay)target=now+delay;
+  else{
+    /* Coalesce: at most one upload per DRIVE_MIN_UPLOAD_MS, but a
+       dirty snapshot never waits longer than DRIVE_MAX_WAIT_MS.
+       Repeated saveDB() calls do not push the deadline out. */
+    target=Math.max(now+Math.min(Math.max(delay,250),5000),driveLastUploadAt+DRIVE_MIN_UPLOAD_MS);
+    target=Math.min(target,Math.max(now+250,driveDirtySince+DRIVE_MAX_WAIT_MS));
+  }
+  if(driveTimer&&driveTimerAt&&driveTimerAt<=target+250){driveSync.coalesced++;return;}
+  clearTimeout(driveTimer);driveTimerAt=target;driveTimerExact=!!opts.exactDelay;
+  driveTimer=setTimeout(()=>{driveTimer=null;driveTimerAt=0;
+    /* A timer scheduled before the last upload landed must not
+       fire a second snapshot inside the min interval. */
+    if(!driveTimerExact&&driveLastUploadAt&&Date.now()-driveLastUploadAt<DRIVE_MIN_UPLOAD_MS){
+      scheduleDriveUpload(2000);return;}
+    driveTimerExact=false;driveUploadNow();},Math.max(0,target-now));
+  if(driveTimer.unref)driveTimer.unref();
 }
-async function flushDrive(timeoutMs=8000){
+async function flushDrive(timeoutMs=8000,force=false){
   if(!driveConfigured())return false;
-  clearTimeout(driveTimer);
+  if(!force&&driveLastUploadAt&&Date.now()-driveLastUploadAt<DRIVE_MIN_UPLOAD_MS){
+    /* Recently uploaded: trailing coalesced upload carries this
+       change within the max-wait window instead of a second full
+       snapshot seconds later. */
+    scheduleDriveUpload(2000);return true;
+  }
+  clearTimeout(driveTimer);driveTimer=null;driveTimerAt=0;
   return Promise.race([driveUploadNow(),sleep(timeoutMs).then(()=>false)]);
 }
 async function initDrive(){
@@ -908,8 +968,13 @@ async function initDrive(){
         driveSync.fileId=found.id;
         const r=await driveFetch(`/drive/v3/files/${encodeURIComponent(found.id)}?alt=media`);
         if(!r.ok)throw new Error('Drive download failed: '+r.status);
-        const text=await r.text();
+        const buf=Buffer.from(await r.arrayBuffer());
+        /* Snapshots are gzip since the Dec 28 bandwidth fix; legacy
+           plain-JSON snapshots still load. */
+        const text=(buf.length>2&&buf[0]===0x1f&&buf[1]===0x8b)
+          ?zlib.gunzipSync(buf).toString('utf8'):buf.toString('utf8');
         db={...emptyDB(),...JSON.parse(text)};
+        driveLastHash=crypto.createHash('sha256').update(JSON.stringify(db)).digest('hex');
         driveSync.lastOk=new Date().toISOString();driveSync.error=null;driveSync.blocked=false;
         console.log('DB: Google Drive',DRIVE_FILE_NAME,'('+(driveSync.space||'drive')+')');
       }else{
@@ -1116,11 +1181,11 @@ function saveDB(){
   fs.mkdirSync(path.dirname(DB_PATH),{recursive:true});
   const t=DB_PATH+'.tmp';fs.writeFileSync(t,JSON.stringify(db,null,2));fs.renameSync(t,DB_PATH);
   if(driveConfigured()){
-    if(driveSync.blocked){initDrive().then(ok=>{if(ok)scheduleDriveUpload(200);});}
-    else scheduleDriveUpload(800);
+    if(driveSync.blocked){initDrive().then(ok=>{if(ok)scheduleDriveUpload(2000);});}
+    else scheduleDriveUpload(2000);
   }
 }
-async function saveCritical(){saveDB();await flushDrive(8000);}
+async function saveCritical(force=false){saveDB();await flushDrive(8000,force);}
 function mergeDiscordUser(me){
  const uname=String(me.username||'').toLowerCase();
  let u=db.users.find(x=>me.id&&x.discordId===me.id)
@@ -3497,7 +3562,7 @@ function syncDynamicCardOrder(card,kind,now=Date.now(),opts={}){
   card.frozenOrder=card.bouts.map(bt=>boutOrderKey(bt));
   return{changed:before!==card.bouts.map(bt=>boutOrderKey(bt)+'|'+(bt.slot||'')+'|'+(bt.repOnLine||0)).join(','),frozen:true,lockAt:lock};}
  sortOpen();
- card.orderDynamicAt=new Date(now).toISOString();
+ if(!card.orderDynamicAt||now-Date.parse(card.orderDynamicAt)>60000)card.orderDynamicAt=new Date(now).toISOString();
  delete card.orderFrozenAt;delete card.frozenOrder;
  return{changed:before!==card.bouts.map(bt=>boutOrderKey(bt)+'|'+(bt.slot||'')+'|'+(bt.repOnLine||0)).join(','),frozen:false,lockAt:lock};}
 function syncAllDynamicCardOrders(now=Date.now()){
@@ -8475,7 +8540,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-meta-phase7-legacy-universe';
+const SITE_VERSION='2026-12-28-bandwidth-leak-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9149,7 +9214,15 @@ root.querySelectorAll('[data-carousel-next]').forEach(function(b){b.addEventList
 track.addEventListener('scroll',function(){requestAnimationFrame(paint);},{passive:true});paint();});
 })();</script>
 </body></html>`;}
-function send(res,code,html,headers={}){res.writeHead(code,{'Content-Type':'text/html; charset=utf-8',...headers});res.end(html);}
+function send(res,code,html,headers={}){
+ const buf=Buffer.isBuffer(html)?html:Buffer.from(String(html));
+ const ae=(res.req&&res.req.headers['accept-encoding'])||'';
+ if(buf.length>1024&&/\bgzip\b/.test(ae)&&!headers['Content-Encoding']){
+  const gz=zlib.gzipSync(buf,{level:6});
+  res.writeHead(code,{'Content-Type':'text/html; charset=utf-8',...headers,'Content-Encoding':'gzip','Content-Length':gz.length,Vary:'Accept-Encoding'});
+  return res.end(gz);}
+ res.writeHead(code,{'Content-Type':'text/html; charset=utf-8',...headers,'Content-Length':buf.length});
+ return res.end(buf);}
 function redirect(res,to,headers={}){res.writeHead(302,{Location:to,...headers});res.end();}
 function body(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>2e6)req.destroy();});req.on('end',()=>r(Object.fromEntries(new URLSearchParams(d))));});}
 const cookie=u=>({'Set-Cookie':`uvc_session=${signSession(u.id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30*86400}`});
@@ -23679,7 +23752,25 @@ function rolesFor(f,u){
  roles.push(...badgeRolesFor(f));
  return [...new Set(roles)];
 }
-const json=(res,code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
+const json=(res,code,obj,headers={})=>{
+ const buf=Buffer.from(JSON.stringify(obj));
+ const ae=(res.req&&res.req.headers['accept-encoding'])||'';
+ if(buf.length>1024&&/\bgzip\b/.test(ae)){
+  const gz=zlib.gzipSync(buf,{level:6});
+  res.writeHead(code,{'Content-Type':'application/json',...headers,'Content-Encoding':'gzip','Content-Length':gz.length,Vary:'Accept-Encoding'});
+  return res.end(gz);}
+ res.writeHead(code,{'Content-Type':'application/json',...headers,'Content-Length':buf.length});
+ return res.end(buf);};
+/* ETag/304 for bot polling payloads: unchanged state costs a 304
+   with no body instead of re-sending the full payload every poll. */
+function jsonEtag(req,res,obj){
+ const stable={...obj};delete stable.at;delete stable.generatedAt;
+ if(stable.sync)stable.sync={...stable.sync,at:undefined};
+ const hash=crypto.createHash('sha256').update(JSON.stringify(stable)).digest('hex').slice(0,32);
+ const etag='"'+hash+'"';
+ if((req.headers['if-none-match']||'')===etag){
+  res.writeHead(304,{ETag:etag,'Cache-Control':'private,max-age=5'});return res.end();}
+ return json(res,200,obj,{ETag:etag,'Cache-Control':'private,max-age=5'});}
 function botAuthed(req){
  if(!BOT_SYNC_SECRET)return false;
  const h=req.headers.authorization||'',tok=h.startsWith('Bearer ')?h.slice(7):(req.headers['x-bot-secret']||'');
@@ -23689,6 +23780,24 @@ async function jsonBody(req){return new Promise(r=>{let d='';req.on('data',c=>{d
 const poolEntry=f=>{const u=db.users.find(x=>x.id===f.userId);return{id:f.id,name:f.name,discord:u?.discord||null,division:f.division,
  ovr:f.ovr,style:f.style,record:`${f.wins}-${f.losses}-${f.draws}`,proRecord:proRecordOf(f),amateurRecord:amateurRecordOf(f),wins:f.wins,losses:f.losses,draws:f.draws,proWins:f.proWins||0,proLosses:f.proLosses||0,proDraws:f.proDraws||0,amateurWins:f.amateurWins||0,amateurLosses:f.amateurLosses||0,amateurDraws:f.amateurDraws||0,fxp:f.fxp||0,
  founding:!!f.founding,gym:gymOf(f).name,phase:phaseOf(f),status:f.retired?'retired':'active',rating:f.ovr,nickname:nicknameFor(f),attrs:f.attrs,height:f.height,reach:f.reach,weight:f.weight,build:f.build};};
+
+/* Precomputed pack buffers + ETags (bandwidth fix): decode once,
+   answer If-None-Match with 304 instead of re-sending the pack. */
+const _packCache=new Map();
+function packBuffer(b64,gzipped){
+ let e=_packCache.get(b64);
+ if(!e){const raw=Buffer.from(b64,'base64');
+  const buf=gzipped?zlib.gunzipSync(raw):raw;
+  e={buf,etag:'"'+crypto.createHash('sha256').update(buf).digest('hex').slice(0,32)+'"'};
+  _packCache.set(b64,e);}
+ return e;}
+function sendPack(req,res,b64,gzipped,scope,contentType='application/octet-stream'){
+ const{buf,etag}=packBuffer(b64,gzipped);
+ const cc=scope+', max-age=86400, must-revalidate';
+ if((req.headers['if-none-match']||'')===etag){
+  res.writeHead(304,{ETag:etag,'Cache-Control':cc});return res.end();}
+ res.writeHead(200,{'Content-Type':contentType,'Cache-Control':cc,ETag:etag,'Content-Length':buf.length});
+ return res.end(buf);}
 
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
@@ -23718,11 +23827,11 @@ const server=http.createServer(async(req,res)=>{
    if(!BOT_SYNC_SECRET)return json(res,503,{error:'BOT_SYNC_SECRET not set on host'});
    if(!botAuthed(req))return json(res,401,{error:'unauthorized'});
    if(p==='/api/bot/pool'&&req.method==='GET')
-     return json(res,200,{poolMode:'active-fighters-only',fighters:db.fighters.filter(f=>!f.retired).map(poolEntry).filter(f=>f.status==='active'),at:new Date().toISOString()});
+     return jsonEtag(req,res,{poolMode:'active-fighters-only',fighters:db.fighters.filter(f=>!f.retired).map(poolEntry).filter(f=>f.status==='active'),at:new Date().toISOString()});
    if(p==='/api/bot/card'&&req.method==='GET')
-     return json(res,200,upcomingCardPayload());
+     return jsonEtag(req,res,upcomingCardPayload());
    if(p==='/api/bot/frontdesk'&&req.method==='GET')
-     return json(res,200,frontdeskPayload());
+     return jsonEtag(req,res,frontdeskPayload());
    if(p==='/api/bot/roles'&&req.method==='GET'){
      /* Light 5-minute reverify: canonical payload + hash/ETag. Bot
         sends If-None-Match; unchanged desired state = 304, bot
@@ -23801,11 +23910,11 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/bot/events'&&req.method==='GET'){
      const undelivered=url.searchParams.get('undelivered')!==null;
      const list=(db.discordEvents||[]).filter(e=>!undelivered||!e.delivered);
-     return json(res,200,{events:list.slice(0,50)});}
+     return jsonEtag(req,res,{events:list.slice(0,50)});}
    if(p==='/api/bot/events/ack'&&req.method==='POST'){
      const b=await jsonBody(req),ids=new Set((b.ids||[]).map(Number));let acked=0;
      for(const e of db.discordEvents||[])if(ids.has(e.id)&&!e.delivered){e.delivered=true;e.deliveredAt=new Date().toISOString();acked++;}
-     saveDB();return json(res,200,{ok:true,acked});}
+     if(acked)saveDB();return json(res,200,{ok:true,acked});}
    if(p==='/api/bot/backfill-wire'&&req.method==='POST'){let n=0;for(const w of [...(db.wire||[])].reverse()){if(w.discordAnnounced)continue;w.discordAnnounced=true;db.discordEvents=db.discordEvents||[];db.discordEvents.push({id:nid(),type:'league_wire',discord:null,fighter:'UVC',roles:[],text:w.text,at:new Date().toISOString(),delivered:false});n++;}await saveCritical();return json(res,200,{ok:true,queued:n});}
    if(p==='/api/bot/backfill-results'&&req.method==='POST'){
      const seen=new Set(),made=[];
@@ -23820,7 +23929,7 @@ const server=http.createServer(async(req,res)=>{
      saveDB();return json(res,200,{ok:true,queued:made.length,ids:made});}
    if(p==='/api/bot/reset'&&req.method==='POST'){
      const b=await jsonBody(req);if(b.confirm!=='RESET ALL')return json(res,400,{error:'confirm RESET ALL'});
-     db.backups=[...(db.backups||[]),{at:new Date().toISOString(),users:db.users,fighters:db.fighters,bouts:db.bouts}].slice(-5);const keepBackups=db.backups;db=emptyDB();db.backups=keepBackups;migrateDB();wire('🧹 Full reset. Founding class open.');audit('founder','FULL RESET');await saveCritical();
+     db.backups=[...(db.backups||[]),{at:new Date().toISOString(),users:db.users,fighters:db.fighters,bouts:db.bouts}].slice(-5);const keepBackups=db.backups;db=emptyDB();db.backups=keepBackups;migrateDB();wire('🧹 Full reset. Founding class open.');audit('founder','FULL RESET');await saveCritical(true);
      return json(res,200,{ok:true,users:0,fighters:0});}
    return json(res,404,{error:'unknown bot endpoint'});
   }
@@ -23828,14 +23937,14 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/admin/backup'&&req.method==='GET'){
    if(!user?.isAdmin)return send(res,403,layout('Backup',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    if(pgPool)pgPool.query('INSERT INTO uvc_backups(data) VALUES($1)',[JSON.stringify(db)]).catch(e=>console.error('backup',e.message));
-   audit(user.email,'backup export');saveDB();await flushDrive(5000);
+   audit(user.email,'backup export');saveDB();await flushDrive(5000,true);
    res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':`attachment; filename="uvc-backup-${new Date().toISOString().slice(0,10)}.json"`});
    return res.end(JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:db.schemaVersion||2,db},null,2));}
   if(p==='/api/sponsors/market'){try{maybeSponsorMarket();}catch(e){console.error('sponsor market api',e.message);}
    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify(sponsorMarketPayload()));}
   if(p==='/gym-logo-strike-first.jpg'){res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'public,max-age=31536000,immutable'});return res.end(Buffer.from(STRIKE_FIRST_LOGO_B64,'base64'));}
   if(p==='/version'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({version:SITE_VERSION,...fighterCounts()}));}
-  if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,...fighterCounts(),gyms:db.gyms.length,db:dbKind(),driveSync:driveConfigured()?{configured:true,space:driveSync.space,lastOk:driveSync.lastOk,lastAttempt:driveSync.lastAttempt,error:driveSync.error,pending:driveSync.pending||driveUploading,blocked:driveSync.blocked}:{configured:false}}));}
+  if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,...fighterCounts(),gyms:db.gyms.length,db:dbKind(),driveSync:driveConfigured()?{configured:true,space:driveSync.space,lastOk:driveSync.lastOk,lastAttempt:driveSync.lastAttempt,error:driveSync.error,pending:driveSync.pending||driveUploading,blocked:driveSync.blocked,uploads:driveSync.uploads,uploadBytes:driveSync.uploadBytes,skippedIdentical:driveSync.skippedIdentical,coalesced:driveSync.coalesced,lastSnapshotBytes:driveSync.lastSnapshotBytes,lastCompressedBytes:driveSync.lastCompressedBytes}:{configured:false}}));}
 
   if(p==='/'&&req.method==='GET'){
    const jay=db.fighters.find(f=>f.name==='Jay Spacely')||{name:'Jay Spacely',division:"Men's Lightweight",style:'Hybrid/Counter',build:'Chunky',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}};
@@ -24361,13 +24470,16 @@ const server=http.createServer(async(req,res)=>{
    const out=hbApplyBatch(me,b);
    if(out.error)return json(res,out.code==='rate'?429:400,out);
    if(me.energy!==energyBefore)me.energy=energyBefore; /* zero energy, always */
-   await saveCritical();return json(res,200,out);}
+   /* Coalesced Drive upload (bandwidth fix): the phone high-water
+      mark + /restore endpoint guard the count across restarts, so a
+      punch batch no longer flushes a full DB snapshot every 800ms. */
+   saveDB();return json(res,200,out);}
   if(p==='/heavybag-heaven/restore'&&req.method==='POST'){
    const me=fighterOf(user);
    if(!me)return json(res,401,{error:'Sign in with an active fighter.'});
    const out=hbRestoreHighWater(me,await jsonBody(req));
    if(out.error)return json(res,400,out);
-   await saveCritical();return json(res,200,out);}
+   saveDB();return json(res,200,out);}
   if(p==='/heavybag-heaven/claim'&&req.method==='POST'){
    const me=fighterOf(user);
    const wantsJson=String(req.headers['content-type']||'').includes('application/json');
@@ -24375,7 +24487,7 @@ const server=http.createServer(async(req,res)=>{
    const b=wantsJson?await jsonBody(req):await body(req);
    const out=hbClaimMilestone(me,String(b.attribute||''),b.milestone);
    if(out.error)return wantsJson?json(res,400,out):errPage(res,user,out.error,'/heavybag-heaven');
-   await saveCritical();
+   await saveCritical(true); /* attribute increase: force durable */
    return wantsJson?json(res,200,out):redirect(res,'/heavybag-heaven');}
   if(p==='/judge-the-judges'&&req.method==='GET'){
    return send(res,200,layout('Judge the Judges',user,judgePageHtml(user,url)));}
@@ -24694,9 +24806,9 @@ const server=http.createServer(async(req,res)=>{
 
   if(p==='/studio/fighter-pack'&&req.method==='GET'){
    /* CC0 base model only — no account data. Public so fighter-card
-      3D renders load on public profiles too. */
-   res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'public, max-age=86400'});
-   return res.end(Buffer.from(GLB_PACK_B64,'base64'));}
+      3D renders load on public profiles too. ETag/304 so repeat
+      loads revalidate for bytes, not another full pack download. */
+   return sendPack(req,res,GLB_PACK_B64,false,'public');}
   if(p==='/admin/market-value'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Market Value',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    return send(res,200,layout('Fighter Market Value',user,marketValueAdminHtml()));}
@@ -24758,20 +24870,16 @@ const server=http.createServer(async(req,res)=>{
     :('Season '+season+' ceremony already posted at '+out.at+'. Once per season, no double-post.'),'/admin');}
    if(p==='/admin/3d/fighter-pack'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
-   res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'private, max-age=86400'});
-   return res.end(Buffer.from(GLB_PACK_B64,'base64'));}
+   return sendPack(req,res,GLB_PACK_B64,false,'private');}
   if(p==='/admin/3dv2/apose-pack'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
-   res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'private, max-age=86400'});
-   return res.end(zlib.gunzipSync(Buffer.from(APOSE_PACK_B64,'base64')));}
+   return sendPack(req,res,APOSE_PACK_B64,true,'private');}
   if(p==='/admin/3dv2/production-fighter.glb'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
-   res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=86400'});
-   return res.end(zlib.gunzipSync(Buffer.from(STYLIZED_GLB_B64,'base64')));}
+   return sendPack(req,res,STYLIZED_GLB_B64,true,'private','model/gltf-binary');}
   if(p==='/admin/3dv2/master-pack'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
-   res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'private, max-age=86400'});
-   return res.end(zlib.gunzipSync(Buffer.from(MASTER_PACK_B64,'base64')));}
+   return sendPack(req,res,MASTER_PACK_B64,true,'private');}
   if(p==='/admin/live-beta'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Live beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The live beta stays in the Control Room and is never shared public.</p></div>'));
    const t=maybeStartLiveBeta();
@@ -24787,8 +24895,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(JSON.stringify(d));}
    if(p==='/admin/3dv2/studio-fighter.glb'&&req.method==='GET'){
     if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
-    res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=86400'});
-    return res.end(zlib.gunzipSync(Buffer.from(BETA_STUDIO_GLB_B64,'base64')));}
+    return sendPack(req,res,BETA_STUDIO_GLB_B64,true,'private','model/gltf-binary');}
    if(p==='/admin/beta-studio'&&req.method==='GET'){
     if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Beta Fighter Studio',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The Beta Fighter Studio stays in the Control Room and is never shared public.</p></div>'));
     return send(res,200,betaFighterStudioPage(user));}
@@ -26090,7 +26197,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      const transition=completeChristmasProTransition(db.bracket);
      if(!transition)return errPage(res,user,'No completed Christmas matches found for the Pro transition. Nothing changed.','/bracket');
      audit(user.email,'christmas pro transition ('+transition.participants.length+' Pro, '+transition.freeAgents.length+' free agents)');
-     await saveCritical();return redirect(res,'/bracket');
+     await saveCritical(true);return redirect(res,'/bracket');
    }
    if(p==='/admin/approve-pro'||p==='/admin/decline-pro'){
      const a=(db.proApplications||[]).find(x=>x.id===+b.id&&x.status==='pending');
@@ -26473,7 +26580,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
          wire(`🔁 SUBSTITUTION — ${outF.name} gives his Christmas Card spot to ${inF.name}${oppF?' vs '+oppF.name:''}. ${outF.name} is out, ${inF.name} is in. Re-seed locks it before the first result.`);
          audit(user.email,`christmas substitution ${inF.name} in for ${outF.name}${oppF?' vs '+oppF.name:''}`);
        }
-       await saveCritical();return redirect(res,'/bracket');
+       await saveCritical(true);return redirect(res,'/bracket');
      }
      if(p==='/admin/bracket-build'){
        if(db.bracket&&bracketMatches(db.bracket).some(m=>m.result))
@@ -26502,7 +26609,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        if(nx2)wire(`⏭️ NEXT UP — Christmas Card ${nx2.slot}: ${db.fighters.find(f=>f.id===nx2.aId)?.name||nx2.aName||'TBA'} vs ${db.fighters.find(f=>f.id===nx2.bId)?.name||nx2.bName||'TBA'}. Watch the replay, next bell announced soon.`);
        audit(user.email,'bracket run ONE fight '+next.slot);
      }
-     await saveCritical();return redirect(res,'/bracket');
+     await saveCritical(true);return redirect(res,'/bracket');
    }
    saveDB();return redirect(res,'/admin');
   }
