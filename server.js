@@ -789,7 +789,7 @@ function studioPreviewHtml(division,opts){
 /* ---------- DB abstraction ---------- */
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
 bouts:[],mondayMania:null,mondayManiaCard:null,mondayManiaHistory:[],mondayManiaChampions:{},mondayManiaTitleHistory:[],walkonRecords:{},betaTests:[],sparSessions:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
-audit:[],viewerFxpLedger:[],botKeys:{},discordEvents:[],bracket:null,offers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
+audit:[],viewerFxpLedger:[],botKeys:{},discordEvents:[],bracket:null,offers:[],gymKeyTransfers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false,uploads:0,uploadBytes:0,skippedIdentical:0,coalesced:0,lastSnapshotBytes:null,lastCompressedBytes:null};
 /* Bandwidth leak fix (Dec 28): Render free tier blew 14.78GB, 14.05GB
@@ -1170,7 +1170,7 @@ function maybeRestoreGymLogos(){
  if(restored)saveDB();
  return restored>0;}
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.divisionTournaments=db.divisionTournaments||[];db.mondayMania=db.mondayMania||null;db.mondayManiaCard=db.mondayManiaCard||null;db.mondayManiaHistory=db.mondayManiaHistory||[];db.mondayManiaChampions=db.mondayManiaChampions||{};db.mondayManiaTitleHistory=db.mondayManiaTitleHistory||[];db.championships=db.championships||[];db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);ensureWeightBase(f);recalcOvr(f);});db.walkonRecords=db.walkonRecords||{};[db.card,db.wednesdayCard,db.midweekCard,db.mondayManiaCard].forEach((c,i)=>{if(c&&(c.bouts||[]).length)ensureCardInstance(c,['saturday','wednesday','callout','monday-mania'][i]);});migrateRecords();backfillWalkonRecords();ensureJayIndependentPro();
+ db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.divisionTournaments=db.divisionTournaments||[];db.mondayMania=db.mondayMania||null;db.mondayManiaCard=db.mondayManiaCard||null;db.mondayManiaHistory=db.mondayManiaHistory||[];db.mondayManiaChampions=db.mondayManiaChampions||{};db.mondayManiaTitleHistory=db.mondayManiaTitleHistory||[];db.championships=db.championships||[];db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.gymKeyTransfers=db.gymKeyTransfers||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);ensureWeightBase(f);recalcOvr(f);});db.walkonRecords=db.walkonRecords||{};[db.card,db.wednesdayCard,db.midweekCard,db.mondayManiaCard].forEach((c,i)=>{if(c&&(c.bouts||[]).length)ensureCardInstance(c,['saturday','wednesday','callout','monday-mania'][i]);});migrateRecords();backfillWalkonRecords();ensureJayIndependentPro();
  /* Roster arrays hold ACTIVE fighters only (retired signed spot is
     open; a retired owner keeps their gym). Max 2 counts actives. */
  for(const g of db.gyms)g.roster=(g.roster||[]).filter(id=>{const f=db.fighters.find(x=>x.id===id);
@@ -4041,18 +4041,18 @@ function celebrateProContract(f,gym,opts={}){
 function celebrateGymKeys(f,g,opts={}){
  const at=g.keysHandedOverAt||opts.at||new Date().toISOString();
  const first=unlockLegacyAchievement(f,'gym-keys','Gym Owner — Keys in Hand','🔑',
-  `Received the keys to ${g.name} (${g.specialty}), $50,000 founding treasury.`,50,at);
+  `Received the keys to ${g.name} (${g.specialty})${opts.transfer?' by owner transfer from '+(opts.fromName||'the former owner'):', $50,000 founding treasury'}.`,50,at);
  const repBonus=first?10:0,fanBonus=first?250:0;
  if(repBonus)addRep(f,repBonus);if(fanBonus)addFans(f,fanBonus,{activity:true});
  addMilestone(f,'gym-keys','🔑 Received the keys — gym owner',
-  `${g.logo||'🏟️'} ${g.name} · ${g.specialty} specialty · $50,000 founding treasury${opts.founderKeys?' · founder keys, league poll 5-0':opts.gifted?' · gifted Christmas Card gym, no $75k gate':' · earned ownership'}`,at);
+  `${g.logo||'🏟️'} ${g.name} · ${g.specialty} specialty${opts.transfer?' · keys transferred from '+(opts.fromName||'former owner')+' · former owner stays signed until terms complete':' · $50,000 founding treasury'}${opts.founderKeys?' · founder keys, league poll 5-0':opts.gifted?' · gifted Christmas Card gym, no $75k gate':' · earned ownership'}`,at);
  const c=createCelebration(f,'gym-keys',{at,firstTime:first,gymId:g.id,gymName:g.name,
   gymLogo:g.logo||'🏟️',gymColor:g.color||'#f5c542',specialty:g.specialty||'',
-  source:opts.founderKeys?'founder-keys':opts.gifted?'christmas-gifted-gym':'earned-gym-ownership',
+  source:opts.transfer?'gym-keys-transfer':opts.founderKeys?'founder-keys':opts.gifted?'christmas-gifted-gym':'earned-gym-ownership',
   detail:opts.detail||'',repBonus,fanBonus,legacyPoints:first?50:0});
  g.celebrationId=c.id;
  if(!opts.quiet){
-  const txt=`🎉🔑 KEYS HANDOVER — CONGRATULATIONS ${f.name}! The keys to ${g.logo||'🏟️'} ${g.name} are officially in hand. ${opts.founderKeys?'Founder keys after the league poll went 5-0 — name, logo, color and specialty are his to rebrand anytime':opts.gifted?'Won on the Christmas Card and branded their way':'Earned the hard way'}: ${g.specialty} specialty (the keys are theirs — changeable anytime), $50,000 founding stake in treasury${opts.escrow?` (${money(opts.escrow)} silent-auction escrow held, ${money(g.treasury)} available)`:''}. Legacy achievement unlocked: Gym Owner — Keys in Hand (+10 Rep, +250 Fans). ${opts.tail||'Recruiting open.'} Ceremony: /celebration/${c.id}`;
+  const txt=opts.transfer?`🎉🔑 KEYS TRANSFER — ${opts.fromName||'The former owner'} handed the keys to ${g.logo||'🏟️'} ${g.name} to ${f.name}. ${f.name} is now Gym Owner / Head Coach. ${opts.fromName||'The former owner'} stays as the signed fighter until the remaining contract terms complete. Treasury, upgrades, sponsor and roster stay with the gym. Discord Gym Owner / Head Coach roles and nicknames settle automatically. Ceremony: /celebration/${c.id}`:`🎉🔑 KEYS HANDOVER — CONGRATULATIONS ${f.name}! The keys to ${g.logo||'🏟️'} ${g.name} are officially in hand. ${opts.founderKeys?'Founder keys after the league poll went 5-0 — name, logo, color and specialty are his to rebrand anytime':opts.gifted?'Won on the Christmas Card and branded their way':'Earned the hard way'}: ${g.specialty} specialty (the keys are theirs — changeable anytime), $50,000 founding stake in treasury${opts.escrow?` (${money(opts.escrow)} silent-auction escrow held, ${money(g.treasury)} available)`:''}. Legacy achievement unlocked: Gym Owner — Keys in Hand (+10 Rep, +250 Fans). ${opts.tail||'Recruiting open.'} Ceremony: /celebration/${c.id}`;
   wire(txt);
   discordEvent('major_fight',f,`🎉🔑 KEYS HANDOVER — Congratulations ${f.name}! ${g.logo||'🏟️'} ${g.name} is open, owner-elected ${g.specialty} gym, treasury funded. A gym of their own. Discord role ${gymRoleName(g)} created on approval and syncing to owner + signed fighter.`,['Gym Owner','Head Coach','Pro Fighter',gymRoleName(g)].filter(Boolean));
   discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} is now a professional gym owner with ${g.logo||'🏟️'} ${g.name}.`,['Pro Fighter','Gym Owner',gymRoleName(g)].filter(Boolean));}
@@ -4178,6 +4178,138 @@ function normalizeOwnerContract(f){
   delete f.contract.endReason;delete f.contract.completedAt;changed=true;}
  if(changed)renewalHistory(f,'owner-contract-exempt',own.name+' owner — no re-signing, renewal window or free agency');
  return changed;}
+/* ---------- Gym keys transfer (Jay, Dec 28) ----------
+   A gym owner may offer the keys to their signed fighter. Nothing
+   moves until that fighter accepts. On accept they swap roster
+   roles: signed fighter becomes owner (owner-exempt, signs
+   contracts), former owner stays signed to the same gym for the
+   remaining Fight Cards on the signed fighter's term, at that
+   term's salary/cut, then the normal renewal window opens with
+   the new owner. Treasury/upgrades/sponsor/roster stay with gym.
+   Discord desired/remove roles + gym-role member kind flip, so
+   Gym Owner/Head Coach and logo nicknames settle next bot sync. */
+const GYM_KEYS_OFFER_MS=48*3600e3;
+function signedFighterOfGym(gym){
+ return db.fighters.find(f=>f&&!f.retired&&!f.cpu&&!f.botPlaceholder
+  &&f.id!==gym?.ownerFighterId&&f.gymId===gym?.id&&hasActiveContract(f)
+  &&f.contract.gymId===gym.id&&!ownsGym(f))||null;}
+function gymKeysTransferState(owner,signed,gym){
+ if(!owner||!signed||!gym||gym.local||gym.independentGym)
+  return{ok:false,error:'That gym cannot transfer keys.'};
+ if(gym.ownerFighterId!==owner.id)
+  return{ok:false,error:'Only the current gym owner can offer the keys.'};
+ if(owner.retired||signed.retired||signed.cpu||signed.botPlaceholder||!signed.pro)
+  return{ok:false,error:'Keys can only go to the active signed Pro fighter in the gym.'};
+ if(signed.gymId!==gym.id||!hasActiveContract(signed)||signed.contract.gymId!==gym.id||ownsGym(signed))
+  return{ok:false,error:signed.name+' is not the signed fighter under contract to '+gym.name+'.'};
+ const remaining=contractCardsLeft(signed);
+ if(remaining<1)
+  return{ok:false,error:'The signed contract terms are complete — settle renewal/free agency before a keys transfer.'};
+ return{ok:true,remaining,
+  salary:signed.contract.showMoney||STANDARD_SHOW_MONEY,
+  winMoney:signed.contract.winMoney||signed.contract.showMoney||STANDARD_WIN_MONEY,
+  cut:signed.contract.cut??PRO_GYM_CUT};}
+function pendingGymKeysOffer(gymId){
+ db.gymKeyTransfers=db.gymKeyTransfers||[];
+ let changed=false;
+ for(const o of db.gymKeyTransfers){
+  if(o.status==='pending'&&Date.parse(o.expiresAt||0)<=Date.now()){
+   o.status='expired';o.closedAt=new Date().toISOString();changed=true;}}
+ if(changed)saveDB();
+ return db.gymKeyTransfers.find(o=>o.gymId===gymId&&o.status==='pending')||null;}
+function offerGymKeys(owner){
+ const gym=ownedGymOf(owner);if(!gym)return{ok:false,error:'You do not own a gym.'};
+ const signed=signedFighterOfGym(gym);
+ if(!signed)return{ok:false,error:gym.name+' has no signed fighter to offer the keys to.'};
+ const st=gymKeysTransferState(owner,signed,gym);if(!st.ok)return st;
+ if(pendingGymKeysOffer(gym.id))
+  return{ok:false,error:'A keys offer is already pending for '+gym.name+'. Cancel it before offering again.'};
+ const now=new Date(),offer={id:nid(),status:'pending',gymId:gym.id,gymName:gym.name,
+  fromFighterId:owner.id,fromName:owner.name,toFighterId:signed.id,toName:signed.name,
+  remainingCards:st.remaining,salary:st.salary,winMoney:st.winMoney,cut:st.cut,
+  offeredAt:now.toISOString(),expiresAt:new Date(now.getTime()+GYM_KEYS_OFFER_MS).toISOString()};
+ db.gymKeyTransfers.unshift(offer);db.gymKeyTransfers=db.gymKeyTransfers.slice(0,100);
+ audit(owner.name,'gym keys offer '+gym.name+' -> '+signed.name+' ('+st.remaining+' Fight Cards remaining)');
+ wire(`🔑 KEYS OFFER — ${owner.name} offered the keys to ${gym.logo||'🏟️'} ${gym.name} to signed fighter ${signed.name}. Nothing moves unless ${signed.name} accepts on their dashboard. If accepted, ${owner.name} stays signed until the remaining ${st.remaining} Fight Card${st.remaining===1?'':'s'} complete.`,{headline:true});
+ discordEvent('major_fight',signed,`🔑 KEYS OFFER — ${owner.name} offered you the keys to ${gym.logo||'🏟️'} ${gym.name}. Accept or decline on your dashboard.`,['Pro Fighter',gymRoleName(gym)].filter(Boolean));
+ return{ok:true,offer,gym,signed};}
+function closeGymKeysOffer(me,action){
+ const gym=ownedGymOf(me);
+ const offer=(db.gymKeyTransfers||[]).find(o=>o.status==='pending'
+  &&(action==='cancel'?o.fromFighterId===me.id:o.toFighterId===me.id));
+ if(!offer)return{ok:false,error:'No pending keys offer found.'};
+ if(action==='cancel'&&(!gym||offer.gymId!==gym.id))
+  return{ok:false,error:'Only the current owner can cancel this keys offer.'};
+ offer.status=action==='cancel'?'cancelled':'declined';
+ offer.closedAt=new Date().toISOString();
+ audit(me.name,'gym keys offer '+offer.status+' '+offer.gymName);
+ wire(`🔑 KEYS OFFER ${offer.status.toUpperCase()} — ${offer.gymName} keys stay with ${offer.fromName}.`);
+ return{ok:true,offer};}
+function acceptGymKeys(signed){
+ const offer=(db.gymKeyTransfers||[]).find(o=>o.status==='pending'&&o.toFighterId===signed.id);
+ if(!offer)return{ok:false,error:'No pending keys offer for you.'};
+ if(Date.parse(offer.expiresAt||0)<=Date.now()){
+  offer.status='expired';offer.closedAt=new Date().toISOString();
+  return{ok:false,error:'That keys offer expired. The owner can offer again.'};}
+ const gym=db.gyms.find(g=>g.id===offer.gymId&&!g.local);
+ const owner=db.fighters.find(f=>f.id===offer.fromFighterId);
+ const st=gymKeysTransferState(owner,signed,gym);
+ if(!st.ok){offer.status='void';offer.closedAt=new Date().toISOString();offer.closeReason=st.error;return st;}
+ const at=new Date().toISOString(),oldContract={...signed.contract};
+ gym.ownerFighterId=signed.id;gym.ownerId=signed.userId;
+ gym.previousOwnerFighterId=owner.id;gym.previousOwnerName=owner.name;
+ gym.keysTransferredAt=at;gym.discordRoleSyncQueuedAt=at;
+ gym.roster=[...new Set([signed.id,owner.id])];
+ /* New owner elects a fresh cornerman; owner cannot be own AHC. */
+ gym.cornermanId=null;gym.cornermanElectedAt=null;gym.cornermanChangedAt=at;
+ signed.gymId=gym.id;signed.freeAgent=false;delete signed.freeAgentAt;delete signed.independentPro;
+ signed.gymEligible=false;signed.giftedGymClaimed=true;
+ normalizeOwnerContract(signed);
+ owner.gymId=gym.id;owner.freeAgent=false;delete owner.freeAgentAt;delete owner.independentPro;
+ if(owner.renewalWindow?.status==='open'){
+  owner.renewalWindow.status='closed';owner.renewalWindow.closedAt=at;
+  owner.renewalWindow.closeReason='gym keys transfer — stays signed until terms complete';}
+ delete owner.pendingRenewal;delete owner.contractExpiryPending;
+ owner.contract={gymId:gym.id,cards:st.remaining,fightCards:st.remaining,
+  cardsCompleted:0,cardsRemaining:st.remaining,durationUnit:'fight-cards',
+  fights:st.remaining,fightsLeft:st.remaining,fightsCompleted:0,
+  fightsRemaining:st.remaining,processedCardKeys:[],processedBoutKeys:[],
+  reconciliationFlags:[],reconciled:true,cut:st.cut,status:'active',
+  source:'gym-keys-transfer',at,signingBonus:0,showMoney:st.salary,
+  winMoney:st.winMoney,baselineShow:STANDARD_SHOW_MONEY,
+  termNumber:(owner.marketValue?.termNumber||0)+1,
+  transferredFromFighterId:signed.id,transferredFromName:signed.name,
+  originalContractAt:oldContract.at||null};
+ offer.status='accepted';offer.acceptedAt=at;offer.remainingCards=st.remaining;
+ addMilestone(owner,'gym-keys-transfer','🔑 Handed over the gym keys',
+  `${gym.logo||'🏟️'} ${gym.name} → ${signed.name} · stays signed for ${st.remaining} remaining Fight Card${st.remaining===1?'':'s'}`,at);
+ renewalHistory(owner,'gym-keys-transfer',gym.name+' keys to '+signed.name+
+  '; former owner signed for remaining '+st.remaining+' Fight Cards',signed.name);
+ audit(signed.name,'gym keys accepted '+gym.name+' from '+owner.name);
+ const celebration=celebrateGymKeys(signed,gym,{transfer:true,fromName:owner.name,at});
+ discordEvent('major_fight',owner,`🔑 KEYS TRANSFER — ${owner.name} handed ${gym.logo||'🏟️'} ${gym.name} to ${signed.name} and stays signed until the remaining ${st.remaining} Fight Card${st.remaining===1?'':'s'} complete.`,['Pro Fighter',gymRoleName(gym)].filter(Boolean));
+ return{ok:true,offer,gym,owner,celebration};}
+function gymKeysTransferHtml(me){
+ if(!me||me.retired)return '';
+ const own=ownedGymOf(me);
+ const incoming=(db.gymKeyTransfers||[]).find(o=>o.status==='pending'&&o.toFighterId===me.id);
+ if(incoming&&Date.parse(incoming.expiresAt||0)>Date.now()){
+  const gym=db.gyms.find(g=>g.id===incoming.gymId);
+  return `<section class="card gold" id="gym-keys-transfer"><h2>🔑 Gym keys offer — ${esc(incoming.gymName)}</h2>
+  <p><b>${esc(incoming.fromName)}</b> offered you the keys. Accept and you become <b>Gym Owner / Head Coach</b> of ${esc(gym?.logo||'🏟️')} ${esc(incoming.gymName)} — treasury, upgrades, sponsor and roster stay with the gym. ${esc(incoming.fromName)} stays as your signed fighter for the remaining <b>${incoming.remainingCards} Fight Card${incoming.remainingCards===1?'':'s'}</b> at ${money(incoming.salary)} show / ${money(incoming.winMoney)} win, ${incoming.cut}% gym cut, then renewal is your call as owner.</p>
+  <p class="muted">Offer expires ${esc(fmtCT(Date.parse(incoming.expiresAt)))} CT. Discord Gym Owner / Head Coach roles and logo nicknames settle automatically.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:14px"><form method="post" action="/gym-keys/respond" style="flex:1 1 160px;margin:0" onsubmit="return confirm('Accept the keys and become gym owner?')"><input type="hidden" name="action" value="accept"><button class="btn" style="width:100%;min-height:52px">🔑 Accept the keys</button></form>
+  <form method="post" action="/gym-keys/respond" style="flex:1 1 160px;margin:0"><input type="hidden" name="action" value="decline"><button class="btn ghost" style="width:100%;min-height:52px">Decline</button></form></div></section>`;}
+ if(!own)return '';
+ const signed=signedFighterOfGym(own),pending=pendingGymKeysOffer(own.id);
+ if(pending)return `<section class="card gold" id="gym-keys-transfer"><h2>🔑 Keys offer pending — ${esc(own.name)}</h2>
+  <p>Offered to <b>${esc(pending.toName)}</b>. Nothing moves until they accept. If they do, you stay signed for the remaining <b>${pending.remainingCards} Fight Card${pending.remainingCards===1?'':'s'}</b>. Expires ${esc(fmtCT(Date.parse(pending.expiresAt)))} CT.</p>
+  <form method="post" action="/gym-keys/respond"><input type="hidden" name="action" value="cancel"><button class="btn ghost">Cancel keys offer</button></form></section>`;
+ if(!signed)return '';
+ const st=gymKeysTransferState(me,signed,own);if(!st.ok)return '';
+ return `<section class="card" id="gym-keys-transfer"><h3>🔑 Transfer gym keys</h3>
+ <p class="muted">Offer the keys to your signed fighter <b>${esc(signed.name)}</b>. They must accept. Then they own ${esc(own.name)} and you stay signed here for the remaining <b>${st.remaining} Fight Card${st.remaining===1?'':'s'}</b> until terms complete.</p>
+ <form method="post" action="/gym-keys/offer" onsubmit="return confirm('Offer the gym keys to ${esc(signed.name)}? Nothing moves until they accept.')"><button class="btn ghost">🔑 Offer keys to ${esc(signed.name)}</button></form></section>`;}
 function enterFreeAgencyIndependent(f,reason,by){
  if(ownedGymOf(f)){normalizeOwnerContract(f);return f;}
  const oldGym=db.gyms.find(g=>!g.local&&g.id===f.gymId);
@@ -8665,7 +8797,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-mania-archive-next-card';
+const SITE_VERSION='2026-12-28-gym-keys-transfer';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -26509,7 +26641,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>${PRO_CONTRACT_CARDS} Fight Cards.</b> Sign with a gym and you are theirs for ${PRO_CONTRACT_CARDS} completed Fight Card appearances — Wednesday Grind, Saturday Beef or a tournament night each fulfill one card, no matter how many individual bouts you fight on that card. Individual fights since signing are tracked on your profile for reporting only and never expire a contract early; Regional undercard and legacy smoke never count. After your final contracted Fight Card completes, the 12-hour renewal window opens: re-sign with that gym, or head to free agency if no deal lands. Gym owners are not tied down by a fighter contract — it is their gym.</p></div>
    <div class="card"><h3>🏆 How do I own a gym?</h3>
    <p><b>👁️ Watch together:</b> the eye button beside the camera angles (and on Card / Watch Live) shows who is watching the same fight right now — tap it for names. Watch Live syncs everybody to the same exchange at the same bell.</p><p>Win a gifted-gym match, earn it in the invitational, or bank <b>${money(75000)}</b> in earned purse money (${money(50000)} founding stake into treasury + ${money(25000)} league founding fee) and apply.</p>
-   <p>Win keys, brand it yours, elect your specialty. $50,000 treasury.</p></div>
+   <p>Win keys, brand it yours, elect your specialty. $50,000 treasury.</p><p><b>Keys transfer:</b> an owner can offer the keys to their signed fighter from the dashboard. Nothing moves unless the signed fighter accepts. On accept they become owner and the former owner stays signed to that gym for the remaining Fight Cards on the term, then the normal renewal window opens with the new owner. Treasury, upgrades, sponsor and roster stay with the gym; Discord owner roles and logo nicknames settle automatically.</p></div>
    <div class="card"><h3>⚔️ When do Sponsor Wars start?</h3>
    <p><b>One sponsor per club.</b> When partnerships are open, Sponsor Wars runs a <b>5-minute live market</b> at <a href="/sponsors">/sponsors</a> — probability lines per club, stock-chart style, driven by tendency, Fans, Rep and star rating. Watch them move; when the clock hits zero the partnerships <b>secure</b> one-to-one. 3-fight terms. Every paid Pro appearance counts toward the term and pays $2,500 camp support to the treasury, once per gym per card. Filler fights count. Camp boost for signed fighters. Nobody assigns a sponsor by hand and nobody bids money.</p></div>
    <div class="card"><h3>⭐ Rep &amp; Fans</h3><p>Rep is star power. Fans are audience money. Rankings are Elo. Rep sells the fight, it does not jump the list.</p></div>
@@ -26941,6 +27073,23 @@ const server=http.createServer(async(req,res)=>{
    audit(user.email,'silent auction bids resumed');
    await saveCritical();return redirect(res,'/auction');}
 
+  if(p==='/gym-keys/offer'&&req.method==='POST'){
+   const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');
+   const out=offerGymKeys(me);
+   if(!out.ok)return errPage(res,user,out.error,'/dashboard#gym-keys-transfer');
+   await saveCritical();return redirect(res,'/dashboard#gym-keys-transfer');}
+  if(p==='/gym-keys/respond'&&req.method==='POST'){
+   const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');
+   const b=await body(req);
+   if(b.action==='accept'){
+    const out=acceptGymKeys(me);
+    if(!out.ok){await saveCritical();return errPage(res,user,out.error,'/dashboard#gym-keys-transfer');}
+    await saveCritical();return redirect(res,'/celebration/'+out.celebration.id);}
+   if(b.action==='decline'||b.action==='cancel'){
+    const out=closeGymKeysOffer(me,b.action);
+    if(!out.ok)return errPage(res,user,out.error,'/dashboard#gym-keys-transfer');
+    await saveCritical();return redirect(res,'/dashboard');}
+   return errPage(res,user,'Pick Accept, Decline or Cancel — nothing changed.','/dashboard#gym-keys-transfer');}
   if(p==='/contract-renewal/offer'&&req.method==='POST'){
    const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');
    maybeExpireRenewalWindows();
@@ -27282,7 +27431,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const trainUsed=f.trainDay===today?f.trainCount||0:0,trainLeft=Math.max(0,3-trainUsed),trainExtraUsed=Math.max(0,trainUsed-3),gym=gymOf(f),myGym=db.gyms.find(g=>!g.local&&g.ownerFighterId===f.id)||null;
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
    const journey=regionalJourney(f),proApp=(db.proApplications||[]).find(a=>a.fighterId===f.id&&a.status==='pending');
-   return send(res,200,layout('My Fighter',user,`${gymClaimStepsHtml(f)}${unseenCelebrationHtml(f)}${nextMoveHtml(user)}${renewalWindowHtml(f)}${independentBenefitsHtml(f)}${milestoneStripHtml(f)}
+   return send(res,200,layout('My Fighter',user,`${gymClaimStepsHtml(f)}${unseenCelebrationHtml(f)}${nextMoveHtml(user)}${renewalWindowHtml(f)}${gymKeysTransferHtml(f)}${independentBenefitsHtml(f)}${milestoneStripHtml(f)}
    <section class="hero dash"><div class="fighter-hero">${fighterRendersHtml(f)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span>
    <span class="fighter-meta muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(normalizeBuild(f.build))}</span></div>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
