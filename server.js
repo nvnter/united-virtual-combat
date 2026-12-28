@@ -4289,7 +4289,7 @@ function acceptGymKeys(signed){
  const celebration=celebrateGymKeys(signed,gym,{transfer:true,fromName:owner.name,at});
  discordEvent('major_fight',owner,`🔑 KEYS TRANSFER — ${owner.name} handed ${gym.logo||'🏟️'} ${gym.name} to ${signed.name} and stays signed until the remaining ${st.remaining} Fight Card${st.remaining===1?'':'s'} complete.`,['Pro Fighter',gymRoleName(gym)].filter(Boolean));
  return{ok:true,offer,gym,owner,celebration};}
-function gymKeysTransferHtml(me){
+function gymKeysTransferHtml(me,topOnly){
  if(!me||me.retired)return '';
  const own=ownedGymOf(me);
  const incoming=(db.gymKeyTransfers||[]).find(o=>o.status==='pending'&&o.toFighterId===me.id);
@@ -4300,13 +4300,14 @@ function gymKeysTransferHtml(me){
   <p class="muted">Offer expires ${esc(fmtCT(Date.parse(incoming.expiresAt)))} CT. Discord Gym Owner / Head Coach roles and logo nicknames settle automatically.</p>
   <div style="display:flex;flex-wrap:wrap;gap:14px"><form method="post" action="/gym-keys/respond" style="flex:1 1 160px;margin:0" onsubmit="return confirm('Accept the keys and become gym owner?')"><input type="hidden" name="action" value="accept"><button class="btn" style="width:100%;min-height:52px">🔑 Accept the keys</button></form>
   <form method="post" action="/gym-keys/respond" style="flex:1 1 160px;margin:0"><input type="hidden" name="action" value="decline"><button class="btn ghost" style="width:100%;min-height:52px">Decline</button></form></div></section>`;}
+ if(topOnly)return '';
  if(!own)return '';
  const signed=signedFighterOfGym(own),pending=pendingGymKeysOffer(own.id);
  if(pending)return `<section class="card gold" id="gym-keys-transfer"><h2>🔑 Keys offer pending — ${esc(own.name)}</h2>
   <p>Offered to <b>${esc(pending.toName)}</b>. Nothing moves until they accept. If they do, you stay signed for the remaining <b>${pending.remainingCards} Fight Card${pending.remainingCards===1?'':'s'}</b>. Expires ${esc(fmtCT(Date.parse(pending.expiresAt)))} CT.</p>
   <form method="post" action="/gym-keys/respond"><input type="hidden" name="action" value="cancel"><button class="btn ghost">Cancel keys offer</button></form></section>`;
- if(!signed)return '';
- const st=gymKeysTransferState(me,signed,own);if(!st.ok)return '';
+ if(!signed)return `<section class="card" id="gym-keys-transfer"><h3>🔑 Transfer gym keys</h3><p class="muted">No signed fighter under contract right now — keys can be offered once your signed fighter is on the roster.</p></section>`;
+ const st=gymKeysTransferState(me,signed,own);if(!st.ok)return `<section class="card" id="gym-keys-transfer"><h3>🔑 Transfer gym keys</h3><p class="muted">${esc(st.error)}</p></section>`;
  return `<section class="card" id="gym-keys-transfer"><h3>🔑 Transfer gym keys</h3>
  <p class="muted">Offer the keys to your signed fighter <b>${esc(signed.name)}</b>. They must accept. Then they own ${esc(own.name)} and you stay signed here for the remaining <b>${st.remaining} Fight Card${st.remaining===1?'':'s'}</b> until terms complete.</p>
  <form method="post" action="/gym-keys/offer" onsubmit="return confirm('Offer the gym keys to ${esc(signed.name)}? Nothing moves until they accept.')"><button class="btn ghost">🔑 Offer keys to ${esc(signed.name)}</button></form></section>`;}
@@ -8797,7 +8798,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-gym-keys-transfer';
+const SITE_VERSION='2026-12-28-gym-keys-visible';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -27431,7 +27432,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const trainUsed=f.trainDay===today?f.trainCount||0:0,trainLeft=Math.max(0,3-trainUsed),trainExtraUsed=Math.max(0,trainUsed-3),gym=gymOf(f),myGym=db.gyms.find(g=>!g.local&&g.ownerFighterId===f.id)||null;
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
    const journey=regionalJourney(f),proApp=(db.proApplications||[]).find(a=>a.fighterId===f.id&&a.status==='pending');
-   return send(res,200,layout('My Fighter',user,`${gymClaimStepsHtml(f)}${unseenCelebrationHtml(f)}${nextMoveHtml(user)}${renewalWindowHtml(f)}${gymKeysTransferHtml(f)}${independentBenefitsHtml(f)}${milestoneStripHtml(f)}
+   return send(res,200,layout('My Fighter',user,`${gymClaimStepsHtml(f)}${unseenCelebrationHtml(f)}${nextMoveHtml(user)}${renewalWindowHtml(f)}${gymKeysTransferHtml(f,true)}${independentBenefitsHtml(f)}${milestoneStripHtml(f)}
    <section class="hero dash"><div class="fighter-hero">${fighterRendersHtml(f)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span>
    <span class="fighter-meta muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(normalizeBuild(f.build))}</span></div>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
@@ -27441,7 +27442,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <div class="quick-actions"><a class="btn" href="#training">🏋️ Train (${trainLeft} free left${trainLeft<=0&&f.credits>0?' + '+f.credits+' credit extra':''})</a><a class="btn ghost" href="#gym-sparring">🥊 Spar / practice</a><a class="btn ghost" href="/gyms">${myGym||!gym.local?'🏟️ My Gym':'🏟️ Gyms'}</a><a class="btn ghost" href="/card">🥊 Card</a><a class="btn ghost" href="/callouts">🎤 Callouts</a></div>
-   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#gym-road">🏟️ My Gym</option>${myGym?'<option value="#roster-status">🧑‍🏫 Coach roster</option>':''}<option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
+   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#gym-road">🏟️ My Gym</option>${myGym?'<option value="#gym-keys-transfer">🔑 Transfer gym keys</option>':''}${myGym?'<option value="#roster-status">🧑‍🏫 Coach roster</option>':''}<option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
    ${ovrProgressHtml(f)}
    ${weightHtml(f)}
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Training credits ${f.credits||0} (first 3 sessions/day FREE · 1 credit = 1 extra session past 3 if energy allows · free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
@@ -27472,7 +27473,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${sparringHtml(f)}</details>
    ${myGym?gymRosterStatusHtml(myGym,f):''}
    ${cornermanHtml(myGym||gym,f)}
-   <details class="dash-fold" id="gym-road" ${((f.giftedGym&&!f.giftedGymClaimed)||((f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)))?'open':''}><summary>🏟️ ${myGym?'My Gym — '+esc(myGym.name):'Gym road'}</summary><div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
+   <details class="dash-fold" id="gym-road" ${((f.giftedGym&&!f.giftedGymClaimed)||((f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f))||myGym)?'open':''}><summary>🏟️ ${myGym?'My Gym — '+esc(myGym.name):'Gym road'}</summary><div class="card road"><h3>🏟️ Road to Gym Ownership ${f.giftedGym?'— <span class="gold-text">🎄 GIFTED GYM!</span>':f.gymEligible?'— <span class="gold-text">ELIGIBLE!</span>':''}</h3>
    ${f.giftedGym&&!f.giftedGymClaimed?'<p><b>🔑 You won on the Christmas Card — a template gym is on standby with your keys ready.</b> Pick a shell, submit your Name, Logo and Color below and elect your specialty yourself — template is only a shell, the keys are yours — and the keys hand over instantly: no $75,000 purse gate, nothing reserved from your purse, $50,000 founding treasury inside.</p>':''}
    <div class="bar big-bar"><i data-w="${road}"></i></div><p class="muted">${money(f.purse)} of ${money(75000)} earned gate (${road}%)${f.giftedGym?' · gate waived for your gifted gym':''}</p>
    ${((f.giftedGym&&!f.giftedGymClaimed)||((f.gymEligible||f.earlyGymAdoption)&&!ownsGym(f)))?`<form method="post" action="/apply-gym" class="form claim-form" id="claim-gym">
@@ -27495,7 +27496,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      <label>Elect gym specialty<select name="specialty" required>${GYM_SPECIALTIES.map(s=>`<option ${s===myGym.specialty?'selected':''}>${s}</option>`).join('')}</select></label>
      <button class="btn small">Change my gym specialty</button></form>
      ${myGym.logoUrl?`<form method="post" action="/gym-logo-reset" class="form" onsubmit="return confirm('Remove the uploaded gym logo image? Your emoji logo stays. Post a square logo in #league-reps to replace it.')"><p class="muted">Logo image wrong (screenshot got synced)? Remove it here, then post a <b>square</b> logo in #league-reps with the word <b>logo</b>.</p><button class="btn small ghost">Remove uploaded logo image</button></form>`:''}`:''}
-   ${myGym?gymUpgradesHtml(myGym,f):(!gym.local?gymUpgradesHtml(gym,f):'')}</div></details>
+   ${gymKeysTransferHtml(f)}${myGym?gymUpgradesHtml(myGym,f):(!gym.local?gymUpgradesHtml(gym,f):'')}</div></details>
    <div class="actions">
    ${gymSparAccess(f)?.partners.length?`<a class="btn" href="#gym-sparring">🥊 Gym sparring — daily practice (${sparUsedToday(f)}/${SPAR_SESSIONS_PER_DAY} today)</a>`
    :`<form method="post" action="/practice"><button class="btn" ${practiced?'disabled':''}>${practiced?'✓ Practice done — resets 5 AM CST':gymSparAccess(f)?'🥋 Solo practice (no gym partner yet)':'🥋 Daily practice'}</button></form>`}
