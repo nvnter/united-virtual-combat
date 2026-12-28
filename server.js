@@ -7394,7 +7394,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-full-audit-heavybag-restore';
+const SITE_VERSION='2026-12-28-official-3d-view';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -12174,15 +12174,15 @@ function heavybag3DScript(me){
  if(!gl){showFallback();return;}
  /* ===== OFFICIAL-3D-CORE: shaders + math + geometry ===== */
  /* ---------- shaders ---------- */
- var VS='attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;'+
+ var fsPrec=(gl&&gl.getShaderPrecisionFormat&&
+  gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision>0)?
+  'highp':'mediump';
+ var VS='precision '+fsPrec+' float;attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;'+
  'uniform mat4 mvp;uniform mat4 model;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
  'void main(){vec4 wp=model*vec4(p,1.0);vwp=wp.xyz;gl_Position=mvp*vec4(p,1.0);vn=normalize(mat3(model)*n);vc=c;vuv=uv;vz=gl_Position.w;}';
  /* Sharpness pass (Jay Dec 26, beta only): highp where the GPU
     offers it, true view vector for rim definition on fighter
     silhouettes, wider texture-detail range, later fog. */
- var fsPrec=(gl&&gl.getShaderPrecisionFormat&&
-  gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision>0)?
-  'highp':'mediump';
  var FS='precision '+fsPrec+' float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
  'uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;uniform vec3 camPos;'+
  'void main(){vec4 base=vc;if(useTex>2.5){base=vec4(vc.rgb,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>1.5){vec4 tx=texture2D(tex,vuv);float lum=dot(tx.rgb,vec3(0.299,0.587,0.114));float det=clamp(lum/max(vc.a,0.05),0.38,1.60);base=vec4(vc.rgb*det,1.0);if(useTat>0.5){vec4 tt=texture2D(tat,vuv);base.rgb=mix(base.rgb,tt.rgb,smoothstep(0.30,0.70,tt.a));}}else if(useTex>0.5){vec4 tx=texture2D(tex,vuv);if(tx.a<0.04)discard;base=vec4(tx.rgb,tx.a*vc.a);}'+
@@ -12634,11 +12634,9 @@ function heavybag3DScript(me){
    for(var j=0;j<nv*3;j++)nor[j]=qn[j]/127;
    for(var k=0;k<nv*2;k++)uv[k]=qu[k]/65535;
    glb={nv:nv,pos:pos,nor:nor,uv:uv,idx:idx};
-   if(DATA.v2){try{
-    if(!isMobile)glb=glbLoopSubdivide(glb);
-    else{glb.pos=glbLaplacian(glb.pos,glb.idx,glb.nv);
-     glb.nor=glbSmoothNormals(glb.pos,glb.idx,glb.nv);}
-   }catch(e){}}
+   /* Official 3D view (Jay Dec 28): legacy GLB exactly as the
+      official broadcast renders it. No beta subdivision/morph
+      mesh swaps in Heavybag. */
    var w=glbWeights(glb.pos,glb.nv);glb.wIdx=w.idx;glb.wgt=w.wgt;
    glb.tpl=[glbTemplate(DATA.looks[0]),glbTemplate(DATA.looks[1])];
    glbTatTex=[0,1].map(function(sd){
@@ -12675,8 +12673,8 @@ function heavybag3DScript(me){
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-     var mode=document.getElementById('d3Mode');
-     if(mode)mode.textContent=DATA.v2?'🧊 3DV2 Revamp 2 · legacy GLB + build morphs':'🧊 WebGL 3D · GLB fighter';
+     var mode=document.getElementById('hb-3d-mode');
+     if(mode)mode.textContent='🧊 Official 3D fighter';
     }catch(e){glb=null;}};
    im.onerror=function(){glb=null;};
    im.src=URL.createObjectURL(blob);
@@ -12784,11 +12782,6 @@ function heavybag3DScript(me){
   if(pose.shoY<0.45)return; /* ground/down: no floating hair */
   var hs=String(look.hairStyle||'short').toLowerCase();
   buildFacialAttach(look,pose);
-  if(DATA.v2){var dark=[0.05,0.04,0.03],white=[0.96,0.94,0.90];
-   bx(add(head,[0.105,0.055,0.047]),0.012,0.010,0.052,dark);bx(add(head,[0.105,0.055,-0.047]),0.012,0.010,0.052,dark);
-   bx(add(head,[0.108,0.022,0.046]),0.010,0.011,0.034,white);bx(add(head,[0.108,0.022,-0.046]),0.010,0.011,0.034,white);
-   bx(add(head,[0.112,0.022,0.046]),0.008,0.009,0.011,dark);bx(add(head,[0.112,0.022,-0.046]),0.008,0.009,0.011,dark);
-   bx(add(head,[0.104,-0.066,0]),0.010,0.008,0.046,[0.35,0.12,0.10]);}
   if(['short','buzz','bald','fade','waves','cornrows','slick',
       'undercut'].indexOf(hs)>=0)return;
   var hair=hex(look.hairColor),hairL=shade(hair,1.25),
@@ -12920,16 +12913,11 @@ function heavybag3DScript(me){
    gl.vertexAttribPointer(A.c,4,gl.FLOAT,false,stride,off+24);
    gl.enableVertexAttribArray(A.uv);
    gl.vertexAttribPointer(A.uv,2,gl.FLOAT,false,stride,off+40);
-   gl.activeTexture(gl.TEXTURE0);
-   gl.bindTexture(gl.TEXTURE_2D,model.tex||glbTex);
-   gl.uniform1i(U.tex,0);
-   gl.activeTexture(gl.TEXTURE0);
-   gl.bindTexture(gl.TEXTURE_2D,model.tex||glbTex);
-   gl.uniform1i(U.tex,0);
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glbIdxBuf);
    gl.activeTexture(gl.TEXTURE1);
    gl.bindTexture(gl.TEXTURE_2D,glbTatTex[side]);
    gl.uniform1i(U.tat,1);gl.uniform1f(U.useTat,1);
-   gl.drawElements(gl.TRIANGLES,model.idx.length,
+   gl.drawElements(gl.TRIANGLES,glb.idx.length,
     gl.UNSIGNED_SHORT,0);}
   gl.uniform1f(U.useTat,0);gl.activeTexture(gl.TEXTURE0);}
  /* ---------- Heavybag gym textures ---------- */
@@ -15167,15 +15155,15 @@ function threeDBetaPage(user,t,opts={}){
  var texScale=isMobile?1:2; /* 2x canvas art on desktop; phones
     keep texture memory lean and get sharpness from DPR/aniso */
  /* ---------- shaders ---------- */
- var VS='attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;'+
+ var fsPrec=(gl&&gl.getShaderPrecisionFormat&&
+  gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision>0)?
+  'highp':'mediump';
+ var VS='precision '+fsPrec+' float;attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;'+
  'uniform mat4 mvp;uniform mat4 model;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
  'void main(){vec4 wp=model*vec4(p,1.0);vwp=wp.xyz;gl_Position=mvp*vec4(p,1.0);vn=normalize(mat3(model)*n);vc=c;vuv=uv;vz=gl_Position.w;}';
  /* Sharpness pass (Jay Dec 26, beta only): highp where the GPU
     offers it, true view vector for rim definition on fighter
     silhouettes, wider texture-detail range, later fog. */
- var fsPrec=(gl&&gl.getShaderPrecisionFormat&&
-  gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision>0)?
-  'highp':'mediump';
  var FS='precision '+fsPrec+' float;varying vec3 vn;varying vec4 vc;varying vec2 vuv;varying float vz;varying vec3 vwp;'+
  'uniform sampler2D tex;uniform sampler2D tat;uniform float useTex;uniform float useTat;uniform vec3 camPos;uniform float uV2;'+
  'float uvcHash(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}'+
@@ -15221,6 +15209,8 @@ function threeDBetaPage(user,t,opts={}){
    U={mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),
     tex:gl.getUniformLocation(prog,'tex'),useTex:gl.getUniformLocation(prog,'useTex'),
     camPos:gl.getUniformLocation(prog,'camPos'),
+    tat:gl.getUniformLocation(prog,'tat'),
+    useTat:gl.getUniformLocation(prog,'useTat'),
     v2:gl.getUniformLocation(prog,'uV2')};
    buf=gl.createBuffer();
   }catch(e){
@@ -16854,7 +16844,7 @@ function threeDBetaPage(user,t,opts={}){
    var w=glbWeights(glb.pos,glb.nv);glb.wIdx=w.idx;glb.wgt=w.wgt;
    glb.tpl=[glbTemplate(DATA.looks[0]),glbTemplate(DATA.looks[1])];
    glbTatTex=[0,1].map(function(sd){return makeTatTex(sd,glb);});
-   if(DATA.v2)loadPackFighter();fetch('/admin/3dv2/production-fighter.glb',{credentials:'same-origin'}).then(function(r){return r.arrayBuffer();}).then(function(buf){var dv=new DataView(buf);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('bad glb');var hl=dv.getUint32(12,true);window.UVC_STYLIZED_GLB={bytes:buf.byteLength,jsonBytes:hl};}).catch(function(){});
+   if(DATA.v2){loadPackFighter();fetch('/admin/3dv2/production-fighter.glb',{credentials:'same-origin'}).then(function(r){return r.arrayBuffer();}).then(function(buf){var dv=new DataView(buf);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('bad glb');var hl=dv.getUint32(12,true);window.UVC_STYLIZED_GLB={bytes:buf.byteLength,jsonBytes:hl};}).catch(function(){});}
    glbOut=new Float32Array(Math.max(glb.nv,glbPack?glbPack.nv:0)*12*2);
    glbBuf=gl.createBuffer();
    glbIdxBuf=gl.createBuffer();
