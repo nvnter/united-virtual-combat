@@ -1279,6 +1279,8 @@ function removeRolesFor(f){
  for(const k of BADGE_PERSONALITY_KEYS){
   const rn=badgeRoleName(k,null);if(rn&&!badgeRoles.has(rn))out.push(rn);}
  if(isOwner)out.push('Gym Owner Eligible');
+ const su=(db.users||[]).find(x=>x.id===f.userId);const held=new Set(typeof supportRolesFor==='function'?supportRolesFor(su):[]);
+ for(const rn of ['Supporter','All-Access','Founding Supporter'])if(!held.has(rn))out.push(rn);
  return [...new Set(out.filter(Boolean))];}
 /* Fighter-log counts (Jay, Dec 25: 13 -> 12 check). /version fighters
    has always meant ACTIVE (non-retired), so a retirement drops it by
@@ -2837,7 +2839,8 @@ function energyRate(f){
  /* Fighter Shop entourage recovery QoL: capped total 11/hr,
     below Recovery Suite Elite (13), never past existing max. */
  const bonus=typeof shopRegenBonus==='function'?shopRegenBonus(f):0;
- return Math.min(15,Math.max(gymRate,Math.min(11,gymRate+bonus)));}
+ const aa=(typeof supportActive==='function'&&supportActive((db.users||[]).find(u=>u.id===f.userId),'allaccess'))?3:0;
+ return Math.min(18,Math.max(gymRate,Math.min(11,gymRate+bonus))+aa);}
 /* ---------- Energy / fatigue tiers (Jay, Dec 26, before Saturday Beef) ----------
    Re-engineered for UVC from a season-tank structure: ENERGY is the camp
    tank (training/sparring spend it, +5%/hr passive regen, Recovery Suite
@@ -2888,7 +2891,7 @@ function energyText(f){refreshEnergy(f);const rate=energyRate(f),tier=fatigueTie
  return `⚡ Energy ${f.energy}%${tierNote} · next +${rate}% at ${at} CT · passive ${rate}%/hr${rate>5?' (incl. gym Recovery Suite)':''}, cap 100%`;}
 function spendEnergy(f,amt){refreshEnergy(f);const wasFull=f.energy>=100;
  f.energy=Math.max(0,f.energy-amt);if(wasFull)f.energyUpdatedAt=Date.now();return f.energy;}
-const fighterOf=u=>{if(!u)return null;const f=db.fighters.find(x=>x.userId===u.id&&!x.retired);return f?refreshEnergy(f):null;};
+const fighterOf=u=>{if(!u)return null;const f=db.fighters.find(x=>x.userId===u.id&&!x.retired);if(f&&typeof maybeDailyAllAccessCredits==='function')maybeDailyAllAccessCredits(f);return f?refreshEnergy(f):null;};
 /* ---------- Pro transition, contracts, Regional journey ----------
    Christmas Card: every participant turns Pro when the card completes.
    Winners are gifted gyms; losers enter a 12-hour sealed silent
@@ -6022,7 +6025,7 @@ function fighterRendersHtml(f){
   <figure class="render-panel"><figcaption>3D FIGHTER</figcaption>${studioPreviewHtml(f.division,{compact:true,look:f.look,build:f.build,height:f.height})}</figure>
  </div>`;}
 const empty=(icon,title,sub,cta='')=>`<div class="empty"><div class="bigicon">${icon}</div><h3>${title}</h3><p class="muted">${sub}</p>${cta}</div>`;
-const wireFeed=(n=6,cat=null)=>db.wire.filter(w=>!cat||wireCat(w.text)[0]===cat).slice(0,n).map(w=>{const[c,cls]=wireCat(w.text);return `<p class="wire" data-wire-at="${esc(w.at||'')}"><span class="wire-cat ${cls}">${c}</span><span>${esc(w.text)}</span><time>${wireAgo(w.at)}</time></p>`;}).join('')||empty('📣','Nothing here yet','The League Wire lights up when it happens.');
+const wireFeed=(n=6,cat=null)=>db.wire.filter(w=>!cat||wireCat(w.text)[0]===cat).slice(0,n).map(w=>{const[c,cls]=wireCat(w.text);return `<p class="wire" data-wire-at="${esc(w.at||'')}"><span class="wire-cat ${cls}">${c}</span><span>${typeof wireColorize==='function'?wireColorize(w.text):esc(w.text)}</span><time>${wireAgo(w.at)}</time></p>`;}).join('')||empty('📣','Nothing here yet','The League Wire lights up when it happens.');
 
 /* pixel fighter SVG (server cards) — REVAMP Dec 26 (Jay screenshot:
    blocky Minecraft man, square head, tube arms/legs, no stance).
@@ -8540,12 +8543,12 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-drive-180s';
+const SITE_VERSION='2026-12-28-freemium-tiers';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
 const fmtCountdownSec=s=>fmtCountdownMs(Math.max(0,s)*1000);
-const MANUAL_UPDATED='December 27, 2026';
+const MANUAL_UPDATED='December 28, 2026';
 /* PROJECT UVC ∞ design tokens + components. Inline so it ships
    with server.js. Mobile-first, 44px+ targets, reduced-motion safe. */
 const INFINITY_CSS=`<style>
@@ -9192,7 +9195,7 @@ function layout(title,user,body,opts={}){
 <div class="site-head"><header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
 <nav class="topnav" aria-label="Primary">${nav}</nav></header>${questStripHtml(user)}</div>
 <div id="update-banner" hidden style="background:#f5c542;color:#111;padding:.7rem;text-align:center;font-weight:700">🔄 UVC updated. <button onclick="location.reload()">Check again / Refresh</button></div>${auctionPaused()?`<div class="auction-paused-banner" role="alert">⏸️ AUCTION PAUSED — resets + resumes 12:30 PM CT / 1:30 PM ET, all previous bids wiped + escrow refunded, then fresh 12 hours. Winners: <a href="/dashboard#claim-gym">claim &amp; customize your gym here</a> (Name · Logo · Color · Specialty). Pending keys: ${auctionPendingOwners().map(o=>esc(o.name)).join(' · ')||'none — all official'}</div>`:''}<main>${body}</main><script>window.UVC_VERSION=''+SITE_VERSION+'';</script>
-<footer><div class="footer-compact"><div><b>United Virtual Combat</b> <span class="muted">One fighter. One Discord. Earn your gym.</span></div><nav aria-label="Footer"><a href="/dashboard#training">🏋️ Train</a><a href="/card">🔥 Card</a><a href="/callouts">🎤 Callouts</a><a href="/hub">🏟️ Hub</a><a href="/manual">📖 Manual</a><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">💬 Discord</a></nav><p class="muted" style="margin:0">Practice 5 AM · Showdown 11:30 AM &amp; 6 PM · Wed/Sat lock 6, bell 8 PM CT</p></div></footer>
+<footer><div class="footer-compact"><div><b>United Virtual Combat</b> <span class="muted">One fighter. One Discord. Earn your gym.</span></div><nav aria-label="Footer"><a href="/dashboard#training">🏋️ Train</a><a href="/card">🔥 Card</a><a href="/callouts">🎤 Callouts</a><a href="/hub">🏟️ Hub</a><a href="/manual">📖 Manual</a><a href="/support">💛 Support UVC</a><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">💬 Discord</a></nav><p class="muted" style="margin:0">Practice 5 AM · Showdown 11:30 AM &amp; 6 PM · Wed/Sat lock 6, bell 8 PM CT</p></div></footer>
 <nav class="bottomnav" aria-label="Primary">
 <a href="/" data-nav="/"><span>🏟️</span>Home</a><a href="/dashboard" data-nav="/dashboard"><span>🥊</span>Fighter${(()=>{const st=dailyQuestState(user);return st&&st.left?`<b class="nav-badge" aria-label="${st.left} daily quests left">${st.left}</b>`:'';})()}</a><a href="/card" data-nav="/card"><span>📺</span>Card</a><a href="/hub" data-nav="/hub"><span>🏟️</span>UVC Hub</a><a href="${fifthHref}" data-nav="${fifthHref}"><span>${fifthIcon}</span>${fifthLabel}</a></nav>
 <script>(function(){var p=location.pathname,primary=['/','/dashboard','/card','/hub','${fifthHref}'],target=primary.indexOf(p)>-1?p:'/hub';document.querySelectorAll('[data-nav="'+target+'"]').forEach(function(a){a.classList.add('active');});
@@ -12028,7 +12031,9 @@ function lsMicSubmit(f,payload){if(!lsCanPlay(f))return{error:'An active fighter
  const heat=answers.filter(a=>['Aggressive','Unfiltered','Confident'].includes(a)).length;
  let rep=0;const day=lsDay(r,'mic');day.interviews++;
  if(sess.rewarded){rep=1+(variety>=3||counts[dominant]>=3?1:0)+(heat>=2?1:0);
-  rep=Math.min(rep,LS_MIC_DAILY_REP-day.rep);
+  const micAA=typeof supportActive==='function'&&supportActive((db.users||[]).find(u=>u.id===f.userId),'allaccess');
+  if(micAA&&rep>0)rep*=2; /* Mic Takeover: 2x Rep successful */
+  rep=Math.min(rep,(micAA?LS_MIC_DAILY_REP*2:LS_MIC_DAILY_REP)-day.rep);
   if(rep>0){addRep(f,rep);day.rep+=rep;}
   day.rewarded=1;}
  r.mic.personality=r.mic.personality||{};
@@ -12867,7 +12872,8 @@ function badgeShelfHtml(f){
  const season=leagueScheduleInfo().season;
  const chipHtml=b=>`<span class="chip ${b.current?'gold':''}" title="${esc(b.how)}${b.detail?' · '+esc(b.detail):''}">${b.icon} ${esc(b.name)}${b.season?' S'+b.season:''}</span>`;
  const current=badges.filter(b=>b.current),archive=badges.filter(b=>!b.current);
- return `<section class="card"><h2>🏅 Badge shelf</h2>
+ const supU=(db.users||[]).find(x=>x.id===f.userId);const supChip=(typeof supportLabel==='function'&&supportLabel(supU))?`<p><span class="chip gold" style="${supU.support&&supU.support.banner?'border-color:'+esc(supU.support.banner)+';box-shadow:inset 0 0 0 2px '+esc(supU.support.banner):''}">${esc(supportLabel(supU))}</span></p>`:'';
+ return `<section class="card"><h2>🏅 Badge shelf</h2>${supChip}
   <p class="muted">Season rewards + lifetime honors. Earned only, mirrored as Discord roles by Mason. Badges change nothing in the cage.</p>
   ${badges.length?`<div class="chips">${current.map(chipHtml).join('')}</div>
   ${archive.length?`<p class="muted" style="margin-top:.6rem">Archive:</p><div class="chips">${archive.map(chipHtml).join('')}</div>`:''}`
@@ -23737,7 +23743,7 @@ function rolesFor(f,u){
   if(isOwner)roles.push('Gym Owner','Head Coach');
   const gymRole=gymRoleName(gymMembershipFor(f));
   if(gymRole)roles.push(gymRole);
-  roles.push(...badgeRolesFor(f));
+  roles.push(...supportRolesFor(u),...badgeRolesFor(f));
   return [...new Set(roles)];}
  const roles=['Fighter',f.division,phaseOf(f)];
  if(f.founding)roles.push('Founding Class');
@@ -23749,7 +23755,7 @@ function rolesFor(f,u){
  if(isOwner)roles.push('Gym Owner','Head Coach');
  const gymRole=gymRoleName(gymMembershipFor(f));
  if(gymRole)roles.push(gymRole);
- roles.push(...badgeRolesFor(f));
+ roles.push(...supportRolesFor(u),...badgeRolesFor(f));
  return [...new Set(roles)];
 }
 const json=(res,code,obj,headers={})=>{
@@ -23798,6 +23804,288 @@ function sendPack(req,res,b64,gzipped,scope,contentType='application/octet-strea
   res.writeHead(304,{ETag:etag,'Cache-Control':cc});return res.end();}
  res.writeHead(200,{'Content-Type':contentType,'Cache-Control':cc,ETag:etag,'Content-Length':buf.length});
  return res.end(buf);}
+
+/* ---------- Freemium tiers (Jay, Dec 28) ----------
+   Supporter $1.49/mo · All-Access $2.99/mo · Founding $12.99 one-time
+   (+30 days All-Access, permanent Founding badge/frame/Legacy wall).
+   Checkout on site via PayPal Subscriptions/Checkout AND Stripe
+   Checkout/Billing. Credentials ONLY from env, never in code/chat:
+   PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID,
+   PAYPAL_PLAN_SUPPORTER, PAYPAL_PLAN_ALL_ACCESS, PAYPAL_ENV=sandbox|live
+   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+   STRIPE_PRICE_SUPPORTER, STRIPE_PRICE_ALL_ACCESS, STRIPE_PRICE_FOUNDING
+   PUBLIC_BASE_URL (https://united-virtual-combat-production.up.railway.app)
+   Webhooks grant/revoke/expire; Control Room manual grant is fallback.
+   No Rep/FXP/OVR-cap sale. Mic Takeover 2x Rep is Jay's call. */
+function supportTiers(){return{
+ supporter:{key:'supporter',name:'Supporter',price:'$1.49/month',cents:149,recurring:true,
+  perks:['Supporter badge on profile','Discord Supporter role','Profile banner colors','Extra autograph ink colors','Name on supporters page','Early patch notes','No gameplay edge']},
+ allaccess:{key:'allaccess',name:'All-Access',price:'$2.99/month',cents:299,recurring:true,
+  perks:['Everything in Supporter','+2 Training Credits per day (energy and caps still apply)','+3 energy per hour recovery','Personal Film Room scouting on your next opponent','5 saved gameplans','Mic Takeovers: 2x Rep for successful mic moments','League Wire name color','Dev vote on quality-of-life features','Gym Film Room still gives deeper team scouting']},
+ founding:{key:'founding',name:'Founding Supporter',price:'$12.99 one-time',cents:1299,recurring:false,
+  perks:['Permanent Founding badge and profile frame','Name on Legacy supporters wall','30 days of All-Access included']}};}
+function supportOf(u){if(!u)return null;u.support=u.support||{};return u.support;}
+function supportActive(u,tier,now=Date.now()){
+ const s=u&&u.support;if(!s)return false;
+ const exp=s.expiresAt?Date.parse(s.expiresAt):0;
+ const paidActive=exp>now&&s.status!=='revoked';
+ if(tier==='founding')return !!s.founding;
+ if(tier==='allaccess')return paidActive&&(s.tier==='allaccess'||s.tier==='founding');
+ if(tier==='supporter')return !!s.founding||paidActive;
+ return false;}
+function supportLabel(u){
+ if(supportActive(u,'founding'))return '🏅 Founding Supporter';
+ if(supportActive(u,'allaccess'))return '⭐ All-Access';
+ if(supportActive(u,'supporter'))return '💛 Supporter';
+ return '';}
+function grantSupport(userId,tier,days,provider,subId,opts={}){
+ const u=(db.users||[]).find(x=>String(x.id)===String(userId));
+ if(!u||!supportTiers()[tier])return null;
+ const s=supportOf(u),now=Date.now();
+ const base=Math.max(now,s.expiresAt?Date.parse(s.expiresAt)||0:0);
+ if(tier==='founding'){s.founding=true;s.foundingAt=s.foundingAt||new Date(now).toISOString();
+  s.tier='allaccess';s.expiresAt=new Date(base+30*86400e3).toISOString();}
+ else{s.tier=tier;s.expiresAt=new Date(base+(days||30)*86400e3).toISOString();}
+ s.status='active';s.provider=provider||s.provider||'manual';
+ if(subId)s.subscriptionId=String(subId);
+ s.updatedAt=new Date(now).toISOString();
+ db.billingLedger=db.billingLedger||[];
+ db.billingLedger.push({id:nid(),userId:u.id,tier,provider:s.provider,
+  subscriptionId:s.subscriptionId||null,action:'grant',days:days||30,
+  expiresAt:s.expiresAt,at:s.updatedAt,...opts});
+ const f=(db.fighters||[]).find(x=>x.userId===u.id&&!x.retired);
+ if(f)discordEvent('support_tier',f,`${f.name} is now ${supportLabel(u)} — thank you for keeping UVC running.`,supportRolesFor(u));
+ audit('billing','grant '+tier+' to '+(u.discord||u.id)+' via '+s.provider);
+ saveDB();return s;}
+function revokeSupport(userId,provider,subId,reason){
+ const u=(db.users||[]).find(x=>String(x.id)===String(userId));
+ if(!u)return null;const s=supportOf(u);
+ if(subId&&s.subscriptionId&&String(s.subscriptionId)!==String(subId))return s;
+ s.status='revoked';s.expiresAt=new Date().toISOString();
+ s.updatedAt=s.expiresAt; /* founding badge/wall permanent, perks end */
+ db.billingLedger=db.billingLedger||[];
+ db.billingLedger.push({id:nid(),userId:u.id,tier:s.tier||null,provider:provider||'manual',
+  subscriptionId:subId||s.subscriptionId||null,action:'revoke',reason:reason||'',at:s.updatedAt});
+ audit('billing','revoke '+(u.discord||u.id)+' '+(reason||''));
+ saveDB();return s;}
+function supportRolesFor(u){
+ const roles=[];
+ if(supportActive(u,'supporter'))roles.push('Supporter');
+ if(supportActive(u,'allaccess'))roles.push('All-Access');
+ if(supportActive(u,'founding'))roles.push('Founding Supporter');
+ return roles;}
+function maybeDailyAllAccessCredits(f){
+ try{const u=(db.users||[]).find(x=>x.id===f.userId);
+  if(!supportActive(u,'allaccess'))return;
+  const today=chicagoDay();
+  if(f.allAccessCreditDay!==today){f.allAccessCreditDay=today;
+   f.credits=(f.credits||0)+2;saveDB();}}catch(e){}}
+function billingConfigured(){
+ return{paypal:!!(process.env.PAYPAL_CLIENT_ID&&process.env.PAYPAL_CLIENT_SECRET),
+  paypalPlans:!!(process.env.PAYPAL_PLAN_SUPPORTER&&process.env.PAYPAL_PLAN_ALL_ACCESS),
+  stripe:!!process.env.STRIPE_SECRET_KEY,
+  stripePrices:!!(process.env.STRIPE_PRICE_SUPPORTER&&process.env.STRIPE_PRICE_ALL_ACCESS&&process.env.STRIPE_PRICE_FOUNDING)};}
+function publicBase(req){
+ if(process.env.PUBLIC_BASE_URL)return process.env.PUBLIC_BASE_URL.replace(/\/$/,'');
+ const host=req&&req.headers&&req.headers.host;
+ return host?('https://'+host):'https://united-virtual-combat-production.up.railway.app';}
+function httpsJson(host,pathName,method,headers,bodyStr){
+ return new Promise((resolve,reject)=>{
+  const https=require('https');
+  const r=https.request({host,path:pathName,method,headers},res=>{
+   let d='';res.on('data',c=>d+=c);res.on('end',()=>{
+    let j={};try{j=JSON.parse(d||'{}');}catch(e){}
+    resolve({status:res.statusCode,json:j,raw:d});});});
+  r.on('error',reject);if(bodyStr)r.write(bodyStr);r.end();});}
+async function paypalToken(){
+ const env=(process.env.PAYPAL_ENV||'live')==='sandbox'?'api-m.sandbox.paypal.com':'api-m.paypal.com';
+ const auth=Buffer.from(process.env.PAYPAL_CLIENT_ID+':'+process.env.PAYPAL_CLIENT_SECRET).toString('base64');
+ const r=await httpsJson(env,'/v1/oauth2/token','POST',
+  {'Content-Type':'application/x-www-form-urlencoded',Authorization:'Basic '+auth},
+  'grant_type=client_credentials');
+ if(!r.json.access_token)throw new Error('PayPal auth failed');
+ return{token:r.json.access_token,host:env};}
+async function paypalCheckout(req,user,tierKey){
+ const tier=supportTiers()[tierKey];if(!tier)throw new Error('bad tier');
+ const{token,host}=await paypalToken();const base=publicBase(req);
+ const H={'Content-Type':'application/json',Authorization:'Bearer '+token};
+ if(tier.recurring){
+  const planId=tierKey==='supporter'?process.env.PAYPAL_PLAN_SUPPORTER:process.env.PAYPAL_PLAN_ALL_ACCESS;
+  if(!planId)throw new Error('PayPal plan not configured for '+tier.name);
+  const r=await httpsJson(host,'/v1/billing/subscriptions','POST',H,JSON.stringify({
+   plan_id:planId,custom_id:String(user.id)+':'+tierKey,
+   application_context:{brand_name:'United Virtual Combat',user_action:'SUBSCRIBE_NOW',
+    return_url:base+'/support?paypal=return',cancel_url:base+'/support?cancelled=1'}}));
+  const link=(r.json.links||[]).find(l=>l.rel==='approve');
+  if(!link)throw new Error('PayPal subscription failed: '+JSON.stringify(r.json).slice(0,200));
+  return link.href;}
+ const r=await httpsJson(host,'/v2/checkout/orders','POST',H,JSON.stringify({
+  intent:'CAPTURE',
+  purchase_units:[{custom_id:String(user.id)+':founding',
+   amount:{currency_code:'USD',value:'12.99'},
+   description:'UVC Founding Supporter'}],
+  application_context:{brand_name:'United Virtual Combat',user_action:'PAY_NOW',
+   return_url:base+'/support/paypal/capture',cancel_url:base+'/support?cancelled=1'}}));
+ const link=(r.json.links||[]).find(l=>l.rel==='approve');
+ if(!link)throw new Error('PayPal order failed: '+JSON.stringify(r.json).slice(0,200));
+ return link.href;}
+async function paypalCapture(orderId){
+ const{token,host}=await paypalToken();
+ const r=await httpsJson(host,'/v2/checkout/orders/'+encodeURIComponent(orderId)+'/capture','POST',
+  {'Content-Type':'application/json',Authorization:'Bearer '+token},'{}');
+ return r.json;}
+async function stripeCheckout(req,user,tierKey){
+ const tier=supportTiers()[tierKey];if(!tier)throw new Error('bad tier');
+ const priceId={supporter:process.env.STRIPE_PRICE_SUPPORTER,
+  allaccess:process.env.STRIPE_PRICE_ALL_ACCESS,
+  founding:process.env.STRIPE_PRICE_FOUNDING}[tierKey];
+ if(!priceId)throw new Error('Stripe price not configured for '+tier.name);
+ const base=publicBase(req);
+ const form=new URLSearchParams({
+  mode:tier.recurring?'subscription':'payment',
+  'line_items[0][price]':priceId,'line_items[0][quantity]':'1',
+  success_url:base+'/support?stripe=success',cancel_url:base+'/support?cancelled=1',
+  client_reference_id:String(user.id),
+  'metadata[userId]':String(user.id),'metadata[tier]':tierKey,
+  'subscription_data[metadata][userId]':String(user.id),
+  'subscription_data[metadata][tier]':tierKey});
+ if(!tier.recurring){form.delete('subscription_data[metadata][userId]');
+  form.delete('subscription_data[metadata][tier]');}
+ if(user.email)form.set('customer_email',user.email);
+ const r=await httpsJson('api.stripe.com','/v1/checkout/sessions','POST',
+  {'Content-Type':'application/x-www-form-urlencoded',
+   Authorization:'Bearer '+process.env.STRIPE_SECRET_KEY},form.toString());
+ if(!r.json.url)throw new Error('Stripe checkout failed: '+JSON.stringify(r.json).slice(0,200));
+ return r.json.url;}
+function rawBody(req){return new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>2e6)req.destroy();});req.on('end',()=>r(d));});}
+function billingSeen(id){
+ if(!id)return false;db.billingEvents=db.billingEvents||{};
+ if(db.billingEvents[id])return true;
+ db.billingEvents[id]=new Date().toISOString();return false;}
+function parseCustomId(v){
+ const m=String(v||'').match(/^([^:]+):(supporter|allaccess|founding)$/);
+ return m?{userId:m[1],tier:m[2]}:null;}
+async function handleStripeWebhook(req,res){
+ const raw=await rawBody(req);
+ const secret=process.env.STRIPE_WEBHOOK_SECRET;
+ if(secret){
+  const sig=req.headers['stripe-signature']||'';
+  const t=(sig.match(/t=(\d+)/)||[])[1],v1=(sig.match(/v1=([a-f0-9]+)/)||[])[1];
+  const expect=crypto.createHmac('sha256',secret).update(t+'.'+raw).digest('hex');
+  if(!v1||expect.length!==v1.length||!crypto.timingSafeEqual(Buffer.from(expect),Buffer.from(v1)))
+   return json(res,400,{error:'bad signature'});}
+ let ev={};try{ev=JSON.parse(raw);}catch(e){return json(res,400,{error:'bad json'});}
+ if(billingSeen('stripe:'+ev.id))return json(res,200,{ok:true,duplicate:true});
+ const o=(ev.data&&ev.data.object)||{};
+ const md=o.metadata||{};
+ const userId=md.userId||o.client_reference_id;
+ const tier=md.tier;
+ if(ev.type==='checkout.session.completed'&&userId&&tier)
+  grantSupport(userId,tier,tier==='founding'?30:31,'stripe',o.subscription||o.id);
+ else if(ev.type==='invoice.paid'&&userId&&tier)
+  grantSupport(userId,tier,31,'stripe',o.subscription);
+ else if((ev.type==='customer.subscription.deleted'||ev.type==='customer.subscription.updated')
+   &&userId&&(o.status==='canceled'||o.status==='unpaid'||o.status==='incomplete_expired'))
+  revokeSupport(userId,'stripe',o.id,ev.type+':'+o.status);
+ else if(ev.type==='invoice.payment_failed'&&userId)
+  audit('billing','stripe payment failed '+(userId||''));
+ saveDB();return json(res,200,{ok:true});}
+async function handlePaypalWebhook(req,res){
+ const raw=await rawBody(req);
+ let ev={};try{ev=JSON.parse(raw);}catch(e){return json(res,400,{error:'bad json'});}
+ if(process.env.PAYPAL_WEBHOOK_ID){
+  try{const{token,host}=await paypalToken();
+   const r=await httpsJson(host,'/v1/notifications/verify-webhook-signature','POST',
+    {'Content-Type':'application/json',Authorization:'Bearer '+token},JSON.stringify({
+     auth_algo:req.headers['paypal-auth-algo'],cert_url:req.headers['paypal-cert-url'],
+     transmission_id:req.headers['paypal-transmission-id'],
+     transmission_sig:req.headers['paypal-transmission-sig'],
+     transmission_time:req.headers['paypal-transmission-time'],
+     webhook_id:process.env.PAYPAL_WEBHOOK_ID,webhook_event:ev}));
+   if(r.json.verification_status!=='SUCCESS')
+    return json(res,400,{error:'bad signature'});}
+  catch(e){return json(res,400,{error:'verify failed'});}}
+ if(billingSeen('paypal:'+ev.id))return json(res,200,{ok:true,duplicate:true});
+ const r=ev.resource||{};
+ const parsed=parseCustomId(r.custom_id);
+ const userId=parsed&&parsed.userId,tier=parsed&&parsed.tier;
+ const type=ev.event_type||'';
+ if(userId&&tier&&['BILLING.SUBSCRIPTION.ACTIVATED','BILLING.SUBSCRIPTION.RE-ACTIVATED','PAYMENT.SALE.COMPLETED'].includes(type))
+  grantSupport(userId,tier,31,'paypal',r.id||r.billing_agreement_id);
+ else if(userId&&['BILLING.SUBSCRIPTION.CANCELLED','BILLING.SUBSCRIPTION.EXPIRED','BILLING.SUBSCRIPTION.SUSPENDED'].includes(type))
+  revokeSupport(userId,'paypal',r.id,type);
+ else if(type==='CHECKOUT.ORDER.APPROVED'||type==='PAYMENT.CAPTURE.COMPLETED'){
+  const pu=(r.purchase_units||[])[0]||{};
+  const p2=parseCustomId(pu.custom_id||r.custom_id);
+  if(p2)grantSupport(p2.userId,'founding',30,'paypal',r.id);}
+ saveDB();return json(res,200,{ok:true});}
+function supportPageHtml(user){
+ const tiers=supportTiers(),cfg=billingConfigured();
+ const me=fighterOf(user);
+ const supporters=(db.users||[]).filter(u=>supportActive(u,'supporter'));
+ const card=t=>`<div class="card ${t.key==='allaccess'?'gold':''}">
+  <h2>${t.key==='founding'?'🏅':t.key==='allaccess'?'⭐':'💛'} ${t.name}</h2>
+  <p class="lead">${t.price}</p>
+  <ul>${t.perks.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+  ${user?`<form method="post" action="/support/checkout" class="form">
+   <input type="hidden" name="tier" value="${t.key}">
+   <button class="btn" name="provider" value="paypal" ${cfg.paypal?'':'disabled'}>Pay with PayPal / card</button>
+   <button class="btn ghost" name="provider" value="stripe" ${cfg.stripe?'':'disabled'}>Pay with Stripe / card</button>
+  </form>${(!cfg.paypal&&!cfg.stripe)?'<p class="muted">Checkout opens once billing keys are set on the host. Ask Jay in Discord.</p>':''}`
+  :'<p><a class="btn" href="/login">Sign in with Discord to support</a></p>'}
+ </div>`;
+ const s=user&&supportOf(user);
+ const prefs=user&&supportActive(user,'supporter')?`<div class="card"><h2>🎨 Your supporter look</h2>
+  <form method="post" action="/support/prefs" class="form">
+  <label>Profile banner color <input type="color" name="banner" value="${esc(s.banner||'#f5c542')}"></label>
+  <label>Autograph ink color <input type="color" name="ink" value="${esc(s.ink||'#111318')}"></label>
+  ${supportActive(user,'allaccess')?`<label>League Wire name color <input type="color" name="wireColor" value="${esc(s.wireColor||'#f5c542')}"></label>
+  <label>Dev vote (quality-of-life) <select name="devVote">
+   ${['','Faster card viewing','Better mobile dashboard','More Lifestyle rooms','Cleaner rankings'].map(x=>`<option ${s.devVote===x?'selected':''} value="${esc(x)}">${esc(x||'Pick one')}</option>`).join('')}
+  </select></label>`:''}
+  <button class="btn small">Save look</button></form>
+  <p class="muted">Early patch notes: freemium tiers, Drive uploads every 180 seconds, bot sync on Railway. Supporters hear it here first.</p></div>`:'';
+ const gameplans=user&&me?`<div class="card"><h2>📋 Saved gameplans (${(me.savedGameplans||[]).length}/${supportActive(user,'allaccess')?5:1})</h2>
+  ${(me.savedGameplans||[]).map((g,i)=>`<p><b>${esc(g.name)}</b> · ${esc(g.gameplan||'')} · ${esc(g.approach?g.approach.pace+'/'+g.approach.range+'/'+g.approach.grappling:'')}
+   <form method="post" action="/support/gameplan/apply" style="display:inline"><input type="hidden" name="i" value="${i}"><button class="btn small ghost">Apply</button></form></p>`).join('')||'<p class="muted">None saved yet. Set approach + gameplan on your dashboard, then save it here.</p>'}
+  <form method="post" action="/support/gameplan/save" class="form">
+  <label>Name <input name="name" maxlength="40" placeholder="Anti-wrestler"></label>
+  <button class="btn small">Save current approach + gameplan</button></form>
+  ${supportActive(user,'allaccess')?'<p><a class="btn small" href="/support/film">🎞️ Personal Film Room scouting</a></p>':''}</div>`:'';
+ return `<h1 class="page-title">💛 Support UVC</h1>
+ <p class="lead">Core game stays free. Same caps, same Rep path, same title path. Supporter tiers help cover hosting and add convenience, never wins.</p>
+ ${user?`<div class="card"><h2>Your tier: ${esc(supportLabel(user)||'Free Fighter')}</h2>
+ ${s&&s.expiresAt&&supportActive(user,'supporter')?`<p class="muted">Paid perks through ${esc(String(s.expiresAt).slice(0,10))} · provider ${esc(s.provider||'manual')}</p>`:''}
+ <p class="muted">Cancel anytime in PayPal or Stripe. Perks run to the end of the paid period; Founding badge and Legacy wall are permanent.</p></div>`:''}
+ <div class="grid">${card(tiers.supporter)}${card(tiers.allaccess)}${card(tiers.founding)}</div>
+ ${prefs}${gameplans}
+ <div class="card"><h2>💛 Supporters</h2>
+ ${supporters.length?supporters.map(u=>{const f=(db.fighters||[]).find(x=>x.userId===u.id&&!x.retired);
+   return `<p>${esc(supportLabel(u))} · <b>${esc(f?f.name:(u.discord||'member'))}</b></p>`;}).join('')
+  :'<p class="muted">No supporters yet. Be the first name on the wall.</p>'}</div>`;}
+function wireColorize(text){
+ let out=esc(text);
+ for(const f of db.fighters||[]){const u=(db.users||[]).find(x=>x.id===f.userId);
+  if(u&&supportActive(u,'allaccess')&&u.support&&u.support.wireColor&&f.name&&out.includes(esc(f.name)))
+   out=out.split(esc(f.name)).join('<b style="color:'+esc(u.support.wireColor)+'">'+esc(f.name)+'</b>');}
+ return out;}
+function filmScoutingHtml(user){
+ const me=fighterOf(user);
+ if(!me)return '<div class="card narrow"><h1>Create your fighter first</h1></div>';
+ const cards=[db.card,db.nextCard].filter(Boolean);
+ let opp=null;
+ for(const c of cards)for(const b of c.bouts||[]){
+  if(b.result)continue;
+  if(b.aId===me.id)opp=(db.fighters||[]).find(f=>f.id===b.bId);
+  if(b.bId===me.id)opp=(db.fighters||[]).find(f=>f.id===b.aId);}
+ if(!opp)return `<div class="card"><h1>🎞️ Personal Film Room</h1><p>No booked opponent yet. Scouting opens when your next bout is booked. Gym Film Room still gives deeper team scouting.</p></div>`;
+ const attrs=Object.entries(opp.attrs||{}).sort((a,b)=>b[1]-a[1]);
+ const top=attrs.slice(0,5),low=attrs.slice(-5).reverse();
+ return `<div class="card"><h1>🎞️ Personal Film Room: ${esc(opp.name)}</h1>
+ <p>${esc(opp.division)} · ${esc(opp.style)} · OVR ${opp.ovr} · ${opp.wins}-${opp.losses}-${opp.draws}</p>
+ <h3>Strengths</h3><p>${top.map(x=>esc(x[0])+' '+x[1]).join(' · ')}</p>
+ <h3>Weakness area</h3><p>${low.map(x=>esc(x[0])+' '+x[1]).join(' · ')}</p>
+ <p class="muted">Personal report. Gym Film Room upgrades give deeper team scouting for the whole gym.</p></div>`;}
 
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
@@ -23946,6 +24234,79 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/version'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({version:SITE_VERSION,...fighterCounts()}));}
   if(p==='/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,...fighterCounts(),gyms:db.gyms.length,db:dbKind(),driveSync:driveConfigured()?{configured:true,space:driveSync.space,lastOk:driveSync.lastOk,lastAttempt:driveSync.lastAttempt,error:driveSync.error,pending:driveSync.pending||driveUploading,blocked:driveSync.blocked,uploads:driveSync.uploads,uploadBytes:driveSync.uploadBytes,skippedIdentical:driveSync.skippedIdentical,coalesced:driveSync.coalesced,lastSnapshotBytes:driveSync.lastSnapshotBytes,lastCompressedBytes:driveSync.lastCompressedBytes}:{configured:false}}));}
 
+  if(p==='/webhooks/stripe'&&req.method==='POST')return handleStripeWebhook(req,res);
+  if(p==='/webhooks/paypal'&&req.method==='POST')return handlePaypalWebhook(req,res);
+  if(p==='/support'&&req.method==='GET')
+   return send(res,200,layout('Support UVC',user,supportPageHtml(user)));
+  if(p==='/support/checkout'&&req.method==='POST'){
+   if(!user)return redirect(res,'/login');
+   const b=await body(req);
+   try{const url=b.provider==='stripe'
+     ?await stripeCheckout(req,user,b.tier)
+     :await paypalCheckout(req,user,b.tier);
+    return redirect(res,url);}
+   catch(e){return errPage(res,user,'Checkout could not start: '+e.message,'/support');}}
+  if(p==='/support/paypal/capture'&&req.method==='GET'){
+   const token=url.searchParams.get('token');
+   try{const out=await paypalCapture(token);
+    const pu=(out.purchase_units||[])[0]||{};
+    const parsed=parseCustomId(pu.custom_id);
+    if(out.status==='COMPLETED'&&parsed)grantSupport(parsed.userId,'founding',30,'paypal',out.id);
+   }catch(e){console.error('paypal capture',e.message);}
+   return redirect(res,'/support?paypal=done');}
+  if(p==='/support/prefs'&&req.method==='POST'){
+   if(!user||!supportActive(user,'supporter'))return redirect(res,'/support');
+   const b=await body(req),s=supportOf(user);
+   const color=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:null;
+   if(color(b.banner))s.banner=b.banner;
+   if(color(b.ink))s.ink=b.ink;
+   if(supportActive(user,'allaccess')){
+    if(color(b.wireColor))s.wireColor=b.wireColor;
+    if(b.devVote)s.devVote=String(b.devVote).slice(0,60);}
+   saveDB();return redirect(res,'/support');}
+  if(p==='/support/gameplan/save'&&req.method==='POST'){
+   const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');
+   const b=await body(req);
+   me.savedGameplans=me.savedGameplans||[];
+   const limit=supportActive(user,'allaccess')?5:1;
+   if(me.savedGameplans.length>=limit)
+    return errPage(res,user,'Saved gameplan limit reached ('+limit+'). All-Access holds 5.','/support');
+   me.savedGameplans.push({name:String(b.name||'Gameplan '+(me.savedGameplans.length+1)).slice(0,40),
+    gameplan:me.gameplan||'',approach:me.approach||null,at:new Date().toISOString()});
+   saveDB();return redirect(res,'/support');}
+  if(p==='/support/gameplan/apply'&&req.method==='POST'){
+   const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');
+   const b=await body(req),g=(me.savedGameplans||[])[parseInt(b.i,10)];
+   if(g){if(g.gameplan)me.gameplan=g.gameplan;if(g.approach)me.approach=g.approach;saveDB();}
+   return redirect(res,'/dashboard');}
+  if(p==='/support/film'&&req.method==='GET'){
+   if(!user||!supportActive(user,'allaccess'))
+    return send(res,403,layout('Film Room',user,'<div class="card narrow"><h1>⭐ All-Access</h1><p>Personal Film Room scouting is an All-Access perk. Gym Film Room upgrades still give deeper team scouting.</p><p><a class="btn" href="/support">See tiers</a></p></div>'));
+   return send(res,200,layout('Film Room',user,filmScoutingHtml(user)));}
+  if(p==='/admin/support'&&req.method==='GET'){
+   if(!user?.isAdmin)return send(res,403,layout('Support admin',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const rows=(db.users||[]).map(u=>{const f=(db.fighters||[]).find(x=>x.userId===u.id&&!x.retired);
+    return `<tr><td>${esc(f?f.name:'-')}</td><td>@${esc(u.discord||'')}</td><td>${esc(supportLabel(u)||'Free')}</td><td>${esc(u.support&&u.support.expiresAt?String(u.support.expiresAt).slice(0,10):'')}</td><td>${esc(u.support&&u.support.provider||'')}</td></tr>`;}).join('');
+   return send(res,200,layout('Support admin',user,`<h1 class="page-title">💛 Supporter tiers</h1>
+   <div class="card"><h2>Manual grant / revoke</h2>
+   <form method="post" action="/admin/support/grant" class="form">
+   <label>Discord username <input name="discord" required></label>
+   <label>Tier <select name="tier"><option value="supporter">Supporter $1.49</option><option value="allaccess">All-Access $2.99</option><option value="founding">Founding $12.99</option></select></label>
+   <label>Days <input name="days" type="number" value="30" min="1" max="366"></label>
+   <button class="btn">Grant</button></form>
+   <form method="post" action="/admin/support/revoke" class="form">
+   <label>Discord username <input name="discord" required></label>
+   <button class="btn red">Revoke paid perks</button></form>
+   <p class="muted">Billing configured: ${esc(JSON.stringify(billingConfigured()))}. Env: PAYPAL_CLIENT_ID/SECRET/WEBHOOK_ID/PLAN_SUPPORTER/PLAN_ALL_ACCESS, STRIPE_SECRET_KEY/WEBHOOK_SECRET/PRICE_SUPPORTER/PRICE_ALL_ACCESS/PRICE_FOUNDING, PUBLIC_BASE_URL. Webhooks: /webhooks/paypal and /webhooks/stripe.</p></div>
+   <div class="card"><div class="tablewrap"><table><tr><th>Fighter</th><th>Discord</th><th>Tier</th><th>Through</th><th>Provider</th></tr>${rows}</table></div></div>`));}
+  if((p==='/admin/support/grant'||p==='/admin/support/revoke')&&req.method==='POST'){
+   if(!user?.isAdmin)return send(res,403,layout('Support admin',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const b=await body(req);
+   const target=(db.users||[]).find(u=>(u.discord||'').toLowerCase()===String(b.discord||'').replace(/^@/,'').toLowerCase());
+   if(!target)return errPage(res,user,'No user with that Discord username.','/admin/support');
+   if(p.endsWith('grant'))grantSupport(target.id,b.tier,Math.max(1,Math.min(366,parseInt(b.days,10)||30)),'manual',null);
+   else revokeSupport(target.id,'manual',null,'admin revoke');
+   return redirect(res,'/admin/support');}
   if(p==='/'&&req.method==='GET'){
    const jay=db.fighters.find(f=>f.name==='Jay Spacely')||{name:'Jay Spacely',division:"Men's Lightweight",style:'Hybrid/Counter',build:'Chunky',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}};
    const rival={name:'CPU Crusher',build:'Chunky',look:{skin:'#e0aa72',hairStyle:'mohawk',hairColor:'#b03a2e',kit:'#1450b4',gloves:'#c8102e',tattoo:'skull'}};
@@ -24625,7 +24986,7 @@ const server=http.createServer(async(req,res)=>{
    const ch=(id,title,body)=>`<section class="card" id="${id}"><h2>${title}</h2>${body}</section>`;
    return send(res,200,layout('Game Manual',user,`<h1 class="page-title">📖 UVC Game Manual</h1>
    <p class="lead">One living manual. Every system, plain numbers. Updated ${MANUAL_UPDATED} · Version ${SITE_VERSION}. When a rule changes, this page changes — if Discord and this page disagree, this page wins.</p>
-   <div class="card gold"><h2>Chapters</h2><p>${[['current','0 Current UVC'],['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['moves','3.5 Move Dictionary'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['standings','5.5 Gym Season'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
+   <div class="card gold"><h2>Chapters</h2><p>${[['current','0 Current UVC'],['start','1 Start'],['daily','2 Daily Grind'],['fight','3 Fight Night'],['moves','3.5 Move Dictionary'],['callouts','4 Callouts & Rep'],['gyms','5 Gyms'],['standings','5.5 Gym Season'],['economy','6 Economy'],['showdown','7 Showdown & FXP'],['career','8 Career & Legacy'],['support','8.5 Supporter Tiers'],['rules','9 Rules & Mods']].map(x=>`<a class="btn small ghost" href="#${x[0]}">${x[1]}</a>`).join(' ')}</p>
    <p class="muted">New? <a href="/how-to-play">▶️ How to Play, simple version</a> · Quick answers: <a href="/faq">FAQ</a> · Everything else: <a href="/hub">UVC Hub</a> · Discord: <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">join the server</a></p></div>
    ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
@@ -24698,6 +25059,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Season badges</b> carry a season tag (S1, S2...) and archive forever with that tag — next season everybody re-earns. 👑 <b>Champion</b> (win your division final; next season it becomes 👑 Former Champion, permanent) · 🥈 <b>Title Finalist</b> · 🏆 <b>Tournament Four</b> (Week 4 top four) · 🏋️ <b>Championship Gym</b> / <b>Gym Wars Finalist</b> (every member of the winning / runner-up gym) · 💥 <b>Knockout Artist</b> (3 KO/TKO wins) · 🐍 <b>Submission Specialist</b> (3 submission wins) · 🔥 <b>Win Streak</b> (4 straight) upgrading to 🌋 <b>Unstoppable</b> (6) · 🎤 <b>Callout King</b> (win 3 accepted winner-callout fights) · 📣 <b>Press Star</b> (stake Rep at 5 press conferences) · ⭐ <b>Headliner</b> (main event a card) · 🌟 <b>Main Event Regular</b> (3 main events). Week 6 Gym Wars night closes with the badge ceremony announcement.</p>
    <p><b>Lifetime badges</b> never reset. 🥊 <b>Bag Exploder</b> (10,000 Heavybag punches) · 💣 <b>Bag Destroyer</b> (50,000) · ✍️ <b>Fan Favorite</b> (100 autographs) · 🖊️ <b>Convention Legend</b> (500) · 🦅 <b>Sharp Eye</b> (Judge the Judges 80% winner accuracy over 25 ranked rounds) · 🧑‍⚖️ <b>Chief Judge</b> (win a weekly judging board) · 🎯 <b>S-Tier Hands</b> (Padwork S at fight pace) · 🎙️ <b>Media Darling</b> (7 Mic Check interviews) · personality honors 🤝 <b>The Professional</b> / 😈 <b>The Menace</b> / 😂 <b>The Comedian</b> (your dominant Mic Check style; swaps if your style does) · 🧊 <b>Ice Cold</b> (10 Recovery Room sessions) · 🎲 <b>Showdown Regular</b> (10 Showdowns played) · 🦈 <b>Showdown Shark</b> (10 Showdown betting wins) · 📈 <b>Market Mover</b> (first renewal at Market Value) · 🧑‍🏫 <b>Cornerman</b> (elected Assistant Head Coach) · 🌟 <b>Founding Class</b> (permanent).</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, Christmas Card counts Pro; cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
+   ${ch('support','8.5 · Supporter Tiers',`<p><b>Free Fighter $0.</b> Core game free. Same caps, same Rep path, same title path.</p><p><b>Supporter $1.49/month.</b> Badge, Discord role, profile banner colors, extra autograph inks, supporters page, early patch notes. No gameplay edge.</p><p><b>All-Access $2.99/month.</b> Everything in Supporter plus +2 Training Credits per day within energy and caps, +3 energy per hour recovery, personal Film Room scouting, 5 saved gameplans, Mic Takeovers at 2x Rep for successful mic moments, League Wire name color, dev vote on quality-of-life features. Gym Film Room still gives deeper team scouting.</p><p><b>Founding Supporter $12.99 one-time.</b> Permanent badge/frame, Legacy supporters wall, 30 days All-Access included.</p><p>Pay on site with PayPal or Stripe at <a href="/support">/support</a>. Cancel anytime with the provider; perks run to end of paid period.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
    <p class="muted">Still stuck? <a href="/faq">FAQ</a> for quick answers, <a href="/hub">UVC Hub</a> for every page, #support in Discord for a human. Manual updated ${MANUAL_UPDATED} · ${SITE_VERSION}.</p>`)}
@@ -26032,7 +26394,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    maybeStartLiveBeta();
    const active=db.fighters.filter(f=>!f.retired);
    return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1><p class="lead">Admin/Founder · Commissioner. Everywhere else, your account plays like every member's.</p>
-   ${liveBetaPanelHtml()}${metaPhase1AdminHtml()}
+   ${liveBetaPanelHtml()}${metaPhase1AdminHtml()}<div class="card gold"><h3>💛 Supporter tiers</h3><p class="muted">Supporter $1.49 · All-Access $2.99 · Founding $12.99. PayPal + Stripe checkout, webhooks, manual grants.</p><p><a class="btn" href="/admin/support">Open supporter tiers</a></p></div>
    <div class="card gold"><h3>💰 Fighter Market Value</h3><p class="muted">Rep + ranking renewal minimums, valuation config, breakdowns and recalculation history.</p><p><a class="btn" href="/admin/market-value">Open market value</a></p></div>
    <div class="card gold"><h3>🏅 Season Rewards badges</h3><p class="muted">Earned-only honors mirrored as Discord roles by Mason. Badges sync automatically; Mason congratulates every new badge in #general. The ceremony posts itself Week 6 when Gym Wars completes — or fire it here (once per season).</p>
    <form method="post" action="/admin/badges/ceremony" class="form" onsubmit="return confirm('Post the season badge ceremony to Discord announcements? Once per season.')"><label>Season<input name="season" type="number" min="1" max="4" value="${leagueScheduleInfo().season}"></label><label>Type CEREMONY to confirm<input name="confirm" placeholder="CEREMONY" required></label><button class="btn">🏆 Post badge ceremony</button></form></div>
