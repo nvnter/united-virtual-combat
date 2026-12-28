@@ -797,12 +797,12 @@ const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null
    uncompressed DB snapshot to Drive on an 800ms debounce, and
    saveCritical() (Heavybag punch batches, bot acks, member actions)
    flushed a full upload per call. Now: gzip snapshot (~9x smaller),
-   uploads coalesce to at most one per 45s (90s max wait), identical
+   uploads coalesce to at most one per 180s (240s max wait), identical
    snapshots are hash-skipped, upload bodies are never retried on
    429/5xx/network (a retry re-sends the whole body), and failures
    back off exponentially. Critical results (bracket/card finals,
    Heavybag milestone claim, reset, backup) force an immediate flush. */
-const DRIVE_MIN_UPLOAD_MS=45000,DRIVE_MAX_WAIT_MS=90000;
+const DRIVE_MIN_UPLOAD_MS=180000,DRIVE_MAX_WAIT_MS=240000;
 let driveLastUploadAt=0,driveLastHash=null,driveFailures=0,driveTimerAt=0,driveDirtySince=0,driveTimerExact=false;
 let driveAccessToken=null,driveTokenExp=0,driveTimer=null,driveUploading=false,driveDirty=false,driveInitPromise=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -8540,7 +8540,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-bandwidth-leak-fix';
+const SITE_VERSION='2026-12-28-drive-180s';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
