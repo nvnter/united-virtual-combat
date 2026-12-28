@@ -2808,7 +2808,7 @@ function maybeQueueChristmasCardMovedAnnouncement(){
  if(Date.now()>CHRISTMAS_CARD_AT+15*60e3)return false;
  db.settings.christmasCardMovedAnnouncedAt=new Date().toISOString();
  if(db.bracket&&db.bracket.status!=='complete')db.bracket.date=CHRISTMAS_BELL_LABEL;
- wire('🚨🎄 @Fighter CHRISTMAS CARD MOVED UP — TODAY '+CHRISTMAS_BELL_SHORT+' bell! Approaches LOCK '+CHRISTMAS_LOCK_LABEL+' — set your approach NOW on your dashboard. 6 winners, 6 gyms, win and take the keys 🔑 Fight by fight on the Card tab: https://united-virtual-combat-production.up.railway.app/card');
+ wire('🚨🎄 @Fighter CHRISTMAS CARD MOVED UP — TODAY '+CHRISTMAS_BELL_SHORT+' bell! Approaches LOCK '+CHRISTMAS_LOCK_LABEL+' — set your approach NOW on your dashboard. 6 winners, 6 gyms, win and take the keys 🔑 Fight by fight on the Card tab: https://unitedvirtualcombat.com/card');
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='christmas-card-moved';ev.scheduledFor=new Date(CHRISTMAS_CARD_AT).toISOString();}
  audit('system','christmas card moved announcement queued @Fighter');saveDB();return true;}
@@ -5764,7 +5764,7 @@ function maybeStrikeFirstRebrand(){
  if(gym.name!=='Jay Spacely Gym'&&gym.name!=='Strike First Fight Team')return false;
  const now=new Date().toISOString(),from=gym.name;
  gym.name='Strike First Fight Team';gym.logo='🥊';gym.color='#e01e26';
- gym.logoUrl='https://united-virtual-combat-production.up.railway.app/gym-logo-strike-first.jpg';
+ gym.logoUrl='https://unitedvirtualcombat.com/gym-logo-strike-first.jpg';
  gym.logoEmojiId=null;gym.logoEmojiName=null;gym.logoMessageId=null;
  gym.logoUpdatedAt=now;
  gym.discordRoleName=gymRoleName(gym);gym.discordRoleSyncQueuedAt=now;
@@ -8325,7 +8325,7 @@ function runNextCardFight(card,opts={}){
    const aName=db.fighters.find(f=>f.id===bt.aId)?.name||bt.aName||'TBA';
    const bName=db.fighters.find(f=>f.id===bt.bId)?.name||bt.bName||'TBA';
    const label=kind==='wednesday'?'Wednesday Grind':kind==='callout'?'Midweek Smoke':kind==='monday-mania'?'Monday Mania':'Saturday Beef';
-   const text=`🥊 ${label} — ${bt.slot||'Bout'}: ${aName} vs ${bName} is complete. No spoilers here. ▶ Watch from Beginning or 🔴 Watch Live: https://united-virtual-combat-production.up.railway.app/${kind==='monday-mania'?'monday-mania':'card'}`;
+   const text=`🥊 ${label} — ${bt.slot||'Bout'}: ${aName} vs ${bName} is complete. No spoilers here. ▶ Watch from Beginning or 🔴 Watch Live: https://unitedvirtualcombat.com/${kind==='monday-mania'?'monday-mania':'card'}`;
    const w={id:nid(),text,at:new Date().toISOString(),spoilerSafe:true};
    db.wire.unshift(w);db.wire=db.wire.slice(0,50);
    const A=db.fighters.find(f=>f.id===bt.aId)||{name:aName};
@@ -8365,7 +8365,7 @@ function maybeAutoRunCards(){
      const nm=bt=>`${db.fighters.find(f=>f.id===bt.aId)?.name||bt.aName||'TBA'} vs ${db.fighters.find(f=>f.id===bt.bId)?.name||bt.bName||'TBA'}`;
      const open=card.bouts.filter(x=>!x.result);
      const main=open[open.length-1];
-     wire(`🚨🔥 IT'S ALMOOOOST TIME! @everyone ${label} first bell in ${mins} minute${mins===1?'':'s'} (${fmtCT(bell)}) — ${nx.slot}: ${nm(nx)} opens${main&&main!==nx?`, main event ${nm(main)}`:''}. Get in now, fight by fight, no spoilers: https://united-virtual-combat-production.up.railway.app/${kind==='monday-mania'?'monday-mania':'card'}`);
+     wire(`🚨🔥 IT'S ALMOOOOST TIME! @everyone ${label} first bell in ${mins} minute${mins===1?'':'s'} (${fmtCT(bell)}) — ${nx.slot}: ${nm(nx)} opens${main&&main!==nx?`, main event ${nm(main)}`:''}. Get in now, fight by fight, no spoilers: https://unitedvirtualcombat.com/${kind==='monday-mania'?'monday-mania':'card'}`);
      const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
      if(ev){ev.pingEveryone=true;ev.ping=true;ev.mention='@everyone';
       ev.announcement='prefight-almost-time-'+kind;
@@ -8561,7 +8561,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-monday-mania-marcus';
+const SITE_VERSION='2026-12-28-custom-domain';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9216,7 +9216,7 @@ function layout(title,user,body,opts={}){
  const cardLabel=maniaNav?'Monday Mania':'Card';
  const nav=`<a href="/" data-nav="/">Home</a><a href="/dashboard" data-nav="/dashboard">Fighter</a><a href="${cardHref}" data-nav="/card">${cardLabel}</a><a href="/hub" data-nav="/hub">UVC Hub</a><a href="${fifthHref}" data-nav="${fifthHref}">${fifthLabel}</a>`;
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07070c"><link rel="canonical" href="https://united-virtual-combat-production.up.railway.app/"><meta property="og:url" content="https://united-virtual-combat-production.up.railway.app/"><meta property="og:type" content="website"><meta property="og:site_name" content="United Virtual Combat"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
+<meta name="theme-color" content="#07070c"><link rel="canonical" href="https://unitedvirtualcombat.com/"><meta property="og:url" content="https://unitedvirtualcombat.com/"><meta property="og:type" content="website"><meta property="og:site_name" content="United Virtual Combat"><meta name="description" content="United Virtual Combat — free-to-play virtual MMA. One fighter, one Discord, earn your gym.">
 <title>${esc(title)} · United Virtual Combat</title><link rel="stylesheet" href="/style.css">${MOBILE_CSS}${INFINITY_CSS}<script defer src="/app.js"></script><script>/* Submitter mirror: app.js disables the first submit button inside its submit handler (Working… state); a disabled submitter is dropped from form data, which ate pick=clear on Deselect and pick=a on Stack/pick-A buttons (HOLD ON, Dec 26 video). Mirror the tapped button name/value into a hidden field in the capture phase, before that handler runs. Duplicates are same-value, last wins server-side. */document.addEventListener('submit',function(e){try{var b=e.submitter,f=e.target;if(b&&b.name&&f&&f.tagName==='FORM'){var h=document.createElement('input');h.type='hidden';h.name=b.name;h.value=b.value;f.appendChild(h);}}catch(_){}},true);</script></head><body>
 <div class="arena-glow"></div>
 <div class="site-head"><header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
@@ -10882,7 +10882,7 @@ function cardFighterPayload(id,name){
   style:f.style||null,elo:f.elo||1000,rep:f.reputation||0,fans:f.fans||0,gym:gymOf(f).name};}
 function upcomingCardPayload(){
  const override=db.settings?.nextCard||{};
- const url=override.url||'https://united-virtual-combat-production.up.railway.app/card';
+ const url=override.url||'https://unitedvirtualcombat.com/card';
  const br=db.bracket;
  if(br&&(br.matches||[]).length&&br.status!=='complete'){
   const sum=christmasCardSummary();
@@ -10945,7 +10945,51 @@ function upcomingCardPayload(){
    titles, gyms, recent results, schedule, history counts. Mason
    never invents a record — if this payload is down he says so and
    hands over the official page instead. Read-only; no writes. */
-const SITE_URL='https://united-virtual-combat-production.up.railway.app';
+/* Canonical domain (Jay, Dec 28): unitedvirtualcombat.com is the
+   public home. www redirects to the apex. The Railway/Render hosts
+   stay as legacy fallbacks ONLY for bot API, payment webhooks and
+   OAuth callbacks during the DNS transition — member-facing links,
+   canonical/OG tags, checkout returns and new OAuth redirects all
+   use the apex. Before deploy: add apex callbacks in the Discord
+   and Google Cloud portals and set PUBLIC_BASE_URL,
+   DISCORD_REDIRECT_URI and GOOGLE_DRIVE_REDIRECT_URI to the apex
+   values below (code also normalizes legacy env values to apex). */
+const CANONICAL_BASE_URL='https://unitedvirtualcombat.com';
+const LEGACY_HOSTS=new Set(['united-virtual-combat-production.up.railway.app','www.united-virtual-combat-production.up.railway.app','united-virtual-combat.onrender.com','www.united-virtual-combat.onrender.com','www.unitedvirtualcombat.com']);
+function canonicalizeBase(raw){
+ const v=String(raw||'').trim().replace(/\/+$/,'');if(!v)return '';
+ try{const u=new URL(v);
+  if(LEGACY_HOSTS.has(u.hostname.toLowerCase())||u.hostname.toLowerCase()==='unitedvirtualcombat.com')
+   return CANONICAL_BASE_URL;
+  return v;}catch(e){return v;}}
+function oauthRedirectUri(envValue,pathName){
+ const v=String(envValue||'').trim();
+ if(!v)return CANONICAL_BASE_URL+pathName;
+ try{const u=new URL(v);
+  if(LEGACY_HOSTS.has(u.hostname.toLowerCase())||u.hostname.toLowerCase()==='unitedvirtualcombat.com')
+   return CANONICAL_BASE_URL+pathName;
+  return v;}catch(e){return CANONICAL_BASE_URL+pathName;}}
+const SITE_URL=CANONICAL_BASE_URL;
+/* Custom-domain migration (Dec 28): rewrite stored legacy-host URLs
+   (gym logoUrl, wire headlines, settings) to the apex once. */
+function maybeCanonicalDomainUrls(){
+ if(db.settings.canonicalDomainUrlsAt)return false;
+ let changed=0;
+ const walk=v=>{
+  if(typeof v==='string'){
+   const n=v.split('https://united-virtual-combat-production.up.railway.app').join(CANONICAL_BASE_URL)
+            .split('https://www.united-virtual-combat-production.up.railway.app').join(CANONICAL_BASE_URL)
+            .split('https://united-virtual-combat.onrender.com').join(CANONICAL_BASE_URL)
+            .split('https://www.unitedvirtualcombat.com').join(CANONICAL_BASE_URL);
+   if(n!==v)changed++;return n;}
+  if(Array.isArray(v))return v.map(walk);
+  if(v&&typeof v==='object'){for(const k of Object.keys(v))v[k]=walk(v[k]);return v;}
+  return v;};
+ walk(db);
+ db.settings.canonicalDomainUrlsAt=new Date().toISOString();
+ db.settings.canonicalDomainUrlsChanged=changed;
+ saveDB();return true;}
+
 function frontdeskPayload(){
  syncAllDynamicCardOrders();
  const fighters=db.fighters.filter(f=>!f.retired&&!f.cpu).map(f=>({...poolEntry(f),
@@ -23913,7 +23957,7 @@ function mondayManiaAnnouncementText(t){
   +`Approaches, press stakes and bet refunds lock 1:45 PM CT. Fight by fight every 2 minutes in official 3D. Bet FXP, stack predictions, stake Rep at the press conference.\n`
   +`Standard contract every bout. Elo and Rep move. Fatigue carries round to round, so win fast. Whole tournament counts as one Fight Card on your contract.\n`
   +`Wednesday Grind is untouched. Monday Mania runs Weeks 1-3 only and ends when the Week 4 individual playoffs begin.\n`
-  +`Watch + bet: https://united-virtual-combat-production.up.railway.app/monday-mania`;}
+  +`Watch + bet: https://unitedvirtualcombat.com/monday-mania`;}
 function mondayManiaCardBout(t,div,match){
  const A=db.fighters.find(f=>f.id===match.aId),
   B=db.fighters.find(f=>f.id===match.bId);
@@ -24425,7 +24469,7 @@ function sendPack(req,res,b64,gzipped,scope,contentType='application/octet-strea
    PAYPAL_PLAN_SUPPORTER, PAYPAL_PLAN_ALL_ACCESS, PAYPAL_ENV=sandbox|live
    STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
    STRIPE_PRICE_SUPPORTER, STRIPE_PRICE_ALL_ACCESS, STRIPE_PRICE_FOUNDING
-   PUBLIC_BASE_URL (https://united-virtual-combat-production.up.railway.app)
+   PUBLIC_BASE_URL (https://unitedvirtualcombat.com)
    Webhooks grant/revoke/expire; Control Room manual grant is fallback.
    No Rep/FXP/OVR-cap sale. Mic Takeover 2x Rep is Jay's call. */
 function supportTiers(){return{
@@ -24642,9 +24686,14 @@ function billingConfigured(){
   stripe:!!process.env.STRIPE_SECRET_KEY,
   stripePrices:!!(process.env.STRIPE_PRICE_SUPPORTER&&process.env.STRIPE_PRICE_ALL_ACCESS&&process.env.STRIPE_PRICE_FOUNDING)};}
 function publicBase(req){
- if(process.env.PUBLIC_BASE_URL)return process.env.PUBLIC_BASE_URL.replace(/\/$/,'');
- const host=req&&req.headers&&req.headers.host;
- return host?('https://'+host):'https://united-virtual-combat-production.up.railway.app';}
+ /* PUBLIC_BASE_URL should be https://unitedvirtualcombat.com in
+    Railway env. Legacy/www values normalize to the apex so checkout
+    returns never strand members on the old host; a non-legacy value
+    (local/staging) is respected as-is. */
+ if(process.env.PUBLIC_BASE_URL)return canonicalizeBase(process.env.PUBLIC_BASE_URL);
+ const host=String((req&&req.headers&&req.headers.host)||'').toLowerCase();
+ if(host.startsWith('localhost')||host.startsWith('127.0.0.1'))return 'http://'+host;
+ return CANONICAL_BASE_URL;}
 function httpsJson(host,pathName,method,headers,bodyStr){
  return new Promise((resolve,reject)=>{
   const https=require('https');
@@ -25088,7 +25137,13 @@ function filmScoutingHtml(user){
 
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
- const host=String(req.headers.host||'').toLowerCase();if(host.startsWith('www.')){res.writeHead(301,{Location:'https://united-virtual-combat-production.up.railway.app'+req.url});return res.end();}
+ const host=String(req.headers.host||'').toLowerCase().split(':')[0];
+ /* www -> apex always. Legacy Railway/Render host: member pages
+    301 to the apex, but bot API, payment webhooks, health/version
+    and OAuth callbacks keep answering on the old host during the
+    DNS transition (never redirect a POST/webhook). */
+ if(host.startsWith('www.')||((req.method==='GET'||req.method==='HEAD')&&LEGACY_HOSTS.has(host)&&!req.url.startsWith('/api/')&&!req.url.startsWith('/webhooks/')&&!req.url.startsWith('/auth/')&&req.url!=='/health'&&req.url!=='/version')){
+  res.writeHead(301,{Location:CANONICAL_BASE_URL+req.url});return res.end();}
  const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);if(user)user.isAdmin=isAdminUser(user);
  try{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}checkAuctionExpiry();try{applyRepFanDecay();}catch(e){console.error('rep decay',e.message);}
   if(req.method==='GET'&&url.searchParams.get('ref')&&!p.startsWith('/api/')){
@@ -26741,7 +26796,7 @@ const server=http.createServer(async(req,res)=>{
     <p>Discord sync is mandatory. One Discord, one fighter.</p>
     <p><a class="btn" href="/signup">Sign up with your Discord username</a></p></div>`));
    const state=crypto.randomBytes(8).toString('hex');
-   return redirect(res,`https://discord.com/oauth2/authorize?client_id=${id}&response_type=code&scope=identify&state=${state}&redirect_uri=${encodeURIComponent(process.env.DISCORD_REDIRECT_URI||'')}`,
+   return redirect(res,`https://discord.com/oauth2/authorize?client_id=${id}&response_type=code&scope=identify&state=${state}&redirect_uri=${encodeURIComponent(oauthRedirectUri(process.env.DISCORD_REDIRECT_URI,'/auth/discord/callback'))}`,
      {'Set-Cookie':`uvc_oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`});
   }
   if(p==='/auth/discord/callback'){
@@ -26749,7 +26804,7 @@ const server=http.createServer(async(req,res)=>{
    if(!code||!process.env.DISCORD_CLIENT_SECRET)return errPage(res,null,'Discord sign-in was cancelled, so nothing was created. Tap Continue with Discord to try again.','/signup');
    try{
     const tok=await(await fetch('https://discord.com/api/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
-      body:new URLSearchParams({client_id:process.env.DISCORD_CLIENT_ID,client_secret:process.env.DISCORD_CLIENT_SECRET,grant_type:'authorization_code',code,redirect_uri:process.env.DISCORD_REDIRECT_URI})})).json();
+      body:new URLSearchParams({client_id:process.env.DISCORD_CLIENT_ID,client_secret:process.env.DISCORD_CLIENT_SECRET,grant_type:'authorization_code',code,redirect_uri:oauthRedirectUri(process.env.DISCORD_REDIRECT_URI,'/auth/discord/callback')})})).json();
     const me=await(await fetch('https://discord.com/api/users/@me',{headers:{Authorization:`Bearer ${tok.access_token}`}})).json();
     if(!me.username)throw new Error('no discord user');
     const knownIds=new Set(db.users.map(x=>x.id));const u=mergeDiscordUser(me);if(!knownIds.has(u.id))creditInvite(u,refFromReq(req));
@@ -26760,8 +26815,7 @@ const server=http.createServer(async(req,res)=>{
 
 
   /* Google Drive OAuth helper (admin only; refresh token shown once, never logged/stored) */
-  const driveRedirectUri=req=>process.env.GOOGLE_DRIVE_REDIRECT_URI||
-    `${(req.headers['x-forwarded-proto']||'http').split(',')[0]}://${req.headers.host}/auth/google-drive/callback`;
+  const driveRedirectUri=req=>oauthRedirectUri(process.env.GOOGLE_DRIVE_REDIRECT_URI,'/auth/google-drive/callback');
   if(p==='/admin/drive-connect'){
    if(!user)return redirect(res,'/login');
    if(!user.isAdmin)return send(res,403,layout('Drive connect',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
@@ -26769,7 +26823,7 @@ const server=http.createServer(async(req,res)=>{
    if(req.method==='POST'){
      const b=await body(req);
      const clientId=(b.clientId||DRIVE_CLIENT_ID).trim(),clientSecret=(b.clientSecret||DRIVE_CLIENT_SECRET).trim();
-     if(!clientId||!clientSecret)return errPage(res,user,'Client ID and secret required (or set them in Render env first).','/admin/drive-connect');
+     if(!clientId||!clientSecret)return errPage(res,user,'Client ID and secret required (or set them in Railway env first).','/admin/drive-connect');
      const state=crypto.randomBytes(16).toString('hex');
      globalThis.__uvcDriveOAuth={state,clientId,clientSecret,exp:Date.now()+10*60e3};
      const auth='https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({
@@ -26779,7 +26833,7 @@ const server=http.createServer(async(req,res)=>{
    }
    return send(res,200,layout('Drive connect',user,`<div class="card hero-card"><p class="eyebrow">Free persistence workaround</p>
    <h1>☁️ Connect Google Drive</h1>
-   <p class="lead">Stores <code>uvc-state.json</code> in your Drive app folder so fighters survive Render restarts/redeploys. Free, but snapshot-based: last write wins, not a real database.</p>
+   <p class="lead">Stores <code>uvc-state.json</code> in your Drive app folder so fighters survive Railway restarts/redeploys. Free, but snapshot-based: last write wins, not a real database.</p>
    <p>Status: <b>${driveConfigured()?'configured':'not configured'}</b>${driveConfigured()?` · last sync ${esc(driveSync.lastOk||'not yet')}${driveSync.error?` · error ${esc(driveSync.error)}`:''}`:''} · check <a href="/health">/health</a></p>
    <h2>1. Google Cloud setup (one time)</h2><ol class="rules">
    <li>Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, create/select a project (e.g. United Virtual Combat).</li>
@@ -26793,7 +26847,7 @@ const server=http.createServer(async(req,res)=>{
    <form method="post" class="form"><label>Google Client ID<input name="clientId" value="${esc(DRIVE_CLIENT_ID)}" autocomplete="off"></label>
    <label>Google Client secret<input name="clientSecret" type="password" placeholder="${DRIVE_CLIENT_SECRET?'set in env — leave blank to use it':''}" autocomplete="off"></label>
    <button class="btn big">Authorize Google Drive</button></form>
-   <h2>3. Paste into Render</h2><p>Web service → Environment, add all three, save and deploy:</p>
+   <h2>3. Paste into Railway</h2><p>Service → Variables, add all three (plus GOOGLE_DRIVE_REDIRECT_URI=https://unitedvirtualcombat.com/auth/google-drive/callback), save and deploy:</p>
    <pre>GOOGLE_DRIVE_CLIENT_ID=...
 GOOGLE_DRIVE_CLIENT_SECRET=...
 GOOGLE_DRIVE_REFRESH_TOKEN=... (shown once after authorize)</pre>
@@ -28041,6 +28095,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile tick',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeCanonicalDomainUrls();}catch(e){console.error('canonical domain urls',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile tick',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
