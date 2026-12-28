@@ -7347,7 +7347,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-fighter-lifestyle-arcade';
+const SITE_VERSION='2026-12-27-lifestyle-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -10362,38 +10362,192 @@ const LS_STRIKES=[
  {id:'lowkick',name:'Right Low Kick',key:'7',side:'R',attr:'Kick Technique',icon:'🦵'},
  {id:'lkick',name:'Left Kick',key:'8',side:'L',attr:'Kick Technique',icon:'🦵'}];
 const LS_RECOVERY=[
- {id:'breathing',name:'Breathing Exercise',icon:'🌬️',mins:3,energy:1,desc:'Animated inhale / hold / exhale guide. Slow the heart, clear the head.'},
- {id:'ice',name:'Ice Bath',icon:'🧊',mins:5,energy:2,desc:'Timed endurance in the tub. Tap to stay composed, do not climb out.'},
- {id:'mobility',name:'Mobility Session',icon:'🧘',mins:8,energy:3,desc:'Guided movement prompts for hips, shoulders, spine and ankles.'},
- {id:'full',name:'Full Recovery Routine',icon:'🛀',mins:15,energy:4,desc:'Breathing, ice, mobility and quiet time in one full routine.'}];
+ {id:'breathing',name:'Breathing Exercise',icon:'🌬️',mins:3,energy:1,desc:'Follow the breathing circle: hold to breathe in, let go to breathe out.',do:'Hold the button and breathe in. Let go and breathe out. Follow the circle.'},
+ {id:'ice',name:'Ice Bath',icon:'🧊',mins:5,energy:2,desc:'Sit in the ice. Keep tapping STAY IN to keep your composure meter full.',do:'You are in the ice. Keep tapping STAY IN so the meter never empties.'},
+ {id:'mobility',name:'Mobility Session',icon:'🧘',mins:8,energy:3,desc:'Copy each movement prompt, tap DONE, get the next one.',do:'Copy the movement on screen. Tap DONE when you finish it.'},
+ {id:'full',name:'Full Recovery Routine',icon:'🛀',mins:15,energy:4,desc:'All of it in order: breathe, ice, move, then quiet reset.',do:'Follow each phase as it changes: breathe, ice, move, quiet.'}];
 const LS_STYLES=['Professional','Confident','Humorous','Aggressive','Respectful','Unfiltered'];
 const LS_QUESTIONS=[
- {q:'Your opponent says you are not ready for this level of competition. What is your response?',topic:'doubters'},
- {q:'What should fans expect when the cage door closes?',topic:'fight night'},
- {q:'Your gym has been talking you up all week. What does that support mean?',topic:'your team'},
- {q:'A rival in your division just called your name. Do you answer?',topic:'the callout'},
- {q:'What part of your game has improved most this camp?',topic:'your evolution'},
- {q:'Some people say your style is boring. Fair or not?',topic:'your style'},
- {q:'How do you handle a bad round when the crowd turns?',topic:'adversity'},
- {q:'What does a win this week do for your title path?',topic:'the title path'},
- {q:'Who in the division are you watching closest right now?',topic:'the division'},
- {q:'What do you say to a kid watching who wants to fight one day?',topic:'the next generation'},
- {q:'Trash talk sells fights. Where is your line?',topic:'the talk'},
- {q:'Last word before fight night. Make it count.',topic:'the final word'}];
-const LS_LINES={
- Professional:t=>`I respect the question. My focus is preparation, my team, and performing on the night. Everything else is noise around ${t}.`,
- Confident:t=>`I know exactly who I am in there. Watch ${t} play out and you will see why I belong at the top.`,
- Humorous:t=>`If talking won fights, half the roster would be champion already. I will let my hands handle ${t}.`,
- Aggressive:t=>`Say it to my face on fight night. I am coming to take heads off, and ${t} ends with my hand raised.`,
- Respectful:t=>`Credit to everyone chasing the same dream. I honor the work, and I will earn my moment around ${t}.`,
- Unfiltered:t=>`No script, no filter: I do not care who likes it. I am here to hurt feelings and collect wins, starting with ${t}.`};
-const LS_REACTIONS={
- Professional:'🎙️ Media nods along. Clean, quotable, sponsor-safe.',
- Confident:'🔥 Crowd pops. That clip is getting replayed all week.',
- Humorous:'😂 Room cracks up. The line travels fast online.',
- Aggressive:'👀 Oohs around the room. Rivalry heat just spiked.',
- Respectful:'👏 Warm applause. Fans respect the class.',
- Unfiltered:'🚨 Gasps, then buzz. Unfiltered always makes headlines.'};
+ {q:'Your opponent says you are not ready for this level of competition. What is your response?',topic:'doubters',
+  answers:{
+   Professional:'He is entitled to his opinion. My camp, my coaches and my preparation say I belong here, and fight night will settle the rest.',
+   Confident:'Not ready? He is about to find out I was ready before he finished that sentence.',
+   Humorous:'Tell him thanks for the motivation. I was running low and he just donated a full tank.',
+   Aggressive:'He can say it now while there is a microphone between us. When the door closes, he answers for every word.',
+   Respectful:'I respect him for believing in himself. I just believe in my work more, and I will prove it the right way.',
+   Unfiltered:'Ready or not, I am showing up to ruin his night. He should have kept my name out of his mouth.'},
+  reactions:{
+   Professional:'🎙️ Media writes down "fight night will settle it." Clean and quotable.',
+   Confident:'🔥 The room pops. That confidence clip is already traveling.',
+   Humorous:'😂 Reporters laugh. The doubters just became your fuel sponsor.',
+   Aggressive:'👀 Oohs around the room. Your opponent will hear that one tonight.',
+   Respectful:'👏 Warm applause. Classy, but nobody doubts you mean business.',
+   Unfiltered:'🚨 Gasps, then buzz. Headline writers just got their quote.'}},
+ {q:'What should fans expect when the cage door closes?',topic:'fight night',
+  answers:{
+   Professional:'A disciplined performance. I will follow the gameplan, stay composed, and let the work speak.',
+   Confident:'Expect a statement. I am not coming to participate, I am coming to take over.',
+   Humorous:'Expect me to be the only one smiling in there. Everyone else can enjoy the show from a safe distance.',
+   Aggressive:'Violence with a purpose. From the first exchange, he is going to feel every second of it.',
+   Respectful:'Two fighters giving everything. I will honor the moment and leave it all in there for the fans.',
+   Unfiltered:'Expect chaos. I do not do boring, and somebody is getting carried out of my highlight reel.'},
+  reactions:{
+   Professional:'🎙️ Analysts nod. Gameplan talk plays well with the purists.',
+   Confident:'🔥 Fans are already chanting. Ticket interest just spiked.',
+   Humorous:'😂 The crowd loves it. Personality sells the rematch too.',
+   Aggressive:'👀 The temperature in the room just went up ten degrees.',
+   Respectful:'👏 Appreciative applause. Fans respect a fighter who honors them.',
+   Unfiltered:'🚨 Social media erupts. Chaos is a marketing strategy now.'}},
+ {q:'Your gym has been talking you up all week. What does that support mean?',topic:'your team',
+  answers:{
+   Professional:'It means everything. My coaches and teammates invested in me daily, and I carry that responsibility into the cage.',
+   Confident:'They talk me up because they have seen what I do in that gym. The world is just catching up.',
+   Humorous:'They have to talk me up, I know where the good parking spots are. Seriously though, that is family.',
+   Aggressive:'My team knows what I am. Anyone doubting them can line up after I handle business.',
+   Respectful:'I am grateful beyond words. Every round they gave me in camp is a round I owe them on fight night.',
+   Unfiltered:'My gym rides for me because I ride for them. Cross one of us and you deal with all of us.'},
+  reactions:{
+   Professional:'🎙️ Coaches in the back nod along. Loyalty reads well.',
+   Confident:'🔥 Gym pride on full display. Your teammates are reposting it.',
+   Humorous:'😂 The parking line gets a laugh, the family line lands.',
+   Aggressive:'👀 Rival gyms take note. That sounded like a warning.',
+   Respectful:'👏 Genuine applause. Gratitude never goes out of style.',
+   Unfiltered:'🚨 "Cross one of us" becomes the quote of the day.'}},
+ {q:'A rival in your division just called your name. Do you answer?',topic:'the callout',
+  answers:{
+   Professional:'If the matchup makes sense for my path, absolutely. My team and I will look at it like professionals.',
+   Confident:'I answer every call. He just volunteered to be next on the list.',
+   Humorous:'He called my name? I hope he also called his insurance company while he was at it.',
+   Aggressive:'He called my name, now he gets the consequences. Sign it and let me shut him up.',
+   Respectful:'I respect him for wanting the fight. If we meet, we will settle it like competitors should.',
+   Unfiltered:'He wants attention so bad, I will give him a front-row seat to his own beating.'},
+  reactions:{
+   Professional:'🎙️ Matchmakers smile. Professional answers make fights easy to book.',
+   Confident:'🔥 "Next on the list" trends in the division group chat.',
+   Humorous:'😂 Insurance company line gets the biggest laugh of the day.',
+   Aggressive:'👀 Rivalry heat spikes. That callout just became personal.',
+   Respectful:'👏 Classy answer. Fans respect a fighter who does not duck.',
+   Unfiltered:'🚨 The rival quote-tweets it within minutes. It is on.'}},
+ {q:'What part of your game has improved most this camp?',topic:'your evolution',
+  answers:{
+   Professional:'My decision-making. I am calmer in exchanges, picking better shots, and wasting far less energy.',
+   Confident:'Everything. But my timing is on another level now, and he is going to feel the difference.',
+   Humorous:'My cardio, mostly because my coach hid the snacks. I am a new fighter, just hungrier.',
+   Aggressive:'My finishing instinct. When I hurt people now, I do not let them off the hook.',
+   Respectful:'Patience. My coaches taught me to trust the process instead of forcing every moment.',
+   Unfiltered:'My mean streak. I stopped being nice in there and started being a problem.'},
+  reactions:{
+   Professional:'🎙️ Analysts scribble notes. Decision-making is a real upgrade.',
+   Confident:'🔥 Timing talk makes opponents nervous. Good.',
+   Humorous:'😂 Snack-hiding coach gets a shoutout and a laugh.',
+   Aggressive:'👀 Finishers sell. The division just got a warning.',
+   Respectful:'👏 Patience talk lands with veterans in the room.',
+   Unfiltered:'🚨 "Started being a problem" is going on a t-shirt.'}},
+ {q:'Some people say your style is boring. Fair or not?',topic:'your style',
+  answers:{
+   Professional:'Winning efficiently is not boring, it is professional. I will keep refining until results and entertainment match.',
+   Confident:'Boring? They will be wide awake when my hand gets raised. Again.',
+   Humorous:'Boring is just what people call it when their favorite keeps losing to me.',
+   Aggressive:'Call it boring to my face after I drag your favorite through three rounds of misery.',
+   Respectful:'Everyone has taste. I just ask fans to watch the details, there is a craft to what I do.',
+   Unfiltered:'I do not get paid by the yawn. I get paid to win, and I am collecting.'},
+  reactions:{
+   Professional:'🎙️ Purists defend you online. Efficiency has its fans.',
+   Confident:'🔥 Short, sharp, replayable. Confidence wins the exchange.',
+   Humorous:'😂 That line stings because it is probably true.',
+   Aggressive:'👀 Critics go quiet. Nobody wants that smoke directly.',
+   Respectful:'👏 Craft talk earns respect from the hardcore crowd.',
+   Unfiltered:'🚨 "Paid to win" splits the timeline right down the middle.'}},
+ {q:'How do you handle a bad round when the crowd turns?',topic:'adversity',
+  answers:{
+   Professional:'I reset in the corner, listen to my coaches, and win the next minute. Crowds do not score rounds.',
+   Confident:'A bad round just makes the comeback better. I have never needed the crowd to believe first.',
+   Humorous:'I pretend they are booing the other guy. Works every time, highly recommend it.',
+   Aggressive:'The boos feed me. The louder they get, the harder I come back in the next round.',
+   Respectful:'Fans paid to feel something. My job is to give them a reason to cheer again before it ends.',
+   Unfiltered:'Boo all you want. I will silence the whole building one exchange at a time.'},
+  reactions:{
+   Professional:'🎙️ Corner-reset talk sounds like a veteran. Media approves.',
+   Confident:'🔥 Comeback energy. Fans love a fighter who believes first.',
+   Humorous:'😂 Pretending they boo the other guy gets a genuine laugh.',
+   Aggressive:'👀 Boos-as-fuel is a dangerous mindset. Opponents notice.',
+   Respectful:'👏 Fans-first answer wins back the room instantly.',
+   Unfiltered:'🚨 Silencing the building is a promise people will remember.'}},
+ {q:'What does a win this week do for your title path?',topic:'the title path',
+  answers:{
+   Professional:'It keeps me moving toward the top four and the tournament. One step at a time, no skipping the work.',
+   Confident:'It puts a target on the champion. After this week, there is no avoiding me.',
+   Humorous:'It gets me closer to the belt and further from having to hear "prospect" ever again.',
+   Aggressive:'It clears another body out of my way. The belt is coming home whether they like it or not.',
+   Respectful:'It honors everyone who helped me climb. Then I keep climbing, same as always.',
+   Unfiltered:'It makes me undeniable. They can delay it, they cannot stop it.'},
+  reactions:{
+   Professional:'🎙️ Tournament talk keeps the rankings conversation alive.',
+   Confident:'🔥 Champion gets tagged in every repost. Pressure builds.',
+   Humorous:'😂 "Prospect" retirement party jokes write themselves.',
+   Aggressive:'👀 Clearing bodies is strong language. The top four heard it.',
+   Respectful:'👏 Humble climb talk resonates with longtime fans.',
+   Unfiltered:'🚨 Undeniable is a big word. Now you have to back it.'}},
+ {q:'Who in the division are you watching closest right now?',topic:'the division',
+  answers:{
+   Professional:'Everyone in the top four. Film study is part of the job, and I respect every threat up there.',
+   Confident:'Nobody in particular. They should be watching me, I am the problem on the schedule.',
+   Humorous:'Whoever is buying dinner after weigh-ins. Beyond that, I watch them all equally.',
+   Aggressive:'The one talking the loudest. Loud mouths make the best examples.',
+   Respectful:'The champion sets the standard, so that is the tape I study most. Respect the throne, chase it anyway.',
+   Unfiltered:'All of them. I keep a list, and every name on it is getting crossed off.'},
+  reactions:{
+   Professional:'🎙️ Film-study answer plays well with coaches everywhere.',
+   Confident:'🔥 Flipping the question back is a power move.',
+   Humorous:'😂 Dinner after weigh-ins is elite fighter humor.',
+   Aggressive:'👀 Loudest mouth in the division just felt that.',
+   Respectful:'👏 Champion respect plus ambition. Balanced and real.',
+   Unfiltered:'🚨 The list comment starts a week of speculation.'}},
+ {q:'What do you say to a kid watching who wants to fight one day?',topic:'the next generation',
+  answers:{
+   Professional:'Find a good gym, listen to your coaches, and take school seriously too. Discipline carries you further than talent.',
+   Confident:'Believe you belong before anyone else does. That belief is where every champion starts.',
+   Humorous:'Eat your vegetables and do your homework, or your coach will hide your snacks like mine did.',
+   Aggressive:'If you want this life, be ready to outwork everyone who wants your spot. Nobody hands it to you.',
+   Respectful:'Respect your training partners and your opponents. The martial arts part matters as much as the fighting.',
+   Unfiltered:'It is not glamorous, it is grind. If you still want it after hearing that, you might be one of us.'},
+  reactions:{
+   Professional:'🎙️ Parents in the audience approve. Sponsor-safe and sincere.',
+   Confident:'🔥 Belief-first message clips well for young fans.',
+   Humorous:'😂 Snack callback gets the room again.',
+   Aggressive:'👀 Tough love. Some kids just got motivated, others warned.',
+   Respectful:'👏 Martial arts values land with every coach watching.',
+   Unfiltered:'🚨 Honest grind talk earns respect across the board.'}},
+ {q:'Trash talk sells fights. Where is your line?',topic:'the talk',
+  answers:{
+   Professional:'I promote the fight, never the person. Families and private life stay out of it, always.',
+   Confident:'My line is wherever I decide it is. I talk because I can back every syllable.',
+   Humorous:'I will roast your haircut all day. Your family is safe, your barber is not.',
+   Aggressive:'There is no line when he started it. He opened the door, I am walking through it.',
+   Respectful:'Sell the matchup, respect the human. We both bleed the same in there.',
+   Unfiltered:'Line? I say what I think and deal with the fallout. That is the whole brand.'},
+  reactions:{
+   Professional:'🎙️ Media appreciates a clear, principled line.',
+   Confident:'🔥 Backing every syllable is a claim fans will test.',
+   Humorous:'😂 Barber roast is safe, funny, and very shareable.',
+   Aggressive:'👀 He-started-it energy escalates the rivalry instantly.',
+   Respectful:'👏 Sell the fight, respect the human. Quotable and classy.',
+   Unfiltered:'🚨 No-line brand is risky and the internet loves it.'}},
+ {q:'Last word before fight night. Make it count.',topic:'the final word',
+  answers:{
+   Professional:'Thank you to my team, my gym and the fans. See everyone on fight night, I will be ready.',
+   Confident:'Do not blink. You are about to watch the next chapter of this division get written.',
+   Humorous:'Bring snacks, bring friends, and somebody please tell my opponent good luck. He will need it.',
+   Aggressive:'Sleep well tonight. Fight night, I am taking everything you have been talking about.',
+   Respectful:'Honor to my opponent for stepping in. May the best fighter win, and I plan to be him.',
+   Unfiltered:'No more talking after this. Just me, him, and a bad night for somebody. Place your bets.'},
+  reactions:{
+   Professional:'🎙️ Clean sign-off. Thank-yous never hurt a career.',
+   Confident:'🔥 Do not blink becomes the fight-week hashtag.',
+   Humorous:'😂 Snacks and sympathy for the opponent. Perfect closer.',
+   Aggressive:'👀 Sleep-well line sends a chill through the room.',
+   Respectful:'👏 Honor to the opponent. Old-school class to finish.',
+   Unfiltered:'🚨 Place your bets. The betting window just got busy.'}}];
 function lifestyleGame(){db.lifestyle=db.lifestyle||{records:{}};
  db.lifestyle.records=db.lifestyle.records||{};return db.lifestyle;}
 function lsRecord(f,create){const g=lifestyleGame();
@@ -10572,7 +10726,7 @@ function lsMicStart(f){if(!lsCanPlay(f))return{error:'An active fighter is requi
  r.mic.active=sess;
  return{ok:true,session:sess.id,rewarded,styles:LS_STYLES,
   questions:idx.map(i=>({q:LS_QUESTIONS[i].q,topic:LS_QUESTIONS[i].topic,
-   options:LS_STYLES.map(style=>({style,line:LS_LINES[style](LS_QUESTIONS[i].topic)}))})),
+   options:LS_STYLES.map(style=>({style,line:LS_QUESTIONS[i].answers[style]}))})),
   summary:lsSummary(f)};}
 function lsMicSubmit(f,payload){if(!lsCanPlay(f))return{error:'An active fighter is required.'};
  const r=lsRecord(f,true);
@@ -10609,7 +10763,7 @@ function lsMicSubmit(f,payload){if(!lsCanPlay(f))return{error:'An active fighter
   Unfiltered:'🚨 Narrative: wild card. '+rival+' will be asked about you next.'};
  const result={session:sess.id,rewarded:sess.rewarded,answers,dominant,variety,
   repAwarded:rep,reputation:f.reputation||0,
-  reactions:answers.map(a=>LS_REACTIONS[a]),hook:hooks[dominant],
+  reactions:answers.map((a,n)=>LS_QUESTIONS[sess.questions[n]].reactions[a]),hook:hooks[dominant],
   at:new Date().toISOString()};
  r.mic.active=null;r.mic.lastResult=result;
  r.mic.history.push(result);if(r.mic.history.length>40)
@@ -10639,6 +10793,39 @@ const LS_CSS=`<style>
 .ls-option{text-align:left;padding:14px;border-radius:16px;border:2px solid #444;background:#14141f;color:#fff;cursor:pointer}
 .ls-option b{color:#f5c542}.ls-option:active{border-color:#f5c542}
 @media(max-width:640px){.ls-stage{min-height:300px;height:46dvh}}
+
+/* Padwork: whole game in one viewport, no scrolling to punch */
+.ls-pad-shell{display:flex;flex-direction:column;gap:8px;height:calc(100dvh - 118px);min-height:480px;max-height:920px}
+.ls-pad-shell .page-title{margin:0;font-size:clamp(22px,4vw,34px)}
+.ls-pad-stagewrap{flex:1 1 auto;min-height:150px;position:relative}
+.ls-pad-stagewrap .ls-stage{height:100%;min-height:0}
+.ls-pad-deck{flex:0 0 auto;background:#10101c;border:1px solid #f5c54244;border-radius:16px;padding:10px 12px;color:#fff}
+.ls-pad-deck h2{margin:0 0 6px;font-size:1.05rem}
+.ls-pad-deck .ls-combo{margin:4px 0;flex-wrap:nowrap;overflow:hidden}
+.ls-pad-deck .ls-chip{padding:6px 10px;font-size:.86rem;white-space:nowrap}
+.ls-pad-deck .ls-strikes{grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0 2px}
+.ls-pad-deck .ls-strike{min-height:58px;font-size:.92rem;padding:6px 4px}
+.ls-pad-feedback{min-height:1.25em;margin:2px 0;color:#f5c542;font-weight:700}
+.ls-pad-setup{flex:0 0 auto;background:#10101c;border:1px solid #f5c54244;border-radius:16px;padding:12px 14px;color:#fff}
+.ls-pad-setup p{margin:.35em 0}
+body.ls-playing{overflow:hidden}
+@media(max-width:640px){.ls-pad-shell{height:calc(100dvh - 104px);min-height:460px}
+ .ls-pad-deck .ls-strike{min-height:54px;font-size:.82rem}
+ .ls-pad-deck .ls-chip{font-size:.78rem;padding:5px 8px}}
+/* Recovery: plain, one clear instruction at a time */
+.ls-rec-stagewrap{height:190px;position:relative;margin-bottom:12px}
+.ls-rec-stagewrap .ls-stage{height:100%;min-height:0}
+.ls-rec-now{background:#0b1622;border:2px solid #38bdf8;border-radius:18px;padding:16px;color:#fff;text-align:center}
+.ls-rec-now h2{margin:.1em 0;color:#7dd3fc}
+.ls-rec-do{font-size:clamp(20px,5vw,30px);font-weight:900;margin:.3em 0}
+.ls-rec-sub{color:#cbd5e1;margin:.2em 0}
+.ls-rec-bar{height:14px;border-radius:999px;background:#1e293b;overflow:hidden;margin:12px 0}
+.ls-rec-bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#22c55e);width:0%;transition:width .5s linear}
+.ls-rec-meter{height:22px;border-radius:999px;background:#1e293b;overflow:hidden;margin:10px auto;max-width:420px}
+.ls-rec-meter i{display:block;height:100%;background:linear-gradient(90deg,#0ea5e9,#a5f3fc);width:100%}
+.ls-rec-action{min-height:64px;font-size:1.1rem;padding:12px 26px}
+.ls-rec-card p{margin:.35em 0}
+.ls-rec-why{background:#10101c;border:1px solid #38bdf855;border-radius:14px;padding:12px 14px;color:#e2e8f0;margin:12px 0}
 </style>`;
 function lsStageHtml(me,label,sub,tint){const corner=me?threeDCornerOf(me):null;
  return `<section class="ls-stage" id="hb-stage" aria-label="${esc(label)}">
@@ -10688,28 +10875,27 @@ function lifestyleHubHtml(user){const me=fighterOf(user);
  ${LS_SOUND_JS}`;}
 function padworkPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
  const s=can?lsSummary(me):null;
- return `${LS_CSS}<h1 class="page-title">🥊 Padwork Pro</h1>
- <p class="lead">Coach calls it. You fire it. Accuracy, reaction and consistency earn the grade.</p>
- ${lsStageHtml(can?me:null,'Padwork Pro','Coach pads up. Your 3D fighter works the combination.','linear-gradient(180deg,transparent,rgba(245,197,66,.14))')}
- ${can?`<section class="card" id="ls-pad-start">
-  <h2>🎯 Session setup</h2>
-  <p>⚡ ${s.energy}% energy · rewarded sessions left today <b>${s.padwork.rewardedLeft}/${LS_PAD_DAILY_SESSIONS}</b> ·
-  attribute banked today <b>+${s.padwork.attrToday}</b> of +${LS_PAD_DAILY_ATTR} daily cap${s.padwork.bestGrade?' · best grade <b>'+s.padwork.bestGrade+'</b>':''}</p>
-  <p class="muted">Rewarded session costs ${LS_PAD_ENERGY} energy and pays grade-based fractional progress into a combo attribute: S +0.10 · A +0.08 · B +0.05 · C +0.03 · D +0.01, daily cap +${LS_PAD_DAILY_ATTR}. Caps apply. After the cap, practice is free and unrewarded. Standard training remains the real grind.</p>
-  <label>Difficulty <select id="ls-diff"><option value="1">1 · Warm-up (3 combos of 3)</option>
+ return `${LS_CSS}<div class="ls-pad-shell" id="ls-pad-shell">
+ <h1 class="page-title">🥊 Padwork Pro</h1>
+ <div class="ls-pad-stagewrap">${lsStageHtml(can?me:null,'Padwork Pro','Coach calls it. Fire the highlighted strike.','linear-gradient(180deg,transparent,rgba(245,197,66,.14))')}</div>
+ ${can?`<section class="ls-pad-setup" id="ls-pad-start">
+  <p>⚡ <b>${s.energy}% energy</b> · rewarded sessions left <b>${s.padwork.rewardedLeft}/${LS_PAD_DAILY_SESSIONS}</b> · attribute banked today <b>+${s.padwork.attrToday}</b> / +${LS_PAD_DAILY_ATTR}${s.padwork.bestGrade?' · best grade <b>'+s.padwork.bestGrade+'</b>':''}</p>
+  <p class="muted">Rewarded session: ${LS_PAD_ENERGY} energy. Grade pays S +0.10 · A +0.08 · B +0.05 · C +0.03 · D +0.01 into a combo attribute. After the daily cap, practice is free.</p>
+  <p><label>Difficulty <select id="ls-diff"><option value="1">1 · Warm-up (3 combos of 3)</option>
   <option value="2">2 · Camp pace (4 combos of 4)</option>
   <option value="3">3 · Fight pace (5 combos of 5)</option></select></label>
-  <p><button class="btn big" id="ls-pad-go" type="button">🥊 Start session</button>
-  <button class="btn small ghost" id="ls-mute" type="button">🔊 Sound on</button></p>
+  <button class="btn big" id="ls-pad-go" type="button">🥊 Start session</button>
+  <button class="btn small ghost" id="ls-mute" type="button">🔊 Sound on</button>
+  <a class="btn small ghost" href="/lifestyle">← Lifestyle</a></p>
   <p class="muted" id="ls-pad-status"></p></section>
- <section class="card" id="ls-pad-game" hidden>
+ <section class="ls-pad-deck" id="ls-pad-game" hidden>
   <h2 id="ls-pad-title">Combination 1</h2><div class="ls-combo" id="ls-combo"></div>
-  <p id="ls-pad-feedback" class="muted">Fire the highlighted strike.</p>
+  <p class="ls-pad-feedback" id="ls-pad-feedback">Fire the highlighted strike.</p>
   <div class="ls-strikes">${LS_STRIKES.map(x=>`<button class="ls-strike" data-strike="${x.id}" data-side="${x.side}" type="button">${x.icon} ${x.name}<small>key ${x.key}</small></button>`).join('')}</div>
  </section>
- <section class="card" id="ls-pad-result" hidden></section>`
+ <section class="ls-pad-deck" id="ls-pad-result" hidden></section>`
  :lsGuestCard()}
- <p><a class="btn ghost" href="/lifestyle">← Fighter Lifestyle</a> <a class="btn ghost" href="/hub">UVC Hub</a></p>
+ </div>
  ${LS_SOUND_JS}
  ${can?`<script>(function(){var sess=null,combos=[],ci=0,ii=0,inputs=[],t0=0,strikes={};
  ${JSON.stringify(LS_STRIKES)}.forEach(function(s){strikes[s.id]=s;});
@@ -10728,6 +10914,8 @@ function padworkPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
    document.getElementById('ls-pad-start').hidden=true;
    document.getElementById('ls-pad-result').hidden=true;
    document.getElementById('ls-pad-game').hidden=false;comboHtml();
+   document.body.classList.add('ls-playing');
+   document.getElementById('ls-pad-shell').scrollIntoView({block:'start'});
    document.getElementById('ls-pad-feedback').textContent=out.rewarded?'Rewarded session. Coach is watching.':'Practice session. No energy, no reward, all pride.';
   });};
  function strike(id){if(!sess)return;var side=strikes[id].side;
@@ -10740,6 +10928,7 @@ function padworkPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
   comboHtml();}
  function finish(){var id=sess;sess=null;
   document.getElementById('ls-pad-game').hidden=true;
+  document.body.classList.remove('ls-playing');
   fetch('/lifestyle/padwork/submit',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({session:id,inputs:inputs})})
   .then(function(r){return r.json();}).then(function(out){
@@ -10750,8 +10939,7 @@ function padworkPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
     (r.reward&&r.reward.attribute?'<p>🎁 <b>+'+r.reward.amount+' '+r.reward.attribute+'</b> banked ('+r.reward.before+' → '+r.reward.after+').</p>':
      r.rewarded?'<p>'+(r.reward?r.reward.note:'')+'</p>':'<p>Practice complete. No reward banked.</p>')+
     '<p>⚡ Energy now '+r.energy+'%</p>';}
-   el.innerHTML+='<p><a class="btn" href="/lifestyle/padwork">Another session</a> <a class="btn ghost" href="/lifestyle">Lifestyle</a></p>';
-   document.getElementById('ls-pad-start').hidden=false;});}
+   el.innerHTML+='<p><a class="btn" href="/lifestyle/padwork">Another session</a> <a class="btn ghost" href="/lifestyle">Lifestyle</a></p>';});}
  document.querySelectorAll('.ls-strike').forEach(function(b){
   b.addEventListener('pointerdown',function(e){e.preventDefault();strike(b.dataset.strike);});});
  document.addEventListener('keydown',function(e){if(e.repeat)return;
@@ -10760,66 +10948,120 @@ function padworkPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
  })();</script>`:''}`;}
 function recoveryPageHtml(user){const me=fighterOf(user);const can=lsCanPlay(me);
  const s=can?lsSummary(me):null;const active=s&&s.recovery.active;
+ const activeAct=active?LS_RECOVERY.find(a=>a.id===active.activity):null;
  return `${LS_CSS}<h1 class="page-title">🧊 Recovery Room</h1>
- <p class="lead">Take care of the body. Real minutes, modest energy, daily cap +${LS_RECOVERY_DAILY_CAP}.</p>
- ${lsStageHtml(can?me:null,'Recovery Room','Ice, breath and mobility. Your fighter resets.','linear-gradient(180deg,rgba(56,189,248,.20),rgba(3,105,161,.28))')}
- ${can?`<section class="card"><h2>⚡ ${s.energy}% energy</h2>
-  <p>Recovery bonus today <b>+${s.recovery.energyToday}</b> of +${LS_RECOVERY_DAILY_CAP} cap.
-  One session at a time. The server clock decides completion, so closing or refreshing keeps the session running. Energy caps at 100.</p>
-  <p><button class="btn small ghost" id="ls-mute" type="button">🔊 Sound on</button></p>
-  <div id="ls-rec-active" ${active?'':'hidden'}>
-   <div class="ls-clock" id="ls-rec-clock">--:--</div>
-   <div class="ls-breath" id="ls-breath">Breathe</div>
-   <p class="muted" id="ls-rec-prompt" style="text-align:center"></p>
-   <p style="text-align:center"><button class="btn" id="ls-rec-tap" type="button">🧊 Stay composed</button>
-   <button class="btn big" id="ls-rec-claim" type="button" disabled>Claim energy</button>
-   <button class="btn small ghost" id="ls-rec-cancel" type="button">Cancel session</button></p>
-  </div>
-  <p class="muted" id="ls-rec-status"></p></section>
- <section class="ls-grid" id="ls-rec-grid">
-  ${LS_RECOVERY.map(a=>`<article class="ls-card"><div class="ls-big">${a.icon}</div>
-   <h2>${a.name}</h2><p>${a.desc}</p><p><b>${a.mins} min · +${a.energy} energy</b></p>
-   <p><button class="btn big ls-rec-start" data-activity="${a.id}" type="button" ${active?'disabled':''}>Start ${a.mins} min</button></p></article>`).join('')}
+ <p class="lead">Pick one. Do what the screen says until the timer ends. Claim your energy. That is the whole thing.</p>
+ <div class="ls-rec-stagewrap">${lsStageHtml(can?me:null,'Recovery Room','Your fighter resets between fight nights.','linear-gradient(180deg,rgba(56,189,248,.20),rgba(3,105,161,.28))')}</div>
+ ${can?`<div class="ls-rec-why"><b>⚡ You have ${s.energy}% energy.</b> Recovery bonus claimed today: <b>+${s.recovery.energyToday} of +${LS_RECOVERY_DAILY_CAP} max</b>.
+ Why the cap? Recovery is a small boost, not a replacement for rest. Normal energy regeneration keeps working all day either way.
+ <button class="btn small ghost" id="ls-mute" type="button">🔊 Sound on</button></div>
+ <section class="ls-rec-now" id="ls-rec-active" ${active?'':'hidden'}>
+  <h2 id="ls-rec-name">${activeAct?activeAct.icon+' '+activeAct.name:''}</h2>
+  <p class="ls-rec-sub" id="ls-rec-do">${activeAct?esc(activeAct.do):''}</p>
+  <div class="ls-clock" id="ls-rec-clock">--:--</div>
+  <div class="ls-rec-bar"><i id="ls-rec-bar-fill"></i></div>
+  <div class="ls-breath" id="ls-breath" hidden>Breathe</div>
+  <div class="ls-rec-meter" id="ls-rec-meter" hidden><i id="ls-rec-meter-fill"></i></div>
+  <p class="ls-rec-do" id="ls-rec-prompt">Get ready…</p>
+  <p class="ls-rec-sub" id="ls-rec-count"></p>
+  <p><button class="btn big ls-rec-action" id="ls-rec-action" type="button">Start</button></p>
+  <p><button class="btn big" id="ls-rec-claim" type="button" disabled>Claim energy</button>
+  <button class="btn small ghost" id="ls-rec-cancel" type="button">Cancel session</button></p>
+  <p class="ls-rec-sub">Timer runs on the server. Close the page and come back, it keeps counting.</p>
+ </section>
+ <p class="muted" id="ls-rec-status"></p>
+ <section class="ls-grid" id="ls-rec-grid" ${active?'hidden':''}>
+  ${LS_RECOVERY.map(a=>`<article class="ls-card ls-rec-card"><div class="ls-big">${a.icon}</div>
+   <h2>${a.name}</h2><p>${a.desc}</p>
+   <p><b>${a.mins} minutes → +${a.energy} energy</b></p>
+   <p><button class="btn big ls-rec-start" data-activity="${a.id}" type="button">Start · ${a.mins} min</button></p></article>`).join('')}
  </section>`:lsGuestCard()}
  <p><a class="btn ghost" href="/lifestyle">← Fighter Lifestyle</a> <a class="btn ghost" href="/hub">UVC Hub</a></p>
  ${LS_SOUND_JS}
  ${can?`<script>(function(){var active=${JSON.stringify(active||null)};
- var prompts={breathing:['Inhale 4 counts','Hold','Exhale slow'],ice:['Cold is information. Breathe.','Shoulders down. Stay in.','Tap to stay composed.'],
- mobility:['Hip circles, slow','Shoulder rolls','Spine wave','Ankle rocks'],full:['Breathe','Ice mindset','Mobility flow','Quiet reset']};
- var taps=0;
+ var acts=${JSON.stringify(LS_RECOVERY)};
+ var mobility=['Hip circles, slow both ways','Shoulder rolls, big and loose','Spine wave, top to bottom','Ankle rocks, each side','Deep squat hold, breathe','Neck half-circles, gentle'];
+ var state={cycles:0,taps:0,meter:100,prompt:0,holding:false,phaseStart:Date.now()};
+ function act(){return acts.find(function(a){return active&&a.id===active.activity;});}
+ function phase(){ /* full routine splits into 4 equal phases */
+  if(!active||active.activity!=='full')return active?active.activity:null;
+  var total=active.endsAt-active.startedAt,frac=(Date.now()-active.startedAt)/total;
+  return frac<0.25?'breathing':frac<0.5?'ice':frac<0.75?'mobility':'quiet';}
  function fmt(ms){var t=Math.max(0,Math.ceil(ms/1000));
   return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');}
+ function render(){
+  var a=act(),ph=phase();
+  document.getElementById('ls-rec-name').textContent=a.icon+' '+a.name+(active.activity==='full'?' · phase: '+ph:'');
+  document.getElementById('ls-rec-do').textContent=a.do;
+  var breath=document.getElementById('ls-breath'),meter=document.getElementById('ls-rec-meter'),
+      btn=document.getElementById('ls-rec-action'),prompt=document.getElementById('ls-rec-prompt'),
+      count=document.getElementById('ls-rec-count');
+  breath.hidden=ph!=='breathing';meter.hidden=ph!=='ice';
+  if(ph==='breathing'){
+   var cyc=((Date.now()-state.phaseStart)/1000)%14;
+   var stage=cyc<4?'INHALE — hold the button':cyc<8?'HOLD — keep holding':'EXHALE — let go';
+   prompt.textContent=stage;
+   breath.textContent=cyc<4?'In':cyc<8?'Hold':'Out';
+   breath.style.transform='scale('+(cyc<8?1.18:0.88)+')';
+   btn.textContent=state.holding?'🌬️ Breathing in… (holding)':'🌬️ Hold to breathe in';
+   count.textContent='Breaths completed: '+state.cycles;
+  }else if(ph==='ice'){
+   state.meter=Math.max(0,state.meter-1.6);
+   document.getElementById('ls-rec-meter-fill').style.width=state.meter+'%';
+   prompt.textContent=state.meter<25?'🥶 Meter low. Tap STAY IN!':'🧊 Stay in the ice. Keep the meter up.';
+   btn.textContent='🧊 STAY IN';
+   count.textContent='Composure taps: '+state.taps;
+  }else if(ph==='mobility'){
+   prompt.textContent='🧘 '+mobility[state.prompt%mobility.length];
+   btn.textContent='✅ DONE — next movement';
+   count.textContent='Movements completed: '+state.prompt;
+  }else{ /* quiet */
+   prompt.textContent='🤫 Quiet reset. Sit still, breathe slow, let the body settle.';
+   btn.textContent='🤫 Still here';
+   count.textContent='Almost done. Claim unlocks when the timer hits zero.';
+  }}
  function tick(){if(!active)return;var left=active.endsAt-Date.now();
+  var total=active.endsAt-active.startedAt;
   document.getElementById('ls-rec-clock').textContent=fmt(left);
+  document.getElementById('ls-rec-bar-fill').style.width=Math.min(100,Math.max(0,(1-left/total)*100))+'%';
   document.getElementById('ls-rec-claim').disabled=left>0;
-  var list=prompts[active.activity]||prompts.breathing;
-  var phase=Math.floor(Date.now()/4000)%list.length;
-  document.getElementById('ls-rec-prompt').textContent=list[phase]+(taps?' · composure taps '+taps:'');
-  var b=document.getElementById('ls-breath');
-  b.textContent=active.activity==='ice'?'🧊 Ice':active.activity==='mobility'?'🧘 Move':'Breathe';
-  b.style.transform='scale('+(phase%2?1.12:0.92)+')';
-  if(left<=0)document.getElementById('ls-rec-prompt').textContent='✅ Complete. Claim your energy.';}
+  if(left<=0){document.getElementById('ls-rec-prompt').textContent='✅ Done. Tap Claim energy.';
+   document.getElementById('ls-rec-action').disabled=true;}
+  else render();}
  setInterval(tick,500);tick();
+ var btn=document.getElementById('ls-rec-action');
+ btn.addEventListener('pointerdown',function(e){e.preventDefault();if(!active)return;
+  var ph=phase();
+  if(ph==='breathing'){state.holding=true;}
+  else if(ph==='ice'){state.taps++;state.meter=Math.min(100,state.meter+14);if(window.lsBeep)lsBeep(440);}
+  else if(ph==='mobility'){state.prompt++;if(window.lsBeep)lsBeep(560);}
+  else if(window.lsBeep)lsBeep(380);
+  render();});
+ ['pointerup','pointerleave','pointercancel'].forEach(function(ev){
+  btn.addEventListener(ev,function(){if(state.holding){state.holding=false;state.cycles++;render();}});});
  document.querySelectorAll('.ls-rec-start').forEach(function(b){b.onclick=function(){
   fetch('/lifestyle/recovery/start',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({activity:b.dataset.activity})}).then(function(r){return r.json();})
   .then(function(out){if(out.error){document.getElementById('ls-rec-status').textContent=out.error;return;}
-   active=out.session;document.getElementById('ls-rec-active').hidden=false;
-   document.querySelectorAll('.ls-rec-start').forEach(function(x){x.disabled=true;});tick();});};});
- var tap=document.getElementById('ls-rec-tap');
- if(tap)tap.onclick=function(){taps++;if(window.lsBeep)lsBeep(440);tick();};
+   active=out.session;state={cycles:0,taps:0,meter:100,prompt:0,holding:false,phaseStart:Date.now()};
+   document.getElementById('ls-rec-active').hidden=false;
+   document.getElementById('ls-rec-grid').hidden=true;
+   document.getElementById('ls-rec-action').disabled=false;
+   document.getElementById('ls-rec-status').textContent='';
+   document.getElementById('ls-rec-active').scrollIntoView({block:'start'});
+   tick();});};});
  var claim=document.getElementById('ls-rec-claim');
- if(claim)claim.onclick=function(){if(!active)return;
+ claim.onclick=function(){if(!active)return;
   fetch('/lifestyle/recovery/claim',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({session:active.id})}).then(function(r){return r.json();})
   .then(function(out){var st=document.getElementById('ls-rec-status');
    if(out.error){st.textContent=out.error;return;}
    if(window.lsBeep)lsBeep(880);
-   st.textContent='✅ +'+out.claim.award+' energy claimed. Energy now '+out.claim.energyAfter+'%.';
+   st.textContent='✅ +'+out.claim.award+' energy claimed. Energy now '+out.claim.energyAfter+'%. Pick another below if you have daily cap left.';
    active=null;document.getElementById('ls-rec-active').hidden=true;
-   document.querySelectorAll('.ls-rec-start').forEach(function(x){x.disabled=false;});});};
+   document.getElementById('ls-rec-grid').hidden=false;});};
  var cancel=document.getElementById('ls-rec-cancel');
- if(cancel)cancel.onclick=function(){if(!active)return;
+ cancel.onclick=function(){if(!active)return;
   fetch('/lifestyle/recovery/cancel',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({session:active.id})}).then(function(){location.reload();});};
  })();</script>`:''}`;}
@@ -20622,9 +20864,9 @@ const server=http.createServer(async(req,res)=>{
    <p><b>First 10,000 lifetime punches, the heavy bag EXPLODES for +1.</b> After that, <b>every 2,500 lifetime punches</b> (12,500, 15,000, 17,500…) the bag explodes again for <b>+0.25</b> — same celebration every time. 🏆 MILESTONE COMPLETE — tap <b>CLAIM +1 ATTRIBUTE INCREASE</b> the first time, <b>CLAIM +0.25 ATTRIBUTE INCREASE</b> after that, pick the attribute, settle it, and a fresh bag drops in. The +0.25 banks as fractional progress toward the next whole point, exactly like training. No punches count until you claim. Each milestone claims once, permanently recorded. Phase and archetype caps still apply: an at-cap attribute cannot be picked, pick another. No other rewards, multipliers or hidden bonuses. Discord: <code>!heavybag</code>.</p>
    <p><b>Fair play, kept fun.</b> Human hands vary. If punch timing turns metronome-perfect for a long stretch — near-identical intervals, perfect alternating, sustained machine rate — the bag starts smoking and counting pauses for a breather: <b>2 minutes</b> the first time that day, <b>5 minutes</b> if it happens again, <b>15 minutes</b> after that, capped there. Punches still animate during the breather, they just do not count toward daily, lifetime, milestones or leaderboards. No bans, no account penalties, no attribute loss, no public marks. Private notice only, counting resumes automatically. Rapid human tapping is welcome; scripts get a rest, not a punishment.</p>`)}
    ${ch('fighter-lifestyle','7.7 · Fighter Lifestyle Arcade',`<p><b>🌟 Fighter Lifestyle</b> lives in the Hub Arcade at <a href="/lifestyle">/lifestyle</a>: three rooms, your actual official customized 3D fighter in each, sound toggle included. Discord: <code>!lifestyle</code>.</p>
-   <p><b>🥊 Padwork Pro.</b> Coach calls randomized combinations across three difficulties. Fire strikes in order with big mobile buttons or keys 1-8. Accuracy, reaction time and consistency set your grade. A rewarded session costs <b>6 energy</b>, max <b>3 rewarded sessions a day</b>, paying fractional attribute progress into a combo attribute: <b>S +0.10 · A +0.08 · B +0.05 · C +0.03 · D +0.01</b>, daily cap <b>+0.20</b>. Phase caps apply. After the cap, practice is free and unrewarded. Standard training remains the primary development pathway.</p>
-   <p><b>🧊 Recovery Room.</b> Breathing Exercise <b>3 min +1 energy</b> · Ice Bath <b>5 min +2</b> · Mobility Session <b>8 min +3</b> · Full Recovery Routine <b>15 min +4</b>. Daily recovery bonus cap <b>+5 energy</b>, energy cap 100, one active session at a time. The server clock decides completion: closing or refreshing keeps the session running, and early or duplicate claims pay nothing.</p>
-   <p><b>🎤 Mic Check.</b> Five randomized media questions, six response styles: Professional, Confident, Humorous, Aggressive, Respectful, Unfiltered. No obvious right answer, every personality is viable, reactions and a narrative hook follow. One rewarded interview a day pays up to <b>+3 Rep</b>; repeat interviews are practice with no Rep, so the mic never becomes the dominant Rep farm.</p>`)}
+   <p><b>🥊 Padwork Pro.</b> Coach calls randomized combinations across three difficulties. The combo, your 3D fighter and the strike buttons all fit one screen, no scrolling to punch. Fire strikes in order with big mobile buttons or keys 1-8. Accuracy, reaction time and consistency set your grade. A rewarded session costs <b>6 energy</b>, max <b>3 rewarded sessions a day</b>, paying fractional attribute progress into a combo attribute: <b>S +0.10 · A +0.08 · B +0.05 · C +0.03 · D +0.01</b>, daily cap <b>+0.20</b>. Phase caps apply. After the cap, practice is free and unrewarded. Standard training remains the primary development pathway.</p>
+   <p><b>🧊 Recovery Room.</b> Breathing Exercise <b>3 min +1 energy</b> · Ice Bath <b>5 min +2</b> · Mobility Session <b>8 min +3</b> · Full Recovery Routine <b>15 min +4</b>. Daily recovery bonus cap <b>+5 energy</b>, energy cap 100, one active session at a time. Each activity tells you exactly what to do: hold and release with the breathing circle, tap STAY IN during the ice bath, copy each mobility prompt and tap DONE, or follow the full routine phase by phase. The server clock decides completion: closing or refreshing keeps the session running, and early or duplicate claims pay nothing. The +5 daily cap keeps recovery a small boost instead of replacing normal rest and regeneration.</p>
+   <p><b>🎤 Mic Check.</b> Five randomized media questions, each with its own six answers written for that exact question, six response styles: Professional, Confident, Humorous, Aggressive, Respectful, Unfiltered. No obvious right answer, every personality is viable, reactions and a narrative hook follow. One rewarded interview a day pays up to <b>+3 Rep</b>; repeat interviews are practice with no Rep, so the mic never becomes the dominant Rep farm.</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, Christmas Card counts Pro; cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Christmas was Week 0; Season 1 Week 1 is Sat Dec 26, 2026. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
