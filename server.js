@@ -8561,7 +8561,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-monday-mania-main-card';
+const SITE_VERSION='2026-12-28-monday-mania-bracket-visual';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -24098,13 +24098,126 @@ function runEnergyReset(by){
   ev.announcement='energy-reset-dec28';}
  audit(by||'Jay','one-time energy reset to 100 for '+count+' active fighters');
  return{ok:true,count,at:now};}
+/* Visual bracket (Jay, Dec 28): every division, seeds, byes,
+   opening round -> semifinals -> final -> champion slot.
+   Desktop = stage columns left to right; phone = stages stacked
+   top to bottom, full width, no sideways scroll. Works for the
+   launched tournament and the pre-launch preview. */
+const MMB_CSS=`<style>
+.mmb-div{overflow:hidden}
+.mmb-seeds{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0 .8rem}
+.mmb-seed{border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.22rem .6rem;font-size:.85rem;background:rgba(245,197,66,.08)}
+.mmb-seed b{color:#f5c542}
+.mmb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem;align-items:start}
+.mmb-stage{min-width:0}
+.mmb-stage>h4{text-align:center;margin:.1rem 0 .6rem;text-transform:uppercase;letter-spacing:.07em;font-size:.95rem}
+.mmb-match{position:relative;background:rgba(255,255,255,.04);border:1px solid rgba(245,197,66,.35);border-radius:14px;padding:.6rem;margin-bottom:.8rem}
+.mmb-slot{font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;opacity:.75;margin-bottom:.45rem}
+.mmb-fighter{border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:.5rem .6rem;margin:.35rem 0;overflow-wrap:break-word}
+.mmb-fighter b{font-size:1.02rem}
+.mmb-fighter small{display:block;opacity:.8;margin-top:.1rem}
+.mmb-seedno{display:inline-block;background:#f5c542;color:#111;font-weight:800;border-radius:6px;padding:.02rem .4rem;margin-right:.4rem;font-size:.82rem}
+.mmb-bye{display:inline-block;background:rgba(245,197,66,.16);border:1px solid #f5c542;color:#f5c542;font-weight:800;border-radius:999px;padding:.05rem .5rem;font-size:.72rem;margin-top:.3rem}
+.mmb-win{background:rgba(245,197,66,.18);border-color:#f5c542;box-shadow:0 0 0 1px #f5c542 inset}
+.mmb-lose{opacity:.45}
+.mmb-tbd{border-style:dashed;opacity:.75}
+.mmb-vs{text-align:center;font-weight:800;opacity:.7;font-size:.75rem}
+.mmb-result{font-size:.85rem;margin-top:.45rem}
+.mmb-champ{text-align:center;border:2px solid #f5c542;background:rgba(245,197,66,.12);border-radius:14px;padding:1rem .7rem;overflow-wrap:break-word}
+.mmb-champ .mmb-trophy{font-size:2rem;line-height:1}
+.mmb-champ b{font-size:1.15rem}
+.mmb-arrow{text-align:center;font-size:1.2rem;opacity:.65;margin:-.3rem 0 .5rem;display:none}
+@media(max-width:760px){.mmb-grid{grid-template-columns:1fr;gap:.2rem}
+.mmb-arrow{display:block}
+.mmb-stage>h4{font-size:1rem}
+.mmb-fighter b{font-size:1.05rem}}
+</style>`;
+function mmbStageLabel(stage){return{final:'Final',semifinal:'Semifinal',
+ quarterfinal:'Quarterfinal','play-in':'Play-In'}[stage]||stage;}
+function mmbNormalizeDivision(div,preview){
+ /* Unify launched matches and preview plan matches. */
+ const seeds=div.seeds||[];
+ const matches=(div.matches||[]).map((m,i)=>{
+  const aSource=preview?m.a:m.aSource,bSource=preview?m.b:m.bSource;
+  const side=(src,name,seed,id)=>{
+   if(typeof src==='number'){const e=seeds[src-1];
+    return{seed:src,name:e?e.name:name,id:e?e.fighterId:id,source:null};}
+   return{seed:seed||null,name:name||null,id:id||null,source:src};};
+  return{index:i,stage:m.stage,
+   a:side(aSource,m.aName,m.aSeed,m.aId),
+   b:side(bSource,m.bName,m.bSeed,m.bId),
+   winnerId:m.winnerId||null,winnerName:m.winnerName||null,
+   result:m.result||null,method:m.method||null,boutId:m.boutId||null};});
+ return{division:div.division,seeds,matches,
+  champion:div.champion||null,vacantReason:div.vacantReason||null};}
+function mmbDivisionHtml(rawDiv,preview){
+ const div=mmbNormalizeDivision(rawDiv,preview);
+ if(!div.seeds.length)
+  return `<section class="card mmb-div"><h3>${esc(div.division)}</h3>
+  <p class="muted">No eligible Pros yet — no bracket in this division.</p></section>`;
+ const stageOrder=['play-in','quarterfinal','semifinal','final'];
+ const stages=stageOrder.filter(st=>div.matches.some(m=>m.stage===st));
+ const opening=stages[0];
+ /* A seed whose first match is past the opening round had a bye. */
+ const firstStage={};
+ for(const m of div.matches)for(const sd of[m.a,m.b])
+  if(sd.seed&&!firstStage[sd.seed])firstStage[sd.seed]=m.stage;
+ const seedMeta=e=>e?[(e.elo!=null?'Elo '+e.elo:null),
+  (e.record?'Pro '+e.record:null),
+  (e.provisional?'provisional':null),
+  (e.cpu?'CPU — cannot take the crown':null)].filter(Boolean).join(' · '):'';
+ const sourceLabel=src=>{
+  if(typeof src!=='string'||!src.startsWith('W'))return'TBD';
+  const feeder=div.matches[+src.slice(1)];
+  if(!feeder)return'TBD';
+  const sameStage=div.matches.filter(m=>m.stage===feeder.stage);
+  const n=sameStage.indexOf(feeder)+1;
+  return'Winner of '+mmbStageLabel(feeder.stage)+(sameStage.length>1?' '+n:'');};
+ const fighterHtml=(m,sd)=>{
+  if(!sd.name)
+   return `<div class="mmb-fighter mmb-tbd"><b>⏳ ${esc(sourceLabel(sd.source))}</b><small>Advances here</small></div>`;
+  const e=div.seeds.find(x=>x.seed===sd.seed);
+  const won=m.winnerId&&sd.id&&m.winnerId===sd.id;
+  const lost=m.winnerId&&sd.id&&m.winnerId!==sd.id;
+  const bye=sd.seed&&firstStage[sd.seed]&&firstStage[sd.seed]!==opening
+   &&m.stage===firstStage[sd.seed];
+  return `<div class="mmb-fighter ${won?'mmb-win':lost?'mmb-lose':''}">
+   ${sd.seed?`<span class="mmb-seedno">#${sd.seed}</span>`:''}<b>${won?'✅ ':''}${esc(sd.name)}</b>
+   ${seedMeta(e)?`<small>${esc(seedMeta(e))}</small>`:''}
+   ${bye?`<span class="mmb-bye">BYE → ${esc(mmbStageLabel(m.stage))}</span>`:''}
+   ${won?'<span class="mmb-bye">ADVANCES</span>':''}</div>`;};
+ const matchHtml=m=>{
+  const sameStage=div.matches.filter(x=>x.stage===m.stage);
+  const n=sameStage.indexOf(m)+1;
+  return `<div class="mmb-match"><div class="mmb-slot">${esc(mmbStageLabel(m.stage))}${sameStage.length>1?' '+n:''}</div>
+  ${fighterHtml(m,m.a)}<div class="mmb-vs">VS</div>${fighterHtml(m,m.b)}
+  ${m.result?`<div class="mmb-result">${esc(m.result)}${m.winnerName?' · advances: <b>'+esc(m.winnerName)+'</b>':''}${m.method?' · '+esc(m.method):''}</div>`:''}
+  ${m.boutId?`<p><a class="btn small red" href="/replay/${m.boutId}?card=monday-mania">▶ 3D Replay</a></p>`:''}
+  </div>`;};
+ const stageCols=stages.map(st=>{
+  const title=st==='play-in'?'🎟️ Play-In':st==='quarterfinal'?'🥊 Quarterfinals'
+   :st==='semifinal'?'⚔️ Semifinals':'🏆 Final';
+  return `<div class="mmb-stage"><h4>${title}</h4>
+   ${div.matches.filter(m=>m.stage===st).map(matchHtml).join('')}</div>`;});
+ const champCol=`<div class="mmb-stage"><h4>👑 Champion</h4>
+  <div class="mmb-champ"><div class="mmb-trophy">🏆</div>
+  ${div.champion?`<b>${esc(div.champion.fighterName)}</b><br><span class="muted">Monday Mania Champion${div.champion.method?' · '+esc(div.champion.method):''}</span>`
+   :div.vacantReason?`<b>No crown</b><br><span class="muted">⚠️ ${esc(div.vacantReason)}</span>`
+   :`<b>TBD</b><br><span class="muted">Winner of the Final takes the crown</span>`}
+  </div></div>`;
+ const cols=[...stageCols,champCol];
+ return `<section class="card mmb-div"><h3>${esc(div.division)}</h3>
+ <div class="mmb-seeds">${div.seeds.map(e=>`<span class="mmb-seed"><b>#${e.seed}</b> ${esc(e.name)}${firstStage[e.seed]&&firstStage[e.seed]!==opening?' · BYE → '+esc(mmbStageLabel(firstStage[e.seed])):''}</span>`).join('')}</div>
+ <div class="mmb-grid">${cols.join('<div class="mmb-arrow">⬇️</div>')}</div>
+ </section>`;}
 function mondayManiaBracketHtml(t){
  if(!t)return '';
- return t.divisions.map(div=>`<section class="card"><h3>${esc(div.division)}</h3>
- <p class="muted">Seeds: ${div.seeds.map(e=>'#'+e.seed+' '+esc(e.name)+(e.cpu?' (CPU, cannot take the crown)':'')+(e.provisional?' (provisional)':'')+' · Elo '+(e.elo??'—')+' · Pro '+(e.record||'—')).join(' · ')}</p>
- ${div.matches.map(m=>`<div class="slotrow"><span><b>${esc(m.stage)}</b> — ${m.aName?'#'+m.aSeed+' '+esc(m.aName):'TBA'} vs ${m.bName?'#'+m.bSeed+' '+esc(m.bName):'TBA'}${m.result?'<br><span class="muted">'+esc(m.result)+(m.winnerName?' · advances: '+esc(m.winnerName):'')+(m.method?' · '+esc(m.method):'')+'</span>':''}</span>${m.boutId?`<a class="btn small red" href="/replay/${m.boutId}?card=monday-mania">▶ 3D Replay</a>`:''}</div>`).join('')}
- ${div.champion?`<p>🔥 <b>Monday Mania Champion: ${esc(div.champion.fighterName)}</b></p>`:div.vacantReason?`<p class="muted">⚠️ ${esc(div.vacantReason)}</p>`:''}
- </section>`).join('');}
+ const byDiv={};for(const d of t.divisions||[])byDiv[d.division]=d;
+ return MMB_CSS+DIVISIONS.map(name=>mmbDivisionHtml(
+  byDiv[name]||{division:name,seeds:[],matches:[]},false)).join('');}
+function mondayManiaPreviewBracketHtml(pv){
+ if(!pv)return '';
+ return MMB_CSS+pv.divisions.map(d=>mmbDivisionHtml(d,true)).join('');}
 function mondayManiaPageHtml(user,req){
  const t=db.mondayMania,card=db.mondayManiaCard;
  const slot=nextMondayManiaSlot();
@@ -24114,7 +24227,7 @@ function mondayManiaPageHtml(user,req){
   <h1>Monday Mania</h1>
   ${pv?`<p class="lead">Next: <b>${esc(pv.label)}</b> · first bell <b>${esc(fmtCT(pv.bellAt))}</b> · lock ${esc(fmtCT(pv.lockAt))}. Division tournaments, official 3D, fight by fight.</p>
   <p class="muted">Preview seeds from live rankings — Jay launches the bracket from the Control Room. ${pv.fighterCount} Pros · ${pv.boutCount} bouts.</p>
-  ${pv.divisions.filter(d=>d.seeds.length).map(d=>`<p><b>${esc(d.division)}:</b> ${d.seeds.map(e=>'#'+e.seed+' '+esc(e.name)).join(' · ')}</p>`).join('')}`
+  <h2 class="card-headline">🏆 Bracket Preview</h2>${mondayManiaPreviewBracketHtml(pv)}`
   :'<p class="lead">Monday Mania has ended for the season — Week 4 individual playoffs are next. It never transfers into Gym Wars Week 6.</p>'}
   <p class="muted">Runs Mondays Weeks 1-3, ends when Week 4 individual playoffs begin. Wednesday Grind untouched.</p></div>`;}
  syncDynamicCardOrder(card,'monday-mania');
@@ -24139,9 +24252,11 @@ function mondayManiaPageHtml(user,req){
  ${cardOrderNoteHtml(card)}
  ${(card.bouts||[]).length?pacingHtml({nextLabel:nx?nx.slot:null,nextNames:nm(nx),lastResult:last?.result,lastBoutId:last?.boutId,nextAt:card.nextFightAt,admin:false,announceAction:'/admin/monday-mania-announce-next',runAction:'/admin/monday-mania-run-next',runLabel:nx?.slot,watchKind:'monday-mania',doneText:'Monday Mania complete. Watch from Beginning above — no spoilers until you reveal.'}):''}
  </div>
+ <h2 class="card-headline">🏆 Brackets</h2>
+ <p class="muted">Every division, seed by seed. <b>BYE</b> means that fighter starts in the round shown — top seeds sit out the opening round, they are not off the card. Winners advance left to right (top to bottom on your phone) to the Champion slot.</p>
+ ${mondayManiaBracketHtml(t)}
  ${stackPanelHtml(card,user,'Monday Mania')}
  ${fightCarouselHtml('mania-fights',slides,(card.bouts||[]).length,'Monday Mania fights')}
- <h2 class="card-headline">🏆 Brackets</h2>${mondayManiaBracketHtml(t)}
  <div class="card"><h3>How Monday Mania works</h3>
  <p class="muted">Every eligible human Pro seeds by Ranking Elo. Top seeds bye where the bracket needs it (6 fighters: top 2 bye; 5: top 2 bye with a 4v5 play-in). One CPU only if a division has exactly 1 human, and the CPU can never take the crown. Standard contract $10k/$10k every bout, Pro Elo and Rep move, sponsor appearance once per gym for the whole tournament, all rounds count as one contracted Fight Card. Semifinal/final pairings open press stakes and FXP bets the moment they are set. Mondays Weeks 1-3 only — ends at Week 4 individual playoffs, never transfers to Gym Wars Week 6. Wednesday Grind untouched.</p></div>`;}
 function mondayManiaAdminHtml(){
