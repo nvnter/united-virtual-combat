@@ -906,7 +906,23 @@ function studioPreviewHtml(division,opts){
    if(hf>0){c=mixc(c,hair,hf);base=base+(0.10-base)*hf;}
    col[i*4]=c[0];col[i*4+1]=c[1];col[i*4+2]=c[2];col[i*4+3]=base;}
   gl.bindBuffer(gl.ARRAY_BUFFER,colBuf);gl.bufferData(gl.ARRAY_BUFFER,col,gl.DYNAMIC_DRAW);}
- function update(){if(!ready)return;var L=readLook();updateColors(L);buildAttachments(L);
+ var lastMorph='';
+ function morphStudio(L){
+  if(!model||model.v2Model||L.build===lastMorph)return;lastMorph=L.build;
+  var t=L.build==='Chunky'?1:L.build==='Slim'?-1:0;
+  var out=new Float32Array(model.pos);
+  for(var i=0;i<model.nv;i++){
+   var px=model.pos[i*3],py=model.pos[i*3+1],pz=model.pos[i*3+2];
+   if(t){
+    var torso=(py>1.02&&py<1.64)?1:0,hips=(py>=0.72&&py<=1.08)?1:0,
+        thighs=(py>=0.38&&py<0.86&&Math.abs(pz)>0.05)?1:0,
+        arms=(Math.abs(pz)>0.19&&py>0.95&&py<1.62)?1:0,
+        belly=(py>0.92&&py<1.24&&Math.abs(pz)<0.20)?1:0;
+    out[i*3]=px*(1+t*(torso*0.075+belly*0.09+hips*0.04));
+    out[i*3+2]=pz*(1+t*(torso*0.105+hips*0.065+thighs*0.055+arms*0.045));}}
+  gl.bindBuffer(gl.ARRAY_BUFFER,posBuf);
+  gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);}
+ function update(){if(!ready)return;var L=readLook();morphStudio(L);updateColors(L);buildAttachments(L);
   if(BETA_MODELS)for(var ai=0;ai<attVerts.length;ai+=12){
    attVerts[ai]*=1.18;attVerts[ai+1]*=1.11;attVerts[ai+2]*=1.18;}
   paintTattoos(L);dirty=false;}
@@ -928,7 +944,7 @@ function studioPreviewHtml(division,opts){
   gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   gl.clearColor(0.03,0.035,0.07,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   if(!ready)return;if(dirty)update();
-  var L=readLook(),bulk=BETA_MODELS?1:L.build==='Chunky'?1.1:L.build==='Slim'?0.92:1;
+  var L=readLook(),bulk=BETA_MODELS?1:L.build==='Chunky'?1.05:L.build==='Slim'?0.96:1;
   if(String(L.division||'').indexOf('Women')===0)bulk*=0.94;
   var hs=clamp(L.height/70,0.92,1.08),sway=Math.sin(ts/1400)*0.025,ry=yaw+sway;
   var cy=Math.cos(ry),sy=Math.sin(ry);
@@ -7556,7 +7572,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-3dv2-model-evolution';
+const SITE_VERSION='2026-12-27-3dv2-blob-revert';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -12782,7 +12798,11 @@ function heavybag3DScript(me){
   }).catch(function(){glb=null;glbs=null;fallback();});}
  function loadGLB(){
   if(software||!gl||typeof fetch!=='function')return;
-  if(DATA.v2){loadV2Models(loadGLBLegacy);return;}
+  /* Blob Man revert (Jay Dec 27 9:49 PM): pack GLBs are
+     59 separate low-detail parts with no UVs/normals/texture;
+     they read as a white segmented mannequin on phone.
+     Beta fighters use the previous detailed GLB again;
+     pack stays admin audit/Studio research only. */
   loadGLBLegacy();}
  function loadGLBLegacy(){
   fetch(DATA.packUrl||'/admin/3d/fighter-pack',{credentials:'same-origin'})
@@ -13010,7 +13030,8 @@ function heavybag3DScript(me){
   var look=DATA.looks[sideIdx];
   var model=(glbs&&glbs[sideIdx])||glb;
   var mats=glbBoneMats(pose,model.bones);
-  var bulk=model.v2Model?1:look.build==='Chunky'?1.10:look.build==='Slim'?0.92:1;
+  var bulk=model.v2Model?1:look.build==='Chunky'?1.05:look.build==='Slim'?0.96:1;
+  var morphT=look.build==='Chunky'?1:look.build==='Slim'?-1:0;
   if(String(look.division||'').indexOf('Women')===0)bulk*=0.94;
   var FS=(model.v2Model?1.0:1.12)*clamp((look.height||70)/70,0.92,1.08);
   var cy=Math.cos(pose.yaw),sy=Math.sin(pose.yaw);
@@ -13021,6 +13042,18 @@ function heavybag3DScript(me){
   var skinPos=buildGLBFighter._sp,skinNor=buildGLBFighter._sn;
   for(var i=0;i<nv;i++){
    var px=pos[i*3],py=pos[i*3+1],pz=pos[i*3+2];
+   if(morphT&&!model.v2Model){
+    /* Build morph on the detailed GLB: Lean narrows
+       shoulders/chest/waist/thighs/arms, Heavyweight widens
+       them; head/hands/feet stay human-sized. */
+    var torso=(py>1.02&&py<1.64)?1:0,
+        hips=(py>=0.72&&py<=1.08)?1:0,
+        thighs=(py>=0.38&&py<0.86&&Math.abs(pz)>0.05)?1:0,
+        arms=(Math.abs(pz)>0.19&&py>0.95&&py<1.62)?1:0,
+        belly=(py>0.92&&py<1.24&&Math.abs(pz)<0.20)?1:0;
+    var zMorph=1+morphT*(torso*0.105+hips*0.065+thighs*0.055+arms*0.045);
+    var xMorph=1+morphT*(torso*0.075+belly*0.09+hips*0.04);
+    pz*=zMorph;px*=xMorph;}
    var nx=nor[i*3],ny=nor[i*3+1],nz=nor[i*3+2];
    var ox=0,oy=0,oz=0,tx=0,ty=0,tz=0;
    for(var k=0;k<4;k++){
@@ -14808,7 +14841,7 @@ function threeDBetaPage(user,t,opts={}){
   v2:v2?{classification:opts.classification||'Project Infinity vertical slice',
    source:opts.source||'stored bout',
    roundsScheduled:opts.title5?5:3,title5:!!opts.title5,
-   resultUrl:opts.resultUrl||null,models:['lean','athletic','heavyweight'],modelAudit:'4,958 verts · 59 named parts · procedural humanoid rig'}:null,
+   resultUrl:opts.resultUrl||null,models:['detailed-glb-lean','detailed-glb-athletic','detailed-glb-heavyweight'],modelAudit:'pack audit-only: 4,958 verts · 59 segmented parts · no UVs/normals/texture'}:null,
   standalone,officialPace:official||v2,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
   hideCount:!!opts.hideExchangeCount||v2,
@@ -14891,7 +14924,7 @@ function threeDBetaPage(user,t,opts={}){
   </section>`:''}
  ${(official||opts.liveBeta)&&t?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
  </div>
- <p class="muted" style="font-size:.82rem">${v2?'♾️ Fighter Model Evolution beta: Slim fighters use the Lean base, Athletic use Athletic, Chunky use Heavyweight. Source GLBs were static named-part meshes with no rig, UVs, normals, or textures; UVC adds a procedural humanoid rig, smooth normals, generated UV tiles, and Studio skin/hair/facial/tattoo/kit/glove/gym-accent layers. Official 3D and 2D V8 remain the fallback.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
+ <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 beta fighters use the detailed UVC GLB with Lean / Athletic / Heavyweight build silhouettes and full Studio skin/hair/facial/tattoo/kit/gloves. The Fighter Model Pack is audit-only until its segmented low-detail parts are refined. Official 3D and 2D V8 remain the fallback.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
  ${t&&!v2?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
  ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
  :`<p style="margin-top:1rem"><a class="btn gold" href="${opts.liveBeta?'/admin/live-beta?view=2d':'/admin/beta-test/'+t.id+'/action'}">${opts.liveBeta?'🎬 2D live':'🎬 Action beta V8'}</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin${opts.liveBeta?'#live-beta':''}">👑 Back to Control Room</a></p>`}`
@@ -16404,7 +16437,11 @@ function threeDBetaPage(user,t,opts={}){
   }).catch(function(){glb=null;glbs=null;fallback();});}
  function loadGLB(){
   if(software||!gl||typeof fetch!=='function')return;
-  if(DATA.v2){loadV2Models(loadGLBLegacy);return;}
+  /* Blob Man revert (Jay Dec 27 9:49 PM): pack GLBs are
+     59 separate low-detail parts with no UVs/normals/texture;
+     they read as a white segmented mannequin on phone.
+     Beta fighters use the previous detailed GLB again;
+     pack stays admin audit/Studio research only. */
   loadGLBLegacy();}
  function loadGLBLegacy(){
   fetch(DATA.packUrl||'/admin/3d/fighter-pack',{credentials:'same-origin'})
@@ -16637,7 +16674,8 @@ function threeDBetaPage(user,t,opts={}){
   var look=DATA.looks[sideIdx];
   var model=(glbs&&glbs[sideIdx])||glb;
   var mats=glbBoneMats(pose,model.bones);
-  var bulk=model.v2Model?1:look.build==='Chunky'?1.10:look.build==='Slim'?0.92:1;
+  var bulk=model.v2Model?1:look.build==='Chunky'?1.05:look.build==='Slim'?0.96:1;
+  var morphT=look.build==='Chunky'?1:look.build==='Slim'?-1:0;
   if(String(look.division||'').indexOf('Women')===0)bulk*=0.94;
   var FS=(model.v2Model?1.0:1.12)*clamp((look.height||70)/70,0.92,1.08);
   var cy=Math.cos(pose.yaw),sy=Math.sin(pose.yaw);
@@ -16648,6 +16686,18 @@ function threeDBetaPage(user,t,opts={}){
   var skinPos=buildGLBFighter._sp,skinNor=buildGLBFighter._sn;
   for(var i=0;i<nv;i++){
    var px=pos[i*3],py=pos[i*3+1],pz=pos[i*3+2];
+   if(morphT&&!model.v2Model){
+    /* Build morph on the detailed GLB: Lean narrows
+       shoulders/chest/waist/thighs/arms, Heavyweight widens
+       them; head/hands/feet stay human-sized. */
+    var torso=(py>1.02&&py<1.64)?1:0,
+        hips=(py>=0.72&&py<=1.08)?1:0,
+        thighs=(py>=0.38&&py<0.86&&Math.abs(pz)>0.05)?1:0,
+        arms=(Math.abs(pz)>0.19&&py>0.95&&py<1.62)?1:0,
+        belly=(py>0.92&&py<1.24&&Math.abs(pz)<0.20)?1:0;
+    var zMorph=1+morphT*(torso*0.105+hips*0.065+thighs*0.055+arms*0.045);
+    var xMorph=1+morphT*(torso*0.075+belly*0.09+hips*0.04);
+    pz*=zMorph;px*=xMorph;}
    var nx=nor[i*3],ny=nor[i*3+1],nz=nor[i*3+2];
    var ox=0,oy=0,oz=0,tx=0,ty=0,tz=0;
    for(var k=0;k<4;k++){
@@ -24016,8 +24066,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <p><input readonly value="${esc((req.headers['x-forwarded-proto']||'https').split(',')[0]+'://'+req.headers.host+'/?ref='+encodeURIComponent(user.discord||''))}" style="width:100%"></p>
    <p>Invites credited: <b>${user.invites||f.invites||0}</b>${user.referredBy?' · You were invited by @'+esc(user.referredBy):''}</p>
    </div></details>
-   <details class="dash-fold"><summary>🎨 Studio + style</summary><form method="post" action="/style-reset" class="card"><h3>🔄 Free Style Reset (1 per career)</h3><p class="muted">${f.styleResetUsed?'Already used this career.':'Change archetype once free. Attributes rebalanced to new style, record/purse/Fans kept.'}</p><label>New style<select name="style">${Object.keys(ARCH).map(a=>`<option ${a===f.style?'selected':''}>${a}</option>`).join('')}</select></label><button class="btn" ${f.styleResetUsed?'disabled':''}>Use free reset</button></form><form method="post" action="/edit-look" class="card" id="studio"><h3>🎨 Fighter Studio — 3D character</h3><p class="muted">Current: ${esc(LOOK_LABELS.tattoo[normalizeLook(f.look).tattoo]||'None')} tattoo, ${esc(LOOK_LABELS.hairStyle[normalizeLook(f.look).hairStyle]||'Textured crop')} hair, ${esc(FACIAL_HAIR[normalizeLook(f.look).facialHair]||'Clean shaven')}, ${esc((KIT_SCHEMES[normalizeLook(f.look).kit]||{}).name||'kit')} kit. Changes save to your fighter everywhere.</p>${studioPreviewHtml(f.division,{betaModels:!!(user.isAdmin||isAdminUser(user))})}
-   ${(user.isAdmin||isAdminUser(user))?'<p class="muted">♾️ 3DV2 beta bodies: Slim = Lean, Athletic = Athletic, Chunky = Heavyweight. Change Build to swap the preview body. Official Studio/2D unchanged.</p>':''}
+   <details class="dash-fold"><summary>🎨 Studio + style</summary><form method="post" action="/style-reset" class="card"><h3>🔄 Free Style Reset (1 per career)</h3><p class="muted">${f.styleResetUsed?'Already used this career.':'Change archetype once free. Attributes rebalanced to new style, record/purse/Fans kept.'}</p><label>New style<select name="style">${Object.keys(ARCH).map(a=>`<option ${a===f.style?'selected':''}>${a}</option>`).join('')}</select></label><button class="btn" ${f.styleResetUsed?'disabled':''}>Use free reset</button></form><form method="post" action="/edit-look" class="card" id="studio"><h3>🎨 Fighter Studio — 3D character</h3><p class="muted">Current: ${esc(LOOK_LABELS.tattoo[normalizeLook(f.look).tattoo]||'None')} tattoo, ${esc(LOOK_LABELS.hairStyle[normalizeLook(f.look).hairStyle]||'Textured crop')} hair, ${esc(FACIAL_HAIR[normalizeLook(f.look).facialHair]||'Clean shaven')}, ${esc((KIT_SCHEMES[normalizeLook(f.look).kit]||{}).name||'kit')} kit. Changes save to your fighter everywhere.</p>${studioPreviewHtml(f.division,{})}
+   ${(user.isAdmin||isAdminUser(user))?'<p class="muted">♾️ 3DV2 bodies: detailed GLB with Lean / Athletic / Heavyweight build silhouettes. Model pack is audit-only until refined. Official Studio/2D unchanged.</p>':''}
    ${studioLookControls(f.look)}
    <label>Build<select name="build" data-studio-field>${BUILDS.map(v=>`<option ${normalizeBuild(f.build)===v?'selected':''}>${v}</option>`).join('')}</select></label>
    <button class="btn small">Save look</button></form></details>
