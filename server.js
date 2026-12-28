@@ -7394,7 +7394,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-official-3d-view';
+const SITE_VERSION='2026-12-28-3dv2-polyfighter';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -14445,7 +14445,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY 3DV2 — Pack Fighter · Bellator Gameplay (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
+ <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY 3DV2 — Polyfighter Beta (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn gold" href="/admin/3d">🧊 Open NEXT V 3D beta (Jay only)</a> <span class="muted">Arena intro, walkups, tale of the tape and faceoff inside the 3D cage. Official opener on every replay; this room previews the next V.</span></p>
  ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}/3dv2">♾️ 3DV2</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
@@ -15001,18 +15001,18 @@ function threeDBetaPage(user,t,opts={}){
   v2:v2?{classification:opts.classification||'Project Infinity vertical slice',
    source:opts.source||'stored bout',
    roundsScheduled:opts.title5?5:3,title5:!!opts.title5,
-   resultUrl:opts.resultUrl||null,revamp:'3DV2 Pack Fighter · Bellator Gameplay',modelAudit:'Pack fighter mold 24,448 tris · 40-joint Mixamo rig mapped to the fight pose system · Studio skin/hair/facial/kit/gloves recolor · Bellator health/stamina/balance HUD · walkouts, tape, real-time 3:00 rounds · crowd stripped, fighters first'}:null,
+   resultUrl:opts.resultUrl||null,revamp:'3DV2 Polyfighter Beta',modelAudit:'Official Mint CC0 fighter (19,650 tris) · Polyfighter-inspired beta: animation blending, circling/pivot footwork, impact recoil/sweat, broadcast camera, stylized cel materials · Studio customization · walkouts, tape, real-time 3:00 rounds · no purchased or license-risk assets'}:null,
   standalone,officialPace:official||v2,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
   hideCount:!!opts.hideExchangeCount||v2,
   watch:opts.watchMode?{mode:opts.watchMode,card:opts.watchCard||null,
    startsAt:opts.liveStartsAt?Date.parse(opts.liveStartsAt):null,
    windowMs:LIVE_WINDOW_MS}:null}).replace(/</g,'\\u003c');
- return layout(official?'UVC 3D — official replay':v2?'PROJECT INFINITY 3DV2 — Pack Fighter · Bellator Gameplay — Control Room beta':nextV?'UVC NEXT V 3D beta — Control Room only':'UVC 3D beta — Control Room only',user,`<div class="card hero-card">
- <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':v2?'♾️ PROJECT INFINITY · 3DV2 · PACK FIGHTER · BELLATOR GAMEPLAY · FIGHTERS FIRST · CONTROL ROOM BETA ONLY · OFFICIAL VIEWING UNTOUCHED':nextV?'🧊 NEXT V 3D — ARENA INTRO BETA · CONTROL ROOM ONLY · UNPUBLISHED':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
+ return layout(official?'UVC 3D — official replay':v2?'PROJECT INFINITY 3DV2 — Polyfighter Beta — Control Room beta':nextV?'UVC NEXT V 3D beta — Control Room only':'UVC 3D beta — Control Room only',user,`<div class="card hero-card">
+ <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':v2?'♾️ PROJECT INFINITY · 3DV2 · POLYFIGHTER-INSPIRED · OFFICIAL MODEL · FIGHTERS FIRST · CONTROL ROOM BETA ONLY · OFFICIAL VIEWING UNTOUCHED':nextV?'🧊 NEXT V 3D — ARENA INTRO BETA · CONTROL ROOM ONLY · UNPUBLISHED':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
  <h1>${aName} vs ${bName}</h1>
  ${official?replayViewSwitchHtml(t,opts,'3d')
- :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':v2?'♾️ 3DV2 — pack fighter in the cage · Bellator health/stamina/balance HUD · walkouts, tape, real-time 3:00 rounds · Jay only · result sealed until the ending':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
+ :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':v2?'♾️ 3DV2 — official fighter, Polyfighter action · health/stamina/balance HUD · walkouts, tape, real-time 3:00 rounds · Jay only · result sealed until the ending':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
  ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span><a class="btn ghost" href="/admin/live-beta?view=2d">🎬 2D live</a></p>`:''}`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center;margin:.6rem 0"><b style="display:block;box-sizing:border-box;max-width:100%;overflow-wrap:break-word;background:#f5c542;color:#111;padding:.55rem .8rem;border-radius:16px;line-height:1.35">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
@@ -15074,7 +15074,7 @@ function threeDBetaPage(user,t,opts={}){
    <button class="btn small ghost" type="button" data-cam="clinchcam">🤼 Clinch / cage</button>
    <button class="btn small ghost" type="button" data-cam="groundcam">🥋 Ground</button>`:''}
  </div></details>
-  ${v2?`<label style="display:flex;gap:.45rem;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.55rem .7rem"><input type="checkbox" id="v2WireToggle"> <span><b>Wireframe inspection</b> <span class="muted">(developer toggle, beta only — topology view of the pack fighter, never in normal gameplay)</span></span></label>
+  ${v2?`<label style="display:flex;gap:.45rem;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.55rem .7rem"><input type="checkbox" id="v2WireToggle"> <span><b>Wireframe inspection</b> <span class="muted">(developer toggle, beta only — topology view of the official fighter, never in normal gameplay)</span></span></label>
   <label style="display:flex;gap:.45rem;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.55rem .7rem"><input type="checkbox" id="v2RefToggle"> <span><b>Referee presentation</b> <span class="muted">(beta option, default OFF — Jay removed the ref as clunky; ON adds instructions / stoppage / hand-raise presentation, no 3D body yet)</span></span></label>
   <section id="v2Post" hidden style="flex:1 1 100%;background:linear-gradient(180deg,rgba(245,197,66,.16),rgba(245,197,66,.05));border:1px solid rgba(245,197,66,.6);border-radius:14px;padding:.8rem 1rem">
    <h3 style="margin:.1rem 0">🏁 Post-fight package</h3><div id="v2PostBody" class="muted">Sealed until the ending.</div>
@@ -15082,7 +15082,7 @@ function threeDBetaPage(user,t,opts={}){
   </section>`:''}
  ${(official||opts.liveBeta)&&t?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
  </div>
- <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 pack fighter: the new MMA LowPoly Pack mold (24,448 triangles, 40-joint Mixamo rig) skinned into the full fight pipeline — arena, walkouts, tale of the tape, faceoff, bell, every exchange synced to the sim, camera director, real-time 3:00 rounds (5 for title beta), ending, stats, highlights. Bellator: MMA Onslaught gameplay framing: health + stamina bars and a balance meter ride the HUD, combos/clinch/takedown/ground/submission phases drive the action. Studio skin/hair/facial/kit/gloves recolor each fighter; Slim / Athletic / Chunky morphs apply. Pack license is unresolved, so this stays Admin-only beta. Official 3D and 2D V8 remain the fallback.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
+ <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 Polyfighter beta: the stable official CC0 fighter with readable stylized action — blended strikes, clinch, takedowns and ground transitions, circling and pivot footwork with weight shift, impact recoil and sweat, broadcast-side camera, cel materials. Arena, walkouts, tale of the tape, faceoff, bell, every exchange synced to the sim, real-time 3:00 rounds (5 for title beta), ending, stats, highlights. Health + stamina bars and a balance meter ride the HUD. Studio skin/hair/facial/kit/gloves recolor each fighter. Free assets only, Admin-only beta, official 3D untouched.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
  ${t&&!v2?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
  ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
  :`<p style="margin-top:1rem"><a class="btn gold" href="${opts.liveBeta?'/admin/live-beta?view=2d':'/admin/beta-test/'+t.id+'/action'}">${opts.liveBeta?'🎬 2D live':'🎬 Action beta V8'}</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin${opts.liveBeta?'#live-beta':''}">👑 Back to Control Room</a></p>`}`
@@ -15174,6 +15174,7 @@ function threeDBetaPage(user,t,opts={}){
  'vec3 V=normalize(camPos-vwp);vec3 H=normalize(L+V);float spec=pow(max(dot(N,H),0.0),42.0)*0.10;'+
  'float rim=pow(1.0-max(dot(N,V),0.0),3.0)*0.13;'+
  'vec3 col=base.rgb*(0.34+dif)+spec+rim*vec3(0.62,0.74,1.0);'+
+ 'if(uV2>0.5){float lum2=dot(col,vec3(0.299,0.587,0.114));float band=lum2<0.22?0.72:lum2<0.48?0.94:lum2<0.78?1.10:1.22;col=mix(vec3(lum2),col,1.18)*band;col+=rim*vec3(0.20,0.28,0.45);}'+
  /* 3DV2 smooth pass: wrap lighting so curved muscle rolls
     through light instead of stepping facet to facet, sky/
     ground hemisphere fill, tighter spec, stronger rim. */
@@ -15186,7 +15187,7 @@ function threeDBetaPage(user,t,opts={}){
  'float rimM=pow(1.0-max(dot(N,V),0.0),2.8)*0.16;'+
  'col=base.rgb*(hemiM+wrapM*1.02)+sss+sweat+rimM*vec3(0.62,0.74,1.0);'+
  'float greyM=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(greyM),col,1.08);'+
- '}else if(uV2>0.5){float cd=dot(N,L);float band=cd>0.55?1.08:cd>0.05?0.82:0.58;float rim2=pow(1.0-max(dot(N,V),0.0),3.0);col=base.rgb*band+rim2*vec3(0.10,0.12,0.18);float grey2=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(grey2),col,1.10);}'+
+ '}else if(uV2>0.5){float cd=dot(N,L);float band=cd>0.55?1.16:cd>0.05?0.88:0.60;float rim2=pow(1.0-max(dot(N,V),0.0),3.0);col=base.rgb*band+rim2*vec3(0.10,0.12,0.18);float grey2=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(grey2),col,1.22);}'+
 
  'float fog=smoothstep(20.0,48.0,vz);col=mix(col,vec3(0.02,0.025,0.05),fog*0.65);'+
  'gl_FragColor=vec4(col,base.a);}';
@@ -16555,7 +16556,7 @@ function threeDBetaPage(user,t,opts={}){
    nor:glbSmoothNormals(npos,nidx,nv+ne)};}
 
  function modelForSide(side){
-  return (DATA.v2&&glbPack)?glbPack:(DATA.v2&&glbApose)?glbApose:glb;}
+  return glb; /* Polyfighter beta: stable official CC0 model only */}
  function makeTatTex(sd,model){
   var look=DATA.looks[sd]||{};
   var slots=(look.tattoos&&look.tattoos.length)?look.tattoos:
@@ -16844,7 +16845,7 @@ function threeDBetaPage(user,t,opts={}){
    var w=glbWeights(glb.pos,glb.nv);glb.wIdx=w.idx;glb.wgt=w.wgt;
    glb.tpl=[glbTemplate(DATA.looks[0]),glbTemplate(DATA.looks[1])];
    glbTatTex=[0,1].map(function(sd){return makeTatTex(sd,glb);});
-   if(DATA.v2){loadPackFighter();fetch('/admin/3dv2/production-fighter.glb',{credentials:'same-origin'}).then(function(r){return r.arrayBuffer();}).then(function(buf){var dv=new DataView(buf);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('bad glb');var hl=dv.getUint32(12,true);window.UVC_STYLIZED_GLB={bytes:buf.byteLength,jsonBytes:hl};}).catch(function(){});}
+   /* Polyfighter beta uses official CC0 model only; no pack/production fetch. */
    glbOut=new Float32Array(Math.max(glb.nv,glbPack?glbPack.nv:0)*12*2);
    glbBuf=gl.createBuffer();
    glbIdxBuf=gl.createBuffer();
@@ -16866,7 +16867,7 @@ function threeDBetaPage(user,t,opts={}){
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
      var mode=document.getElementById('d3Mode');
-     if(mode)mode.textContent=DATA.v2?(glbPack?'♾️ 3DV2 · Pack fighter · 24,448 tris':'♾️ 3DV2 · loading pack fighter'):'🧊 WebGL 3D · GLB fighter';
+     if(mode)mode.textContent=DATA.v2?'♾️ 3DV2 Polyfighter beta · official CC0 fighter':'🧊 WebGL 3D · GLB fighter';
     }catch(e){glb=null;}};
    im.onerror=function(){glb=null;};
    im.src=URL.createObjectURL(blob);
@@ -17099,7 +17100,7 @@ function threeDBetaPage(user,t,opts={}){
   gl.uniformMatrix4fv(U.mvp,false,mvp);
   gl.uniformMatrix4fv(U.model,false,ident());
   gl.uniform1f(U.useTex,2);if(U.v2)gl.uniform1f(U.v2,DATA.v2?1:0);
-  var wireOn=!!(DATA.v2&&(glbPack||glbApose)&&document.getElementById('v2WireToggle')&&document.getElementById('v2WireToggle').checked);
+  var wireOn=!!(DATA.v2&&document.getElementById('v2WireToggle')&&document.getElementById('v2WireToggle').checked);
   gl.uniform3f(U.camPos,eye[0],eye[1],eye[2]);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D,glbTex);
@@ -17517,8 +17518,8 @@ function threeDBetaPage(user,t,opts={}){
      pump, head movement, weight shift -- all local joints */
   if(reduced)return pose;
   var ph=time*5.4+side*2.4,step=Math.sin(ph);
-  pose.ankle[pose.lead][1]+=Math.max(0,step)*0.055;
-  pose.ankle[pose.rear][1]+=Math.max(0,-step)*0.045;
+  pose.ankle[pose.lead][1]+=Math.max(0,step)*0.085;
+  pose.ankle[pose.rear][1]+=Math.max(0,-step)*0.07;
   pose.ankle[pose.lead][0]+=step*0.045;
   pose.ankle[pose.rear][0]-=step*0.04;
   var pump=Math.sin(time*4.6+side*1.9);
@@ -17529,7 +17530,7 @@ function threeDBetaPage(user,t,opts={}){
   var bob=Math.abs(Math.sin(ph))*0.028;
   pose.hip[0][1]+=bob;pose.hip[1][1]+=bob;
   pose.sho[0][1]+=bob;pose.sho[1][1]+=bob;pose.head[1]+=bob;
-  pose.z+=Math.sin(time*1.15+side*3.0)*0.05*(P?P.lateral:1);
+  pose.z+=Math.sin(time*1.15+side*3.0)*0.11*(P?P.lateral:1);pose.yaw+=Math.sin(time*1.15+side*3.0)*0.10;pose.ankle[pose.rear][2]+=Math.sin(ph)*0.05;pose.hip[0][2]+=Math.sin(ph)*0.025;pose.hip[1][2]-=Math.sin(ph)*0.025;
   return pose;}
  function v2SubBeat(pose,side,ev,idx,time,P){
   if(!DATA.v2||!ev)return pose;
@@ -18446,7 +18447,7 @@ function threeDBetaPage(user,t,opts={}){
   showEvent(0);setPlaying(true);});
  onTap(document.getElementById('d3SkipIntro'),function(){
   if(introActive)endIntro(true);});
- var camMode=DATA.v2?'director':'broadcast',yaw=0.5,pitch=0.30,dist=7.6;
+ var camMode=DATA.v2?'director':'broadcast',yaw=DATA.v2?0.62:0.5,pitch=DATA.v2?0.26:0.30,dist=DATA.v2?7.1:7.6;
  var camPresets={broadcast:{yaw:0.5,pitch:0.30,dist:7.6},
    wide:{yaw:0.9,pitch:0.55,dist:17},close:{yaw:0.25,pitch:0.2,dist:5.6},
   top:{yaw:0.5,pitch:1.25,dist:12},orbit:{yaw:0.5,pitch:0.38,dist:9.5},
@@ -18469,7 +18470,7 @@ function threeDBetaPage(user,t,opts={}){
    else if(ev&&ev.kind==='sub'){want='orbit-sub';wantDist=6.0;wantPitch=0.5;
     if(DATA.v2&&!reduced)yaw+=0.0035;}
    else if(ev&&['strike','power','counter','wobble'].indexOf(ev.kind)>=0){want='action';wantDist=camMode==='action'?5.7:6.3;wantPitch=0.26;}
-   else if(state==='distance'){want='wide-ish';wantDist=8.4;wantPitch=0.36;}
+   else if(state==='distance'){want='broadcast-side';wantDist=7.1;wantPitch=0.26;}
    var urgent=want==='close';
    if(want!==dirShot&&(urgent||ts-dirShotAt>1200)){dirShot=want;dirShotAt=ts;}
    if(dirShot===want){dist+=(wantDist-dist)*0.04;pitch+=(wantPitch-pitch)*0.04;}
@@ -18724,7 +18725,7 @@ function threeDBetaPage(user,t,opts={}){
   var bigShift=['top','mount','back','guard','scramble','clinch','cage']
    .indexOf(state)>=0||['top','mount','back','guard','scramble','clinch','cage']
    .indexOf(prevState)>=0||(ev&&(ev.kind==='finish'||ev.kind==='knockdown'));
-  var blendT=idx<0?1:DATA.v2?clamp(v2Elapsed/(bigShift?0.45:0.28),0,1):clamp(prog/(bigShift?0.52:0.3),0,1);
+  var blendT=idx<0?1:DATA.v2?smooth01(clamp(v2Elapsed/(bigShift?0.62:0.38),0,1)):clamp(prog/(bigShift?0.52:0.3),0,1);
   for(var side=0;!introActive&&side<2;side++){
    var curP=poseFor(side,ev,idx,prog,time);
    var pk=idx+':'+side;
@@ -18799,10 +18800,10 @@ function threeDBetaPage(user,t,opts={}){
    var ip=[(poses[0].x+poses[1].x)/2,1.72,(poses[0].z+poses[1].z)/2];
    var big=ev.kind==='knockdown'||ev.kind==='finish'||ev.kind==='power';
    sphere(ip,0.07+0.16*impact,big?[1,0.45,0.2]:[1,0.85,0.35],1,0.5*impact);
-   for(var sp2=0;sp2<10;sp2++){
+   for(var sp2=0;sp2<(DATA.v2?26:10);sp2++){
     var ang=sp2/10*Math.PI*2+idx,rr2=(0.18+0.4*impact)*(big?1.35:1);
     line(ip,[ip[0]+Math.cos(ang)*rr2,ip[1]+Math.sin(ang)*rr2*0.8,
-     ip[2]+Math.sin(ang*2)*0.08],big?[1,0.6,0.25]:[1,0.9,0.5],0.85*impact);}}
+     ip[2]+Math.sin(ang*2)*0.08],DATA.v2&&sp2%2?[0.75,0.9,1]:big?[1,0.6,0.25]:[1,0.9,0.5],0.85*impact);}}
    if(DATA.v2&&ev&&(ev.kind==='finish'||v2Life.winner>=0)&&!reduced){
     /* winner spotlight only — confetti/pyro stripped Revamp 1 */
     var wsd=v2Life.winner>=0?v2Life.winner:(ev.side||0);
@@ -18849,7 +18850,7 @@ function threeDBetaPage(user,t,opts={}){
   verts=keep;
   /* camera: smoothed follow, push-in on impact, tiny shake */
   if(camYawS===null){camYawS=yaw;camPitchS=pitch;camDistS=dist;}
-  var push=(['broadcast','close','director','action'].indexOf(camMode)>=0)&&!reduced?impact*0.6:0;
+  var push=(['broadcast','close','director','action'].indexOf(camMode)>=0)&&!reduced?impact*(DATA.v2?0.9:0.6):0;
   var k=1-Math.exp(-dt*7);
   var dyaw=yaw-camYawS;
   while(dyaw>Math.PI)dyaw-=Math.PI*2;
