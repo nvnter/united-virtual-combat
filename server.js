@@ -7368,7 +7368,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-27-3dv2-pace-smooth';
+const SITE_VERSION='2026-12-27-3dv2-action-location';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -15729,6 +15729,31 @@ function threeDBetaPage(user,t,opts={}){
     p.elbow[0]=[0.34,0.5,0.3];p.elbow[1]=[0.34,0.5,-0.3];
     p.head[0]+=0.12*sq;p.head[1]-=0.1*sq;p.lean+=0.14*sq;
     p.hip[0][1]-=0.06*sq;p.hip[1][1]-=0.06*sq;}
+   if(DATA.v2&&action==='advance'){
+    /* pass/transition beat: hips slide across, knee cuts
+       through, far arm reaches for the crossface */
+    var adv=smooth01(prog);
+    p.z=lerp(0.32,0.05,adv);p.x+=0.12*adv;
+    p.hip[0][1]-=0.05*adv;p.hip[1][1]-=0.05*adv;
+    p.knee[0]=[lerp(p.knee[0][0],0.42,adv),0.09,
+     lerp(p.knee[0][2],0.08,adv)];
+    setArm(p,0,[lerp(p.wrist[0][0],0.78,adv),
+     lerp(p.wrist[0][1],0.42,adv),lerp(p.wrist[0][2],-0.3,adv)],adv);
+    p.lean+=0.1*adv;p.yaw+=0.18*adv;}
+   if(DATA.v2&&action==='escape'){
+    /* bottom explodes: top rides up, posts a hand, chases */
+    var ride=Math.sin(clamp(prog,0,1)*Math.PI);
+    p.hip[0][1]+=0.14*ride;p.hip[1][1]+=0.14*ride;
+    p.sho[0][1]+=0.1*ride;p.sho[1][1]+=0.1*ride;p.head[1]+=0.1*ride;
+    p.x+=0.16*ride;p.z-=0.1*ride;
+    setArm(p,1,[0.72,0.12,-0.34],ride);}
+   if(DATA.v2&&action==='control'){
+    /* wrist ride still works: short elbow cycle, never held */
+    var ce=strikeCurve(prog,false,P);
+    setArm(p,0,[p.wrist[0][0]+0.2*ce,
+     p.wrist[0][1]+0.3*Math.sin(clamp(prog,0,1)*Math.PI)-
+     0.18*Math.max(ce,0),p.wrist[0][2]*0.6],ce);
+    p.lean+=0.06*followCurve(prog);}
    return p;}
   var buck=action==='escape'?Math.sin(prog*Math.PI)*(0.75+0.5*(P?P.grapple:0.5)):0;
   var push=action==='sub'?reactCurve(prog):0.4+0.3*Math.sin(prog*Math.PI*2);
@@ -15736,7 +15761,7 @@ function threeDBetaPage(user,t,opts={}){
   /* Bottom fighter offset opposite the top fighter, head clear,
      knees bent with feet planted, arms framing — both bodies
      stay readable instead of merging into one pile. */
-  return{x:dir*(0.3-0.18*buck),z:-0.24+0.1*buck,yaw:yaw,
+  var bp={x:dir*(0.3-0.18*buck),z:-0.24+0.1*buck,yaw:yaw,
    hip:[[-0.32,0.2+0.16*buck,0.15],[-0.32,0.2+0.16*buck,-0.15]],
    knee:[[0.18,0.62+legPump,0.36],[0.22,0.58-legPump,-0.32]],
    ankle:[[0.42,0.07,0.34],[0.48,0.07,-0.3]],
@@ -15745,7 +15770,20 @@ function threeDBetaPage(user,t,opts={}){
    elbow:[[-0.48,0.42,0.36],[-0.48,0.42,-0.36]],
    wrist:[[-0.28+0.2*push,0.6+0.08*push,0.24],
           [-0.28+0.2*push,0.6+0.08*push,-0.24]],
-   lean:-0.4,footDir:[[1,0,0],[1,0,0]],lead:0,rear:1,hipY:0.2,shoY:0.28};}
+   lean:-0.4,footDir:[[1,0,0],[1,0,0]],lead:0,rear:1,hipY:0.2,shoY:0.28};
+  if(DATA.v2&&action==='advance'){
+   /* bottom frames and shrimps against the pass */
+   var shr=smooth01(prog);
+   bp.z-=0.16*shr;bp.yaw+=0.22*shr;
+   bp.wrist[0]=[-0.1,0.68,0.3];bp.wrist[1]=[-0.34,0.52,-0.2];
+   bp.knee[0][1]+=0.12*shr;bp.hip[0][1]+=0.05*shr;}
+  if(DATA.v2&&action==='groundstrike'){
+   /* cover, buck, knee shield -- defending actively */
+   var cov=Math.sin(clamp(prog,0,1)*Math.PI);
+   bp.wrist[0]=[-0.62,0.52,0.16];bp.wrist[1]=[-0.62,0.52,-0.16];
+   bp.knee[0][1]+=0.14*cov;bp.hip[0][1]+=0.06*cov;
+   bp.hip[1][1]+=0.06*cov;bp.head[2]+=0.08*cov;}
+  return bp;}
  function downPose(side,prog){
   var dir=side===0?1:-1,yaw=side===0?0:Math.PI;
   var settle=reduced?0:Math.sin(clamp(prog||0,0,1)*Math.PI*2)*0.03*
@@ -16305,6 +16343,54 @@ function threeDBetaPage(user,t,opts={}){
    var h=cageHash(i+1),h2=cageHash(i+101);
    var turn=(h<0.5?-1:1)*(0.10+0.22*h2)*foot; /* baseline circling */
    var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+   if(DATA.v2){
+    /* 3DV2 location truth (Jay Dec 27 screenshots): the pair
+       must BE where the label says. Cage state drives the pair
+       to the fence this exchange; a center clinch stays center
+       and keeps circling for position; distance work lives on
+       the open mat. Official/Next V track below is untouched. */
+    var rNow=Math.hypot(cx,cz);
+    if(kind==='round'||kind==='reset'||state==='corner'){
+     cx*=0.12;cz*=0.12;ang+=turn*2.4;}
+    else if(state==='cage'){
+     /* drive to the fence: target radius 3.05 (back fighter's
+        shoulders meet the chain-link), slide along it after */
+     var dx=rNow>0.25?cx/rNow:u[0]*sgn,dz=rNow>0.25?cz/rNow:u[1]*sgn;
+     cx=lerp(cx,dx*3.05,0.92);cz=lerp(cz,dz*3.05,0.92);
+     cx+=v[0]*(h<0.5?-1:1)*0.22;cz+=v[1]*(h<0.5?-1:1)*0.22;
+     ang+=turn*1.6;}
+    else if(state==='clinch'){
+     /* center clinch: pull off the fence, circle hard for
+        position -- never a static tie-up in one spot */
+     cx*=0.72;cz*=0.72;
+     cx+=v[0]*(h<0.5?-1:1)*0.42*foot;cz+=v[1]*(h<0.5?-1:1)*0.42*foot;
+     cx+=u[0]*sgn*0.18;cz+=u[1]*sgn*0.18;ang+=turn*2.6;}
+    else if(ground){
+     ang+=(state==='scramble'?turn*2.2:turn*0.7);
+     cx+=v[0]*0.16*(h-0.5);cz+=v[1]*0.16*(h-0.5);
+     if(state==='scramble'){cx*=0.8;cz*=0.8;}}
+    else if(kind==='pressure'){
+     cx+=u[0]*sgn*1.0;cz+=u[1]*sgn*1.0;ang+=turn*0.9;}
+    else if(kind==='defense'){
+     ang+=turn*2.8;cx+=v[0]*(h<0.5?-1:1)*0.4*foot;
+     cz+=v[1]*(h<0.5?-1:1)*0.4*foot;cx*=0.82;cz*=0.82;}
+    else if(kind==='escape'){
+     cx*=0.4;cz*=0.4;ang+=turn*3.2;}
+    else if(kind==='takedown'){
+     cx+=u[0]*sgn*0.85;cz+=u[1]*sgn*0.85;ang+=turn*0.7;}
+    else if(kind==='knockdown'||kind==='wobble'){
+     cx+=u[0]*sgn*0.55;cz+=u[1]*sgn*0.55;ang+=turn*1.2;}
+    else if(kind==='strike'||kind==='power'||kind==='counter'){
+     cx+=u[0]*sgn*0.36;cz+=u[1]*sgn*0.36;
+     cx+=v[0]*(h-0.5)*0.42*foot;cz+=v[1]*(h-0.5)*0.42*foot;
+     cx*=0.92;cz*=0.92;ang+=turn*1.7;}
+    else{ang+=turn*2.2;cx+=v[0]*(h-0.5)*0.44*foot;
+     cz+=v[1]*(h-0.5)*0.44*foot;cx*=0.9;cz*=0.9;}
+    var maxRv=state==='cage'?3.1:state==='clinch'?1.9:
+     ground?3.0:2.4;
+    var rv=Math.hypot(cx,cz);
+    if(rv>maxRv){cx*=maxRv/rv;cz*=maxRv/rv;}
+    out.push({cx:cx,cz:cz,ang:ang,maxR:maxRv});continue;}
    if(kind==='round'||kind==='reset'||state==='corner'){
     cx*=0.12;cz*=0.12;ang+=turn*2.4;} /* back to the middle */
    else if(ground){
@@ -16368,6 +16454,31 @@ function threeDBetaPage(user,t,opts={}){
   if(idx<0||!CAGE_TRACK[idx])return'';
   var t=CAGE_TRACK[idx],r=Math.hypot(t.cx,t.cz);
   return r>2.05?'FENCE':r>0.95?'OPEN MAT':'CENTER';}
+ /* 3DV2 location truth (Jay Dec 27): HUD/caption/feed label
+    comes from where the pair actually IS (track radius at the
+    current playback progress) plus the visual phase -- never
+    raw sim state. CAGE only when the pair is at the fence;
+    a center tie-up reads CENTER CLINCH, ground in the middle
+    reads CENTER · TOP, a clinch break reads by zone alone. */
+ function v2ZoneAt(idx,prog){
+  if(idx<0||!CAGE_TRACK.length)return'CENTER';
+  var tr=cageTrackAt(idx,prog==null?1:prog);
+  var r=Math.hypot(tr.cx,tr.cz);
+  return r>=2.65?'CAGE':r>=1.75?'NEAR FENCE':
+   r>=0.85?'OPEN MAT':'CENTER';}
+ function v2LocLabel(ev,idx,prog,elapsed){
+  if(!ev)return'CENTER';
+  var zone=v2ZoneAt(idx,prog),state=ev.state||'distance';
+  if(state==='corner'||ev.kind==='round')return'CORNER';
+  var phase=v2Phase(ev,elapsed==null?0:elapsed);
+  if(state==='clinch'||state==='cage')
+   return phase.mode==='distance'?zone:zone+' CLINCH';
+  if(['top','mount','back','guard'].indexOf(state)>=0)
+   return phase.mode==='distance'?zone:
+    zone+' · '+state.toUpperCase();
+  if(state==='scramble')return zone+' SCRAMBLE';
+  if(state==='pocket')return zone+' POCKET';
+  return zone;}
  function applyCage(pose,idx,prog){
   if(idx<0)return pose; /* faceoff stays center */
   var tr=cageTrackAt(idx,prog);
@@ -16477,31 +16588,71 @@ function threeDBetaPage(user,t,opts={}){
    takedown:0.95,escape:0.8,control:0.9,clinch:0.9,round:0.6,
    reset:0.6,power:0.55,counter:0.55,strike:0.55,defense:0.5,
    pressure:0.55}[ev.kind]||0.7;}
+ /* 3DV2 anti-stall phases (Jay Dec 27: too many clinch/TD
+    stall moments, not enough action). Sim segments run long
+    (clinch 8-26 sim-sec, ground 10-32), so the VISUAL breaks
+    them up: a clinch holds max 3.4s of knees/elbows/dirty
+    boxing, then breaks to distance striking before re-tying;
+    ground holds max 6.5s of GnP/pass/sub/escape cycles, then
+    scrambles to the feet for a striking window before the
+    next grappling beat. Sim, judging, text and clock are
+    untouched -- this is presentation only, beta only. */
+ function v2Phase(ev,elapsed){
+  if(!ev)return{mode:'distance',breakT:1};
+  var state=ev.state||'distance';
+  if(state==='clinch'||state==='cage'){
+   if(elapsed<3.4)return{mode:'clinch',breakT:0};
+   var cyc=(elapsed-3.4)%5.8;
+   if(cyc<0.55)return{mode:'break',breakT:cyc/0.55};
+   if(cyc<2.9)return{mode:'distance',breakT:1};
+   if(cyc<3.45)return{mode:'retie',breakT:1-(cyc-2.9)/0.55};
+   return{mode:'clinch',breakT:0};}
+  if(['top','mount','back','guard','scramble'].indexOf(state)>=0){
+   if(elapsed<6.5)return{mode:'ground',breakT:0};
+   var gc=(elapsed-6.5)%9.7;
+   if(gc<0.9)return{mode:'scramble',breakT:gc/0.9};
+   if(gc<3.2)return{mode:'distance',breakT:1};
+   if(gc<4.1)return{mode:'retakedown',breakT:1-(gc-3.2)/0.9};
+   return{mode:'ground',breakT:0};}
+  return{mode:'distance',breakT:1};}
+ function v2BeatLen(mode){
+  return mode==='clinch'?0.6:mode==='ground'?0.66:0.66;}
  function v2BeatPlan(ev,idx,elapsed){
   if(!ev||elapsed<v2MainDur(ev))return null;
   if(ev.kind==='finish'||ev.kind==='knockdown')return null;
-  var beatLen=0.95,rel=elapsed-v2MainDur(ev);
+  var phase=v2Phase(ev,elapsed);
+  var mode=phase.mode==='break'||phase.mode==='retie'?'clinch':
+   phase.mode==='scramble'||phase.mode==='retakedown'?'ground':
+   phase.mode;
+  var beatLen=v2BeatLen(mode),rel=elapsed-v2MainDur(ev);
   var beat=Math.floor(rel/beatLen);
-  var local=clamp((rel-beat*beatLen)/0.5,0,1);
+  var local=clamp((rel-beat*beatLen)/(beatLen*0.82),0,1);
   var h=cageHash(idx*7+beat*13+3),h2=cageHash(idx*3+beat*29+7);
-  var state=ev.state||'distance';
-  var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
-  var actor=(ev.side===0||ev.side===1)?
-   (h<0.55?ev.side:1-ev.side):beat%2;
+  /* both fighters throw: actor alternates, hash flips it
+     occasionally so it never reads metronome */
+  var actor=(beat+(h<0.22?1:0))%2;
   var action,react='block',move=null;
-  if(ground){action='groundstrike';react='frame';}
-  else if(state==='clinch'||state==='cage'){
-   action=h<0.6?'knee':'clinch';react='clinch';}
-  else if(h<0.22){action='feint';react='block';move='sidestep';}
-  else if(h<0.45){action='jab';react=h2<0.5?'block':'slip';}
-  else if(h<0.62){action=h2<0.5?'cross':'hook';react='block';
+  if(mode==='ground'){
+   action=['groundstrike','groundstrike','advance',
+    'groundstrike','sub','escape'][beat%6];react='frame';}
+  else if(mode==='clinch'){
+   /* knees, elbows, dirty boxing, pummeling -- a strike or
+      a position fight every beat, never a held tie-up */
+   action=h<0.3?'knee':h<0.52?'elbow':h<0.7?'uppercut':
+    h<0.84?'hook':h<0.93?'knee':'clinch';
+   react=h2<0.55?'clinch':'block';}
+  else if(h<0.1){action='feint';react='block';move='sidestep';}
+  else if(h<0.3){action='jab';react=h2<0.5?'block':'slip';}
+  else if(h<0.47){action=h2<0.5?'cross':'hook';react='block';
    move=h2<0.5?'circle':null;}
-  else if(h<0.76){action='legkick';react='block';}
-  else if(h<0.88){action='teep';react='backup';move='backup';}
+  else if(h<0.6){action=h2<0.5?'legkick':'bodykick';react='block';}
+  else if(h<0.72){action=h2<0.5?'uppercut':'elbow';react='block';}
+  else if(h<0.84){action='teep';react='backup';move='backup';}
   else{action='combo';react='block';move='circle';}
-  if(!move&&h2>0.72)move=h2>0.86?'circle':'sidestep';
+  if(mode==='distance'&&!move&&h2>0.66)
+   move=h2>0.84?'circle':'sidestep';
   return{beat:beat,local:local,actor:actor,action:action,
-   react:react,move:move};}
+   react:react,move:move,mode:mode,beatLen:beatLen};}
  function v2Footwork(pose,side,time,P){
   /* never standing still between beats: stepping feet, guard
      pump, head movement, weight shift -- all local joints */
@@ -16544,25 +16695,52 @@ function threeDBetaPage(user,t,opts={}){
   var map=ev?actionFor(ev,evIdx):{side:null,act:'idle',react:'idle',state:'distance'};
   var state=map.state;
   var P=PROFS[side],opp=PROFS[1-side];
+  var phase=DATA.v2&&ev?v2Phase(ev,v2Elapsed):null;
   var gap=state==='clinch'||state==='cage'?1.05:state==='pocket'?1.7:
    2.5+P.gap+opp.gap-P.pressure-opp.pressure;
+  if(phase&&(state==='clinch'||state==='cage'))
+   gap=lerp(1.05,2.35,phase.breakT); /* break opens the gap */
   var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
   var isActor=map.side===side,isReact=map.side!==null&&map.side!==side;
   var action=isActor?map.act:isReact?map.react:'idle';
   var ap=DATA.v2?v2ActionProg:prog;
+  var mainLive=!DATA.v2||!ev||v2Elapsed<v2MainDur(ev);
   if(action==='down'||(ev&&ev.kind==='finish'&&isReact))
    return applyCage(downPose(side,prog),evIdx,prog);
   if(ground){
    var topSide=map.side!==null?map.side:0;
    var gAct=action==='sub'?'sub':action==='advance'?'advance':ev&&ev.kind==='escape'?'escape':ev&&ev.kind==='control'?'control':'groundstrike';
-   /* v2 ground: strikes/frames cycle through the whole gap */
-   var gProg=DATA.v2?(v2Elapsed<v2MainDur(ev)?ap:
-    0.35+0.65*(((v2Elapsed-v2MainDur(ev))%1.65)/1.65)):prog;
+   var gProg=prog;
+   if(DATA.v2){
+    /* v2 ground: one visible beat every 0.66s -- GnP, pass,
+       sub hunt, bottom escape -- never a held ride */
+    var gPlan=v2BeatPlan(ev,evIdx,v2Elapsed);
+    if(gPlan&&phase.mode!=='distance'){
+     gAct=gPlan.action;
+     gProg=gAct==='groundstrike'?
+      (gPlan.beat%2+gPlan.local)/3:gPlan.local;}
+    else gProg=ap;}
    var gp=groundPose(side,side===topSide,gAct,gProg,time,P);
-   if(DATA.v2&&gAct==='groundstrike'&&side!==topSide&&!reduced){
-    var buck2=Math.sin(time*3.4+side)*0.05;
+   if(DATA.v2&&side!==topSide&&!reduced){
+    /* bottom fighter works every beat: buck, frame, shrimp */
+    var buck2=Math.sin(time*4.4+side)*0.06;
     gp.hip[0][1]+=Math.abs(buck2);gp.hip[1][1]+=Math.abs(buck2);
-    gp.wrist[0][1]+=buck2;gp.wrist[1][1]-=buck2;}
+    gp.wrist[0][1]+=buck2;gp.wrist[1][1]-=buck2;
+    gp.z+=Math.sin(time*2.1+side*2)*0.07;
+    gp.knee[0][1]+=Math.max(0,Math.sin(time*3.6+side))*0.08;
+    gp.knee[1][1]+=Math.max(0,-Math.sin(time*3.6+side))*0.08;}
+   if(phase&&phase.breakT>0){
+    /* scramble up / re-takedown: blend ground <-> standing
+       striking window, no pop, no static hold */
+    var sp=basePose(side,time,2.3,{prof:P,
+     fatigue:fatigueOf(side,ev,evIdx),advance:P.pressure*0.4,
+     lateral:Math.sin(evIdx*1.7+side*3.1)*0.22*P.lateral});
+    if(phase.mode==='retakedown')
+     sp=applyAction(sp,side===topSide?'takedown':'sprawl',
+      1-phase.breakT,side,P);
+    else if(phase.mode==='distance')
+     sp=v2SubBeat(sp,side,ev,evIdx,time,P);
+    return applyCage(blendPose3(gp,sp,phase.breakT),evIdx,prog);}
    return applyCage(gp,evIdx,prog);}
   var p=basePose(side,time,gap,{crouch:action==='takedown'?0.1:0,
    prof:P,fatigue:fatigueOf(side,ev,evIdx),
@@ -16572,11 +16750,24 @@ function threeDBetaPage(user,t,opts={}){
     (/hybrid/i.test(DATA.looks[side].style||'')&&evIdx>=0&&
      Math.floor(evIdx/4)%2===1)});
   var reactScale=0.75+0.55*opp.power;
-  if(state==='clinch'||state==='cage')
-   p=applyAction(p,'clinch',ap,side,P,reactScale);
-  else if(action!=='idle'&&action!=='sub')
+  if(state==='clinch'||state==='cage'){
+   if(!phase||phase.breakT<1){
+    /* v2 clinch base cycles with the beat (pummeling, head
+       position, knee lifts) instead of freezing at prog=1;
+       position fighting sways/circles the whole tie-up */
+    var cProg=DATA.v2?0.3+0.7*((v2Elapsed%0.6)/0.6):ap;
+    p=applyAction(p,'clinch',cProg,side,P,reactScale);
+    if(DATA.v2&&!reduced){
+     var hold=1-(phase?phase.breakT:0);
+     p.z+=Math.sin(time*1.7+side*2.1)*0.09*hold;
+     p.yaw+=Math.sin(time*1.3+side)*0.09*hold;
+     p.x+=(side===0?1:-1)*Math.sin(time*2.2)*0.05*hold;}}}
+  else if(mainLive&&action!=='idle'&&action!=='sub')
+   /* v2: called action owns its snap window only; after it
+      the sub-beats own the body (no held strike pose) */
    p=applyAction(p,action,ap,side,P,reactScale);
-  p=applyMovement(p,movementFor(ev,evIdx,side),ap,side,P,evIdx);
+  if(mainLive)
+   p=applyMovement(p,movementFor(ev,evIdx,side),ap,side,P,evIdx);
   if(DATA.v2)p=v2SubBeat(p,side,ev,evIdx,time,P);
   return applyCage(p,evIdx,prog);}
  function blendPose3(a,b,t){
@@ -16645,7 +16836,8 @@ function threeDBetaPage(user,t,opts={}){
   return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
  function v2ClockText(){
   if(idx<0||!events[idx])return 'BELL';
-  var ev=events[idx],r=ev.round||1,state=String(ev.state||'').toUpperCase();
+  var ev=events[idx],r=ev.round||1;
+  var state=v2LocLabel(ev,idx,prog,v2Elapsed);
   if(clockMode!=='realtime')
    return 'R'+r+' '+rtFmt(RT_ROUND-rtClockOf(ev)*RT_ROUND/300)+' · '+state;
   var t=rtTime;
@@ -16657,7 +16849,8 @@ function threeDBetaPage(user,t,opts={}){
  function v2ClockTick(){
   if(!DATA.v2||idx<0)return;
   var mid=document.getElementById('v2HudMid');
-  if(mid)mid.textContent=v2ClockText();}
+  if(mid)mid.textContent=v2ClockText();
+  if(clockEl&&!introActive)clockEl.textContent=v2ClockText();}
  /* NEXT V intro (Control Room beta only): arena -> walkup A ->
     walkup B (equal clocks, Jay's rule) -> tale of the tape ->
     faceoff -> bell. Official 3D never sets DATA.nextV. */
@@ -16693,7 +16886,7 @@ function threeDBetaPage(user,t,opts={}){
      ';background:'+(cur?'rgba(245,197,66,.1)':'rgba(255,255,255,.03)')+
      ';border-radius:10px;padding:.45rem .6rem;line-height:1.4">'+
       '<b style="color:#f5c542">R'+(e.round||1)+' '+escT(DATA.v2?rtFmt(RT_ROUND-rtClockOf(e)*RT_ROUND/300):(e.clockFmt||''))+'</b> '+
-     '<span class="muted">'+escT(String(e.state||'').toUpperCase())+(DATA.hideCount?'':' \u00b7 '+(i+1)+'/'+events.length)+'</span><br>'+
+     '<span class="muted">'+escT(DATA.v2?v2LocLabel(e,i,1,0):String(e.state||'').toUpperCase())+(DATA.hideCount?'':' \u00b7 '+(i+1)+'/'+events.length)+'</span><br>'+
      escT(e.text||'')+'</div>';}
    if(upto>=events.length-1&&DATA.summary){
     html+='<div style="border:1px solid rgba(245,197,66,.9);background:rgba(245,197,66,.14);border-radius:10px;padding:.55rem .6rem;line-height:1.45">'+
@@ -17300,7 +17493,8 @@ function threeDBetaPage(user,t,opts={}){
     if(moved<12&&held<400&&e.target!==v2FsBtn)togglePlay();});}
  function showEvent(i){
   idx=clamp(i,-1,events.length-1);prog=0;
-  if(DATA.v2)rtTime=idx>=0?(rtStarts[idx]||0):0;
+  if(DATA.v2){rtTime=idx>=0?(rtStarts[idx]||0):0;
+   v2Elapsed=0;v2ActionProg=0;}
   if(idx>=0){introActive=false;
    if(introOverlay)introOverlay.hidden=true;}
   if(idx<0){
@@ -17312,10 +17506,12 @@ function threeDBetaPage(user,t,opts={}){
   var mvTags=[];
   [0,1].forEach(function(sd){var mv=movementFor(ev,idx,sd);
    if(mv)mvTags.push(DATA.names[sd]+': '+movementLabel(mv));});
-  var zone=cageZone(idx);if(zone)mvTags.push('📍 '+zone);
+  var zone=DATA.v2?v2LocLabel(ev,idx,0,0):cageZone(idx);
+  if(zone)mvTags.push('📍 '+zone);
   caption.textContent=(ev.text||'')+
    (mvTags.length?'  ['+mvTags.join(' · ')+']':'');
-  clockEl.textContent='R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase()+
+  clockEl.textContent=DATA.v2?v2ClockText():
+   'R'+(ev.round||1)+' '+(ev.clockFmt||'')+' · '+String(ev.state||'').toUpperCase()+
    (DATA.hideCount?'':' · '+(idx+1)+'/'+events.length);
   renderFeed(idx);v2OnEvent(idx,ev);}
  function setPlaying(p){playing=p&&(events.length>0||introActive);
