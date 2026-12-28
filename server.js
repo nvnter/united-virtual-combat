@@ -3809,6 +3809,7 @@ function contractCardStillRunning(f,a){
 function maybeReconcileContracts(){
  let changed=false;
  for(const f of db.fighters||[]){
+  if(!f.retired&&ownedGymOf(f)){if(normalizeOwnerContract(f))changed=true;continue;}
   if(!f.contract||f.retired)continue;
   const before=JSON.stringify([f.contract.cardsCompleted,f.contract.cardsRemaining,
    f.contract.fightsCompleted,f.contract.status,f.contract.durationUnit]);
@@ -4085,7 +4086,24 @@ function renewalHistory(f,event,detail,by){
   at:new Date().toISOString()});
  f.renewalHistory=f.renewalHistory.slice(0,60);
  audit(by||'system','contract renewal '+f.name+': '+event+(detail?' — '+detail:''));}
+function ownedGymOf(f){return f?db.gyms.find(g=>!g.local&&g.ownerFighterId===f.id)||null:null;}
+function normalizeOwnerContract(f){
+ const own=ownedGymOf(f);if(!own)return false;
+ let changed=false;
+ if(f.gymId!==own.id){removeFromGymRosters(f);f.gymId=own.id;changed=true;}
+ own.roster=[...new Set([...(own.roster||[]),f.id])];
+ if(f.freeAgent||f.independentPro){f.freeAgent=false;delete f.freeAgentAt;delete f.independentPro;changed=true;}
+ if(f.renewalWindow?.status==='open'){f.renewalWindow.status='closed';f.renewalWindow.closedAt=new Date().toISOString();f.renewalWindow.closeReason='gym owner exempt — owners sign contracts, they do not re-sign';changed=true;}
+ if(f.pendingRenewal){delete f.pendingRenewal;changed=true;}
+ if(f.contractExpiryPending){delete f.contractExpiryPending;changed=true;}
+ for(const o of db.offers||[])if(o.fighterId===f.id&&o.status==='open'){o.status='closed';changed=true;}
+ if(!f.contract||f.contract.status!=='owner'||f.contract.gymId!==own.id){
+  f.contract={...(f.contract||{}),gymId:own.id,status:'owner',cut:PRO_GYM_CUT,ownerExempt:true,at:f.contract?.at||new Date().toISOString()};
+  delete f.contract.endReason;delete f.contract.completedAt;changed=true;}
+ if(changed)renewalHistory(f,'owner-contract-exempt',own.name+' owner — no re-signing, renewal window or free agency');
+ return changed;}
 function enterFreeAgencyIndependent(f,reason,by){
+ if(ownedGymOf(f)){normalizeOwnerContract(f);return f;}
  const oldGym=db.gyms.find(g=>!g.local&&g.id===f.gymId);
  if(oldGym){oldGym.departures=(oldGym.departures||0)+1;
   oldGym.lastDepartureAt=new Date().toISOString();}
@@ -4118,6 +4136,7 @@ function closeRenewalWindowToFreeAgency(f,reason,by){
 function maybeExpireRenewalWindows(now=Date.now()){
  let changed=false;
  for(const f of db.fighters||[]){
+  if(ownedGymOf(f)){if(normalizeOwnerContract(f))changed=true;continue;}
   const w=f.renewalWindow;
   if(!w||w.status!=='open'||f.retired)continue;
   if(Date.parse(w.deadlineAt||0)>now)continue;
@@ -4130,6 +4149,7 @@ function maybeExpireRenewalWindows(now=Date.now()){
  if(changed)saveDB();
  return changed;}
 function openRenewalWindow(f,gym,now=Date.now()){
+ if(ownedGymOf(f)){normalizeOwnerContract(f);return null;}
  const mv=f.pendingRenewal||recalculateMarketValue(f,'contract-complete');
  const openedAt=new Date(now).toISOString();
  const deadlineAt=new Date(now+RENEWAL_WINDOW_MS).toISOString();
@@ -4172,8 +4192,8 @@ function renewalWindowHtml(me){
  if(!me)return '';
  maybeExpireRenewalWindows();
  const blocks=[];
- const mine=me.renewalWindow?.status==='open'?me:null;
- const asOwner=(db.fighters||[]).filter(x=>x.id!==me.id&&x.renewalWindow?.status==='open'
+ const mine=!ownsGym(me)&&me.renewalWindow?.status==='open'?me:null;
+ const asOwner=(db.fighters||[]).filter(x=>x.id!==me.id&&!ownsGym(x)&&x.renewalWindow?.status==='open'
   &&x.renewalWindow.ownerFighterId===me.id);
  const render=(f,selfOwner)=>{
   const w=f.renewalWindow,deadline=Date.parse(w.deadlineAt);
@@ -8566,7 +8586,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-mania-champions';
+const SITE_VERSION='2026-12-28-owner-contract-exempt';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9072,11 +9092,11 @@ function nextMoveFor(user){
  if(!me)return{icon:'🥊',title:'Create your fighter',sub:'Name, division, style. About a minute.',href:'/create-fighter',cta:'Create my fighter'};
  if(me.giftedGym&&!me.giftedGymClaimed)return{icon:'🔑',title:'Claim your gym',sub:'Keys are ready. Name it, brand it, elect your specialty.',href:'/dashboard#claim-gym',cta:'Claim keys',urgent:true};
  maybeExpireRenewalWindows();
- if(me.renewalWindow?.status==='open'){const w=me.renewalWindow;
+ if(!ownsGym(me)&&me.renewalWindow?.status==='open'){const w=me.renewalWindow;
   return{icon:'🤝',title:w.offer?'Renewal offer waiting — accept or decline':'Contract renewal window open',
    sub:esc(w.gymName)+' owner first say. Minimum '+money(w.minimumOffer)+' show/win. Time left '+fmtCountdownMs(Date.parse(w.deadlineAt)-Date.now())+'. No deal by zero means free agency.',
    href:'/dashboard#contract-renewal',cta:w.offer?'Answer the renewal':'See renewal window',urgent:true};}
- const renewalAsOwner=(db.fighters||[]).find(x=>x.id!==me.id&&x.renewalWindow?.status==='open'&&x.renewalWindow.ownerFighterId===me.id);
+ const renewalAsOwner=(db.fighters||[]).find(x=>x.id!==me.id&&!ownsGym(x)&&x.renewalWindow?.status==='open'&&x.renewalWindow.ownerFighterId===me.id);
  if(renewalAsOwner){const w=renewalAsOwner.renewalWindow;
   return{icon:'🤝',title:'Renew '+esc(renewalAsOwner.name)+' — you have first say',
    sub:'12-hour window. Minimum '+money(w.minimumOffer)+' show/win. Time left '+fmtCountdownMs(Date.parse(w.deadlineAt)-Date.now())+'. No offer means free agency.',
@@ -26756,6 +26776,7 @@ const server=http.createServer(async(req,res)=>{
    maybeExpireRenewalWindows();
    const b=await body(req);
    const f=db.fighters.find(x=>x.id===+b.fighterId&&!x.retired);
+   if(f&&ownsGym(f)){normalizeOwnerContract(f);await saveCritical();return errPage(res,user,f.name+' owns their gym — gym owners do not need to be re-signed. They are the one signing contracts.','/dashboard');}
    if(!f||f.renewalWindow?.status!=='open')
     return errPage(res,user,'No open renewal window for that fighter. The 12-hour owner-first window may have closed — check Free Agency.','/free-agency');
    const w=f.renewalWindow;
@@ -26795,6 +26816,7 @@ const server=http.createServer(async(req,res)=>{
    const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');
    maybeExpireRenewalWindows();
    const b=await body(req);
+   if(ownsGym(me)){normalizeOwnerContract(me);await saveCritical();return errPage(res,user,'You own your gym — gym owners do not need to be re-signed. You are the one signing contracts.','/dashboard');}
    if(b.action!=='accept'&&b.action!=='decline')
     return errPage(res,user,'Pick Accept or Decline — nothing was changed.','/dashboard#contract-renewal');
    const w=me.renewalWindow;
@@ -26829,7 +26851,7 @@ const server=http.createServer(async(req,res)=>{
    const me=fighterOf(user);db.offers=db.offers||[];
    const myGym=db.gyms.find(g=>g.ownerFighterId===me?.id);
    const freeAgents=db.fighters.filter(f=>isProFreeAgent(f));
-   const renewalOpen=db.fighters.filter(f=>f.renewalWindow?.status==='open');
+   const renewalOpen=db.fighters.filter(f=>!ownsGym(f)&&f.renewalWindow?.status==='open');
    const renewalHtml=renewalOpen.length?`<section class="card gold"><h3>🤝 Renewal windows open — owner first say (12 hours)</h3>${renewalOpen.map(f=>{const w=f.renewalWindow;return `<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> · ${esc(f.division)}<br><span class="muted">${esc(w.gymName)} owner first say · minimum ${money(w.minimumOffer)} show/win · ${w.offer?'offer submitted, waiting on fighter':'no offer yet'} · not available to other gyms until the window closes</span></span><b>⏳ <span data-countdown-to="${Date.parse(w.deadlineAt)}">${fmtCountdownMs(Date.parse(w.deadlineAt)-Date.now())}</span></b></div>`;}).join('')}</section>`:'';
    const board=db.fighters.filter(f=>!f.retired).sort((a,b)=>(isProFreeAgent(b)?1:0)-(isProFreeAgent(a)?1:0)||(b.elo||1000)-(a.elo||1000))
     .map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> · ${esc(f.division)}<br><span class="muted">${esc(proStatusLabel(f))}${f.pro&&!f.cpu?' · Market Value '+money(computeMarketValue(f).value)+' · minimum '+money(marketMinimumOffer(f))+' show/win':''}</span></span><b>${esc(gymOf(f).name)} · ${f.wins}-${f.losses}-${f.draws}</b></div>`).join('');
