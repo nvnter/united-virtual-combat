@@ -492,20 +492,20 @@ function uvcPaintTattooLayer(pos,nor,idx,uv,slots,acc,res,frameMode){
    morphs (blob-revert state). Crowd life stripped; fighters first. */
 let studioPreviewSeq=0;
 function studioPreviewHtml(division,opts){
- opts=opts||{};const compact=!!opts.compact;
+ opts=opts||{};const compact=!!opts.compact,hero=!!opts.hero;
  const uid='rmStudio'+(++studioPreviewSeq);
  const initialLook=opts.look?{...normalizeLook(opts.look),
   accent:(KIT_SCHEMES[normalizeLook(opts.look).kit]||{}).accent||'#f5c542',
   build:normalizeBuild(opts.build),division:division||'',
   height:opts.height||70}:null;
- const cfg={mode:'studio',official:false,studio:true,compact,
+ const cfg={mode:'studio',official:false,studio:true,compact,hero,
   rootId:uid,modelUrl:'/studio/base-fighter.glb',
   names:['Your fighter'],look:initialLook,
   division:division||'',events:[]};
- return `<div data-studio-preview ${compact?'data-studio-compact="1"':''} data-division="${esc(division||'')}" id="${uid}" style="margin:${compact?'0':'.8rem 0'}">
- <div style="position:relative;border-radius:${compact?'12px':'16px'};overflow:hidden;background:radial-gradient(circle at 50% 22%,#2b3358,#07080f 68%);border:1px solid rgba(245,197,66,.35)">
- <canvas id="rmCanvas" tabindex="0" style="width:100%;aspect-ratio:4/5;${compact?'':'max-height:560px;'}display:block;touch-action:none;cursor:grab" role="img" aria-label="${compact?'3D fighter render — drag or use arrow keys to rotate':'3D Fighter Studio preview'}"></canvas>
- <span id="rmStatus" style="position:absolute;left:.45rem;bottom:.4rem;color:#f5c542;background:rgba(0,0,0,.62);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.12rem .5rem;font-size:.72rem;font-weight:700">Loading 3D character…</span>
+ return `<div data-studio-preview ${compact?'data-studio-compact="1"':''} ${hero?'data-studio-hero="1"':''} data-division="${esc(division||'')}" id="${uid}" style="margin:${compact?'0':'.8rem 0'}">
+ <div style="position:relative;border-radius:${hero?'20px':compact?'12px':'16px'};overflow:hidden;background:radial-gradient(circle at 50% 18%,${hero?'#3a4470':'#2b3358'},#07080f ${hero?'72%':'68%'});border:${hero?'2px':'1px'} solid rgba(245,197,66,${hero?'.65':'.35'})${hero?';box-shadow:0 18px 44px rgba(0,0,0,.5),0 0 0 1px rgba(245,197,66,.12),0 0 42px rgba(245,197,66,.14)':''}">
+ <canvas id="rmCanvas" tabindex="0" style="width:100%;aspect-ratio:${hero?'1/1':'4/5'};${compact?'':'max-height:560px;'}display:block;touch-action:none;cursor:grab" role="img" aria-label="${compact?'3D fighter render — drag or use arrow keys to rotate':'3D Fighter Studio preview'}"></canvas>
+ <span id="rmStatus" style="position:absolute;left:.45rem;bottom:.4rem;max-width:calc(100% - .9rem);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f5c542;background:rgba(0,0,0,.62);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.12rem .5rem;font-size:.72rem;font-weight:700">${compact?'Loading 3D…':'Loading 3D character…'}</span>
  </div>${compact?'':`
  <div style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.55rem;align-items:center">
  <button class="btn small gold" type="button" data-rm-view="front">Front</button>
@@ -6148,11 +6148,11 @@ const ovrRing=f=>`<div class="ovr-ring" style="--p:${f.ovr||43}"><div><b>${f.ovr
    versions are scrubbed everywhere — the only fighter anyone
    sees is the synced 3D character wearing the look saved in
    their Fighter Studio (home VS is Spacely vs CPU Crusher). */
-function fighter3DHtml(f){
- return `<div class="fighter-3d" aria-label="${esc((f&&f.name)||'Fighter')} 3D fighter">${studioPreviewHtml((f&&f.division)||'',{compact:true,look:f&&f.look,build:f&&f.build,height:f&&f.height})}</div>`;}
+function fighter3DHtml(f,hero){
+ return `<div class="fighter-3d${hero?' hero-3d':''}" aria-label="${esc((f&&f.name)||'Fighter')} 3D fighter">${studioPreviewHtml((f&&f.division)||'',{compact:true,hero:!!hero,look:f&&f.look,build:f&&f.build,height:f&&f.height})}</div>`;}
 function fighterRendersHtml(f){
  return `<div class="fighter-renders" aria-label="${esc(f.name||'Fighter')} 3D render">
-  <figure class="render-panel"><figcaption>3D FIGHTER</figcaption>${fighter3DHtml(f)}</figure>
+  <figure class="render-panel"><figcaption>3D FIGHTER</figcaption>${fighter3DHtml(f,true)}</figure>
  </div>`;}
 const empty=(icon,title,sub,cta='')=>`<div class="empty"><div class="bigicon">${icon}</div><h3>${title}</h3><p class="muted">${sub}</p>${cta}</div>`;
 const wireFeed=(n=6,cat=null)=>db.wire.filter(w=>!cat||wireCat(w.text)[0]===cat).slice(0,n).map(w=>{const[c,cls]=wireCat(w.text);return `<p class="wire" data-wire-at="${esc(w.at||'')}"><span class="wire-cat ${cls}">${c}</span><span>${typeof wireColorize==='function'?wireColorize(w.text):esc(w.text)}</span><time>${wireAgo(w.at)}</time></p>`;}).join('')||empty('📣','Nothing here yet','The League Wire lights up when it happens.');
@@ -8497,7 +8497,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-full-3d-no-pixel-no-kits';
+const SITE_VERSION='2026-12-29-3d-hero-prominent';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8508,7 +8508,9 @@ const MANUAL_UPDATED='December 29, 2026';
 const INFINITY_CSS=`<style>
 :root{--uvc-gold:#f5c542;--uvc-red:#ff5a2a;--uvc-ink:#07070c;--uvc-panel:#12121c;--uvc-line:rgba(245,197,66,.22)}
 .command{margin:0 0 1rem;padding:1rem;border:1px solid var(--uvc-line);border-radius:18px;background:linear-gradient(160deg,#161624,#0b0b13)}
-.command-id{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.command-id{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:center}
+.command-info{min-width:0}
+@media(min-width:820px){.command-id{grid-template-columns:minmax(320px,430px) minmax(0,1fr);gap:1.4rem}}
 .command-id h2{margin:.15rem 0;font-size:clamp(1.4rem,5vw,2.2rem);letter-spacing:.02em}
 .command-id p{margin:.2rem 0}
 .ovr-chip{background:var(--uvc-gold);color:#111;border-radius:999px;padding:.1rem .6rem;font-size:.85rem;vertical-align:middle}
@@ -8660,10 +8662,11 @@ main{width:100%;max-width:1180px;margin:0 auto}
 .fighter-hero{min-width:0;width:100%}
 .fighter-hero>*{min-width:0;max-width:100%}
 
-.fighter-renders{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;width:min(300px,100%);margin:0 auto}
-.fighter-3d{width:min(220px,70vw);margin:0 auto}.command-id .fighter-3d{width:min(150px,44vw);margin:0}.vs-card .fighter-3d{width:min(210px,72vw)}.ceremony-fighter .fighter-3d{width:min(260px,76vw)}.replay-fighter .fighter-3d{width:min(170px,60vw)}.ag-art .fighter-3d{width:min(230px,74vw)}
+.fighter-renders{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;width:min(480px,100%);margin:0 auto}
+@media(min-width:900px){.hero.dash{grid-template-columns:minmax(340px,.95fr) minmax(0,1.35fr)}}
+.fighter-3d{width:min(300px,86vw);margin:0 auto}.fighter-3d.hero-3d{width:100%}.command-id .fighter-3d{width:100%;max-width:480px;margin:0 auto}.vs-card .fighter-3d{width:100%;max-width:320px}.vs-card .fighter-3d canvas{aspect-ratio:4/5!important}.ceremony-fighter .fighter-3d{width:min(320px,86vw)}.replay-fighter .fighter-3d{width:min(200px,62vw)}.ag-art .fighter-3d{width:min(300px,84vw)}.render-panel .fighter-3d{width:100%}
 .render-panel{margin:0;min-width:0}
-.render-panel figcaption{font-size:.68rem;font-weight:800;letter-spacing:.14em;color:#f5c542;text-align:center;margin:0 0 .3rem}
+.render-panel figcaption{font-size:.78rem;font-weight:800;letter-spacing:.14em;color:#f5c542;text-align:center;margin:0 0 .3rem}
 .render-2d{border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 22%,#2b3358,#07080f 68%);border:1px solid rgba(245,197,66,.35);aspect-ratio:4/5;display:flex;align-items:flex-end;justify-content:center}
 
 .render-panel [data-studio-preview]{min-width:0}
@@ -9148,7 +9151,7 @@ function commandCenterHtml(user){const me=fighterOf(user);if(!me)return nextMove
  const maniaCC=mondayManiaToday();
  const bell=maniaCC?maniaCC.bellAt:(booked?.card?.scheduledAt?Date.parse(booked.card.scheduledAt):nextSaturdayBell());
  return `<section class="command" aria-label="Your command center">
-  <div class="command-id">${fighter3DHtml(me)}<div><p class="eyebrow">${esc(info.label)}</p>
+  <div class="command-id">${fighter3DHtml(me,true)}<div class="command-info"><p class="eyebrow">${esc(info.label)}</p>
   <h2>${esc(me.name)} <span class="ovr-chip">${me.ovr} OVR</span></h2>
   <p class="muted">${esc(me.division)} · #${divisionRank(me)||'—'} · Pro ${proRecordOf(me)} · Regional ${amateurRecordOf(me)}</p>
   <p class="muted">${esc(gym.logo||'🏟️')} ${esc(gym.name)} · ⭐ ${me.reputation||0} Rep (${esc(repTier(me).name)}) · 👥 ${me.fans||0} Fans · 🎲 ${me.fxp||0} FXP · ${money(me.purse)} · ⚡ ${me.energy??100}%</p></div></div>
@@ -16861,7 +16864,7 @@ function remasteredClientJs(){
  function compose(t,q,s){var x=q[0],y=q[1],z=q[2],w=q[3];var x2=x+x,y2=y+y,z2=z+z;var xx=x*x2,xy=x*y2,xz=x*z2,yy=y*y2,yz=y*z2,zz=z*z2,wx=w*x2,wy=w*y2,wz=w*z2;var o=new Float32Array(16);o[0]=(1-(yy+zz))*s[0];o[1]=(xy+wz)*s[0];o[2]=(xz-wy)*s[0];o[4]=(xy-wz)*s[1];o[5]=(1-(xx+zz))*s[1];o[6]=(yz+wx)*s[1];o[8]=(xz+wy)*s[2];o[9]=(yz-wx)*s[2];o[10]=(1-(xx+yy))*s[2];o[12]=t[0];o[13]=t[1];o[14]=t[2];o[15]=1;return o;}
  function viewMat(yaw,pitch,dist,ty){var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);var eye=[dist*cp*sy,ty+dist*sp,dist*cp*cy];var fwd=[-eye[0],ty-eye[1],-eye[2]];var fl=Math.hypot(fwd[0],fwd[1],fwd[2]);fwd=fwd.map(function(v){return v/fl;});var right=[-fwd[2],0,fwd[0]];/* cross(fwd,worldUp); the flipped sign inverted up and rendered every example upside down */var rl=Math.hypot(right[0],right[2])||1;right=[right[0]/rl,0,right[2]/rl];var up=[right[1]*fwd[2]-right[2]*fwd[1],right[2]*fwd[0]-right[0]*fwd[2],right[0]*fwd[1]-right[1]*fwd[0]];var o=ident();o[0]=right[0];o[4]=right[1];o[8]=right[2];o[1]=up[0];o[5]=up[1];o[9]=up[2];o[2]=-fwd[0];o[6]=-fwd[1];o[10]=-fwd[2];o[12]=-(right[0]*eye[0]+right[1]*eye[1]+right[2]*eye[2]);o[13]=-(up[0]*eye[0]+up[1]*eye[1]+up[2]*eye[2]);o[14]=(fwd[0]*eye[0]+fwd[1]*eye[1]+fwd[2]*eye[2]);return o;}
  var model=null,tex=null,vao=null,indexCount=0,indexType=gl.UNSIGNED_INT,nodeByName={};
- var yaw=0.35,pitch=cfg.mode==='fight'?(isV14?0.52:isV13?0.34:0.28):0.14,dist=cfg.mode==='fight'?(isV14?10.2:isV13?9.6:7.8):(cfg.compact?3.4:3.5),autoRotate=false,wire=false,inPlace=true,speed=1,showWalkout=true;
+ var yaw=0.35,pitch=cfg.mode==='fight'?(isV14?0.52:isV13?0.34:0.28):0.14,dist=cfg.mode==='fight'?(isV14?10.2:isV13?9.6:7.8):(cfg.hero?3.0:cfg.compact?3.4:3.5),autoRotate=false,wire=false,inPlace=true,speed=1,showWalkout=true;
  var fighters=cfg.mode==='fight'?
   [{clip:'__guard',time:0,tint:[1.1,0.84,0.84],look:(cfg.looks&&cfg.looks[0])||null},
    {clip:'__guard',time:0,tint:[0.84,0.9,1.14],look:(cfg.looks&&cfg.looks[1])||null}]:
@@ -17912,7 +17915,7 @@ function remasteredClientJs(){
   fighterReady=true;
   if(isV13)venueStatus();
   else if(isOfficial)status.textContent='✅ Official UVC 3D character loaded';
-  else if(isStudio)status.textContent='✅ Official UVC 3D character — drag to rotate';
+  else if(isStudio)status.textContent=cfg.compact?'✅ Drag to rotate':'✅ Official UVC 3D character — drag to rotate';
   else status.textContent='✅ UVC Remastered base fighter loaded — Meshy rig · 54 bones · '+Object.keys(model.anims).length+' animations incl. reactions';
   if(cfg.mode==='fight'){
    if(isOfficial&&!cfg.watch){
@@ -26568,8 +26571,8 @@ const server=http.createServer(async(req,res)=>{
     <p class="cta-note">New here? Discord is the fastest way in. One tap, then create your fighter.</p></div>`}
     <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms</span></div><div><b>${maniaHome?'Mon Mania':'Mon · Wed · Sat'}</b><span>${maniaHome?'Main card today · bell 2 PM CT':'Mania 2 PM · Cards 8 PM CT'}</span></div></div>
     <div class="ticker"><span>🔥 2.5x training thru Jan 1</span><span>${maniaHome?'🔥 Monday Mania main card today · bell 2 PM CT · ⚙️ Wed Grind prescheduled unchanged':'🔥 Mon Mania 2 PM CT Weeks 1–3 · ⚙️ Wed Grind · 🔥 Sat Beef · bell 8 PM CT'}</span><span>🏆 Gym Wars · $250k</span></div></div>
-    <div><div class="versus"><div class="vs-card gold">${fighter3DHtml(jay)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
-    <div class="vs">VS</div><div class="vs-card red">${fighter3DHtml(rival)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
+    <div><div class="versus"><div class="vs-card gold">${fighter3DHtml(jay,true)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
+    <div class="vs">VS</div><div class="vs-card red">${fighter3DHtml(rival,true)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
     <div class="tape"><span>Hybrid / Counter</span><b>Style</b><span>Pressure</span><span>Local Gym</span><b>Home</b><span>CPU Pool</span><span>Founding Class</span><b>Status</b><span>Gatekeeper</span></div></div>
    </div></section>
    ${user?'':onboardSteps()}
