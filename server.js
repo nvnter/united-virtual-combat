@@ -8617,7 +8617,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-showdown-overhaul';
+const SITE_VERSION='2026-12-29-base-family-v10';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -18647,7 +18647,7 @@ function betaTestCardHtml(){
  <button class="btn red">🧪 Run private beta test</button></form>
  <p><a class="btn red" href="/admin/3dv14">🏟️ 3DV14 BETA — OUR OCTAGON (Jay only)</a> <span class="muted">Jay's new Meshy octagon (meshy.ai/s/s7Bfib) is now our octagon: Remastered exchange fight inside it, tale of the tape, faceoff and a modern HUD with round timer, same commentary animations, guard idle and reactions. Walkout animations are cancelled — no ramp, no walk-ins. 208MB original optimized to 4.08MB, UV-preserving, fence see-through. Control Room beta presentation; the base character itself is now official.</span></p>
  <p><a class="btn red" href="/admin/3dv13">🏟️ 3DV13 — OFFICIAL MESHY OCTAGON + WALKOUT (Jay only)</a> <span class="muted">The Remastered exchange fight established inside the official Meshy octagon arena with the walkout ramp/entrance portal behind the cage — same commentary-driven animations, guard idle and reactions as 3DV11, real Meshy venue instead of the procedural 3DV10 cage. Control Room beta presentation; the base character itself is now official.</span></p>
- <p><a class="btn red" href="/admin/3dv11">🥊 3DV11 — UVC REMASTERED (Jay only)</a> <span class="muted">Meshy Remastered base fighters in the 3DV10 octagon, animated exchange by exchange from the UVC commentary itself — fight guard idle between exchanges, no warmup fallback. Beta presentation; this base fighter is now the official UVC 3D character.</span></p>
+ <p><a class="btn red" href="/admin/3dv11">🥊 3DV11 — UVC REMASTERED (Jay only)</a> <span class="muted">Meshy Meshy base-family fighters in the 3DV10 octagon (one base rig for every fighter; skin, hair, tattoos, shorts and gloves layer on top — beta in 3DV10/Studio, official cards keep the current base until approved), animated exchange by exchange from the UVC commentary itself — fight guard idle between exchanges, no warmup fallback. Beta presentation; this base fighter is now the official UVC 3D character.</span></p>
  <p><a class="btn gold" href="/admin/beta-studio-remastered">🧬 REMASTERED BETA STUDIO — base fighter (Jay only)</a> <span class="muted">Inspect our official 3D character: 54-bone Mixamo rig, 27 animations, orbit/wireframe/root-motion. This base fighter now runs Fighter Studio, profiles and official replay.</span></p>
  <p><a class="btn gold" href="/admin/beta-venue">🏟️ MESHY VENUE — octagon arena + walkout ramp/portal (Jay only)</a> <span class="muted">High-poly Meshy arena assembly and walkout ramp/entrance portal, optimized for web (157MB/133MB originals decimated to ~4MB each), plus Meshy fighter reactions (hit, kicked, taken down, knocked out) now in the Remastered Beta Studio and 3DV11 fight reactions. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn red" href="/admin/3dv10">🚀 3DV10 BETA — modern fight experience (Jay only)</a> <span class="muted">The whole fight night rebuilt modern: fight-poster header, glass HUD, control dock, broadcast lower-third caption, timeline text call, camera chips — walkouts, tape, faceoff, real-time rounds, director camera. Now inside our UVC Meshy octagon with the official Remastered 3D fighters in their saved Studio looks. Control Room beta only, official viewing untouched.</span></p>
@@ -21512,10 +21512,10 @@ function remasteredStudioPage(user){
  <h2 style="margin:1rem 0 .2rem">🥊🤼🧲 Three fighter bases — move lists + reactions</h2>
  <p class="muted" style="font-size:.9rem">Every UVC style fights from one of three bases: <b>Striking</b> (Striking, Kickboxing, Counter Fighting), <b>Grappling</b> (Wrestling, BJJ, Sambo/Grappling), <b>Clinch</b> (Clinch, Muay Thai). Hybrid/Counter draws from all three. Meshy animations are grafted onto each move, Meshy reactions answer them, and <b>offense always has a defensive reaction</b> — nobody stands still while the other fighter works.</p>
  ${remasteredBaseHtml()}
- <p class="muted" style="font-size:.88rem;margin-top:.9rem">🧬 <b>Base fighter specs:</b> 13,172 vertices · 1.85 m · 54-joint Mixamo rig · one textured mesh (UVC shorts) · 27 animations incl. Meshy Striking / Grappling / Clinch bases + reactions (hit, kicked, taken down, knocked out) · animations: fight guard idle (procedural, between exchanges), warmup (pre-fight only), punch combo, hook, uppercut, knee, roundhouse, high kick, double kick, leg sweep, 360 spin, walk, run, push-up, crunch. Texture optimized for web; rig and animation data unchanged. <a href="/admin/3dv11/base-fighter.glb">Download the base fighter GLB</a> (Admin only).</p>
+ <p class="muted" style="font-size:.88rem;margin-top:.9rem">🧬 <b>Meshy base family specs (beta Studio + 3DV10):</b> one base rig for every fighter, skin/hair/tattoos/shorts/gloves layered on top · 13,172 vertices · 1.85 m · 54-joint Mixamo rig · one textured mesh (UVC shorts) · 27 animations incl. Meshy Striking / Grappling / Clinch bases + reactions (hit, kicked, taken down, knocked out) · animations: fight guard idle (procedural, between exchanges), warmup (pre-fight only), punch combo, hook, uppercut, knee, roundhouse, high kick, double kick, leg sweep, 360 spin, walk, run, push-up, crunch. Texture optimized for web; rig and animation data unchanged. <a href="/admin/3dv11/base-fighter.glb">Download the base fighter GLB</a> (Admin only).</p>
  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/admin/3dv11">🥊 Open 3DV11 — UVC Remastered fight</a><a class="btn ghost" href="/admin/beta-studio">🧬 Old Beta Studio (pack mold)</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
  </div>
- <script>window.__remastered={mode:'studio',names:['Base Fighter']};</script>
+ <script>window.__remastered={mode:'studio',baseFamily:true,baseLabel:'Meshy base family (one rig, layered looks)',modelUrl:'/admin/base-family/base-fighter.glb',names:['Base Fighter']};</script>
  ${remasteredClientJs()}`);
 }
 function remasteredFightPage(user,t,opts){
@@ -22087,8 +22087,10 @@ function threeDV10Page(user,t,opts={}){
     actor:(e.actor===0||e.actor===1)?e.actor:null,move:e.move||null,
     react:e.react||null,base:e.base||null,fighterBase:e.fighterBase||null,
     text:String(e.text||''),hud:e.hud||null};});
- const cfg={mode:'fight',v10:true,venue:'octagon',
-  modelUrl:'/studio/base-fighter.glb',venueUrl:'/3d/octagon.glb',
+ const baseFamily=opts.baseFamily!==false;
+ const cfg={mode:'fight',v10:true,venue:'octagon',baseFamily,
+  baseLabel:baseFamily?'Meshy base family (one rig, layered looks)':'Remastered base (current official)',
+  modelUrl:baseFamily?'/admin/base-family/base-fighter.glb':'/studio/base-fighter.glb',venueUrl:'/3d/octagon.glb',
   names:[aName,bName],
   looks:[threeDLookOf(lookA),threeDLookOf(lookB)],
   format:fightFormat,events:fightEvents,
@@ -22102,7 +22104,8 @@ function threeDV10Page(user,t,opts={}){
  return layout('3DV10 BETA — modern fight experience — Control Room beta',user,`<div class="card hero-card v10">
  <p class="eyebrow">🚀 3DV10 BETA · MODERN FIGHT EXPERIENCE · CONTROL ROOM ONLY · OFFICIAL VIEWING UNTOUCHED</p>
  <h1>${esc(aName)} vs ${esc(bName)}</h1>
- <p class="v10-pill" style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">🚀 3DV10 — poster header · glass HUD · control dock · broadcast lower-third · our UVC octagon · Remastered fighters · Jay only · result sealed until the ending</b></p>
+ <p class="v10-pill" style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">🚀 3DV10 — poster header · glass HUD · control dock · broadcast lower-third · our UVC octagon · ${baseFamily?'Meshy BASE FAMILY fighters':'Remastered fighters'} · Jay only · result sealed until the ending</b></p>
+ <p style="text-align:center"><span role="group" aria-label="Base fighter"><a class="btn small ${baseFamily?'gold':'ghost'}" href="/admin/3dv10${opts.title5?'?rounds=5&':''}${opts.title5?'':'?'}base=family">🧬 Meshy base family</a> <a class="btn small ${baseFamily?'ghost':'gold'}" href="/admin/3dv10${opts.title5?'?rounds=5&':''}${opts.title5?'':'?'}base=remastered">🥊 Remastered base</a></span><br><span class="muted">One base rig for every fighter — skin, hair, tattoos, shorts and gloves layer on top. Beta only; official cards keep the Remastered base until you approve.</span></p>
  <p class="v10-intro-copy" style="text-align:center" class="muted">Press <b>▶ Play</b> — arena lights, equal walkouts, tale of the tape, faceoff, then the bell. <b>⏩ Skip intro</b> jumps straight to exchange 1; Restart replays the intro. This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves. Drag to orbit · scroll/pinch to zoom. Same 3DV10 fight night, now inside <b>our UVC octagon</b> with the <b>official Remastered fighters</b> wearing each fighter's saved Studio look.</p>
  <style>
  .v10{--v10gold:#f5c542}
@@ -22146,7 +22149,7 @@ function threeDV10Page(user,t,opts={}){
  <div class="v10-poster" aria-label="Fight poster"><div class="v10-corner red"><span>🔴 RED CORNER</span><b>${esc(aName)}</b></div><div class="v10-vs">VS</div><div class="v10-corner blue"><span>BLUE CORNER 🔵</span><b>${esc(bName)}</b></div></div>
  <div id="rmStage" class="rm-stage v2-stage">
   <canvas id="rmCanvas" role="img" aria-label="3DV10 UVC octagon with Remastered fighters"></canvas>
-  <span id="rmStatus" style="position:absolute;left:.6rem;bottom:.55rem;color:#f5c542;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.12rem .55rem;font-size:.78rem;font-weight:700;pointer-events:none;z-index:6">🧊 Loading 3DV10 — UVC octagon + Remastered fighters…</span>
+  <span id="rmStatus" style="position:absolute;left:.6rem;bottom:.55rem;color:#f5c542;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.12rem .55rem;font-size:.78rem;font-weight:700;pointer-events:none;z-index:6">🧊 Loading 3DV10 — UVC octagon + ${baseFamily?'Meshy base family':'Remastered'} fighters…</span>
   <div id="v2WalkInset" hidden style="position:absolute;top:.6rem;right:.6rem;z-index:25;pointer-events:none;background:rgba(5,6,12,.82);border:1px solid rgba(245,197,66,.65);border-radius:12px;padding:.45rem .65rem;color:#fff;text-align:right;max-width:62%"><div style="font-size:.66rem;letter-spacing:.28em;color:#ff5a5a;font-weight:900">🔴 LIVE WALKOUT</div><div id="v2WalkInsetName" style="font-weight:900;line-height:1.15"></div><div id="v2WalkInsetSub" style="font-size:.74rem;color:#f5c542;font-weight:700"></div></div>
   <div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem .6rem;pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent);z-index:5"></div>
   <div id="v2Hud" class="v2-hud" hidden role="status" aria-label="Fight HUD"><div class="v2-bars"><div class="v2-side"><div class="v2-name red" id="v2Name0" title="${esc(aName)}">${esc(aName)}</div><div class="v2-bar hp"><i id="v2Hp0" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St0" style="width:100%"></i></div></div><div class="v2-clock"><div id="v2Round" class="v2-round">ROUND 1</div><div id="v2Time" class="v2-time">5:00</div><div id="v2Loc" class="v2-loc">CENTER</div><div class="v2-balance"><i id="v2Bal"></i></div></div><div class="v2-side flip"><div class="v2-name blue" id="v2Name1" title="${esc(bName)}">${esc(bName)}</div><div class="v2-bar hp"><i id="v2Hp1" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St1" style="width:100%"></i></div></div></div></div>
@@ -31005,6 +31008,19 @@ const server=http.createServer(async(req,res)=>{
         the cage GLB must load for members/guests, not just
         admin. Same pack as /admin/3dv14/octagon.glb. */
      return sendPack(req,res,MESHY_OCTAGON_GLB_B64,true,'public','model/gltf-binary');}
+   if(p==='/admin/base-family/base-fighter.glb'&&req.method==='GET'){
+     if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
+     try{
+      if(!global.__baseFamilyGz){const raw=fs.readFileSync(path.join(__dirname,'base-family-fighter.glb'));
+       global.__baseFamilyGz=require('zlib').gzipSync(raw,{level:9});}
+      const buf=global.__baseFamilyGz;
+      if(/gzip/.test(req.headers['accept-encoding']||'')){
+       res.writeHead(200,{'Content-Type':'model/gltf-binary','Content-Encoding':'gzip','Cache-Control':'private, max-age=86400, must-revalidate','Content-Length':buf.length});
+       return res.end(buf);}
+      const raw=require('zlib').gunzipSync(buf);
+      res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=86400, must-revalidate','Content-Length':raw.length});
+      return res.end(raw);
+     }catch(e){return sendPack(req,res,REMASTERED_GLB_B64,true,'private','model/gltf-binary');}}
    if((p==='/admin/3dv11/base-fighter.glb'||p==='/admin/3dv13/base-fighter.glb'||p==='/admin/3dv14/base-fighter.glb')&&req.method==='GET'){
      if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
      return sendPack(req,res,REMASTERED_GLB_B64,true,'private','model/gltf-binary');}
@@ -31051,7 +31067,7 @@ const server=http.createServer(async(req,res)=>{
    const title5=url.searchParams.get('rounds')==='5';
    const slice=infinitySlice(title5?5:3);
    if(!slice.t)return errPage(res,user,'No bout available for the 3DV10 slice yet. Run a private beta test first.','/admin');
-   return send(res,200,threeDV10Page(user,slice.t,{title5,
+   return send(res,200,threeDV10Page(user,slice.t,{title5,baseFamily:url.searchParams.get('base')!=='remastered',
     classification:slice.classification,source:slice.source,
     resultUrl:'/admin/3dv2/result?key='+encodeURIComponent(slice.key)}));}
   if(p==='/admin/3d'&&req.method==='GET'){
@@ -31064,7 +31080,7 @@ const server=http.createServer(async(req,res)=>{
    if(p.split('/')[4]==='3dv14')return send(res,200,remasteredFightPage(user,t,{v14:true}));
    if(p.split('/')[4]==='3dv13')return send(res,200,remasteredFightPage(user,t,{v13:true}));
    if(p.split('/')[4]==='3dv11')return send(res,200,remasteredFightPage(user,t));
-   if(p.split('/')[4]==='3dv10')return send(res,200,threeDV10Page(user,t,{
+   if(p.split('/')[4]==='3dv10')return send(res,200,threeDV10Page(user,t,{baseFamily:url.searchParams.get('base')!=='remastered',
      classification:'3DV10 Beta · beta sim bout',source:'quarantined beta test #'+t.id,
      resultUrl:'/admin/3dv2/result?key='+encodeURIComponent('beta:'+t.id)}));
    if(p.split('/')[4]==='3dv2')return send(res,200,threeDBetaPage(user,t,{v2:true,
