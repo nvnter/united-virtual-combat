@@ -8899,7 +8899,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-3dv14-octagon';
+const SITE_VERSION='2026-12-28-3dv14-walkouts-hud';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -16312,7 +16312,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- <p><a class="btn red" href="/admin/3dv14">🏟️ 3DV14 BETA — OUR OCTAGON (Jay only)</a> <span class="muted">Jay's Meshy Octagon Cage Fight Stage (meshy.ai/s/gaFqwS) is now our octagon: Remastered exchange fight inside it, walkout ramp/portal behind the cage, same commentary animations, guard idle and reactions. 211MB original optimized to 3.2MB. Control Room beta only, official viewing untouched.</span></p>
+ <p><a class="btn red" href="/admin/3dv14">🏟️ 3DV14 BETA — OUR OCTAGON (Jay only)</a> <span class="muted">Jay's Meshy Octagon Cage Fight Stage (meshy.ai/s/gaFqwS) is now our octagon: Remastered exchange fight inside it, walkout ramp leading into the open gate section, fighter walkouts, tale of the tape, faceoff and a modern HUD with round timer, same commentary animations, guard idle and reactions. 211MB original optimized to 3.2MB. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn red" href="/admin/3dv13">🏟️ 3DV13 — OFFICIAL MESHY OCTAGON + WALKOUT (Jay only)</a> <span class="muted">The Remastered exchange fight established inside the official Meshy octagon arena with the walkout ramp/entrance portal behind the cage — same commentary-driven animations, guard idle and reactions as 3DV11, real Meshy venue instead of the procedural 3DV10 cage. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn red" href="/admin/3dv11">🥊 3DV11 — UVC REMASTERED (Jay only)</a> <span class="muted">Meshy Remastered base fighters in the 3DV10 octagon, animated exchange by exchange from the UVC commentary itself — fight guard idle between exchanges, no warmup fallback. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn gold" href="/admin/beta-studio-remastered">🧬 REMASTERED BETA STUDIO — base fighter (Jay only)</a> <span class="muted">Inspect the new base fighter: 54-bone Mixamo rig, 14 animations, orbit/wireframe/root-motion. This rig is what 3DV11 becomes.</span></p>
@@ -16532,7 +16532,7 @@ function remasteredClientJs(){
   if(/jab/.test(text))return 'jab';
   if(/kick/.test(text))return 'bodykick';
   return ['jab','cross','hook','legkick'][Math.abs(idx||0)%4];}
- function actionFor(ev,idx){
+ function actionForBase(ev,idx){
   var text=String((ev&&ev.text)||'').toLowerCase();
   var kind=(ev&&ev.kind)||'action',state=(ev&&ev.state)||'distance';
   var side=(ev&&(ev.side===0||ev.side===1))?ev.side:null;
@@ -16582,6 +16582,15 @@ function remasteredClientJs(){
   var act=strikeAct(text,idx);
   return{actor:side,act:act,
    react:kind==='power'?'hurt':'block',state:state,kind:kind};}
+ /* Jay Dec 28 11:48 PM CT: knees from offense get the same kick
+    reaction on defense -- the waist-fold Meshy reaction, synced
+    to each knee, clinch knees included. Knockdown/KO knees keep
+    their down/KO reaction. */
+ function actionFor(ev,idx){
+  var plan=actionForBase(ev,idx);
+  if((plan.act==='knee'||plan.act==='flyingknee')&&
+     plan.react!=='down'&&plan.react!=='ko')plan.react='kickreact';
+  return plan;}
  /* Baked-clip segments trimmed to the impact window. No warmup:
     every segment starts/ends near guard and blends back to the
     procedural fight guard. */
@@ -16604,10 +16613,19 @@ function remasteredClientJs(){
   spinwheel:{clip:'_360_Power_Spin_Jump',start:0.85,end:1.85},
   hurt:{clip:'Face_Punch_Reaction',start:0.1,end:1.6,rootFwd:-0.3},
   wobble:{clip:'Hit_Reaction_to_Waist',start:0.05,end:1.5,rootFwd:-0.25},
+  kickreact:{clip:'Hit_Reaction_to_Waist',start:0.05,end:1.25,rootFwd:-0.32},
   down:{clip:'Knock_Down_1',start:0.1,end:3.1,rootFwd:-0.35,hold:true},
   ko:{clip:'dying_backwards',start:0.05,end:2.15,rootFwd:-0.4,hold:true}};
  function clipForAction(act){return CLIP_SEG[act]||null;}
- window.__remasteredInternals={actionFor:actionFor,exchangeDur:exchangeDur,clipForAction:clipForAction};
+ window.__remasteredInternals={actionFor:actionFor,exchangeDur:exchangeDur,clipForAction:clipForAction,introAt:introAt,walkPath:walkPath,clockSec:clockSec};
+ var introActive=isV14&&cfg.mode==='fight';
+ var introT=0,introPhase=-1;
+ var INTRO=[{k:'walk0',dur:3.2},{k:'walk1',dur:3.2},
+  {k:'tape',dur:3.6},{k:'face',dur:1.5}];
+ var INTRO_TOTAL=INTRO.reduce(function(a,x){return a+x.dur;},0);
+ var walkCard=document.getElementById('rmWalkCard');
+ var tapeEl=document.getElementById('rmTape');
+ var skipBtn=document.getElementById('rmSkipIntro');
  var canvas=document.getElementById('rmCanvas'),status=document.getElementById('rmStatus'),caption=document.getElementById('rmCaption'),meta=document.getElementById('rmMeta');
  var gl=canvas.getContext('webgl2',{antialias:true});
  if(!gl){status.textContent='WebGL2 unavailable on this device — '+(isV14?'3DV14':isV13?'3DV13':'3DV11')+' needs it for the 54-bone rig.';return;}
@@ -16639,6 +16657,105 @@ function remasteredClientJs(){
   [{clip:'__guard',time:0,tint:[1,1,1]}];
  var events=(cfg.events&&cfg.events.length)?cfg.events:[];
  var playing=true,evIdx=0,evTime=0,clock=0;
+ /* 3DV14 pre-fight presentation (Jay Dec 28 11:48 PM CT):
+    fighter walkouts down the ramp through the open gate, tale
+    of the tape, faceoff, then the bell. Modern broadcast HUD
+    (names, health, stamina, round timer) rides the cage. */
+ function introAt(t){
+  var acc=0;
+  for(var i=0;i<INTRO.length;i++){
+   if(t<acc+INTRO[i].dur)
+    return{idx:i,k:INTRO[i].k,prog:clamp((t-acc)/INTRO[i].dur,0,1)};
+   acc+=INTRO[i].dur;}
+  return{idx:INTRO.length-1,k:'face',prog:1};}
+ function setHudClock(roundTxt,clockTxt){
+  var r=document.getElementById('rmHudRound');
+  var c=document.getElementById('rmHudClock');
+  if(r)r.textContent=roundTxt;
+  if(c)c.textContent=clockTxt;}
+ function setIntroPhase(idx){
+  if(idx===introPhase)return;
+  introPhase=idx;
+  var ph=INTRO[idx];if(!ph)return;
+  var names=cfg.names||['Fighter A','Fighter B'];
+  if(ph.k==='walk0'||ph.k==='walk1'){
+   var side=ph.k==='walk0'?0:1;
+   var info=(cfg.walkouts&&cfg.walkouts[side])||{};
+   if(walkCard){
+    walkCard.style.display='block';
+    var wn=document.getElementById('rmWalkName');
+    var ws=document.getElementById('rmWalkSub');
+    if(wn)wn.textContent=(side?'🔵 ':'🔴 ')+names[side];
+    if(ws)ws.textContent=[info.song,info.gym,info.record,
+     info.style].filter(Boolean).join(' · ');}
+   if(tapeEl)tapeEl.style.display='none';
+   if(caption)caption.textContent='🚶 Walkout — '+names[side]+
+    ' comes down the ramp and through the open gate.';
+   if(meta)meta.textContent='Pre-fight walkouts · tale of the tape next';
+   setHudClock('WALKOUT','—');
+   yaw=0.18;pitch=0.30;dist=12.8;
+  }else if(ph.k==='tape'){
+   if(walkCard)walkCard.style.display='none';
+   if(tapeEl)tapeEl.style.display='flex';
+   if(caption)caption.textContent='📏 Tale of the tape — '+
+    names[0]+' vs '+names[1]+'.';
+   if(meta)meta.textContent='Pre-fight · faceoff next';
+   setHudClock('TALE OF THE TAPE','—');
+   yaw=0.35;pitch=0.30;dist=9.2;
+  }else{
+   if(walkCard)walkCard.style.display='none';
+   if(tapeEl)tapeEl.style.display='none';
+   if(caption)caption.textContent='👀 Faceoff at center cage. '+
+    'Touch gloves — the bell is next.';
+   if(meta)meta.textContent='Pre-fight · Round 1 next';
+   setHudClock('ROUND 1','5:00');
+   yaw=0.20;pitch=0.22;dist=7.6;}}
+ function endIntro(){
+  if(!introActive)return;
+  introActive=false;introPhase=-1;
+  if(walkCard)walkCard.style.display='none';
+  if(tapeEl)tapeEl.style.display='none';
+  if(skipBtn)skipBtn.style.display='none';
+  yaw=0.35;pitch=0.34;dist=9.6;
+  setExchange(0);}
+ function cornerPos(side){return[side?1.75:-1.75,0,-1.15];}
+ function walkPath(side,t){
+  var pts=[[0,0.57,-11.2],[0,0.30,-8.6],[0,0.03,-5.0],
+   [side?0.9:-0.9,0,-3.4],cornerPos(side)];
+  var segs=[0,0.45,0.72,0.88,1];
+  var i=0;
+  while(i<segs.length-2&&t>segs[i+1])i++;
+  var f=smooth(clamp((t-segs[i])/(segs[i+1]-segs[i]),0,1));
+  var a=pts[i],b=pts[i+1];
+  return{pos:[lerp(a[0],b[0],f),lerp(a[1],b[1],f),lerp(a[2],b[2],f)],
+   dir:[b[0]-a[0],b[2]-a[2]]};}
+ function introPose(side){
+  var at=introAt(introT);
+  var corner=cornerPos(side);
+  if(at.k==='walk0'||at.k==='walk1'){
+   var walker=at.k==='walk0'?0:1;
+   if(side!==walker){
+    if(walker===0)return{visible:false};
+    var wait=guardPose(clock,side,1.15);
+    return{pose:wait,pos:corner,
+     yaw:Math.atan2(-corner[0],-corner[2])};}
+   var wp=walkPath(side,at.prog);
+   var walk={over:sampleClip('Walking',(clock*1.15)%1.03),
+    root:root0()};
+   var pose=walk;
+   if(at.prog>0.88)
+    pose=blendPose(walk,guardPose(clock,side,1.15),
+     smooth((at.prog-0.88)/0.12));
+   var yawW=at.prog>0.9?Math.atan2(-wp.pos[0],-wp.pos[2]):
+    Math.atan2(wp.dir[0],wp.dir[1]);
+   return{pose:pose,pos:wp.pos,yaw:yawW};}
+  if(at.k==='tape'){
+   return{pose:guardPose(clock,side,1.1),pos:corner,
+    yaw:Math.atan2(-corner[0],-corner[2])};}
+  var fx=lerp(corner[0],side?0.55:-0.55,smooth(at.prog));
+  var fz=lerp(corner[2],0,smooth(at.prog));
+  return{pose:guardPose(clock,side,1.25),pos:[fx,0,fz],
+   yaw:side?-Math.PI/2:Math.PI/2};}
  /* Pair travel through the cage, derived from the exchanges the
     sim called -- same idea as the official full-octagon track:
     pressure drives to the fence, defense circles, escapes and
@@ -16774,10 +16891,29 @@ function remasteredClientJs(){
   root.lat=Math.sin(time*1.8+side*2)*0.05*work;
   return{over:over,root:root};}
  function groundTopPose(time,side,work){
-  var over=sampleClip('push_up',0.35+0.55*(0.5+0.5*Math.sin(time*4.4+side*2)));
-  addDelta(over,'mixamorig:Spine',[0,1,0],Math.sin(time*4.4+side*2)*0.08*work);
-  var root=root0();root.y=0.06+Math.abs(Math.sin(time*4.4+side*2))*0.05*work;
-  root.fwd=0.10;
+  /* Jay Dec 28 11:48 PM CT: NO push-up follow-up after a takedown
+     (looked weird / non-PG). Top position is a crouched ride:
+     feet planted, hips low over the bottom fighter, torso leaned
+     in, hands posting and working -- FK-checked on the rig
+     (hips ~0.41, head ~0.96, feet on the mat, hands forward). */
+  var pose=guardPose(time,side,0.35);
+  var over=pose.over;
+  var bob=Math.abs(Math.sin(time*4.4+side*2))*0.035*work;
+  addDelta(over,'mixamorig:LeftUpLeg',[1,0,0],1.25);
+  addDelta(over,'mixamorig:RightUpLeg',[1,0,0],0.95);
+  addDelta(over,'mixamorig:LeftLeg',[1,0,0],-1.70);
+  addDelta(over,'mixamorig:RightLeg',[1,0,0],-1.35);
+  addDelta(over,'mixamorig:Spine',[1,0,0],0.18);
+  addDelta(over,'mixamorig:Spine',[0,1,0],Math.sin(time*4.4+side*2)*0.10*work);
+  addDelta(over,'mixamorig:LeftArm',[1,0,0],
+   0.45+0.30*Math.max(0,Math.sin(time*4.4+side*2))*work);
+  addDelta(over,'mixamorig:RightArm',[1,0,0],
+   0.45+0.30*Math.max(0,-Math.sin(time*4.4+side*2))*work);
+  addDelta(over,'mixamorig:Neck',[1,0,0],-0.12);
+  var root=root0();
+  root.y=-0.40+bob;root.pitch=0.30;root.fwd=0.12;
+  root.lat=Math.sin(time*2.2+side*2)*0.05*work;
+  root.roll=Math.sin(time*2.2+side)*0.05*work;
   return{over:over,root:root};}
  function actionPose(act,prog,time,side){
   prog=clamp(prog,0,1);
@@ -17037,10 +17173,36 @@ function remasteredClientJs(){
    ' · guard idle between exchanges — no warmup';
   if(ev.hud){
    [0,1].forEach(function(s){
+    if(!ev.hud[s])return;
+    var hpv=clamp(ev.hud[s].health,0,100);
+    var stv=clamp(ev.hud[s].stamina,0,100);
     var hp=document.getElementById('rmHp'+s);
     var st=document.getElementById('rmSt'+s);
-    if(hp&&ev.hud[s])hp.style.width=clamp(ev.hud[s].health,0,100)+'%';
-    if(st&&ev.hud[s])st.style.width=clamp(ev.hud[s].stamina,0,100)+'%';});}}
+    if(hp)hp.style.width=hpv+'%';
+    if(st)st.style.width=stv+'%';
+    var hHud=document.getElementById('rmHudHp'+s);
+    var sHud=document.getElementById('rmHudSt'+s);
+    var hTxt=document.getElementById('rmHudHpTxt'+s);
+    var sTxt=document.getElementById('rmHudStTxt'+s);
+    if(hHud)hHud.style.width=hpv+'%';
+    if(sHud)sHud.style.width=stv+'%';
+    if(hTxt)hTxt.textContent=Math.round(hpv);
+    if(sTxt)sTxt.textContent=Math.round(stv);});}
+  updateFightHud(0);}
+ function clockSec(txt){
+  var m=String(txt||'').match(/^(\\d+):(\\d{2})$/);
+  return m?(+m[1])*60+(+m[2]):null;}
+ function updateFightHud(prog){
+  var ev=events[evIdx];if(!ev)return;
+  var cur=clockSec(ev.clockFmt);
+  var next=events[evIdx+1];
+  var nxt=next&&next.round===ev.round?clockSec(next.clockFmt):null;
+  var sec=cur;
+  if(cur!==null&&nxt!==null&&nxt<cur)
+   sec=Math.round(lerp(cur,nxt,clamp(prog,0,1)));
+  var clockTxt=sec===null?(ev.clockFmt||'—'):
+   Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+  setHudClock('ROUND '+(ev.round||1),clockTxt);}
  function fightPose(side,prog){
   var ev=events[evIdx];
   if(!ev)return{pose:guardPose(clock,side),pos:[side?0.95:-0.95,0,0],yaw:side?-Math.PI/2:Math.PI/2};
@@ -17064,6 +17226,8 @@ function remasteredClientJs(){
    if(sustained)aProg=clamp(prog/0.85,0,1);
    if((act==='knee'||act==='groundstrike')&&prog>0.16)
     aProg=((prog-0.16)/0.34)%1;
+   if(act==='kickreact'&&prog>0.30)
+    aProg=((prog-0.30)/0.34)%1;
    pose=actionPose(act,aProg,clock,side);
    if(prog>0.68&&!sustained){
     /* recover: back to fight guard with a movement sub-beat */
@@ -17101,6 +17265,15 @@ function remasteredClientJs(){
     scale x/z 4.95 puts the fence at R~4.6 (fight track radius),
     y scale 2.9 keeps fence top ~2.05 above the mat at y=0 --
     uniform scale would make a 3.5m fence. Walkout unchanged.
+    Jay Dec 28 11:48 PM CT: the walkout ramp must lead to the
+    OPEN section of the cage. Measured from the octagon GLB, the
+    open gate sector faces +Z (fence vertex density near-zero at
+    67.5-112.5 degrees) while the ramp/portal sits at -Z, so the
+    3DV14 octagon is rotated 180 degrees: open gate at -Z, ramp
+    running straight into it, portal visible behind the cage on
+    the broadcast camera. The walkout is also raised for 3DV14
+    so the ramp deck meets the mat at the gate instead of
+    sitting sunken below the low octagon platform.
     3DV13 official Meshy venue, aligned to the fight track:
     arena cage radius ~0.65 and mat top y~-0.07 in normalized
     Meshy units, so scale 7.1 puts the cage at R~4.6 (same as
@@ -17148,9 +17321,9 @@ function remasteredClientJs(){
  if(isV13){
   Promise.all([
    loadStatic('arena',(isV14?'/admin/3dv14/octagon.glb':'/admin/3dv13/arena.glb')+'?v=${SITE_VERSION}',
-    isV14?compose([0,1.003,0],[0,0,0,1],[4.95,2.9,4.95]):compose([0,0.497,0],[0,0,0,1],[7.1,7.1,7.1])),
+    isV14?compose([0,1.003,0],[0,1,0,0],[4.95,2.9,4.95]):compose([0,0.497,0],[0,0,0,1],[7.1,7.1,7.1])),
    loadStatic('walkout',(isV14?'/admin/3dv14/walkout.glb':'/admin/3dv13/walkout.glb')+'?v=${SITE_VERSION}',
-    compose([0,1.25,-8.6],[0,0,0,1],[4,4,4]))])
+    compose([0,isV14?2.12:1.25,-8.6],[0,0,0,1],[4,4,4]))])
   .then(function(){venueReady=true;venueStatus();})
   .catch(function(e){venueFailed=true;venueStatus();});}
  function drawVenue(mvp){
@@ -17173,8 +17346,15 @@ function remasteredClientJs(){
    clock+=dt*speed;
    fighters.forEach(function(f){f.time+=dt*speed;});
    if(cfg.mode==='fight'&&events.length){
-    evTime+=dt*speed;
-    if(evTime>=exchangeDur(events[evIdx]))setExchange(evIdx+1);}}
+    if(introActive){
+     introT+=dt*speed;
+     if(introT>=INTRO_TOTAL)endIntro();
+     else setIntroPhase(introAt(introT).idx);
+    }else{
+     evTime+=dt*speed;
+     if(evTime>=exchangeDur(events[evIdx]))setExchange(evIdx+1);
+     else updateFightHud(clamp(
+      evTime/exchangeDur(events[evIdx]),0,1));}}}
   if(autoRotate)yaw+=dt*0.5;
   gl.clearColor(0.02,0.03,0.07,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   var asp=canvas.width/canvas.height;
@@ -17185,7 +17365,13 @@ function remasteredClientJs(){
   gl.bindVertexArray(vao);
   fighters.forEach(function(f,side){
    var pose,modelM;
-   if(cfg.mode==='fight'){
+   if(cfg.mode==='fight'&&introActive){
+    var ip=introPose(side);
+    if(ip.visible===false)return;
+    pose=ip.pose;
+    modelM=mul(trans(ip.pos[0],ip.pos[1],ip.pos[2]),
+     mul(rotY(ip.yaw),mul(rotX(pose.root.pitch),rotZ(pose.root.roll))));
+   }else if(cfg.mode==='fight'){
     var ev=events[evIdx];
     var prog=ev?clamp(evTime/exchangeDur(ev),0,1):0;
     var fp=fightPose(side,prog);
@@ -17230,7 +17416,8 @@ function remasteredClientJs(){
   fighterReady=true;
   if(isV13)venueStatus();
   else status.textContent='✅ UVC Remastered base fighter loaded — Meshy rig · 54 bones · '+Object.keys(model.anims).length+' animations incl. reactions';
-  if(cfg.mode==='fight')setExchange(0);
+  if(cfg.mode==='fight'){setExchange(0);
+   if(introActive)setIntroPhase(0);}
   requestAnimationFrame(frame);
  }).catch(function(e){status.textContent='⚠️ Remastered model failed to load: '+e.message;});
  var drag=null;
@@ -17241,9 +17428,10 @@ function remasteredClientJs(){
  document.querySelectorAll('[data-rm-anim]').forEach(function(b){b.addEventListener('click',function(){fighters[0].clip=b.getAttribute('data-rm-anim');fighters[0].time=0;clock=0;playing=true;var pb=document.getElementById('rmPlay');if(pb)pb.textContent='⏸ Pause';if(caption)caption.textContent='🎬 '+b.textContent.trim();});});
  document.querySelectorAll('[data-rm-view]').forEach(function(b){b.addEventListener('click',function(){var v=b.getAttribute('data-rm-view');if(v==='front')yaw=0;if(v==='side')yaw=Math.PI/2;if(v==='rear')yaw=Math.PI;if(v==='threequarter')yaw=0.6;if(v==='broadcast'){yaw=0.35;pitch=isV13?0.34:0.28;dist=isV13?9.6:7.8;}if(v==='close'){yaw=0.2;pitch=0.16;dist=5.0;}if(v==='wide'){yaw=0;pitch=0.38;dist=isV13?14:10.8;}if(v==='venue'){yaw=0;pitch=0.44;dist=17;}});});
  var playBtn=document.getElementById('rmPlay');if(playBtn)playBtn.addEventListener('click',function(){playing=!playing;playBtn.textContent=playing?'⏸ Pause':'▶ Play';});
- var restart=document.getElementById('rmRestart');if(restart)restart.addEventListener('click',function(){clock=0;fighters.forEach(function(f){f.time=0;});if(cfg.mode==='fight')setExchange(0);playing=true;if(playBtn)playBtn.textContent='⏸ Pause';});
- var prevBtn=document.getElementById('rmPrev');if(prevBtn)prevBtn.addEventListener('click',function(){setExchange(evIdx-1);});
- var nextBtn=document.getElementById('rmNext');if(nextBtn)nextBtn.addEventListener('click',function(){setExchange(evIdx+1);});
+ var restart=document.getElementById('rmRestart');if(restart)restart.addEventListener('click',function(){clock=0;fighters.forEach(function(f){f.time=0;});if(cfg.mode==='fight'){setExchange(0);if(isV14){introActive=true;introT=0;introPhase=-1;if(skipBtn)skipBtn.style.display='';setIntroPhase(0);}}playing=true;if(playBtn)playBtn.textContent='⏸ Pause';});
+ var prevBtn=document.getElementById('rmPrev');if(prevBtn)prevBtn.addEventListener('click',function(){if(introActive){endIntro();return;}setExchange(evIdx-1);});
+ var nextBtn=document.getElementById('rmNext');if(nextBtn)nextBtn.addEventListener('click',function(){if(introActive){endIntro();return;}setExchange(evIdx+1);});
+ if(skipBtn)skipBtn.addEventListener('click',function(){endIntro();});
  var wireBox=document.getElementById('rmWire');if(wireBox)wireBox.addEventListener('change',function(){wire=wireBox.checked;});
  var spinBox=document.getElementById('rmSpin');if(spinBox)spinBox.addEventListener('change',function(){autoRotate=spinBox.checked;});
  var rootBox=document.getElementById('rmRoot');if(rootBox)rootBox.addEventListener('change',function(){inPlace=!rootBox.checked;});
@@ -17414,15 +17602,78 @@ function remasteredFightPage(user,t,opts){
   .map(e=>({round:e.round||1,clockFmt:e.clockFmt||'',state:e.state||'distance',
    side:(e.side===0||e.side===1)?e.side:null,kind:e.kind||'action',
    text:String(e.text||''),hud:e.hud||null}));
+ /* 3DV14 tale of the tape + walkout cards (Jay Dec 28 11:48 PM
+    CT): real fighter data from the beta-test snapshots, or the
+    live fighters on the standalone page. */
+ const tapeA=(t&&t.aSnapshot)||jay,tapeB=(t&&t.bSnapshot)||other;
+ const tapeInfo=(f,name)=>({
+  name:name||f.name||'Fighter',
+  record:typeof f.wins==='number'?proRecordOf(f)+' Pro':'Regional walk-on',
+  division:f.division||'Open weight',style:f.style||'—',
+  ovr:f.attrs?ovrOf(effectiveAttrs(f),f.style):(f.ovr??'—'),
+  elo:proEloOf(f),
+  frame:f.height?`${Math.floor(f.height/12)}'${f.height%12}" / ${f.reach||'—'}" reach`:'—',
+  weight:f.weight?f.weight+' lb':'—',
+  gym:f.gymId?gymOf(f).name:'Independent',
+  rep:f.reputation||0,fans:f.fans||0,
+  song:f.walkoutSong||'House walkout'});
+ const walkInfo=[tapeInfo(tapeA,aName),tapeInfo(tapeB,bName)];
+ const tapeRows=[
+  ['Record',walkInfo[0].record,walkInfo[1].record],
+  ['Division',walkInfo[0].division,walkInfo[1].division],
+  ['Style',walkInfo[0].style,walkInfo[1].style],
+  ['OVR',walkInfo[0].ovr,walkInfo[1].ovr],
+  ['Elo',walkInfo[0].elo,walkInfo[1].elo],
+  ['Height / reach',walkInfo[0].frame,walkInfo[1].frame],
+  ['Weight',walkInfo[0].weight,walkInfo[1].weight],
+  ['Gym',walkInfo[0].gym,walkInfo[1].gym],
+  ['Rep · Fans',walkInfo[0].rep+' · '+walkInfo[0].fans,
+   walkInfo[1].rep+' · '+walkInfo[1].fans]];
  return layout(vLabel+' — UVC Remastered — Control Room beta',user,`<div class="card hero-card">
  <p class="eyebrow">${v14?'🏟️ 3DV14 BETA · OUR OCTAGON + WALKOUT':v13?'🏟️ 3DV13 · OFFICIAL MESHY OCTAGON + WALKOUT':'🥊 3DV11 · UVC REMASTERED'} · CONTROL ROOM ONLY · OFFICIAL VIEWING UNTOUCHED</p>
  <h1>${esc(aName)} vs ${esc(bName)}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${v14?'OUR OCTAGON — Remastered fighters, exchange animations from the UVC commentary':v13?'OFFICIAL MESHY OCTAGON + WALKOUT — Remastered fighters, exchange animations from the UVC commentary':'REMASTERED BASE FIGHTERS — exchange animations from the UVC commentary'} · Jay only</b></p>
- <p class="muted" style="text-align:center">Both corners run the Remastered base fighter inside ${v14?'our octagon, walkout ramp and entrance portal behind the cage':v13?'the official Meshy octagon, walkout ramp and entrance portal behind the cage':'the 3DV10 octagon'}, animated exchange by exchange from the commentary under the cage — the called move is the move you see, the other fighter reacts, then both recover to a real fight guard with footwork and feints. No pre-fight warmup between exchanges. Drag to orbit · scroll to zoom.</p>
+ <p class="muted" style="text-align:center">Both corners run the Remastered base fighter inside ${v14?'our octagon, walkout ramp and entrance portal behind the cage':v13?'the official Meshy octagon, walkout ramp and entrance portal behind the cage':'the 3DV10 octagon'}, animated exchange by exchange from the commentary under the cage — the called move is the move you see, the other fighter reacts, then both recover to a real fight guard with footwork and feints. No pre-fight warmup between exchanges.${v14?' 3DV14 opens with fighter walkouts down the ramp through the open gate, tale of the tape and faceoff, under a modern broadcast HUD — names, health, stamina and the round timer.':''} Drag to orbit · scroll to zoom.</p>
  <div style="position:relative;background:radial-gradient(ellipse at 50% 24%,#2a2138,#05060c 72%);border:1px solid rgba(245,197,66,.5);border-radius:20px;overflow:hidden">
   <canvas id="rmCanvas" style="display:block;width:100%;aspect-ratio:16/10;min-height:340px;touch-action:none;cursor:grab" role="img" aria-label="${vLabel} UVC Remastered fight preview"></canvas>
   <div id="rmStatus" style="position:absolute;left:.7rem;bottom:.7rem;background:rgba(0,0,0,.62);color:#f5c542;padding:.3rem .7rem;border-radius:999px;font-size:.82rem">${v14?'Loading Remastered fighters + our octagon/walkout…':v13?'Loading Remastered fighters + official Meshy octagon/walkout…':'Loading Remastered base fighters…'}</div>
-  <div style="position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:.5rem;padding:.55rem .7rem;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent)"><b style="color:#ff8a8a">${esc(aName)}</b><b style="color:#f5c542">${vLabel}</b><b style="color:#8ab8ff">${esc(bName)}</b></div>
+  ${v14?`<div style="position:absolute;top:0;left:0;right:0;padding:.55rem .65rem .8rem;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.72),rgba(0,0,0,.28) 70%,transparent);z-index:4">
+   <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.65rem;align-items:start">
+   <div style="min-width:0;text-align:left">
+    <b style="color:#ff8a8a;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(walkInfo[0].name)}</b>
+    <small style="color:#cfd6e4;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(walkInfo[0].style)} · ${esc(walkInfo[0].division)}</small>
+    <div style="display:flex;align-items:center;gap:.35rem;margin-top:.25rem;"><small style="color:#ff9a9a;font-weight:800">HP</small><div style="flex:1;height:9px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden"><div id="rmHudHp0" style="height:100%;width:100%;background:linear-gradient(90deg,#ff2e3e,#ff7a5c);border-radius:99px;transition:width .45s"></div></div><b id="rmHudHpTxt0" style="color:#fff;font-size:.82rem;min-width:1.7em;text-align:center">100</b></div>
+    <div style="display:flex;align-items:center;gap:.35rem;margin-top:.2rem;"><small style="color:#8ab8ff;font-weight:800">ST</small><div style="flex:1;height:7px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden"><div id="rmHudSt0" style="height:100%;width:100%;background:linear-gradient(90deg,#2f7fe0,#57c8ff);border-radius:99px;transition:width .45s"></div></div><b id="rmHudStTxt0" style="color:#fff;font-size:.82rem;min-width:1.7em;text-align:center">100</b></div>
+   </div>
+   <div style="text-align:center;padding:.15rem .55rem;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.55);border-radius:12px">
+    <small id="rmHudRound" style="color:#f5c542;font-weight:900;letter-spacing:.08em;display:block;font-size:.68rem">WALKOUT</small>
+    <b id="rmHudClock" style="color:#fff;font-size:1.35rem;line-height:1.05;font-variant-numeric:tabular-nums">—</b>
+    <small style="color:#cfd6e4;display:block;font-size:.65rem;font-weight:800">3DV14 · UVC</small>
+   </div>
+   <div style="min-width:0;text-align:right">
+    <b style="color:#8ab8ff;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(walkInfo[1].name)}</b>
+    <small style="color:#cfd6e4;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(walkInfo[1].style)} · ${esc(walkInfo[1].division)}</small>
+    <div style="display:flex;align-items:center;gap:.35rem;margin-top:.25rem;flex-direction:row-reverse;"><small style="color:#ff9a9a;font-weight:800">HP</small><div style="flex:1;height:9px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden"><div id="rmHudHp1" style="height:100%;width:100%;background:linear-gradient(90deg,#ff2e3e,#ff7a5c);border-radius:99px;transition:width .45s"></div></div><b id="rmHudHpTxt1" style="color:#fff;font-size:.82rem;min-width:1.7em;text-align:center">100</b></div>
+    <div style="display:flex;align-items:center;gap:.35rem;margin-top:.2rem;flex-direction:row-reverse;"><small style="color:#8ab8ff;font-weight:800">ST</small><div style="flex:1;height:7px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden"><div id="rmHudSt1" style="height:100%;width:100%;background:linear-gradient(90deg,#2f7fe0,#57c8ff);border-radius:99px;transition:width .45s"></div></div><b id="rmHudStTxt1" style="color:#fff;font-size:.82rem;min-width:1.7em;text-align:center">100</b></div>
+   </div>
+   </div></div>
+  <div id="rmWalkCard" style="display:none;position:absolute;left:.7rem;bottom:2.7rem;z-index:4;pointer-events:none;background:linear-gradient(90deg,rgba(200,16,46,.88),rgba(0,0,0,.72));border-left:4px solid #f5c542;border-radius:10px;padding:.55rem .8rem;max-width:min(88%,430px)">
+   <b id="rmWalkName" style="color:#fff;font-size:1.15rem;display:block"></b>
+   <small id="rmWalkSub" style="color:#f2e7c9;display:block"></small>
+  </div>
+  <div id="rmTape" style="display:none;position:absolute;inset:0;z-index:5;pointer-events:none;align-items:center;justify-content:center;padding:.7rem;background:rgba(3,4,10,.38)">
+   <div style="width:min(94%,540px);max-height:92%;overflow:hidden;background:rgba(5,6,14,.92);border:1px solid rgba(245,197,66,.65);border-radius:16px;padding:.8rem .95rem;box-shadow:0 18px 50px rgba(0,0,0,.55)">
+    <p style="margin:0;text-align:center;color:#f5c542;font-weight:900;letter-spacing:.12em;font-size:.78rem">📏 TALE OF THE TAPE</p>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.6rem;align-items:center;margin:.45rem 0 .55rem">
+     <b style="color:#ff8a8a;text-align:right">${esc(aName)}</b>
+     <b style="color:#f5c542;background:rgba(245,197,66,.14);border:1px solid rgba(245,197,66,.5);border-radius:99px;padding:.12rem .55rem">VS</b>
+     <b style="color:#8ab8ff">${esc(bName)}</b>
+    </div>
+    ${tapeRows.map(r=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.6rem;padding:.28rem 0;border-top:1px solid rgba(255,255,255,.09)"><b style="color:#fff;text-align:right">${esc(String(r[1]))}</b><small style="color:#aeb8cc;font-weight:800;text-align:center;min-width:6.2em">${esc(r[0])}</small><b style="color:#fff">${esc(String(r[2]))}</b></div>`).join('')}
+   </div>
+  </div>
+  <button class="btn small gold" type="button" id="rmSkipIntro" style="position:absolute;right:.7rem;bottom:2.7rem;z-index:6">⏩ Skip intro</button>`
+  :`<div style="position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:.5rem;padding:.55rem .7rem;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent)"><b style="color:#ff8a8a">${esc(aName)}</b><b style="color:#f5c542">${vLabel}</b><b style="color:#8ab8ff">${esc(bName)}</b></div>`}
  </div>
  <p id="rmCaption" aria-live="polite" style="margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem">🥊 Inside the Remastered cage.</p>
  <p id="rmMeta" class="muted" style="margin:.2rem 0 .6rem;font-size:.85rem">Exchange by exchange — guard idle between exchanges, no warmup.</p>
@@ -17444,10 +17695,10 @@ function remasteredFightPage(user,t,opts){
   <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rmWire"> Wireframe</label>
   ${v13?'<label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rmWalkout" checked> Walkout ramp/portal</label>':''}
  </div>
- <p class="muted" style="font-size:.88rem;margin-top:.9rem">Judge it on your phone: guard between exchanges, called move matching the caption, reactions, clinch/ground positions, cage travel. Next after Jay approves: per-fighter looks on this rig, walkouts/tape/faceoff.</p>
+ <p class="muted" style="font-size:.88rem;margin-top:.9rem">Judge it on your phone: ${v14?'walkouts through the open gate, tale of the tape, HUD/timer, ':''}guard between exchanges, called move matching the caption, reactions, clinch/ground positions, cage travel. Next after Jay approves: per-fighter looks on this rig.</p>
  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/admin/beta-studio-remastered">🧬 Remastered Beta Studio</a>${v14?'<a class="btn ghost" href="/admin/3dv13">🏟️ 3DV13 Meshy Octagon</a><a class="btn ghost" href="/admin/3dv11">🥊 3DV11 (procedural cage)</a>':v13?'<a class="btn ghost" href="/admin/3dv14">🏟️ 3DV14 Our Octagon</a><a class="btn ghost" href="/admin/3dv11">🥊 3DV11 (procedural cage)</a><a class="btn ghost" href="/admin/beta-venue">🏟️ Meshy Venue</a>':'<a class="btn ghost" href="/admin/3dv14">🏟️ 3DV14 Our Octagon</a><a class="btn ghost" href="/admin/3dv13">🏟️ 3DV13 Meshy Octagon</a>'}<a class="btn ghost" href="/admin/3dv10">🚀 3DV10</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
  </div>
- <script>window.__remastered={mode:'fight',venue:'${v14?'octagon':v13?'meshy':'procedural'}',names:${JSON.stringify([aName,bName]).replace(/</g,'\\u003c')},events:${JSON.stringify(fightEvents).replace(/</g,'\\u003c')}};</script>
+ <script>window.__remastered={mode:'fight',venue:'${v14?'octagon':v13?'meshy':'procedural'}',names:${JSON.stringify([aName,bName]).replace(/</g,'\\u003c')},walkouts:${JSON.stringify(walkInfo).replace(/</g,'\\u003c')},events:${JSON.stringify(fightEvents).replace(/</g,'\\u003c')}};</script>
  ${remasteredClientJs()}`);
 }
 
