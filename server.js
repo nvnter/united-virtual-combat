@@ -8899,12 +8899,12 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-meshy-categories-grafted';
+const SITE_VERSION='2026-12-29-commentary-identical-moves';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
 const fmtCountdownSec=s=>fmtCountdownMs(Math.max(0,s)*1000);
-const MANUAL_UPDATED='December 28, 2026';
+const MANUAL_UPDATED='December 29, 2026';
 /* PROJECT UVC ∞ design tokens + components. Inline so it ships
    with server.js. Mobile-first, 44px+ targets, reduced-motion safe. */
 const INFINITY_CSS=`<style>
@@ -10079,6 +10079,168 @@ function subNameFor(f,state,bottom){
  const list=(byPos||[]).concat(bottom?[]:archMovesOf(f).sub||[]);
  const raw=list[Math.floor(Math.random()*list.length)]||'a submission';
  return raw.replace(/^an? /,'');}
+
+/* ============================================================
+   COMMENTARY = IDENTICAL MOVE + REACTION (Jay Dec 29 12:27 AM CT)
+   One canonical catalog drives the call AND the animation.
+   The sim still decides damage/judging/outcomes exactly as
+   before; only the vocabulary is recreated here. Every offense
+   event is stored with actor/move/react/base, its text names
+   that exact move and that exact defensive reaction, and the
+   renderers play ev.move / ev.react directly instead of
+   guessing from prose. No multi-move sequence is called when
+   one move is animated, and no reaction is animated that the
+   commentary did not call. Legacy events are canonicalized on
+   the fly in the Remastered beta so old beta tests match too. */
+const COMMENTARY_MOVES={
+ jab:{base:'Striking',call:'throws the jab',react:'block'},
+ cross:{base:'Striking',call:'throws the cross',react:'block'},
+ combo:{base:'Striking',call:'throws the jab-cross-hook combination',react:'block'},
+ hook:{base:'Striking',call:'throws the hook',react:'hurt'},
+ uppercut:{base:'Striking',call:'throws the uppercut',react:'hurt'},
+ overhand:{base:'Striking',call:'throws the overhand',react:'hurt'},
+ elbow:{base:'Striking',call:'throws the elbow',react:'hurt'},
+ spinelbow:{base:'Striking',call:'throws the spinning elbow',react:'hurt'},
+ spinbackfist:{base:'Striking',call:'throws the spinning backfist',react:'hurt'},
+ legkick:{base:'Striking',call:'throws the calf / leg kick',react:'check'},
+ bodykick:{base:'Striking',call:'throws the body roundhouse kick',react:'kickreact'},
+ headkick:{base:'Striking',call:'throws the head kick',react:'hurt'},
+ teep:{base:'Striking',call:'throws the teep',react:'kickreact'},
+ spinwheel:{base:'Striking',call:'throws the spinning wheel kick',react:'hurt'},
+ pressure:{base:'Striking',call:'walks forward behind the jab, cutting off the cage',react:'backup'},
+ knee:{base:'Clinch',call:'throws the clinch knee',react:'kickreact'},
+ flyingknee:{base:'Clinch',call:'throws the flying knee',react:'kickreact'},
+ 'clinch-tie':{base:'Clinch',call:'ties up in the clinch',react:'clinch-defend'},
+ 'clinch-pin':{base:'Clinch',call:'pins them to the fence in the clinch',react:'clinch-defend'},
+ 'clinch-break':{base:'Clinch',call:'breaks the clinch and pushes away',react:'backup'},
+ 'takedown-shot':{base:'Grappling',call:'shoots the double-leg takedown',react:'sprawl'},
+ 'takedown-land':{base:'Grappling',call:'lands the double-leg takedown and settles on top',react:'bottom'},
+ advance:{base:'Grappling',call:'advances position on top',react:'frame'},
+ 'control-top':{base:'Grappling',call:'rides top control',react:'bottom'},
+ groundstrike:{base:'Grappling',call:'throws ground and pound from top control',react:'bottom'},
+ sub:{base:'Grappling',call:'attacks the submission from top',react:'bottom'},
+ 'sub-bottom':{base:'Grappling',call:'attacks the submission from guard',react:'top-defend'},
+ escape:{base:'Grappling',call:'escapes and scrambles up',react:'top-release'},
+ subfinish:{base:'Grappling',call:'locks in the submission',react:'tap'},
+ celebrate:{base:'Striking',call:'lands the finishing shot',react:'ko'}};
+const COMMENTARY_REACTIONS={
+ block:'shells up behind the block',
+ slip:'slips the shot and pivots out',
+ check:'checks the kick',
+ hurt:'takes the head-punch reaction',
+ kickreact:'folds at the waist from the kick reaction',
+ wobble:'wobbles from the body-shot reaction',
+ backup:'backs up and circles off',
+ sprawl:'sprawls in defense',
+ bottom:'works from bottom guard',
+ frame:'frames to keep guard',
+ 'top-defend':'defends the submission from top',
+ 'top-release':'loses the top ride',
+ 'clinch-defend':'pummels and frames inside the clinch',
+ tap:'taps out — submission',
+ down:'goes down — knockdown, then scrambles back up',
+ ko:'goes down — referee waves it off'};
+function commentaryStrikeAct(text){
+ const t=String(text||'').toLowerCase();
+ if(/spinning wheel|wheel kick/.test(t))return 'spinwheel';
+ if(/spinning back elbow|spinning elbow|12-to-6/.test(t))return 'spinelbow';
+ if(/spinning backfist/.test(t))return 'spinbackfist';
+ if(/flying knee/.test(t))return 'flyingknee';
+ if(/superman/.test(t))return 'overhand';
+ if(/head kick|question-mark/.test(t))return 'headkick';
+ if(/teep|side kick/.test(t))return 'teep';
+ if(/body kick|liver kick|switch kick/.test(t))return 'bodykick';
+ if(/calf|leg kick|inside leg/.test(t))return 'legkick';
+ if(/combination|one-two|one two|flurry|jab, cross|jab-cross|double jab|three-piece|jab, uppercut|hook to the body, hook/.test(t))return 'combo';
+ if(/knee/.test(t))return 'knee';
+ if(/elbow/.test(t))return 'elbow';
+ if(/uppercut/.test(t))return 'uppercut';
+ if(/hook/.test(t))return 'hook';
+ if(/overhand/.test(t))return 'overhand';
+ if(/cross/.test(t))return 'cross';
+ if(/jab/.test(t))return 'jab';
+ if(/kick/.test(t))return 'bodykick';
+ return 'jab';}
+function commentaryPlan(ev){
+ const text=String((ev&&ev.text)||'').toLowerCase();
+ const kind=(ev&&ev.kind)||'action',state=(ev&&ev.state)||'distance';
+ const side=(ev&&(ev.side===0||ev.side===1))?ev.side:null;
+ const ground=['top','mount','back','guard','scramble'].includes(state);
+ const clinch=state==='clinch'||state==='cage';
+ let plan=null;
+ if(kind==='round'||kind==='reset'||kind==='foul'||kind==='corner'||kind==='energy')
+  plan={actor:null,move:'reset',react:'reset'};
+ else if(kind==='finish'){
+  if(/tap|submission|choke|armbar|kimura|heel hook|kneebar/.test(text))
+   plan={actor:side,move:'subfinish',react:'tap'};
+  else if(/ground strikes|ground and pound/.test(text))
+   plan={actor:side,move:'groundstrike',react:'ko'};
+  else plan={actor:side,move:'celebrate',react:'ko'};}
+ else if(kind==='knockdown')
+  plan={actor:side,move:commentaryStrikeAct(text),react:'down'};
+ else if(kind==='wobble')
+  plan={actor:side,move:'hook',react:'wobble'};
+ else if(kind==='takedown'){
+  if(/hits the|puts .* on their back|second effort pays|settles on top|into guard/.test(text))
+   plan={actor:side,move:'takedown-land',react:'bottom'};
+  else plan={actor:side,move:'takedown-shot',react:'sprawl'};}
+ else if(kind==='sub'){
+  const bottom=/from the bottom|from closed guard|off the back/.test(text);
+  plan={actor:side,move:bottom?'sub-bottom':'sub',
+   react:bottom?'top-defend':'bottom'};}
+ else if(kind==='advance')plan={actor:side,move:'advance',react:'frame'};
+ else if(kind==='escape')plan={actor:side,move:'escape',react:'top-release'};
+ else if(kind==='control')
+  plan={actor:side,move:ground?'control-top':'clinch-pin',
+   react:ground?'bottom':'clinch-defend'};
+ else if(kind==='clinch'){
+  if(/break|push.*away|shoves|separates/.test(text))
+   plan={actor:side,move:'clinch-break',react:'backup'};
+  else plan={actor:side,move:'clinch-tie',react:'clinch-defend'};}
+ else if(kind==='pressure')plan={actor:side,move:'pressure',react:'backup'};
+ else if(kind==='defense'){
+  const move=/sprawl|stuffs/.test(text)?'takedown-shot':
+   /checks the kick/.test(text)?'bodykick':
+   /frames and keeps|from advancing/.test(text)?'advance':
+   /defends the submission/.test(text)?'sub':
+   /whizzer|circles off/.test(text)?'clinch-tie':'jab';
+  const react=/sprawl|stuffs/.test(text)?'sprawl':
+   /checks the kick/.test(text)?'check':
+   /rolls under|slips|pulls back|parries|head movement/.test(text)?'slip':
+   /frames|keeps guard|inverts|submission defense/.test(text)?'frame':'block';
+  plan={actor:side===null?null:1-side,move,react};}
+ else if(kind==='counter')
+  plan={actor:side,move:commentaryStrikeAct(text),react:'hurt'};
+ else if(ground&&(kind==='power'||kind==='strike'))
+  plan={actor:side,move:'groundstrike',react:'bottom'};
+ else if(clinch&&(kind==='strike'||kind==='power')){
+  const move=commentaryStrikeAct(text);
+  plan={actor:side,move,react:(move==='knee'||move==='flyingknee')?'kickreact':'hurt'};}
+ else{
+  const move=commentaryStrikeAct(text);
+  plan={actor:side,move,react:kind==='power'?'hurt':'block'};}
+ if((plan.move==='knee'||plan.move==='flyingknee')&&
+    plan.react!=='down'&&plan.react!=='ko')plan.react='kickreact';
+ if(plan.actor!==null&&plan.react==='block'&&
+    ['legkick','bodykick','headkick','teep','spinwheel','elbow',
+     'spinelbow','spinbackfist'].includes(plan.move))
+  plan.react=(COMMENTARY_MOVES[plan.move]||{}).react||'kickreact';
+ plan.base=clinch?'Clinch':ground?'Grappling':
+  ((COMMENTARY_MOVES[plan.move]||{}).base||'Striking');
+ if(plan.move==='reset')plan.base=null;
+ return plan;}
+function canonicalCommentary(names,ev){
+ const plan=commentaryPlan(ev);
+ if(plan.actor===null||plan.move==='reset')
+  return{...ev,actor:null,move:'reset',react:'reset',base:null,
+   text:ev.kind==='reset'?'They separate and reset in fight guard.':ev.text};
+ const actorName=names[plan.actor]||'Fighter';
+ const defName=names[1-plan.actor]||'Opponent';
+ const call=(COMMENTARY_MOVES[plan.move]||{}).call||'throws the jab';
+ const reaction=COMMENTARY_REACTIONS[plan.react]||'shells up behind the block';
+ return{...ev,actor:plan.actor,move:plan.move,react:plan.react,
+  base:plan.base,text:`${actorName} ${call}. ${defName} ${reaction}.`};}
+
 /* Approach strongly bends tendencies, stamina cost and risk. */
 function approachMods(f,corner){
  const ap={...(f.approach||{}),...(corner||{})};
@@ -10438,7 +10600,11 @@ function simBout(me,opp,opts={}){
     stamina:Math.round(x.stamina),kd:sum('kd'),sigLand:sum('sigLand'),sigAtt:sum('sigAtt'),
     tdLand:sum('takedowns'),tdAtt:sum('tdAtt'),subAtt:sum('subAtt'),
     controlSec:Math.round(sum('controlSec')),activeControlSec:Math.round(sum('activeControlSec'))};});
-  const e={round,clock:Math.round(clock),clockFmt:clockFmt(clock),state,side,text,kind,hud};
+  const canon=canonicalCommentary(F.map(f=>f.name),{state,side,text,kind});
+  if(kind==='finish'&&finish)finish.text=canon.text;
+  const e={round,clock:Math.round(clock),clockFmt:clockFmt(clock),state,side,
+   text:canon.text,kind,hud,actor:canon.actor,move:canon.move,
+   react:canon.react,base:canon.base};
   events.push(e);return e;};
  for(let round=1;round<=maxRounds&&!finish;round++){
   const crit=[blankCriteria(),blankCriteria()];curCrit=crit;let ded=[0,0];const dedEvents=[];
@@ -11282,7 +11448,7 @@ function mirroredResult(r){
   decision:swapDecision(r.decision),deductions:swapDeductions(r.deductions),
   winner:r.winner==='me'?'opp':r.winner==='opp'?'me':'draw',
   finish:r.finish?{...r.finish,winner:r.finish.winner==='me'?'opp':'me'}:null,method:r.method,
-  stats:r.stats?sw(r.stats):null,events:(r.events||[]).map(e=>({...e,side:e.side===0?1:e.side===1?0:e.side})),
+  stats:r.stats?sw(r.stats):null,events:(r.events||[]).map(e=>({...e,side:e.side===0?1:e.side===1?0:e.side,actor:e.actor===0?1:e.actor===1?0:e.actor})),
   endStamina:r.endStamina?sw(r.endStamina):null};
 }
 function runBracketMatch(br,m){
@@ -16621,6 +16787,11 @@ function remasteredClientJs(){
   if(/kick/.test(text))return 'bodykick';
   return ['jab','cross','hook','legkick'][Math.abs(idx||0)%4];}
  function actionForBase(ev,idx){
+  /* Canonical events carry the identical move + reaction the
+     commentary called -- play those, never re-guess from prose. */
+  if(ev&&ev.move)return{actor:(ev.actor===0||ev.actor===1)?ev.actor:null,
+   act:ev.move,react:ev.react||'block',state:ev.state||'distance',
+   kind:ev.kind||'action',base:ev.base||null};
   var text=String((ev&&ev.text)||'').toLowerCase();
   var kind=(ev&&ev.kind)||'action',state=(ev&&ev.state)||'distance';
   var side=(ev&&(ev.side===0||ev.side===1))?ev.side:null;
@@ -16689,7 +16860,7 @@ function remasteredClientJs(){
      move (Striking / Grappling / Clinch base), so the other
      fighter never just stands in guard while offense happens.
      Round/reset/foul with no actor are not offense. */
-  plan.base=baseFor(plan);
+  plan.base=plan.base||baseFor(plan);
   plan.offense=plan.actor!==null&&plan.act!=='reset';
   /* Kicks/elbows/spins answer with their move-list reaction
      (check / waist fold / face-punch), not a generic block. */
@@ -17736,7 +17907,7 @@ function remasteredFightPage(user,t,opts){
   {round:1,clockFmt:'0:44',state:'pocket',side:0,kind:'knockdown',hud:demoHud(84,70,74,73),text:`💥 ${aName} drops ${bName} — knockdown! ${bName} scrambles back up, legs unsteady.`},
   {round:1,clockFmt:'0:21',state:'distance',side:1,kind:'pressure',hud:demoHud(84,70,72,71),text:`${bName} feints and draws them onto the counter, cutting off the cage.`},
   {round:1,clockFmt:'0:00',state:'distance',side:null,kind:'round',hud:demoHud(84,70,72,71),text:`End of round 1. Judges' cards stay sealed — scorecards reveal at the final bell.`}];
- const fightEvents=(t&&Array.isArray(t.events)&&t.events.length?t.events:demoEvents)
+ const fightEvents=(t&&Array.isArray(t.events)&&t.events.length?t.events:demoEvents).map(e=>canonicalCommentary([aName,bName],e))
   .map(e=>({round:e.round||1,clockFmt:e.clockFmt||'',state:e.state||'distance',
    side:(e.side===0||e.side===1)?e.side:null,kind:e.kind||'action',
    text:String(e.text||''),hud:e.hud||null}));
@@ -20426,6 +20597,17 @@ function threeDBetaPage(user,t,opts={}){
  /* ---------- event -> action mapping (sim is authority) ---------- */
  var events=DATA.events||[];
  function actionFor(ev,idx){
+  if(ev&&ev.move){var am={'takedown-shot':'takedown','takedown-land':'takedown',
+    'control-top':'clinch','clinch-tie':'clinch','clinch-pin':'clinch',
+    'clinch-break':'clinch',groundstrike:'combo',sub:'sub','sub-bottom':'sub',
+    subfinish:'sub',spinelbow:'elbow',spinbackfist:'hook',pressure:'jab',
+    escape:'idle'}[ev.move]||ev.move;
+   var ar={block:'block',slip:'block',check:'block',hurt:'hurt',
+    kickreact:'hurt',wobble:'hurt',backup:'backup',sprawl:'sprawl',
+    bottom:'block',frame:'block','top-defend':'block','top-release':'backup',
+    'clinch-defend':'clinch',tap:'down',down:'down',ko:'down'}[ev.react]||'block';
+   return{side:(ev.actor===0||ev.actor===1)?ev.actor:ev.side,act:am,react:ar,
+    state:ev.state||'distance'};}
   var text=String(ev.text||'').toLowerCase(),kind=ev.kind||'action';
   var side=(ev.side===0||ev.side===1)?ev.side:null;
   var act='idle',react='idle';
@@ -23032,7 +23214,8 @@ function actionReplayBetaPage(user,t,opts={}){
    backup:'↩️ BACKS UP',feint:'🎭 FEINT'}[mv]||'';}
  /* Pose per fighter for an exchange. side 0 faces right, side 1 left. */
  function mineStrike(e,side){
-  return e&&e.side===side?strikeTypeFor(e,events.indexOf(e)+1):null;}
+  var a=(e&&(e.actor===0||e.actor===1))?e.actor:(e&&e.side);
+  return e&&a===side?strikeTypeFor(e,events.indexOf(e)+1):null;}
  function pose(e,side){
   var dir=side===0?1:-1;
   var p={x:side===0?310:650,y:FLOOR,dir:dir,lean:0,punch:0,kick:0,
@@ -23054,7 +23237,8 @@ function actionReplayBetaPage(user,t,opts={}){
    p.x=p.top?480-dir*44:480+dir*34;
   }
   if(st==='corner'){p.guard=0;p.lean=-0.08;}
-  var mine=e.side===side,other=e.side!=null&&e.side!==side;
+  var actorSide=(e.actor===0||e.actor===1)?e.actor:e.side;
+  var mine=actorSide===side,other=actorSide!=null&&actorSide!==side;
   var txt=(e.text||'').toLowerCase();
   if(mine){
    if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
@@ -28803,18 +28987,17 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
-   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
+   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). Clock counts down 5:00 to 0:00. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
    <p><b>Ranking Elo formula (finishes + bout time).</b> The number that ranks you and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 9:00 on the broadcast clock for a regular fight, 15:00 for a title fight; a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
    <p><b>Dynamic card order:</b> every forming/scheduled card keeps shifting until <b>approach lock (6:00 PM CT fight day)</b>, then the order freezes for the bell sequence, bets, stacks and archive. Importance score = <b>1,000 × Rep on the line</b> (callout pot + press conference stakes) <b>+ 250</b> for an accepted callout (the mic chance) + combined Ranking Elo edge capped at ±150 + rank points (7 × max(0, 13 − rank) per fighter) + record points (12 per combined relevant win capped 96, up to 60 for win rate, 10 per finish win capped 60) + division points (Heavyweight 30, Lightweight 20, Flyweight 10; gender adds nothing). Regional undercard opens, Pros run above it. Championship finals are protected at the top, tournament semifinals above regular bouts, and Jay can pin one main event in the Control Room before lock. Highest score runs last as the main event. Bets and stacks are keyed to the matchup, so a shift never breaks a pick.</p>
    <p><b>Bonuses (extra money, never base):</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Wednesday pays half bonus money. Your Rep tier adds a <b>star draw boost</b> of 0 to 30% on the standard contract as its own line. It never changes the base purse, which is the same for every Pro. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Monday Mania, Wednesday Grind and Saturday Beef each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view anytime — walkouts, tale of the tape, crowd factor, ceremony — same fight, same bell. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D, 2D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
-   ${ch('moves','3.5 · Archetype Move Dictionary',`<p><b>Every style fights like itself.</b> The fight engine calls real sequences exchange by exchange, and the sequence depends on the archetype throwing it — a Muay Thai fighter lives in the plum clinch, a BJJ fighter hunts triangles and omoplatas, a Sambo fighter attacks the legs, a Counter Fighting fighter waits and makes you pay for reaching. Same mechanics for everybody; the vocabulary is yours. Pick a style whose dictionary you want to hear called.</p>
-   ${Object.entries(ARCHETYPE_MOVES).map(([style,m])=>`<p><b>${esc(style)} — ${esc(m.identity)}.</b> Hands: ${esc(m.strike.slice(0,2).join('; '))}. Kicks: ${esc(m.kick.slice(0,2).join('; '))}. Clinch: ${esc(m.clinch.slice(0,2).join('; '))}. Takedowns: ${esc(m.takedown.concat(m.clinchTd).slice(0,2).join('; '))}. Submissions: ${esc(m.sub.concat(m.subBottom).slice(0,2).join('; '))}.</p>`).join('')}
-   <p><b>🎬 The 25-move archetype loadouts.</b> Every fighter shares the Universal Core, then signature moves unlock by style category. The Action replay triggers the exact animation when play-by-play calls the move — same pixel fighter, same saved look and gear slots, every time.</p>
-   ${Object.entries(LOADOUT_CATEGORIES).map(([cat,c])=>`<p><b>${esc(c.label)}:</b> ${c.moves.map(n=>{const m=MOVE_LOADOUT_25.find(x=>x.n===n);return n+'. '+esc(m.name);}).join(' · ')}.</p>`).join('')}
-   <p><b>Style mapping:</b> Striking = Boxer · Kickboxing = Kickboxer + Karate · Muay Thai = Kickboxer · Clinch = Kickboxer + Boxer · Wrestling / BJJ = Wrestler · Sambo/Grappling = Wrestler + Karate · Counter Fighting = Boxer + Karate · Hybrid/Counter = Hybrid mix across every category.</p>
+   ${ch('moves','3.5 · Commentary, Moves & Reactions',`<p><b>The commentary calls the identical move and reaction you see.</b> Every offense exchange is stored with one move and one defensive reaction. The text call names that exact move, then names that exact reaction — no multi-move sequence is called when one move is animated, and no reaction is animated that the commentary did not call. Offense always has a defensive reaction: block, slip, check, head-punch reaction, waist-fold kick reaction, wobble, back up, sprawl, bottom guard, frame, top defense, top release, clinch pummel/frame, tap, knockdown or KO. Round, reset, foul, corner and energy lines are not offense and carry no move. This changes the call and the animation match only — damage, judging, records and outcomes work exactly as before. New bouts are born canonical; older beta tests are canonicalized when opened in the Remastered beta so their call matches too.</p>
+   <p><b>Three fighter bases.</b> The 9 styles group into <b>🥊 Striking</b> (Striking, Kickboxing, Counter Fighting), <b>🤼 Grappling</b> (Wrestling, BJJ, Sambo/Grappling) and <b>🧲 Clinch</b> (Clinch, Muay Thai). <b>Hybrid/Counter draws from all three.</b> Clinch-context strikes call as Clinch, ground exchanges call as Grappling, everything else calls from its move list below. Knees always answer with the waist-fold kick reaction unless the knee knocks down or finishes.</p>
+   ${Object.entries(REMASTERED_BASES).map(([name,b])=>`<p><b>${b.icon} ${name} base — ${b.styles.join(' · ')}.</b> ${b.moves.map(m=>esc(m.label)+' → '+esc(m.reactLabel)).join(' · ')}.</p>`).join('')}
+   <p><b>Example:</b> “Jay Spacely throws the body roundhouse kick. Dylan Woods folds at the waist from the kick reaction.” That is the whole exchange: body roundhouse animated, waist-fold reaction animated, nothing extra called. A takedown reads the same way: double-leg shot → sprawl defense, or double-leg lands and settles on top → bottom guard.</p>
    <p><b>Striking words.</b> A <b>feint</b> sells a fake to draw a reaction. The <b>teep</b> is a front push kick that manages distance; <b>inside leg kicks</b> chop the inner thigh, <b>calf kicks</b> attack the base, a <b>switch kick</b> swaps stance to fire the rear leg faster, and a <b>question-mark kick</b> fakes low and comes over the guard. <b>Elbows</b> cut at close range, the <b>plum (Thai) clinch</b> pulls the head down into <b>knees</b>, a <b>flying knee</b> and <b>superman punch</b> sell out for one big shot, and spinning shots — <b>backfist, back elbow, back kick, heel/wheel kick</b> — are high-risk punctuation. <b>Dirty boxing</b> is punching inside the clinch; a <b>foot stomp</b> grinds in the tie-up. <b>Cutting off the cage</b> means herding somebody to the fence instead of chasing them; <b>octagon control</b> is owning where the fight happens.</p>
    <p><b>Grappling words.</b> <b>Single leg</b> and <b>double leg</b> takedowns attack one leg or both; <b>trips</b> (inside, outside, body-lock) and the <b>ankle pick</b> finish from the clinch or the jab, a <b>suplex</b> lifts and returns, and a <b>mat return</b> puts a standing fighter back down. The <b>sprawl</b> is the hips-back answer to a shot. On the mat: <b>guard</b> (closed, open, half, butterfly, inverted) is the bottom fighter's legs as a weapon, <b>guard passing</b> beats those legs to <b>side control</b>, <b>full mount</b> or <b>back mount</b> with hooks or a <b>body triangle</b>; a <b>crucifix</b> traps both arms for strikes, a <b>leg lace</b> ties the legs together, and <b>ground and pound</b> is striking from top control. A <b>sweep</b> (scissor, butterfly) reverses bottom to top, a <b>scramble</b> is the wild in-between, and <b>ground control</b> only scores in UVC when it is active — damage, advancement, submission danger.</p>
    <p><b>Submission words.</b> Chokes: <b>rear naked choke</b> from the back, <b>guillotine</b> and its front-headlock family (<b>anaconda, D’Arce, Japanese/Peruvian necktie, bulldog</b>), <b>arm triangle</b> and <b>north-south</b> from top, <b>triangle</b> and the rare <b>gogoplata</b> from guard, <b>Ezekiel</b> and <b>baseball choke</b> grips from mount/side, and the <b>von Flue</b> counter when somebody clings to a failed guillotine. Joints: <b>armbar</b> on the elbow, <b>kimura</b> and <b>Americana/keylock</b> on the shoulder, <b>omoplata</b> with the legs, and the leg-lock shelf — <b>heel hook, kneebar (rolling, too), toe hold</b> — mostly Sambo country. <b>Submission defense</b> is hand-fighting, posture and patience; <b>tap out</b> ends it the second you say so.</p>
