@@ -8492,7 +8492,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-three-more-hairstyles';
+const SITE_VERSION='2026-12-29-hair-no-painted-cap';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -18516,8 +18516,12 @@ function remasteredClientJs(){
    hexRgb(look.accent||(ACCENTS[look.kit]||{}).accent||'#f5c542'));
   gl.uniform3fv(gl.getUniformLocation(skinProg,'uGloves'),hexRgb(look.gloves));
   gl.uniform3fv(gl.getUniformLocation(skinProg,'uHair'),hexRgb(look.hairColor));
-  gl.uniform1f(gl.getUniformLocation(skinProg,'uScalpHair'),
-   (look.hairStyle==='bald'||look.hairStyle==='skullet')?0:1);
+  /* No painted scalp cap (Jay Dec 29): the base stays clean
+     bald skin and the real 3D hair mesh is the only hair.
+     Painting the scalp hair-color put a smooth brown band
+     in front of/under every mesh except Skullet, which was
+     the one style exempted -- that band was the bug. */
+  gl.uniform1f(gl.getUniformLocation(skinProg,'uScalpHair'),0);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uFacialMode'),
    facialModeOf(look));
   gl.uniform1f(gl.getUniformLocation(skinProg,'uWomen'),
@@ -18590,8 +18594,12 @@ function remasteredClientJs(){
     var oy=head.min[1]+(qp[i*3+1]+32767)/65534*(head.max[1]-head.min[1]);
     var oz=head.min[2]+(qp[i*3+2]+32767)/65534*(head.max[2]-head.min[2]);
     /* Mint frame (x fwd, z lateral) -> Remastered (z fwd, x lateral),
-       scaled to this head: crown ~1.88, width ~0.23. */
-    pos[i*3]=oz*0.78;pos[i*3+1]=oy-0.055;pos[i*3+2]=ox*0.9+0.005;
+       scaled to this head: crown ~1.88, width ~0.23. Depth
+       center moves to the Remastered head (+0.045, scale
+       0.95): the old 0.9/+0.005 left every mesh ~4-5cm too
+       far back, front buried in the forehead, with the
+       painted scalp cap masking the gap (Jay Dec 29). */
+    pos[i*3]=oz*0.78;pos[i*3+1]=oy-0.055;pos[i*3+2]=ox*0.95+0.045;
     nor[i*3]=qn[i*3+2]/127;nor[i*3+1]=qn[i*3+1]/127;
     nor[i*3+2]=qn[i*3]/127;}
    hairMeshCache[style]=makeHairVao(pos,nor,idx);
@@ -18676,7 +18684,7 @@ function remasteredClientJs(){
   var mesh=null;
   if(style==='mullet'||style==='skullet'||style==='buzz'||style==='wavy'||style==='afro'){
    mesh=hairMeshCache[style];
-   if(!mesh){loadHairMesh(style);mesh=hairCapVao('short');}
+   if(!mesh){loadHairMesh(style);return;} /* no smooth fallback cap while the real mesh loads */
   }else mesh=hairCapVao(style);
   if(!mesh)return;
   gl.uniform1f(gl.getUniformLocation(skinProg,'uFlat'),1);
