@@ -3302,9 +3302,10 @@ const regionalEloOf=f=>f?.regionalElo??1000;
    FinishAdj = clamp(6*finishWins - 6*finishLosses, -24, +24)
    TimeAdj = round(20 * speedScore * winRate), cap +20, floor 0
    speedScore = clamp(1 - avg(duration/fullDistance), 0, 1)
-   Regular full distance = 3 rounds x 3:00 = 540 true seconds;
-   title fights only are 5 rounds x 5:00 = 1500. Legacy bouts
-   keep their 300s/round sim clock (displayed x0.6). Lower average
+   Regular full distance = 3 rounds x 5:00 = 900 true seconds;
+   title fights are 5 rounds x 5:00 = 1500. Dec 29 3:00-era
+   bouts keep their stored 180s rounds; pre-true-timer legacy
+   bouts keep their 300s/round sim clock (displayed x0.6). Lower average
    helps only in proportion to win rate: fast losing earns ~nothing. */
 const ELO_FULL_DISTANCE_SIM=900;
 function boutDurationSim(b){
@@ -8645,7 +8646,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-3dv14-saved-looks';
+const SITE_VERSION='2026-12-29-3x5-true-timer';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9547,10 +9548,11 @@ function errPage(res,user,msg,back='/'){return send(res,400,layout('Hold on',use
    Completely separate from Discord Showdown (3 fights, 10 dice turns per
    fighter per round — that format lives in the bot and is unchanged here).
    Website bouts are exchange-by-exchange, NONSTOP action with
-   short guard breaks between flurries. TRUE TIMER (Jay Dec 29):
-   every bout is 3 rounds x 3:00 max EXCEPT title fights, the
-   only 5 rounds x 5:00 fights. Round clock counts down in
-   real time at 1x in the latest beta. States: distance,
+   short guard breaks between flurries. TRUE TIMER (Jay Dec 29
+   3:46 AM CT): regular bouts are 3 rounds x 5:00, title fights
+   5 rounds x 5:00. Round clock counts down in real time at
+   original 1x speed -- a 5:00 round takes five wall minutes,
+   so commentary, HUD and bell land together. States: distance,
    pocket, clinch, cage, takedown attempts, top control, guard, mount/back,
    scrambles and standups, driven by archetype tendencies, approach
    (pace/range/grappling), all 25 attributes in context, frame, fatigue and
@@ -9593,13 +9595,15 @@ const logistic=x=>1/(1+Math.exp(-x));
 const pickW=pairs=>{let tot=0;for(const[,w]of pairs)tot+=Math.max(0,w);let r=Math.random()*tot;
  for(const[k,w]of pairs){r-=Math.max(0,w);if(r<=0)return k;}return pairs[pairs.length-1][0];};
 const clockFmt=(sec,roundSec=300)=>{const rem=Math.max(0,roundSec-Math.min(roundSec,sec||0));return `${Math.floor(rem/60)}:${String(Math.floor(rem%60)).padStart(2,'0')}`;};
-/* TRUE TIMER format (Jay Dec 29 12:48 AM CT): title fights are
-   the ONLY 5 rounds x 5:00 fights. Every other bout is
-   3 rounds x 3:00 max. opts.rounds===5 is the legacy title-beta
-   spelling and still means title. */
+/* TRUE TIMER format (Jay Dec 29 3:46 AM CT): regular bouts are
+   3 rounds x 5:00, title fights 5 rounds x 5:00. Every round
+   is a true five minutes at original 1x clock speed.
+   opts.rounds===5 is the legacy title-beta spelling and still
+   means title. Stored Dec 29 3:00-era bouts keep roundSec 180
+   on their own records and replay at their own length. */
 const boutFormat=opts=>{const title=!!(opts&&(opts.title||opts.rounds===5));
  return title?{title:true,titleFight:true,rounds:5,roundSec:300,label:'5 rounds x 5:00 — TITLE FIGHT'}
-  :{title:false,titleFight:false,rounds:3,roundSec:180,label:'3 rounds x 3:00'};};
+  :{title:false,titleFight:false,rounds:3,roundSec:300,label:'3 rounds x 5:00'};};
 function attrAvg(f,group){const a=ATTRS[group];return a.reduce((s,x)=>s+(f.attrs?.[x]??30)+weightModFor(f,x),0)/a.length;}
 const A=(f,name)=>(f.attrs?.[name]??30)+weightModFor(f,name); /* weight cut/bulk modifier rides every sim read */
 /* Archetype tendency profile: how often this fighter chooses each lane. */
@@ -10472,10 +10476,13 @@ const swapRoundCards=cards=>Array.isArray(cards)?cards.map(c=>({...c,
  initial:swapPair(c.initial),score:swapPair(c.score),deductions:swapPair(c.deductions||[0,0]),points:swapPair(c.points)})):cards;
 const swapDeductions=ded=>Array.isArray(ded)?ded.map(d=>({...d,fighter:1-d.fighter})):ded;
 function simBout(me,opp,opts={}){
- /* TRUE TIMER (Jay Dec 29): title = 5x5:00 only; every other
-    bout = 3x3:00 max. Nonstop action: short ticks, every
-    exchange called, passive control/clinch breaks back to
-    guard instead of stalling. */
+ /* TRUE TIMER (Jay Dec 29 3:46 AM CT): regular = 3x5:00,
+    title = 5x5:00, clock at original 1x. Nonstop action with
+    believable 5-minute pacing: beats breathe a little wider
+    and each beat lands a little lighter than the 3:00 era, so
+    a full round reads like a real round -- feints and resets
+    between flurries, guard breaks instead of stalls, damage
+    and cardio accumulating over five minutes, not three. */
  const fmt=boutFormat(opts),maxRounds=fmt.rounds,roundSec=fmt.roundSec;
  const F=[me,opp];F.forEach(f=>refreshEnergy(f));
  /* No catchweight: same-division frames only, natural size/reach
@@ -10510,10 +10517,12 @@ function simBout(me,opp,opts={}){
   const lines=[];let state='distance',topSide=null,clock=0;
   let lastSayClock=-99,passiveStreak=0,clinchPinStreak=0;
   const say=(side,text,kind,plan)=>{
-   /* Nonstop but readable: offense beats land at least ~2s of
-      true clock apart so the beta timer never stacks calls. */
+   /* Nonstop but readable: offense beats land at least ~2.6s of
+      true clock apart so calls never stack and the animated
+      move + reaction + guard break can finish inside its
+      segment before the next call lands. */
    if(!['round','energy','corner','finish'].includes(kind)
-    &&clock-lastSayClock<2.2)clock=Math.min(roundSec,lastSayClock+2.2);
+    &&clock-lastSayClock<2.6)clock=Math.min(roundSec,lastSayClock+2.6);
    const e=ev(round,clock,state,side,text,kind,plan);
    if(!['round','energy','corner'].includes(kind))lastSayClock=clock;
    lines.push(`R${round} ${e.clockFmt} — ${e.text}`);};
@@ -10529,7 +10538,7 @@ function simBout(me,opp,opts={}){
      at full value. eff() then layers in-fight stamina fatigue + head damage. */
   const baseEff=(i,name)=>((F[i].attrs?.[name]??30)*(1-tiers[i].penalty/100))+weightModFor(F[i],name);
   const eff=(i,name)=>baseEff(i,name)*(1-0.32*fatigue(i))-(name.includes('Resilience')?0:rt[i].head*0.06);
-  function spend(i,amt){rt[i].stamina=clampN(rt[i].stamina-amt*0.82*mods[i].stamina*(1.25-(baseEff(i,'Endurance')+baseEff(i,'Energy Efficiency'))/160),4,100);}
+  function spend(i,amt){rt[i].stamina=clampN(rt[i].stamina-amt*0.72*mods[i].stamina*(1.25-(baseEff(i,'Endurance')+baseEff(i,'Energy Efficiency'))/160),4,100);}
   function hurtCheck(att,def,powerKind,move='hook'){
    // Rare knockdown: only on a clean power shot, scaled by division weight,
    // power vs chin, accumulated head damage and fatigue.
@@ -10594,7 +10603,7 @@ function simBout(me,opp,opts={}){
      const powerShot=Math.random()<clampN(0.16+(movePower-40)/160,0.08,0.4);
      if(powerShot){powerLanded++;crit[att].powerLand++;}
      const target=move==='legkick'?0.9:move==='bodykick'||move==='knee'?0.72:Math.random();
-     const dmg=(powerShot?1.55:0.62)*(0.75+movePower/110)*0.84; /* nonstop pace: more beats, lighter each */
+     const dmg=(powerShot?1.55:0.62)*(0.75+movePower/110)*0.72; /* 5:00 rounds: more beats per round, lighter each */
      crit[att].impact+=dmg;crit[att].damage+=dmg*0.8;
      if(target<0.62)rt[def].head+=dmg*2.1;else if(target<0.84)rt[def].body+=dmg*2.4;else rt[def].leg+=dmg*2.2;
      if(powerShot&&hurtCheck(att,def,opts2.counter?'counter':'power',move))return{landed,powerLanded,interrupted:true,move};
@@ -10629,7 +10638,7 @@ function simBout(me,opp,opts={}){
    const pLand=clampN(logistic((eff(att,'Counter Timing')+engineMoveScore(F[att],move)*0.5-eff(def,'Head Movement'))/12),0.15,0.8);
    if(Math.random()<pLand){
     crit[att].sigLand++;crit[att].powerLand++;crit[att].striking+=1.4;
-    crit[att].impact+=1.9;crit[att].damage+=1.5;rt[def].head+=4.5;crit[att].aggression+=0.6;
+    crit[att].impact+=1.65;crit[att].damage+=1.3;rt[def].head+=3.9;crit[att].aggression+=0.6;
     if(!hurtCheck(att,def,'counter',move))
      say(att,`${F[att].name} counters — ${COMMENTARY_MOVES[move].call}.`,'counter',
       planFor(att,move,chooseEngineReaction(F[def],move,true,true)));
@@ -10667,7 +10676,7 @@ function simBout(me,opp,opts={}){
   }
   function groundPhase(){
    const att=topSide,def=1-att;if(att===null){state='distance';return;}
-   const dur=6+Math.random()*9;clock=Math.min(roundSec,clock+dur); /* nonstop ground beats */
+   const dur=7+Math.random()*11;clock=Math.min(roundSec,clock+dur); /* 5:00 ground beats: work, frame, breathe */
    crit[att].controlSec+=dur;
    const active=Math.random()<clampN(0.45+archOf(F[att]).topStrike*0.22+archOf(F[att]).sub*0.1,0.3,0.92);
    spend(att,dur*0.045);spend(def,dur*0.07);
@@ -10693,7 +10702,7 @@ function simBout(me,opp,opts={}){
     const shots=2+Math.floor(Math.random()*4);let landed=0;
     for(let s=0;s<shots;s++){crit[att].sigAtt++;
      if(Math.random()<clampN(logistic((eff(att,'Top Control')+eff(att,'Punch Power')*0.4-eff(def,'Blocking'))/13),0.15,0.8)){
-      landed++;crit[att].sigLand++;const dmg=state==='mount'||state==='back'?1.25:0.8;
+      landed++;crit[att].sigLand++;const dmg=state==='mount'||state==='back'?1.05:0.68;
       crit[att].impact+=dmg;crit[att].damage+=dmg*0.85;rt[def].head+=dmg*2.3;}}
     crit[att].striking+=landed*0.5;crit[att].aggression+=0.9;crit[att].groundStrikes+=landed;
     if(landed)crit[att].dominanceSec+=landed;
@@ -10744,7 +10753,7 @@ function simBout(me,opp,opts={}){
   }
   function clinchPhase(){
    const att=Math.random()<0.5?0:1,def=1-att;
-   const dur=5+Math.random()*8;clock=Math.min(roundSec,clock+dur); /* nonstop clinch beats */
+   const dur=6+Math.random()*10;clock=Math.min(roundSec,clock+dur); /* 5:00 clinch beats */
    const controlEdge=(eff(att,'Clinch Control')+(approachOf(att).range==='Clinch'?6:approachOf(att).range==='Outside'?-6:0))
     -(eff(def,'Clinch Control')+(approachOf(def).range==='Clinch'?6:approachOf(def).range==='Outside'?-6:0));
    const controller=controlEdge+ (Math.random()*16-8)>0?att:def;
@@ -10775,7 +10784,7 @@ function simBout(me,opp,opts={}){
   while(clock<roundSec&&!finish){
    if(['top','guard','mount','back'].includes(state)){groundPhase();continue;}
    if(state==='clinch'||state==='cage'){clinchPhase();continue;}
-   clock+=2.5+Math.random()*3.5; /* nonstop standing beats */
+   clock+=3.2+Math.random()*4.3; /* 5:00 standing beats: feint, measure, flurry, reset */
    if(clock>=roundSec){clock=roundSec;break;}
    if(rt[0].hurt>0)rt[0].hurt--;if(rt[1].hurt>0)rt[1].hurt--;
    // Eye poke, rare, hands-on exchanges only
@@ -16568,10 +16577,11 @@ function infinityTFromBout(b){
   total:b.total||[0,0],scorecards:b.scorecards||null,
   decision:b.decision||null,deductions:b.deductions||[],stats:b.stats||null,
   events:b.events||[],kind:b.kind||b.level||'pro',division:b.division||meF.division||'Open weight'};}
-/* TRUE TIMER (Jay Dec 29): non-title rounds are a true 3:00,
-   title fights only a true 5:00. Legacy sim events (300s/round)
-   scale onto 3:00 in beta playback; new events carry roundSec. */
-const betaClockFmt=(sec,roundSec=180)=>clockFmt(sec,roundSec);
+/* TRUE TIMER (Jay Dec 29 3:46 AM CT): every round is a true
+   5:00 -- regular 3 rounds, title 5 rounds -- at original 1x
+   clock speed. Stored 3:00-era bouts keep roundSec 180 on
+   their own records; legacy sim events were already 300s. */
+const betaClockFmt=(sec,roundSec=300)=>clockFmt(sec,roundSec);
 function infinitySlice(roundsWanted){
  /* Title beta: always a fresh quarantined 5-round sim on clones,
     never a stored bout, never stored itself. */
@@ -16602,7 +16612,7 @@ function infinitySlice(roundsWanted){
   if(A&&B){const ca=betaClone(A),cb=betaClone(B),r=simBout(ca,cb);
    infinityCache={id:'infinity-slice',aName:ca.name,bName:cb.name,aSnapshot:ca,bSnapshot:cb,
     summary:betaSummary(ca,cb,r),winner:r.winner,method:r.method,finish:r.finish||null,
-    rounds:r.rounds,roundsScheduled:3,roundSec:180,titleFight:false,format:r.format,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,
+    rounds:r.rounds,roundsScheduled:3,roundSec:300,titleFight:false,format:r.format,total:r.total,scorecards:r.scorecards||null,decision:r.decision||null,
     deductions:r.deductions||[],stats:r.stats||null,events:r.events||[],
     kind:'beta-slice',division:ca.division||'Open weight'};}}
  return{t:infinityCache,key:'slice',source:'in-memory quarantined sim on clones (never stored)',
@@ -16616,7 +16626,7 @@ function infinityResult(key){
  else if(key.startsWith('beta:'))t=(db.betaTests||[]).find(x=>x.id===+key.slice(5))||null;
  if(!t)return null;
  return{summary:t.summary||'',winner:t.winner||null,method:t.method||null,
-  methodLine:t.finish?(t.finish.method+' · Round '+t.finish.round+' · '+betaClockFmt(t.finish.clock,t.roundSec||t.finish.roundSec||180)+' on the true clock')
+  methodLine:t.finish?(t.finish.method+' · Round '+t.finish.round+' · '+betaClockFmt(t.finish.clock,t.roundSec||t.finish.roundSec||300)+' on the true clock')
    :(t.decision?decisionText(t):'Decision'),
   scorecards:(t.scorecards||[]).map(c=>(c.judge?c.judge+' ':'')+c.total[0]+'-'+c.total[1]),
   stats:t.stats||null,
@@ -16757,25 +16767,26 @@ function remasteredClientJs(){
  function lerp(a,b,t){return a+(b-a)*t;}
  function smooth(t){t=clamp(t,0,1);return t*t*(3-2*t);}
  function hash(i){var x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x);}
- /* TRUE TIMER, SPED UP (Jay Dec 29 1:03 AM CT): the round
-    clock / real time runs at 1.5x -- evTime advances 1.5
-    fight-seconds per wall second, so the HUD counts down
-    faster and commentary exchanges stay locked to the clock
-    (identical move + reaction, never drifting). Non-title
-    3 rounds x 3:00, title only 5 x 5:00. Between rounds a
-    20s corner break on the same sped clock. Inside a segment
-    the called move/reaction -- the commentary action -- runs
-    at 0.85x wall speed on its own engageTime (up from 0.75x,
-    still smooth): the 1.7s action cycle takes ~2.0s of wall
-    time, with a short guard break closing each cycle, so
-    action is nonstop without rushing the animation. The
-    Speed selector is an extra playback multiplier on top of
-    both dials (1x = clock 1.5x, action 0.85x). */
- var CLOCK_SPEED=1.5; /* round clock / real time */
+ /* TRUE TIMER, ORIGINAL SPEED (Jay Dec 29 3:46 AM CT): the
+    round clock runs at original 1x -- evTime advances one
+    fight-second per wall second, so a 5:00 round takes five
+    real minutes and the End of Round call lands exactly when
+    the HUD hits 0:00. (The 1.5x sped clock ended a 3:00 round
+    in about two wall minutes -- a minute short.) Regular
+    3 rounds x 5:00, title 5 x 5:00. Between rounds a 20s
+    corner break on the same true clock. Inside a segment the
+    called move/reaction -- the commentary action -- runs at
+    0.85x wall speed on its own engageTime: the 1.7s action
+    cycle takes ~2.0s of wall time, with a guard break closing
+    each cycle, so action stays nonstop and smooth exchange to
+    exchange without rushing the animation. The Speed selector
+    is an extra playback multiplier on top of both dials
+    (1x = clock original 1x, action 0.85x). */
+ var CLOCK_SPEED=1; /* round clock / real time: original speed */
  var ENGAGE_SPEED=0.85; /* fight animations + commentary action */
  var ENGAGE_CYCLE=1.7/ENGAGE_SPEED; /* wall seconds per action cycle */
- var FMT=(cfg&&cfg.format)||{rounds:3,roundSec:180,title:false};
- var ROUND_SEC=FMT.roundSec||180,ROUND_BREAK=20;
+ var FMT=(cfg&&cfg.format)||{rounds:3,roundSec:300,title:false};
+ var ROUND_SEC=FMT.roundSec||300,ROUND_BREAK=20;
  function evClock(ev){
   if(ev&&typeof ev.clock==='number')
    return clamp(ev.clock,0,ev.roundSec||ROUND_SEC);
@@ -16801,15 +16812,24 @@ function remasteredClientJs(){
   var next=i>=0?list[i+1]:null;
   if(!next)return ev.kind==='round'?3:2.5;
   if(isBreakEv(ev)){
-   /* Split the 20s corner break across end/corner beats. */
-   var beats=1,j=i+1;
-   while(j<list.length&&isBreakEv(list[j])){beats++;j++;}
-   j=i-1;
-   while(j>=0&&isBreakEv(list[j])){beats++;j--;}
-   return ROUND_BREAK/beats;}
+   /* Split the 20s corner break evenly across the consecutive
+      end-of-round/corner beats in this run -- counted once, so
+      the beats sum to exactly ROUND_BREAK. */
+   var lo=i,hi=i;
+   while(lo>0&&isBreakEv(list[lo-1]))lo--;
+   while(hi<list.length-1&&isBreakEv(list[hi+1]))hi++;
+   return ROUND_BREAK/(hi-lo+1);}
   if(next.round!==ev.round)
-   return Math.max(1.6,ROUND_SEC-evClock(ev))+ROUND_BREAK;
-  return Math.max(1.6,evClock(next)-evClock(ev));}
+   /* Last call of the round runs exactly to the bell, then the
+      corner break -- End of Round can never land early. */
+   return Math.max(0.6,ROUND_SEC-evClock(ev))+ROUND_BREAK;
+  /* Segment = exact true-clock gap to the next call. The small
+     floor only guards same-timestamp sub-calls (a knockdown
+     follow-up on the same second) so segment sums stay within
+     about a second of the true round length and the End of
+     Round call lands on the bell; the HUD clamps to the next
+     call's clock so it never runs ahead of the commentary. */
+  return Math.max(0.5,evClock(next)-evClock(ev));}
  function strikeAct(text,idx){
   if(/spinning wheel|wheel kick/.test(text))return 'spinwheel';
   if(/spinning back elbow|spinning elbow|12-to-6/.test(text))return 'spinelbow';
@@ -17666,10 +17686,13 @@ function remasteredClientJs(){
  var octBufs=null,octCounts=null;
  function resize(){var r=canvas.getBoundingClientRect();var dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.max(320,Math.round(r.width*dpr));canvas.height=Math.max(240,Math.round(r.height*dpr));gl.viewport(0,0,canvas.width,canvas.height);}
  function drawGeo(mvp,buf,count,mode){if(!count)return;gl.useProgram(flatProg);gl.uniformMatrix4fv(gl.getUniformLocation(flatProg,'uMVP'),false,mvp);gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);gl.drawArrays(mode,0,count);gl.disableVertexAttribArray(0);gl.disableVertexAttribArray(1);}
- function setExchange(i){
+ function setExchange(i,keepTime){
   evIdx=events.length?(isOfficial?clamp(i,0,events.length-1):
    ((i%events.length)+events.length)%events.length):0;
-  evTime=0;engageTime=0;
+  /* keepTime: natural advance carries the frame overshoot into
+     the next segment instead of discarding it, so exchange
+     boundaries stay locked to the true clock all round. */
+  if(!keepTime){evTime=0;engageTime=0;}
   var ev=events[evIdx];
   if(!ev)return;
   if(caption)caption.textContent=isOfficial?ev.text:
@@ -17688,7 +17711,7 @@ function remasteredClientJs(){
    ' · '+(ev.state||'distance')+' · '+(ev.kind||'action')+
    (plan0.offense?' · '+(plan0.fighterBase||plan0.base)+' base · '+plan0.act+
     ' → defense: '+plan0.react:'')+
-   ' · '+(FMT.title?'TITLE 5x5:00':'3x3:00')+' clock 1.5x · action/commentary 0.85x · nonstop, guard breaks between flurries';
+   ' · '+(FMT.title?'TITLE 5x5:00':'3x5:00')+' clock original 1x · action/commentary 0.85x · nonstop, guard breaks between flurries';
   if(ev.hud){
    [0,1].forEach(function(s){
     if(!ev.hud[s])return;
@@ -17741,9 +17764,16 @@ function remasteredClientJs(){
    setHudClock('ROUND '+(ev.round||1)+(FMT.title?' · TITLE':''),
     Math.floor(sec2/60)+':'+String(sec2%60).padStart(2,'0'));
    return;}
-  /* Sped true timer: remaining = round length - (event clock +
-     evTime, which advances at CLOCK_SPEED 1.5x wall time). */
+  /* True timer at original speed: remaining = round length -
+     (event clock + evTime, one fight-second per wall second).
+     Clamp to the next call's clock in the same round so the HUD
+     never runs ahead of the commentary, and freeze on a finish
+     so the clock stops at the stoppage, like a real bell. */
   var elapsed=evClock(ev)+evTime;
+  var nxt=events[evIdx+1];
+  if(ev.kind==='finish')elapsed=evClock(ev);
+  else if(nxt&&nxt.round===ev.round&&!isBreakEv(ev))
+   elapsed=Math.min(elapsed,evClock(nxt));
   if(isBreakEv(ev)||elapsed>ROUND_SEC){
    var breakLeft=Math.max(0,exchangeDur(ev,evIdx)-evTime);
    if(!isBreakEv(ev)&&events[evIdx+1]&&events[evIdx+1].round!==ev.round)
@@ -17767,12 +17797,12 @@ function remasteredClientJs(){
   var sustained=ground||clinch||act==='down'||act==='ko'||act==='tap'||
    act==='celebrate'||act==='subfinish';
   var pose;
-  /* Nonstop cycles inside the sped-clock segment: called
+  /* Nonstop cycles inside the true-clock segment: called
      move + reaction at 0.85x wall speed (~2.0s cycle on
      engageTime), guard break to close each cycle, repeat
      until the next called exchange. Sustained ground/clinch
      poses keep working; down/KO/tap hold once. The round
-     clock itself runs 1.5x on evTime. */
+     clock itself runs original 1x on evTime. */
   var segDur=exchangeDur(ev,evIdx);
   var holdOnce=act==='down'||act==='ko'||act==='tap'||
    act==='celebrate'||act==='subfinish'||ev.kind==='finish';
@@ -17937,16 +17967,21 @@ function remasteredClientJs(){
      if(introT>=INTRO_TOTAL)endIntro();
      else setIntroPhase(introAt(introT).idx);
     }else{
-     /* Clock/commentary boundaries at 1.5x; the called
-        move/reaction cycle at 0.85x wall speed. */
+     /* Clock/commentary boundaries at original 1x; the called
+        move/reaction cycle at 0.85x wall speed. Advance in a
+        loop carrying overshoot, so a long frame can never skip
+        or drift a call -- smooth exchange to exchange. */
      evTime+=dt*speed*(isOfficial?1:CLOCK_SPEED);
      engageTime+=dt*speed;
-     if(evTime>=exchangeDur(events[evIdx],evIdx)){
+     var guard=0;
+     while(evTime>=exchangeDur(events[evIdx],evIdx)&&guard++<8){
       if(isOfficial&&evIdx>=events.length-1){
        evTime=exchangeDur(events[evIdx],evIdx);
-       updateOfficialFeed();setPlaying(false);}
-      else setExchange(evIdx+1);}
-     else updateFightHud(clamp(
+       updateOfficialFeed();setPlaying(false);break;}
+      evTime-=exchangeDur(events[evIdx],evIdx);
+      engageTime=0;
+      setExchange(evIdx+1,true);}
+     updateFightHud(clamp(
       evTime/exchangeDur(events[evIdx],evIdx),0,1));}}}
   if(autoRotate)yaw+=dt*0.5;
   gl.clearColor(0.02,0.03,0.07,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -18290,16 +18325,18 @@ function officialRemasteredFightPage(user,t,opts={}){
  const aName=esc(t.aName),bName=esc(t.bName);
  const fightFormat=t.format||boutFormat({
   title:!!t.titleFight||t.roundsScheduled===5});
+ if(!t.format&&t.roundSec)fightFormat.roundSec=t.roundSec;
  const fightEvents=(t.events||[])
   .map(e=>canonicalCommentary([t.aName,t.bName],e))
   .map(e=>{
-   const legacy=!e.roundSec&&!fightFormat.title;
-   const clock=typeof e.clock==='number'?
-    Math.round(legacy?e.clock*0.6:e.clock):null;
+   /* Stored bouts replay at their own round length: 3:00-era
+      events carry roundSec 180, legacy sim events were 300s,
+      new bouts are 3x5:00 / title 5x5:00. No rescaling. */
+   const clock=typeof e.clock==='number'?Math.round(e.clock):null;
    return{round:e.round||1,clock,
-    clockFmt:clock!==null?clockFmt(clock,fightFormat.roundSec):
+    clockFmt:clock!==null?clockFmt(clock,e.roundSec||fightFormat.roundSec):
      (e.clockFmt||''),
-    roundSec:fightFormat.roundSec,
+    roundSec:e.roundSec||fightFormat.roundSec,
     roundsScheduled:fightFormat.rounds,
     titleFight:fightFormat.title,state:e.state||'distance',
     side:(e.side===0||e.side===1)?e.side:null,
@@ -18356,7 +18393,7 @@ function officialRemasteredFightPage(user,t,opts={}){
    ${hudSide(A,t.aName,0)}
    <div style="text-align:center;padding:.15rem .55rem;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.55);border-radius:12px">
     <small id="rmHudRound" style="color:#f5c542;font-weight:900;letter-spacing:.08em;display:block;font-size:.68rem">ROUND 1</small>
-    <b id="rmHudClock" style="color:#fff;font-size:1.35rem;line-height:1.05;font-variant-numeric:tabular-nums">${fightFormat.title?'5:00':'3:00'}</b>
+    <b id="rmHudClock" style="color:#fff;font-size:1.35rem;line-height:1.05;font-variant-numeric:tabular-nums">${Math.floor(fightFormat.roundSec/60)}:00</b>
     <small style="color:#cfd6e4;display:block;font-size:.65rem;font-weight:800">OFFICIAL · UVC</small>
    </div>
    ${hudSide(B,t.bName,1)}
@@ -18448,38 +18485,39 @@ function remasteredFightPage(user,t,opts){
     demo set written in the engine's own commentary language. */
  const demoHud=(h0,h1,s0,s1)=>[{health:h0,stamina:s0},{health:h1,stamina:s1}];
  const demoEvents=[
-  {round:1,clock:0,clockFmt:'3:00',state:'distance',side:null,kind:'round',hud:demoHud(100,100,100,100),text:`Round 1 of 3 — 3:00 on the true clock. ${aName} vs ${bName}, they meet in the center.`},
-  {round:1,clock:7,clockFmt:'2:53',state:'distance',side:0,kind:'pressure',hud:demoHud(100,100,99,100),text:`${aName} walks them down behind the jab, cutting off the cage.`},
-  {round:1,clock:13,clockFmt:'2:47',state:'pocket',side:0,kind:'strike',hud:demoHud(100,96,98,99),text:`${aName} lands a crisp combination — jab, cross, hook (3/4 significant).`},
-  {round:1,clock:17,clockFmt:'2:43',state:'distance',side:1,kind:'defense',hud:demoHud(100,96,97,98),text:`${bName} rolls under and pivots out — ${aName}'s shots find air.`},
-  {round:1,clock:22,clockFmt:'2:38',state:'pocket',side:1,kind:'counter',hud:demoHud(95,96,96,97),text:`${bName} counters over the top — check hook, cross behind it!`},
-  {round:1,clock:29,clockFmt:'2:31',state:'distance',side:0,kind:'strike',hud:demoHud(95,92,95,96),text:`${aName} lands a thudding body kick behind the jab (2/3 significant).`},
-  {round:1,clock:37,clockFmt:'2:23',state:'clinch',side:1,kind:'clinch',hud:demoHud(95,92,94,95),text:`${bName} closes distance and ties up — clinch work coming.`},
-  {round:1,clock:46,clockFmt:'2:14',state:'clinch',side:1,kind:'power',hud:demoHud(91,92,92,93),text:`${bName} lands Thai clinch knees to the body (3/4 significant).`},
-  {round:1,clock:53,clockFmt:'2:07',state:'distance',side:null,kind:'reset',hud:demoHud(91,92,92,93),text:'They separate from the clinch and reset at range.'},
-  {round:1,clock:61,clockFmt:'1:59',state:'distance',side:0,kind:'takedown',hud:demoHud(91,92,90,92),text:`${aName} shoots for the takedown!`},
-  {round:1,clock:65,clockFmt:'1:55',state:'distance',side:1,kind:'defense',hud:demoHud(91,92,89,91),text:`${bName} sprawls heavy, crossface in — stuffs the takedown.`},
-  {round:1,clock:74,clockFmt:'1:46',state:'top',side:0,kind:'takedown',hud:demoHud(91,90,87,89),text:`${aName} hits the double leg through the hips — settles on top.`},
-  {round:1,clock:85,clockFmt:'1:35',state:'mount',side:0,kind:'advance',hud:demoHud(91,88,85,87),text:`${aName} advances to full mount — heavy pressure, ground control scoring.`},
-  {round:1,clock:97,clockFmt:'1:23',state:'mount',side:0,kind:'power',hud:demoHud(91,82,83,84),text:`${aName} postures up — ground and pound — hammerfists from top control, 4 heavy ground strikes land.`},
-  {round:1,clock:109,clockFmt:'1:11',state:'guard',side:1,kind:'sub',hud:demoHud(89,82,81,82),text:`Submission threat from the bottom — ${bName} nearly finishes the triangle choke from closed guard!`},
-  {round:1,clock:119,clockFmt:'1:01',state:'scramble',side:1,kind:'escape',hud:demoHud(89,82,80,80),text:`Scramble! ${bName} explodes out and they reset in space.`},
-  {round:1,clock:131,clockFmt:'0:49',state:'pocket',side:1,kind:'wobble',hud:demoHud(84,82,78,79),text:`${bName} wobbles ${aName} with a clean power shot!`},
-  {round:1,clock:142,clockFmt:'0:38',state:'distance',side:0,kind:'strike',hud:demoHud(84,78,76,77),text:`${aName} lands chopping calf kicks to slow the base (2/3 significant).`},
-  {round:1,clock:154,clockFmt:'0:26',state:'pocket',side:0,kind:'knockdown',hud:demoHud(84,70,74,73),text:`💥 ${aName} drops ${bName} — knockdown! ${bName} scrambles back up, legs unsteady.`},
-  {round:1,clock:167,clockFmt:'0:13',state:'distance',side:1,kind:'pressure',hud:demoHud(84,70,72,71),text:`${bName} feints and draws them onto the counter, cutting off the cage.`},
-  {round:1,clock:180,clockFmt:'0:00',state:'distance',side:null,kind:'round',hud:demoHud(84,70,72,71),text:`End of round 1. Judges' cards stay sealed — scorecards reveal at the final bell.`}];
+  {round:1,clock:0,clockFmt:'5:00',state:'distance',side:null,kind:'round',hud:demoHud(100,100,100,100),text:`Round 1 of 3 — 5:00 on the true clock. ${aName} vs ${bName}, they meet in the center.`},
+  {round:1,clock:12,clockFmt:'4:48',state:'distance',side:0,kind:'pressure',hud:demoHud(100,100,99,100),text:`${aName} walks them down behind the jab, cutting off the cage.`},
+  {round:1,clock:22,clockFmt:'4:38',state:'pocket',side:0,kind:'strike',hud:demoHud(100,96,98,99),text:`${aName} lands a crisp combination — jab, cross, hook (3/4 significant).`},
+  {round:1,clock:28,clockFmt:'4:32',state:'distance',side:1,kind:'defense',hud:demoHud(100,96,97,98),text:`${bName} rolls under and pivots out — ${aName}'s shots find air.`},
+  {round:1,clock:37,clockFmt:'4:23',state:'pocket',side:1,kind:'counter',hud:demoHud(95,96,96,97),text:`${bName} counters over the top — check hook, cross behind it!`},
+  {round:1,clock:48,clockFmt:'4:12',state:'distance',side:0,kind:'strike',hud:demoHud(95,92,95,96),text:`${aName} lands a thudding body kick behind the jab (2/3 significant).`},
+  {round:1,clock:62,clockFmt:'3:58',state:'clinch',side:1,kind:'clinch',hud:demoHud(95,92,94,95),text:`${bName} closes distance and ties up — clinch work coming.`},
+  {round:1,clock:77,clockFmt:'3:43',state:'clinch',side:1,kind:'power',hud:demoHud(91,92,92,93),text:`${bName} lands Thai clinch knees to the body (3/4 significant).`},
+  {round:1,clock:88,clockFmt:'3:32',state:'distance',side:null,kind:'reset',hud:demoHud(91,92,92,93),text:'They separate from the clinch and reset at range.'},
+  {round:1,clock:102,clockFmt:'3:18',state:'distance',side:0,kind:'takedown',hud:demoHud(91,92,90,92),text:`${aName} shoots for the takedown!`},
+  {round:1,clock:108,clockFmt:'3:12',state:'distance',side:1,kind:'defense',hud:demoHud(91,92,89,91),text:`${bName} sprawls heavy, crossface in — stuffs the takedown.`},
+  {round:1,clock:123,clockFmt:'2:57',state:'top',side:0,kind:'takedown',hud:demoHud(91,90,87,89),text:`${aName} hits the double leg through the hips — settles on top.`},
+  {round:1,clock:142,clockFmt:'2:38',state:'mount',side:0,kind:'advance',hud:demoHud(91,88,85,87),text:`${aName} advances to full mount — heavy pressure, ground control scoring.`},
+  {round:1,clock:162,clockFmt:'2:18',state:'mount',side:0,kind:'power',hud:demoHud(91,82,83,84),text:`${aName} postures up — ground and pound — hammerfists from top control, 4 heavy ground strikes land.`},
+  {round:1,clock:182,clockFmt:'1:58',state:'guard',side:1,kind:'sub',hud:demoHud(89,82,81,82),text:`Submission threat from the bottom — ${bName} nearly finishes the triangle choke from closed guard!`},
+  {round:1,clock:198,clockFmt:'1:42',state:'scramble',side:1,kind:'escape',hud:demoHud(89,82,80,80),text:`Scramble! ${bName} explodes out and they reset in space.`},
+  {round:1,clock:218,clockFmt:'1:22',state:'pocket',side:1,kind:'wobble',hud:demoHud(84,82,78,79),text:`${bName} wobbles ${aName} with a clean power shot!`},
+  {round:1,clock:237,clockFmt:'1:03',state:'distance',side:0,kind:'strike',hud:demoHud(84,78,76,77),text:`${aName} lands chopping calf kicks to slow the base (2/3 significant).`},
+  {round:1,clock:257,clockFmt:'0:43',state:'pocket',side:0,kind:'knockdown',hud:demoHud(84,70,74,73),text:`💥 ${aName} drops ${bName} — knockdown! ${bName} scrambles back up, legs unsteady.`},
+  {round:1,clock:278,clockFmt:'0:22',state:'distance',side:1,kind:'pressure',hud:demoHud(84,70,72,71),text:`${bName} feints and draws them onto the counter, cutting off the cage.`},
+  {round:1,clock:300,clockFmt:'0:00',state:'distance',side:null,kind:'round',hud:demoHud(84,70,72,71),text:`End of round 1. Judges' cards stay sealed — scorecards reveal at the final bell.`}];
  const fightFormat=t?(t.format||boutFormat({title:!!t.titleFight||t.roundsScheduled===5}))
   :boutFormat({});
+ if(t&&!t.format&&t.roundSec)fightFormat.roundSec=t.roundSec;
  const fightEvents=(t&&Array.isArray(t.events)&&t.events.length?t.events:demoEvents).map(e=>canonicalCommentary([aName,bName],e))
   .map(e=>{
-   /* Legacy beta events ran a 300s sim clock: scale non-title
-      onto the true 3:00 round; title stays 5:00. */
-   const legacy=!e.roundSec&&!fightFormat.title;
-   const clock=typeof e.clock==='number'?Math.round(legacy?e.clock*0.6:e.clock):null;
+   /* Stored beta tests replay at their own round length
+      (3:00-era tests keep 180); new sims and the demo are
+      3x5:00, title 5x5:00. No rescaling, no early bell. */
+   const clock=typeof e.clock==='number'?Math.round(e.clock):null;
    return{round:e.round||1,clock,
-    clockFmt:clock!==null?clockFmt(clock,fightFormat.roundSec):(e.clockFmt||''),
-    roundSec:fightFormat.roundSec,roundsScheduled:fightFormat.rounds,
+    clockFmt:clock!==null?clockFmt(clock,e.roundSec||fightFormat.roundSec):(e.clockFmt||''),
+    roundSec:e.roundSec||fightFormat.roundSec,roundsScheduled:fightFormat.rounds,
     titleFight:fightFormat.title,state:e.state||'distance',
     side:(e.side===0||e.side===1)?e.side:null,kind:e.kind||'action',
     actor:(e.actor===0||e.actor===1)?e.actor:null,move:e.move||null,
@@ -18528,7 +18566,7 @@ function remasteredFightPage(user,t,opts){
  <p class="eyebrow">${v14?'🏟️ 3DV14 BETA · OUR OCTAGON':v13?'🏟️ 3DV13 · OFFICIAL MESHY OCTAGON + WALKOUT':'🥊 3DV11 · UVC REMASTERED'} · CONTROL ROOM BETA PRESENTATION · BASE CHARACTER IS OFFICIAL</p>
  <h1>${esc(aName)} vs ${esc(bName)}</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${v14?'OUR OCTAGON — Remastered fighters, exchange animations from the UVC commentary':v13?'OFFICIAL MESHY OCTAGON + WALKOUT — Remastered fighters, exchange animations from the UVC commentary':'REMASTERED BASE FIGHTERS — exchange animations from the UVC commentary'} · Jay only</b></p>
- <p class="muted" style="text-align:center">Both corners run the Remastered base fighter inside ${v14?'our new Meshy octagon':v13?'the official Meshy octagon, walkout ramp and entrance portal behind the cage':'the 3DV10 octagon'}, animated exchange by exchange from the commentary under the cage — the called move is the move you see, the other fighter reacts, then both recover to a real fight guard with footwork and feints. <b>Nonstop action with guard breaks between flurries, on a sped-up true timer: 3 rounds x 3:00, title fights only 5 x 5:00, with the round clock counting down at 1.5x real time. Fight animations and the called commentary action run at 0.85x for smoothness, locked to the clock so the caption and the move never drift. Tap ⛶ for fullscreen vertical on your phone; play/pause stays on screen.</b> No pre-fight warmup between exchanges.${v14?' 3DV14 opens with the tale of the tape and faceoff under a modern broadcast HUD — names, health, stamina and the round timer. Walkouts are cancelled.':''} Drag to orbit · scroll to zoom.</p>
+ <p class="muted" style="text-align:center">Both corners run the Remastered base fighter inside ${v14?'our new Meshy octagon':v13?'the official Meshy octagon, walkout ramp and entrance portal behind the cage':'the 3DV10 octagon'}, animated exchange by exchange from the commentary under the cage — the called move is the move you see, the other fighter reacts, then both recover to a real fight guard with footwork and feints. <b>Nonstop action with guard breaks between flurries, on a true timer at original speed: 3 rounds x 5:00, title fights 5 x 5:00, with the round clock counting down in real time so the round-end call lands exactly at 0:00. Fight animations and the called commentary action run at 0.85x for smoothness, locked to the clock so the caption and the move never drift. Tap ⛶ for fullscreen vertical on your phone; play/pause stays on screen.</b> No pre-fight warmup between exchanges.${v14?' 3DV14 opens with the tale of the tape and faceoff under a modern broadcast HUD — names, health, stamina and the round timer. Walkouts are cancelled.':''} Drag to orbit · scroll to zoom.</p>
  <style>
  .rm-stage{position:relative;background:radial-gradient(ellipse at 50% 24%,#2a2138,#05060c 72%);border:1px solid rgba(245,197,66,.5);border-radius:20px;overflow:hidden}
  .rm-stage canvas{display:block;width:100%;aspect-ratio:16/10;min-height:340px;touch-action:none;cursor:grab}
@@ -18602,7 +18640,7 @@ function remasteredFightPage(user,t,opts){
   <button class="btn small ghost" type="button" data-rm-view="close">🔍 Close-up</button>
   <button class="btn small ghost" type="button" data-rm-view="wide">🏟️ Wide</button>
   ${v13&&!v14?'<button class="btn small gold" type="button" data-rm-view="venue">🏟️ Full venue + walkout</button>':''}
-  <label>Playback <select id="rmSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x · clock 1.5x / action 0.85x</option><option value="1.5">1.5x</option></select></label>
+  <label>Playback <select id="rmSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x · clock original / action 0.85x</option><option value="1.5">1.5x</option></select></label>
   <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rmSpin"> Auto-orbit</label>
   <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rmWire"> Wireframe</label>
   ${v13&&!v14?'<label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rmWalkout" checked> Walkout ramp/portal</label>':''}
@@ -19034,8 +19072,8 @@ function threeDBetaPage(user,t,opts={}){
    labels:[WALKOUT_STYLES[walkoutStyleOf(A)],WALKOUT_STYLES[walkoutStyleOf(B)]]}:null,
   v2:v2?{classification:opts.classification||'Project Infinity vertical slice',
    source:opts.source||'stored bout',
-   roundsScheduled:opts.title5?5:3,roundSec:opts.title5?300:180,titleFight:!!opts.title5,title5:!!opts.title5,
-   resultUrl:opts.resultUrl||null,revamp:v10?'3DV10 Beta — modern fight experience':'3DV2 Polyfighter Beta',modelAudit:'Official Mint CC0 fighter (19,650 tris) · Polyfighter-inspired beta: animation blending, circling/pivot footwork, impact recoil/sweat, broadcast camera, stylized cel materials · Studio customization · walkouts, tape, true timer (3x3:00, title only 5x5:00), nonstop action with guard breaks · no purchased or license-risk assets'}:null,
+   roundsScheduled:opts.title5?5:3,roundSec:300,titleFight:!!opts.title5,title5:!!opts.title5,
+   resultUrl:opts.resultUrl||null,revamp:v10?'3DV10 Beta — modern fight experience':'3DV2 Polyfighter Beta',modelAudit:'Official Mint CC0 fighter (19,650 tris) · Polyfighter-inspired beta: animation blending, circling/pivot footwork, impact recoil/sweat, broadcast camera, stylized cel materials · Studio customization · walkouts, tape, true timer (3x5:00, title 5x5:00, original 1x clock), nonstop action with guard breaks · no purchased or license-risk assets'}:null,
   standalone,officialPace:official||v2,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
   hideCount:!!opts.hideExchangeCount||v2,
@@ -19046,7 +19084,7 @@ function threeDBetaPage(user,t,opts={}){
  <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':v10?'🚀 3DV10 BETA · MODERN FIGHT EXPERIENCE · CONTROL ROOM ONLY · OFFICIAL VIEWING UNTOUCHED':v2?'♾️ PROJECT INFINITY · 3DV2 · POLYFIGHTER-INSPIRED · OFFICIAL MODEL · FIGHTERS FIRST · CONTROL ROOM BETA ONLY · OFFICIAL VIEWING UNTOUCHED':nextV?'🧊 NEXT V 3D — ARENA INTRO BETA · CONTROL ROOM ONLY · UNPUBLISHED':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
  <h1>${aName} vs ${bName}</h1>
  ${official?replayViewSwitchHtml(t,opts,'3d')
- :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':v10?'🚀 3DV10 — poster header · glass HUD · control dock · broadcast lower-third · Jay only · result sealed until the ending':v2?'♾️ 3DV2 — official fighter, Polyfighter action · health/stamina/balance HUD · walkouts, tape, true timer 3x3:00 (title only 5x5:00) · Jay only · result sealed until the ending':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
+ :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':v10?'🚀 3DV10 — poster header · glass HUD · control dock · broadcast lower-third · Jay only · result sealed until the ending':v2?'♾️ 3DV2 — official fighter, Polyfighter action · health/stamina/balance HUD · walkouts, tape, true timer 3x5:00 (title 5x5:00, original clock speed) · Jay only · result sealed until the ending':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
  ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span><a class="btn ghost" href="/admin/live-beta?view=2d">🎬 2D live</a></p>`:''}`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center;margin:.6rem 0"><b style="display:block;box-sizing:border-box;max-width:100%;overflow-wrap:break-word;background:#f5c542;color:#111;padding:.55rem .8rem;border-radius:16px;line-height:1.35">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
@@ -19108,7 +19146,7 @@ function threeDBetaPage(user,t,opts={}){
   <button class="btn small gold" id="d3Full" type="button">⛶ Full screen</button>
   <label>Speed <select id="d3Speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
   <label>Quality <select id="d3Quality"><option value="auto" selected>Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
-  ${v2?`<label>Clock <select id="v2ClockMode"><option value="realtime" selected>⏱️ Real-time 3:00 rounds</option><option value="compressed">⏩ Compressed (old pace)</option></select></label>
+  ${v2?`<label>Clock <select id="v2ClockMode"><option value="realtime" selected>⏱️ Real-time 5:00 rounds</option><option value="compressed">⏩ Compressed (old pace)</option></select></label>
   <span role="group" aria-label="Beta fight length"><a class="btn small ${opts.title5?'ghost':'gold'}" href="${v10?'/admin/3dv10':'/admin/3dv2'}">🥊 Regular · 3 rounds</a> <a class="btn small ${opts.title5?'gold':'ghost'}" href="${v10?'/admin/3dv10?rounds=5':'/admin/3dv2?rounds=5'}">👑 Title · 5 rounds</a></span>`:''}
  </div>
  <section aria-label="Official text broadcast" style="margin-top:.6rem;background:rgba(255,255,255,.04);border:1px solid rgba(245,197,66,.45);border-radius:14px;padding:.6rem .7rem">
@@ -19143,7 +19181,7 @@ function threeDBetaPage(user,t,opts={}){
   </section>`:''}
  ${(official||opts.liveBeta)&&t?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
  </div>
- <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 Polyfighter beta: the stable official CC0 fighter with readable stylized action — blended strikes, clinch, takedowns and ground transitions, circling and pivot footwork with weight shift, impact recoil and sweat, broadcast-side camera, cel materials. Arena, walkouts, tale of the tape, faceoff, bell, every exchange synced to the sim, real-time 3:00 rounds (5 for title beta), ending, stats, highlights. Health + stamina bars and a balance meter ride the HUD. Studio skin/hair/facial/kit/gloves recolor each fighter. Free assets only, Admin-only beta, official 3D untouched.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
+ <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 Polyfighter beta: the stable official CC0 fighter with readable stylized action — blended strikes, clinch, takedowns and ground transitions, circling and pivot footwork with weight shift, impact recoil and sweat, broadcast-side camera, cel materials. Arena, walkouts, tale of the tape, faceoff, bell, every exchange synced to the sim, real-time 5:00 rounds (3 regular, 5 for title beta), ending, stats, highlights. Health + stamina bars and a balance meter ride the HUD. Studio skin/hair/facial/kit/gloves recolor each fighter. Free assets only, Admin-only beta, official 3D untouched.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
  ${t&&!v2?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
  ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
  :`<p style="margin-top:1rem"><a class="btn gold" href="${opts.liveBeta?'/admin/live-beta?view=2d':'/admin/beta-test/'+t.id+'/action'}">${opts.liveBeta?'🎬 2D live':'🎬 Action beta V8'}</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin${opts.liveBeta?'#live-beta':''}">👑 Back to Control Room</a></p>`}`
@@ -21527,7 +21565,7 @@ function threeDBetaPage(user,t,opts={}){
     feints, probing jabs, counters, leg kicks, slips, circling,
     clinch knees/pummeling, ground strikes -- deterministic
     from event+beat, visual only, sim/text/clock untouched.
-    Clock stays true 3:00. */
+    Clock stays true 5:00 at original speed. */
  var v2Elapsed=0,v2SegDur=1,v2ActionProg=0,v2InBreak=false,
      v2BreakProg=0;
  function v2MainDur(ev){
@@ -21763,12 +21801,14 @@ function threeDBetaPage(user,t,opts={}){
  /* ---------- playback + camera ---------- */
 
  var idx=-1,playing=false,prog=0,lastTs=0;
- /* TRUE TIMER (Jay Dec 29): non-title rounds run a true 3:00
-    at 1x, title fights only a true 5:00. New events carry
-    roundSec and land on their exact clock; legacy 300s sim
-    events scale onto 3:00. 20s corner break between rounds.
-    Official/Next V have no DATA.v2 and never enter this path. */
- var RT_ROUND=(DATA.v2&&DATA.v2.roundSec)||180,RT_BREAK=20;
+ /* TRUE TIMER (Jay Dec 29 3:46 AM CT): every round runs a
+    true 5:00 at original 1x -- regular 3 rounds, title 5.
+    Events carry roundSec and land on their exact clock;
+    stored 3:00-era events keep their own 180s length via
+    rtClockOf scaling to RT_ROUND only when they differ.
+    20s corner break between rounds. Official/Next V have no
+    DATA.v2 and never enter this path. */
+ var RT_ROUND=(DATA.v2&&DATA.v2.roundSec)||300,RT_BREAK=20;
  var clockMode=DATA.v2?'realtime':'compressed',rtTime=0;
  function rtClockOf(ev){
   var rs=(ev&&ev.roundSec)||300;
@@ -22365,7 +22405,7 @@ function threeDBetaPage(user,t,opts={}){
      counter:10,takedown:11,strike:5,escape:7,control:-4,
      defense:2,pressure:3,foul:-8}[ev&&ev.kind]||2;}
   function v2HudClock(){
-   if(idx<0||!events[idx])return{round:'ROUND 1',time:'3:00',loc:'CENTER'};
+   if(idx<0||!events[idx])return{round:'ROUND 1',time:'5:00',loc:'CENTER'};
    var ev=events[idx],r=ev.round||1;
    if(clockMode!=='realtime')return{round:'ROUND '+r,
     time:rtFmt(rtRemainingOf(ev)),
@@ -25795,8 +25835,9 @@ function gymStandings(){
  const h2h=gymHeadToHead();
  /* Average bout time: same standings-counting kinds, deduped by
     fightKey, credited to both gyms from bout snapshots (once if
-    same gym). True clock: 3x3:00 regular, 5x5:00 title only;
-    legacy sim seconds display x0.6. */
+    same gym). True clock: 3x5:00 regular, 5x5:00 title;
+    3:00-era bouts keep stored 180s rounds, legacy sim seconds
+    display x0.6. */
  const boutTime=new Map(),seenBout=new Set();
  for(const b of db.bouts||[]){
   if(!GYM_STANDINGS_KINDS.has(b.kind))continue;
@@ -29588,11 +29629,11 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
-   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: every bout is 3 rounds x 3:00 max — title fights are the ONLY 5 rounds x 5:00 fights.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and sped true timer (walkouts cancelled) (round clock 1.5x, animations/commentary action 0.85x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle and hair color, facial hair, kit scheme, gloves and Meshy tattoos, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
+   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 0.85x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle and hair color, facial hair, kit scheme, gloves and Meshy tattoos, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
-   <p><b>Ranking Elo formula (finishes + bout time).</b> The number that ranks you and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 9:00 on the broadcast clock for a regular fight, 15:00 for a title fight; a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
+   <p><b>Ranking Elo formula (finishes + bout time).</b> The number that ranks you and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 15:00 for a regular fight (3 x 5:00), 25:00 for a title fight (5 x 5:00); a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
    <p><b>Dynamic card order:</b> every forming/scheduled card keeps shifting until <b>approach lock (6:00 PM CT fight day)</b>, then the order freezes for the bell sequence, bets, stacks and archive. Importance score = <b>1,000 × Rep on the line</b> (callout pot + press conference stakes) <b>+ 250</b> for an accepted callout (the mic chance) + combined Ranking Elo edge capped at ±150 + rank points (7 × max(0, 13 − rank) per fighter) + record points (12 per combined relevant win capped 96, up to 60 for win rate, 10 per finish win capped 60) + division points (Heavyweight 30, Lightweight 20, Flyweight 10; gender adds nothing). Regional undercard opens, Pros run above it. Championship finals are protected at the top, tournament semifinals above regular bouts, and Jay can pin one main event in the Control Room before lock. Highest score runs last as the main event. Bets and stacks are keyed to the matchup, so a shift never breaks a pick.</p>
    <p><b>Bonuses (extra money, never base):</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Wednesday pays half bonus money. Your Rep tier adds a <b>star draw boost</b> of 0 to 30% on the standard contract as its own line. It never changes the base purse, which is the same for every Pro. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Monday Mania, Wednesday Grind and Saturday Beef each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view anytime — walkouts, tale of the tape, crowd factor, ceremony — same fight, same bell. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D, 2D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
    ${ch('moves','3.5 · Commentary, Moves & Reactions',`<p><b>The commentary calls the identical move and reaction you see.</b> Every offense exchange is stored with one move and one defensive reaction. The text call names that exact move, then names that exact reaction — no multi-move sequence is called when one move is animated, and no reaction is animated that the commentary did not call. Offense always has a defensive reaction: block, slip, check, head-punch reaction, waist-fold kick reaction, wobble, back up, sprawl, bottom guard, frame, top defense, top release, clinch pummel/frame, tap, knockdown or KO. Round, reset, foul, corner and energy lines are not offense and carry no move. <b>Approach, skill set and base all matter to the move list:</b> the engine weights every move by the fighter's base (off-base signatures are rare, universal basics stay open to every pro), the exact attributes that move runs on — train Kick Technique and the kicks come, train Submissions and the subs come — style signature inside the base, and the saved approach: Pressure / Patient, Outside / Clinch range, Avoid / Wrestle-heavy (corner adjustments included) bend which moves get thrown, and the defender's Blocking, Head Movement, Footwork and Counter Timing bend the reaction. The chosen move's own technique and power resolve the exchange, so gameplan and training show up in the fight you watch. New bouts are born canonical; older beta tests are canonicalized when opened in the Remastered beta so their call matches too.</p>
@@ -29669,7 +29710,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🎲 How do card bets work?</h3><p>Swipe fights on <a href="/card">Card</a>. Stake <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> stack winners across 3–9 fights on one card, stake once (minimum 2, maximum 10 FXP), every pick must hit — base 3/3 pays 3x total, 4/4 pays 3.5x, 5/5 pays 4x, 6/6 pays 4.5x, 7/7 pays 5x, 8/8 pays 6x, 9/9 pays 7x, then public odds adjust it: favorites pay less, underdogs pay more, locked off the favorite/underdog % when you submit (1.5x floor, 10x cap). Any 1 loss defeats the stack and loses the stake to the League; draw/cancel refunds it. When the card wraps, every stack and single settles in one distribution: winners paid, viewer bonuses paid to the fighters, losing stakes deducted to the League. Deselect stacked picks before placing, or clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands.</p></div>
    <div class="card"><h3>🤖 What is a bot placeholder Pro?</h3><p>When a Pro is left without a Pro opponent on a card, a bot fighter moves up to Pro to fill the lonely slot: Independent Gym, standard contract, Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in, no training and no changes between bouts. Bots rank below every human Pro, cannot call out, enter the tournament or hold a title, and step aside when a synced member joins that division as a human Pro.</p></div>
   <div class="card"><h3>🧭 What is a Lonely Pro Filler Fight?</h3><p>A signed Pro who never got their shot on a card runs one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card — just that fight. Result archives under <b>Lonely Pro Filler Fight</b> in the <a href="/archive">Archive</a>, and a win earns the winner's-callout mic. It pays purse, Rep and Fans, and because money is exchanged it <b>is a Pro bout — it counts on the Pro record</b>. Pro Elo still holds: that rating is a new path from the Christmas Card and only moves Pro vs Pro. Regional Elo stays separate on the Regional road.</p></div>
-   <div class="card"><h3>📊 How do finishes and bout time affect rankings?</h3><p><b>Ranking Elo = Base Pro Elo + Finish + Bout time</b>, Pro-vs-Pro only. Finish win +6, finish loss -6, capped at +/-24. Bout time adds up to +20: the lower your average bout time and the higher your win rate, the more you earn — fast losing earns nothing. Full distance (9:00 regular, 15:00 title) is the benchmark; decisions and draws count full distance. The breakdown shows on every <a href="/rankings">rankings</a> row and fighter profile. Regional Elo is separate and unchanged.</p></div>
+   <div class="card"><h3>📊 How do finishes and bout time affect rankings?</h3><p><b>Ranking Elo = Base Pro Elo + Finish + Bout time</b>, Pro-vs-Pro only. Finish win +6, finish loss -6, capped at +/-24. Bout time adds up to +20: the lower your average bout time and the higher your win rate, the more you earn — fast losing earns nothing. Full distance (15:00 regular, 25:00 title) is the benchmark; decisions and draws count full distance. The breakdown shows on every <a href="/rankings">rankings</a> row and fighter profile. Regional Elo is separate and unchanged.</p></div>
    <div class="card gold"><h3>🔄 Do rankings, standings and callouts update together?</h3><p>Yes — <b>one live board</b>. Elo moves the moment a fight wraps; at card completion the <a href="/rankings">rankings</a>, <a href="/standings">Gym Wars standings</a> and <a href="/callouts">callouts</a> re-sync together, and Mason reads the same board: <code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>.</p></div>
    <div class="card"><h3>🎤 How do callouts work now?</h3><p><b>Only winners from the previous card can call someone out.</b> Win on the card, take the mic, guaranteed <b>+2 Rep</b> for posting. They accept and stake Rep, the match books; duck a fair one, −1 Rep. <b>Booked?</b> Every booked human-vs-human pair gets a press conference before the fight, accepted callout or not: one Rep stake each, +1 hype per Rep (cap +10 each). Both stake and the winner takes both press stakes; unmatched stake refunds. Bot placeholder bouts get no press conference. Rep on the line also moves your bout up the card: order shifts until approach lock, then freezes.</p></div>
    <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
@@ -30977,7 +31018,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const opp=JSON.parse(JSON.stringify((gatePool.length?gatePool:WALKONS)[Math.floor(Math.random()*(gatePool.length||WALKONS.length))]));
    const r=simBout(f,opp);spendEnergy(f,25);f.fxp=(f.fxp||0)+3;
    f.lastRegionalDay=regWin.key;const summary=recordBout(f,opp.name+' (walk-on)',r,'regional',0,{opponent:opp});await saveCritical();
-   return send(res,200,boutPage(user,'Regional walk-on · dynamic simulation · 3 rounds x 3:00 true timer',summary,r,f,opp));}
+   return send(res,200,boutPage(user,'Regional walk-on · dynamic simulation · 3 rounds x 5:00 true timer',summary,r,f,opp));}
   if(p==='/gym-brand'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
    const g=db.gyms.find(x=>!x.local&&x.ownerFighterId===f.id);
    if(!g)return errPage(res,user,'Only a gym owner can rebrand a gym — win or earn your keys first.','/gyms');
