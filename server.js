@@ -8492,7 +8492,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-4d-beta-v1';
+const SITE_VERSION='2026-12-29-meshy-visual-noscroll-hair';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -17721,8 +17721,8 @@ function pvpMatchPage(user,m,role){
  .rm-stage.pvp-corner canvas{height:min(78dvh,720px);min-height:560px;aspect-ratio:auto}
  .rm-stage.pvp-corner:fullscreen canvas,.rm-stage.pvp-corner:-webkit-full-screen canvas,.rm-stage.pvp-corner.rm-theater canvas{height:100%;min-height:0}
  .rm-stage.pvp-corner .rm-screen-controls{bottom:auto;top:7.4rem}
- .rm-stage.pvp-corner:fullscreen #rmCaptionFs,.rm-stage.pvp-corner:-webkit-full-screen #rmCaptionFs,.rm-stage.pvp-corner.rm-theater #rmCaptionFs{left:.55rem;right:.55rem;bottom:calc(17.4rem + env(safe-area-inset-bottom,0px));font-size:.86rem;padding:.45rem .6rem}
- .rm-stage.pvp-corner #rmStatus{bottom:calc(17.4rem + env(safe-area-inset-bottom,0px))}
+ .rm-stage.pvp-corner:fullscreen #rmCaptionFs,.rm-stage.pvp-corner:-webkit-full-screen #rmCaptionFs,.rm-stage.pvp-corner.rm-theater #rmCaptionFs{left:.55rem;right:.55rem;bottom:calc(13.6rem + env(safe-area-inset-bottom,0px));font-size:.86rem;padding:.45rem .6rem}
+ .rm-stage.pvp-corner #rmStatus{bottom:calc(13.6rem + env(safe-area-inset-bottom,0px))}
  #pvpDock{position:absolute;left:0;right:0;bottom:0;z-index:11;padding:.45rem .55rem calc(.55rem + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(5,6,12,0),rgba(5,6,12,.82) 22%,rgba(5,6,12,.96));touch-action:manipulation}
  .pvp-dock-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;color:#f5c542;font-weight:900;font-size:.78rem;letter-spacing:.06em;margin:.15rem 0 .35rem;text-shadow:0 1px 4px #000}
  .pvp-dock-head .btn{min-height:38px;padding:.35rem .8rem}
@@ -17749,8 +17749,22 @@ function pvpMatchPage(user,m,role){
  #pvpIncoming{display:none;background:#c8102e;color:#fff;font-weight:900;text-align:center;border-radius:12px;padding:.5rem;margin:0 0 .45rem}
  #pvpIncoming .pvp-defbar{height:7px;background:rgba(255,255,255,.3);border-radius:99px;overflow:hidden;margin-top:.35rem}
  #pvpIncoming .pvp-defbar i{display:block;height:100%;background:#fff;border-radius:99px}
- @media (orientation:portrait){.rm-stage.pvp-corner canvas{height:min(84dvh,780px);min-height:600px}.rm-stage.pvp-corner:fullscreen canvas,.rm-stage.pvp-corner:-webkit-full-screen canvas,.rm-stage.pvp-corner.rm-theater canvas{height:100%;min-height:0}}
- @media (max-width:420px){.pvp-btn{font-size:.8rem;min-height:52px}.pvp-dock-head{font-size:.72rem}}
+ .rm-stage.pvp-corner #rmCaptionFs{display:block;position:absolute;left:.55rem;right:.55rem;bottom:calc(15.2rem + env(safe-area-inset-bottom,0px));z-index:7;margin:0;background:rgba(0,0,0,.62);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.4rem .6rem;color:#fff;font-size:.84rem;pointer-events:none}
+ @media (orientation:portrait){
+  /* No-scroll fight screen (Jay Dec 29): HUD in the cage
+     already names both fighters, so page title/eyebrow and
+     below-stage caption/meta go away on phones and the
+     stage takes the viewport minus site header + bottom nav. */
+  .hero-card{padding:.35rem .35rem .6rem}
+  .hero-card>.eyebrow,.hero-card>h1{display:none}
+  #rmCaption,#rmMeta{display:none}
+  .rm-stage.pvp-corner canvas{height:calc(100dvh - 138px);min-height:540px;aspect-ratio:auto}
+  .rm-stage canvas{height:calc(100dvh - 138px);min-height:480px;aspect-ratio:auto}
+  .rm-stage.pvp-corner:fullscreen canvas,.rm-stage.pvp-corner:-webkit-full-screen canvas,.rm-stage.pvp-corner.rm-theater canvas,.rm-stage:fullscreen canvas,.rm-stage.rm-theater canvas{height:100%;min-height:0}
+  #pvpSequence{display:none}
+  .pvp-main{min-height:58px}.pvp-btn{min-height:48px}
+  .rm-stage.pvp-corner #rmCaptionFs{bottom:calc(13.6rem + env(safe-area-inset-bottom,0px))}}
+ @media (max-width:420px){.pvp-btn{font-size:.8rem}.pvp-dock-head{font-size:.72rem}}
  </style>
  <div class="rm-stage${side>=0?' pvp-corner':''}" id="rmStage">
   <canvas id="rmCanvas" role="img" aria-label="Interactive PvP beta octagon"></canvas>
@@ -18537,14 +18551,14 @@ function remasteredClientJs(){
     the Meshy texture keeps the shading detail; Meshy tattoos
     paint into a UV layer on the same body. Beta pages without
     a look keep the red/blue corner tints. */
- var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;uniform sampler2D uTex;uniform sampler2D uTat;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.42,0.38,1.45);base=uSkin*detail;bool shorts=vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){base=uGloves*clamp(lum/0.30,0.35,1.40);}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}float dif=max(dot(normalize(vN),normalize(vec3(0.4,0.85,0.55))),0.0);vec3 col=base*(0.42+0.72*dif)+vec3(0.05,0.04,0.02);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
+ var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;uniform sampler2D uTex;uniform sampler2D uTat;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uFlat>1.5){float strand=0.70+0.30*sin(vP.x*270.0+vP.y*95.0+vP.z*190.0);float strand2=0.84+0.16*sin(vP.y*430.0+vP.x*150.0);base=uTint*strand*strand2;}else if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.42,0.38,1.45);base=uSkin*detail;bool shorts=vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){base=uGloves*clamp(lum/0.30,0.35,1.40);}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.55,0.35,-0.45))),0.0);float rim=pow(1.0-abs(nn.z),3.0)*0.16;vec3 col=base*(0.54+0.66*dif+0.24*fill)+vec3(0.06,0.05,0.03)+rim*vec3(0.35,0.42,0.55);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
  var FVS='#version 300 es\\nlayout(location=0) in vec3 p;layout(location=1) in vec4 c;uniform mat4 uMVP;out vec4 vC;void main(){vC=c;gl_Position=uMVP*vec4(p,1.0);}';
  var FFS='#version 300 es\\nprecision mediump float;in vec4 vC;out vec4 o;void main(){o=vC;}';
  var skinProg=prog(VS,FS),flatProg=prog(FVS,FFS);
  /* Static textured venue shader for the official Meshy octagon +
     walkout ramp/portal in 3DV13 (same look as Meshy Venue beta). */
  var SVS='#version 300 es\\nlayout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec2 uv;uniform mat4 uMVP;uniform mat4 uModel;out vec2 vUv;out vec3 vN;void main(){vUv=uv;vN=normalize(mat3(uModel)*n);gl_Position=uMVP*uModel*vec4(p,1.0);}';
- var SFS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;uniform sampler2D uTex;uniform float uWire;uniform float uAlpha;out vec4 o;void main(){vec3 base=texture(uTex,vUv).rgb;float dif=max(dot(normalize(vN),normalize(vec3(0.4,0.85,0.55))),0.0);vec3 col=base*(0.45+0.75*dif)+vec3(0.05,0.04,0.02);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
+ var SFS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;uniform sampler2D uTex;uniform float uWire;uniform float uAlpha;out vec4 o;void main(){vec3 base=texture(uTex,vUv).rgb;float lum2=dot(base,vec3(0.299,0.587,0.114));base=mix(vec3(lum2),base,1.14);vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.5,0.4,-0.5))),0.0);vec3 col=base*(0.66+0.58*dif+0.20*fill)+vec3(0.05,0.045,0.03);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
  var staticProg=isV13?prog(SVS,SFS):null;
  function ident(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);}
  function mul(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++){var s=0;for(var k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
@@ -18556,7 +18570,7 @@ function remasteredClientJs(){
  function compose(t,q,s){var x=q[0],y=q[1],z=q[2],w=q[3];var x2=x+x,y2=y+y,z2=z+z;var xx=x*x2,xy=x*y2,xz=x*z2,yy=y*y2,yz=y*z2,zz=z*z2,wx=w*x2,wy=w*y2,wz=w*z2;var o=new Float32Array(16);o[0]=(1-(yy+zz))*s[0];o[1]=(xy+wz)*s[0];o[2]=(xz-wy)*s[0];o[4]=(xy-wz)*s[1];o[5]=(1-(xx+zz))*s[1];o[6]=(yz+wx)*s[1];o[8]=(xz+wy)*s[2];o[9]=(yz-wx)*s[2];o[10]=(1-(xx+yy))*s[2];o[12]=t[0];o[13]=t[1];o[14]=t[2];o[15]=1;return o;}
  function viewMat(yaw,pitch,dist,ty){var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);var eye=[dist*cp*sy,ty+dist*sp,dist*cp*cy];var fwd=[-eye[0],ty-eye[1],-eye[2]];var fl=Math.hypot(fwd[0],fwd[1],fwd[2]);fwd=fwd.map(function(v){return v/fl;});var right=[-fwd[2],0,fwd[0]];/* cross(fwd,worldUp); the flipped sign inverted up and rendered every example upside down */var rl=Math.hypot(right[0],right[2])||1;right=[right[0]/rl,0,right[2]/rl];var up=[right[1]*fwd[2]-right[2]*fwd[1],right[2]*fwd[0]-right[0]*fwd[2],right[0]*fwd[1]-right[1]*fwd[0]];var o=ident();o[0]=right[0];o[4]=right[1];o[8]=right[2];o[1]=up[0];o[5]=up[1];o[9]=up[2];o[2]=-fwd[0];o[6]=-fwd[1];o[10]=-fwd[2];o[12]=-(right[0]*eye[0]+right[1]*eye[1]+right[2]*eye[2]);o[13]=-(up[0]*eye[0]+up[1]*eye[1]+up[2]*eye[2]);o[14]=(fwd[0]*eye[0]+fwd[1]*eye[1]+fwd[2]*eye[2]);return o;}
  var model=null,tex=null,vao=null,indexCount=0,indexType=gl.UNSIGNED_INT,nodeByName={};
- var yaw=0.35,pitch=cfg.mode==='fight'?(isV14?0.52:isV13?0.34:0.28):0.14,dist=cfg.mode==='fight'?(isV14?10.2:isV13?9.6:7.8):(cfg.hero?3.0:cfg.compact?3.4:3.5),autoRotate=false,wire=false,inPlace=true,speed=1,showWalkout=true;
+ var yaw=0.35,pitch=cfg.mode==='fight'?(isV14?0.40:isV13?0.34:0.28):0.14,dist=cfg.mode==='fight'?(isV14?7.9:isV13?9.6:7.8):(cfg.hero?3.0:cfg.compact?3.4:3.5),autoRotate=false,wire=false,inPlace=true,speed=1,showWalkout=true;
  /* FIRST PERSON PvP CAMERA (Jay Dec 29 4:38 AM CT): fight
     through your fighter's eyes -- opponent right in front of
     you standing/clinching, BELOW you when your takedown lands
@@ -18713,7 +18727,7 @@ function remasteredClientJs(){
   introActive=false;introPhase=-1;
   if(tapeEl)tapeEl.style.display='none';
   if(skipBtn)skipBtn.style.display='none';
-  yaw=0.35;pitch=0.52;dist=10.2;
+  yaw=0.35;pitch=0.40;dist=7.9;
   setExchange(0);}
  function cornerPos(side){return[side?1.75:-1.75,0,-1.15];}
  function introPose(side){
@@ -19149,42 +19163,49 @@ function remasteredClientJs(){
    var qn=new Int8Array(buf.slice(off,off+nv*3));off+=nv*3;
    var idx=new Uint16Array(buf.slice(off,off+ni*2));
    var pos=new Float32Array(nv*3),nor=new Float32Array(nv*3);
+   /* Per-style fit to the Remastered head (measured: crown
+      1.85, half-width ~0.107 at y1.65-1.75, forehead z~0.14,
+      back z~-0.089). One shared transform left every Meshy
+      shell floating wide/long -- sides down the cheeks like
+      a beard, crown patchy (Jay Dec 29 screenshots). Fit:
+      [width, depth, depthOffset, yOffset] per style; afro
+      keeps its volume, the rest hug the head. */
+   var fit={buzz:[0.74,0.92,0.050,-0.048],
+    wavy:[0.72,0.92,0.050,-0.050],afro:[0.84,0.92,0.050,-0.045],
+    mullet:[0.74,0.92,0.050,-0.052],
+    skullet:[0.70,0.92,0.050,-0.050]}[style]||[0.74,0.92,0.05,-0.05];
    for(var i=0;i<nv;i++){
     var ox=head.min[0]+(qp[i*3]+32767)/65534*(head.max[0]-head.min[0]);
     var oy=head.min[1]+(qp[i*3+1]+32767)/65534*(head.max[1]-head.min[1]);
     var oz=head.min[2]+(qp[i*3+2]+32767)/65534*(head.max[2]-head.min[2]);
-    /* Mint frame (x fwd, z lateral) -> Remastered (z fwd, x lateral),
-       scaled to this head: crown ~1.88, width ~0.23. Depth
-       center moves to the Remastered head (+0.045, scale
-       0.95): the old 0.9/+0.005 left every mesh ~4-5cm too
-       far back, front buried in the forehead, with the
-       painted scalp cap masking the gap (Jay Dec 29). */
-    pos[i*3]=oz*0.78;pos[i*3+1]=oy-0.055;pos[i*3+2]=ox*0.95+0.045;
+    /* Mint frame (x fwd, z lateral) -> Remastered (z fwd, x lateral) */
+    pos[i*3]=oz*fit[0];pos[i*3+1]=oy+fit[3];
+    pos[i*3+2]=ox*fit[1]+fit[2];
     nor[i*3]=qn[i*3+2]/127;nor[i*3+1]=qn[i*3+1]/127;
     nor[i*3+2]=qn[i*3]/127;}
-   /* Beard crop (Jay Dec 29 screenshot): the Meshy busts
-      carry hair panels down the cheeks to chin/neck level
-      (Skullet to y1.42), so from the front the sides read
-      as a beard. Crop triangles below a per-style floor:
-      front ends at the hairline, sides end at the ear,
-      only the BACK keeps length (mullet tail / skullet
-      back). Floors are render-space y by depth z. */
-   var hairFloor=function(x,z){
-    if(style==='buzz')return z>0.02?1.675:1.645;
-    if(style==='afro')return z>0.03?1.69:z>-0.04?1.635:1.60;
-    if(style==='wavy')return z>0.03?1.685:z>-0.04?1.625:1.575;
-    if(style==='mullet')return z>0.02?1.70:z>-0.025?1.66:1.50;
-    return z>0.02?1.70:z>-0.03?1.65:z>-0.065?1.57:1.47;};
-   var kept=[];
-   for(var t=0;t+2<idx.length;t+=3){
-    var cx=0,cy=0,cz=0;
-    for(var j=0;j<3;j++){var vi=idx[t+j]*3;
-     cx+=pos[vi];cy+=pos[vi+1];cz+=pos[vi+2];}
-    cx/=3;cy/=3;cz/=3;
-    if(cy>=hairFloor(cx,cz)-0.004)
-     kept.push(idx[t],idx[t+1],idx[t+2]);}
+   /* Tapered edge, not a hard crop: triangles below the
+      floor used to be dropped by centroid, leaving a ragged
+      patchy edge and cheek panels reading as a beard.
+      Now below-floor vertices compress up to the floor and
+      tuck into the head -- clean hairline at the front, ear
+      line at the sides, only the BACK keeps length (mullet
+      tail / skullet back). No holes, no beard. */
+   var hairFloor=function(z){
+    if(style==='buzz')return z>0.02?1.685:1.655;
+    if(style==='afro')return z>0.03?1.70:z>-0.04?1.645:1.615;
+    if(style==='wavy')return z>0.03?1.695:z>-0.04?1.635:1.59;
+    if(style==='mullet')return z>0.02?1.705:z>-0.025?1.665:1.52;
+    return z>0.02?1.705:z>-0.03?1.655:z>-0.065?1.58:1.49;};
+   for(var v=0;v<nv;v++){
+    var vy=pos[v*3+1],vz=pos[v*3+2],fl=hairFloor(vz);
+    if(vy<fl){
+     var t=Math.min(1,(fl-vy)/0.14);
+     pos[v*3+1]=fl-(fl-vy)*0.16;
+     pos[v*3]*=(1-0.38*t);
+     pos[v*3+2]=vz+(0.01-vz)*0.32*t;}}
+   var kept=idx;
    hairMeshCache[style]=makeHairVao(pos,nor,
-    new Uint16Array(kept));
+    kept);
   }).catch(function(){hairMeshLoading[style]=0;});}
  function makeHairVao(pos,nor,idx){
   var nv=pos.length/3;
@@ -19269,7 +19290,7 @@ function remasteredClientJs(){
    if(!mesh){loadHairMesh(style);return;} /* no smooth fallback cap while the real mesh loads */
   }else mesh=hairCapVao(style);
   if(!mesh)return;
-  gl.uniform1f(gl.getUniformLocation(skinProg,'uFlat'),1);
+  gl.uniform1f(gl.getUniformLocation(skinProg,'uFlat'),2);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uLookOn'),0);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uUseTat'),0);
   gl.uniform3fv(gl.getUniformLocation(skinProg,'uTint'),
@@ -19692,7 +19713,7 @@ function remasteredClientJs(){
      pulls the camera back just enough that both fighters and
      the exchange stay in frame -- venue sides crop, fighters
      stay big. Landscape/desktop framing unchanged. */
-  var frameDist=dist*(asp>=1?1:Math.min(1.35,Math.pow(1/asp,0.45)));
+  var frameDist=dist*(asp>=1?1:Math.min(1.14,Math.pow(1/asp,0.30)));
   var fightPoses=null,fightProg=0;
   if(cfg.mode==='fight'&&!introActive&&events.length){
    fightProg=clamp(evTime/exchangeDur(events[evIdx]),0,1);
@@ -19700,7 +19721,7 @@ function remasteredClientJs(){
   var mvp=(fpSide>=0&&fightPoses)?
    mul(persp(0.98,asp,0.05,isV13?90:60),
     fpCameraMatrix(dt,fightPoses,events[evIdx],fightProg)):
-   mul(persp(0.72,asp,0.1,isV13?90:60),viewMat(yaw,pitch,frameDist,cfg.mode==='fight'?0.95:0.92));
+   mul(persp(asp>=1?0.72:0.98,asp,0.1,isV13?90:60),viewMat(yaw,pitch,frameDist,cfg.mode==='fight'?1.02:0.92));
   if(isV13&&venueReady)drawVenue(mvp,false);
   else drawGeo(mvp,octBufs.opaque,octCounts.opaque,gl.TRIANGLES);
   gl.useProgram(skinProg);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(skinProg,'uTex'),0);gl.uniform1f(gl.getUniformLocation(skinProg,'uWire'),wire?1:0);
@@ -19861,7 +19882,7 @@ function remasteredClientJs(){
   else if(e.key==='ArrowRight'){yaw+=0.25;e.preventDefault();}});
  qa('[data-rm-anim]').forEach(function(b){b.addEventListener('click',function(){fighters[0].clip=b.getAttribute('data-rm-anim');fighters[0].time=0;clock=0;setPlaying(true);if(caption)caption.textContent='🎬 '+b.textContent.trim();});});
  qa('[data-rm-fp]').forEach(function(b){b.addEventListener('click',function(){if(!cfg.livePvP)return;if(cfg.pvpSide===0||cfg.pvpSide===1)setFpSide(fpSide>=0?-1:cfg.pvpSide);else setFpSide(fpSide<0?0:fpSide===0?1:-1);});});
-  qa('[data-rm-view]').forEach(function(b){b.addEventListener('click',function(){setFpSide(-1);var v=b.getAttribute('data-rm-view');if(v==='front')yaw=0;if(v==='side')yaw=Math.PI/2;if(v==='rear')yaw=Math.PI;if(v==='threequarter')yaw=0.6;if(v==='broadcast'){yaw=0.35;pitch=isV14?0.52:isV13?0.34:0.28;dist=isV14?10.2:isV13?9.6:7.8;}if(v==='close'){yaw=0.2;pitch=isV14?0.38:0.16;dist=isV14?6.4:5.0;}if(v==='wide'){yaw=0;pitch=isV14?0.55:0.38;dist=isV13?14:10.8;}if(v==='venue'){yaw=0;pitch=0.44;dist=17;}});});
+  qa('[data-rm-view]').forEach(function(b){b.addEventListener('click',function(){setFpSide(-1);var v=b.getAttribute('data-rm-view');if(v==='front')yaw=0;if(v==='side')yaw=Math.PI/2;if(v==='rear')yaw=Math.PI;if(v==='threequarter')yaw=0.6;if(v==='broadcast'){yaw=0.35;pitch=isV14?0.40:isV13?0.34:0.28;dist=isV14?7.9:isV13?9.6:7.8;}if(v==='close'){yaw=0.2;pitch=isV14?0.32:0.16;dist=isV14?5.6:5.0;}if(v==='wide'){yaw=0;pitch=isV14?0.55:0.38;dist=isV13?14:10.8;}if(v==='venue'){yaw=0;pitch=0.44;dist=17;}});});
  var playBtn=q('rmPlay');
  var playScreen=q('rmPlayScreen');
  function setPlaying(v){playing=v;
@@ -20113,7 +20134,12 @@ function officialRemasteredFightPage(user,t,opts={}){
  #rmCaptionFs{display:none}
  .rm-stage:fullscreen #rmCaptionFs,.rm-stage:-webkit-full-screen #rmCaptionFs,.rm-stage.rm-theater #rmCaptionFs{display:block;position:absolute;left:.7rem;right:8.2rem;bottom:calc(.7rem + env(safe-area-inset-bottom,0px));z-index:7;margin:0;background:rgba(0,0,0,.66);border:1px solid rgba(245,197,66,.45);border-radius:12px;padding:.55rem .75rem;color:#fff;font-size:.95rem;pointer-events:none}
  .rm-stage:fullscreen #rmStatus,.rm-stage.rm-theater #rmStatus{bottom:calc(4.6rem + env(safe-area-inset-bottom,0px))}
- @media (orientation:portrait){.rm-stage canvas{aspect-ratio:4/5;min-height:420px}.rm-stage:fullscreen canvas,.rm-stage.rm-theater canvas{aspect-ratio:auto}}
+ @media (orientation:portrait){
+  .hero-card{padding:.35rem .35rem .6rem}
+  .hero-card>.eyebrow,.hero-card>h1,.hero-card>p{display:none}
+  .rm-stage canvas{height:calc(100dvh - 138px);min-height:500px;aspect-ratio:auto}
+  .rm-stage:fullscreen canvas,.rm-stage:-webkit-full-screen canvas,.rm-stage.rm-theater canvas{height:100%;min-height:0;aspect-ratio:auto}
+  #rmCaptionFs{display:block;position:absolute;left:.7rem;right:8.2rem;bottom:calc(.7rem + env(safe-area-inset-bottom,0px));z-index:7;margin:0;background:rgba(0,0,0,.66);border:1px solid rgba(245,197,66,.45);border-radius:12px;padding:.5rem .7rem;color:#fff;font-size:.9rem;pointer-events:none}}
  </style>
  <div class="rm-stage" id="rmStage">
   <canvas id="rmCanvas" role="img" aria-label="Official UVC 3D octagon with two fighters"></canvas>
