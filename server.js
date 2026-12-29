@@ -8458,7 +8458,14 @@ function schedulePageHtml(user){
   const sat=saturdayBellAt(overall),wed=wednesdayBellAt(overall),mania=week<=3?mondayManiaBellAt(overall):null;
   const now=overall===info.overall&&!info.week0;
   const madSat=matchmakerMadnessForSlot(overall,'saturday'),madWed=matchmakerMadnessForSlot(overall,'wednesday');
-  rows.push(`<div class="slotrow"><span>${now?'▶ ':''}Season ${season} · Week ${week} — ${SEASON_WEEK_TYPES[week-1]}<br><span class="muted">${SEASON_PHASES[season-1]}${mania?' · 🔥 Mon Mania lock '+fmtCT(mania-15*60000):''} · 🔥 Sat Beef lock ${fmtCT(sat-2*3600e3)}${madSat?' · 🎩 <b>Matchmaker Madness</b> (callouts locked)':''} · ⚙️ Wed Grind lock ${fmtCT(wed-2*3600e3)}${madWed?' · 🎩 <b>Matchmaker Madness</b> (callouts locked)':''}${overall>1&&!madSat&&!madWed?'<br>📋 '+TBD_MATCHUPS_TEXT:''}</span></span><b>${mania?'🔥 '+fmtCT(mania)+'<br>':''}${madSat?'🎩':'🔥'} ${fmtCT(sat)}<br>${madWed?'🎩':'⚙️'} ${fmtCT(wed)}</b></div>`);}
+  /* Jay Dec 29 phone screenshot: the generic slotrow grid let the
+     bell-date <b> claim its max-content auto column, squeezing the
+     title/meta span to a third of the card ("Tournamen t"). Schedule
+     weeks are their own stacked component now: full-width title,
+     phase, then one full-width block per card with lock + bell
+     together. Same dates/text, layout only. */
+  const ev=(icon,name,lock,bell,mad)=>`<div class="sched-event"><span class="sched-event-name">${icon} ${name}</span><span class="sched-event-times">lock <b>${fmtCT(lock)}</b> · bell <b>${fmtCT(bell)}</b>${mad?' · 🎩 <b>Matchmaker Madness</b> (callouts locked)':''}</span></div>`;
+  rows.push(`<div class="slotrow sched-row${now?' sched-now':''}"><div class="sched-main"><div class="sched-title">${now?'▶ ':''}Season ${season} · Week ${week} — ${SEASON_WEEK_TYPES[week-1]}</div><div class="sched-phase muted">${SEASON_PHASES[season-1]}</div><div class="sched-events">${mania?ev('🔥','Mon Mania',mania-15*60000,mania,false):''}${ev(madSat?'🎩':'🔥','Sat Beef',sat-2*3600e3,sat,madSat)}${ev(madWed?'🎩':'⚙️','Wed Grind',wed-2*3600e3,wed,madWed)}</div>${overall>1&&!madSat&&!madWed?'<div class="sched-tbd muted">📋 '+TBD_MATCHUPS_TEXT+'</div>':''}</div></div>`);}
  const target=calloutTargetCard();
  return `<h1 class="page-title">🗓️ League Schedule</h1>
  <p class="lead"><b>4 seasons × 6 weeks. Monday Mania Weeks 1–3, Wednesday Grind, Saturday Beef. One career.</b></p>
@@ -8483,7 +8490,7 @@ function schedulePageHtml(user){
  <div class="card"><h3>⚖️ Weight &amp; divisions</h3><p>Cut/bulk 2 lb a session. One division change per season, after the wrap.</p></div>
  <div class="card"><h3>🎓 Careers</h3><p>6 months. Retire, remake next-gen, run it back.</p></div>
  </section>
- <div class="card"><h2>📅 All 24 fight weeks — Mon Mania (Weeks 1–3) + Wed + Sat</h2>${rows.join('')}
+ <div class="card sched-wrap"><h2>📅 All 24 fight weeks — Mon Mania (Weeks 1–3) + Wed + Sat</h2>${rows.join('')}
  </div>`;}
 function weakGroup(f){return Object.keys(ATTRS).sort((a,b)=>attrAvg(f,a)-attrAvg(f,b))[0];}
 function scoutHtml(f,user){
@@ -8512,7 +8519,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-3dv10-uvc-octagon-fighters';
+const SITE_VERSION='2026-12-29-schedule-width-mobile';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9372,6 +9379,33 @@ details.dash-fold>summary{position:sticky;top:var(--head-h);z-index:20;backgroun
 #back-to-top.show{opacity:1;pointer-events:auto;transform:none}
 @media(min-width:900px){#back-to-top{bottom:1.2rem}}
 .dash-jump{position:sticky;top:var(--head-h);z-index:25;background:rgba(5,5,8,.94);padding:.5rem .1rem;border-radius:10px}
+/* Schedule weeks (Jay Dec 29 phone screenshot): never the generic
+   two-column slotrow. Title/phase full width, each card (Mon Mania,
+   Sat Beef, Wed Grind) its own block with lock + bell together.
+   Desktop: event blocks side by side. Phone: one column stack,
+   no floating date column, no mid-word breaks, no overflow. */
+.slotrow.sched-row{display:block;width:100%;max-width:100%;min-width:0;padding:.85rem .9rem;align-items:stretch}
+.slotrow.sched-row.sched-now{border-color:rgba(245,197,66,.75);background:linear-gradient(155deg,rgba(245,197,66,.16),rgba(255,255,255,.03))}
+.sched-main{min-width:0;width:100%}
+.sched-title{font-weight:900;font-size:1.08rem;line-height:1.25;overflow-wrap:break-word;word-break:normal}
+.sched-phase{margin-top:.15rem;line-height:1.35;overflow-wrap:break-word;word-break:normal}
+.sched-events{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:.5rem;margin-top:.6rem;width:100%;min-width:0}
+.sched-event{min-width:0;padding:.55rem .7rem;border:1px solid rgba(255,255,255,.10);border-radius:10px;background:rgba(0,0,0,.28)}
+.sched-event-name{display:block;font-weight:900;line-height:1.3;overflow-wrap:break-word;word-break:normal}
+.sched-event-times{display:block;margin-top:.1rem;line-height:1.45;color:var(--muted,#b9b9c9);overflow-wrap:break-word;word-break:normal}
+.sched-event-times b{color:#ffd34d;white-space:normal}
+.sched-tbd{margin-top:.55rem;line-height:1.4;overflow-wrap:break-word;word-break:normal}
+.slotrow.sched-mini{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:.2rem .9rem;align-items:center}
+.slotrow.sched-mini>span,.slotrow.sched-mini>b{min-width:0;overflow-wrap:break-word;word-break:normal}
+.slotrow.sched-mini>b{text-align:right}
+@media(max-width:899px){
+ .sched-events{grid-template-columns:minmax(0,1fr)}
+ .sched-event{width:100%}
+ .slotrow.sched-mini{grid-template-columns:minmax(0,1fr);gap:.1rem}
+ .slotrow.sched-mini>b{text-align:left}
+ /* last week clears the fixed back-to-top button + bottom nav */
+ .sched-wrap{margin-bottom:4.5rem}
+}
 </style>`;
 
 function layout(title,user,body,opts={}){
@@ -28290,7 +28324,7 @@ function mondayManiaAdminHtml(){
  :'<div class="card"><h3>No Monday Mania slot left</h3><p class="muted">Weeks 1-3 are done. Week 4 individual playoffs own the bracket now.</p></div>'}
  ${t&&t.status==='complete'?`<div class="card"><h3>Last edition: ${esc(t.label)} — archived</h3><p>${(t.champions||[]).map(c=>'🔥 '+esc(c.division)+': <b>'+esc(c.fighterName)+'</b>').join(' · ')||'No champions'}</p><p><a class="btn ghost" href="/monday-mania">Open bracket</a></p></div>${mondayManiaBracketHtml(t)}`:''}
  <div class="card"><h3>🗓️ Season schedule</h3>
- ${mondayManiaSchedule().map(x=>`<div class="slotrow"><span>${esc(x.label)}</span><b>${esc(fmtCT(x.bellAt))}</b></div>`).join('')}
+ ${mondayManiaSchedule().map(x=>`<div class="slotrow sched-row sched-mini"><span>${esc(x.label)}</span><b>${esc(fmtCT(x.bellAt))}</b></div>`).join('')}
  <p class="muted">No Mania Week 4 (individual playoffs), Week 5 (championship finals), or Week 6 (Gym Wars).</p>
  <p><a class="btn ghost" href="/admin">👑 Control Room</a></p></div>`;}
 
