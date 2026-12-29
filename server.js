@@ -8492,7 +8492,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-hair-no-beard-crop';
+const SITE_VERSION='2026-12-29-pvp-smooth-rollout-audit';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -16558,14 +16558,15 @@ function pvpCornerOf(f,token){
   ovr:f.attrs?ovrOf(effectiveAttrs(f),f.style):(f.ovr||null),
   fighterId:f.id||null,look:threeDLookOf(f),attrs:{...(f.attrs||{})},
   hp:100,stamina:100,score:0,ready:false,rtt:null,token,
-  cooldowns:{},busyUntil:0,guardUntil:0,guardType:null,lastSeq:0,lastInputAt:0};}
+  cooldowns:{},busyUntil:0,guardUntil:0,guardType:null,lastSeq:0,lastInputAt:0,inputs:0};}
 function pvpCreate(aToken,bToken,opts={}){
  const A=betaResolvePick(aToken),B=betaResolvePick(bToken);
  if(!A||!B)return{error:'Pick two fighters for the PvP beta.'};
  if(A.fighterId&&A.fighterId===B.fighterId)
   return{error:'A fighter cannot PvP against themselves. Pick two different fighters.'};
  if(PVP_MATCHES.size>=20)return{error:'Too many live PvP beta matches. End one first.'};
- const id=crypto.randomBytes(4).toString('hex');
+ let id=crypto.randomBytes(4).toString('hex');
+ while(PVP_MATCHES.has(id))id=crypto.randomBytes(4).toString('hex');
  const tok=()=>crypto.randomBytes(18).toString('hex');
  const type=pvpTypeOf(opts);
  const m={id,createdAt:Date.now(),expiresAt:Date.now()+2*3600*1000,
@@ -16575,7 +16576,7 @@ function pvpCreate(aToken,bToken,opts={}){
   pending:null,events:[],seq:0,clients:new Set(),winner:null,method:null,
   cpuSide:opts.cpuBlue?1:-1,cpuNextAt:0,lastBroadcastAt:0,nextAttackAt:0,
   official:opts.official||null,roundScores:[],scoreAtRoundStart:[0,0],
-  hpAtRoundStart:[100,100],finishClock:null,settledOfficial:false,
+  hpAtRoundStart:[100,100],inputsAtRoundStart:[0,0],finishClock:null,settledOfficial:false,
   watchToken:tok(),
   corners:[pvpCornerOf(A.clone,tok()),pvpCornerOf(B.clone,tok())]};
  if(m.cpuSide===1)m.corners[1].ready=true;
@@ -16602,6 +16603,7 @@ function pvpRoleOf(m,token,user){
 function pvpHud(m){return m.corners.map(c=>({health:Math.round(c.hp*10)/10,
  stamina:Math.round(c.stamina*10)/10}));}
 function pvpClock(m,now=Date.now()){
+ if(m.status==='paused')return pvpClamp((m.pauseRemainingMs||0)/1000,0,m.roundSec);
  if(m.status==='live')return pvpClamp((m.roundEndsAt-now)/1000,0,m.roundSec);
  if(m.status==='break')return 0;
  return m.roundSec;}
@@ -16649,7 +16651,8 @@ function pvpStart(m){
  if(m.status==='live')return{error:'Already live.'};
  m.status='live';m.round=1;m.position='distance';m.controller=null;m.pending=null;m.nextAttackAt=0;
  m.corners.forEach(c=>{c.hp=100;c.stamina=100;c.score=0;c.cooldowns={};c.busyUntil=0;});
- m.roundScores=[];m.scoreAtRoundStart=[0,0];m.hpAtRoundStart=[100,100];
+ m.roundScores=[];m.scoreAtRoundStart=[0,0];m.hpAtRoundStart=[100,100];m.inputsAtRoundStart=[0,0];
+ m.corners.forEach(c=>{c.inputs=0;c.guardUntil=0;c.guardType=null;c.lastSeq=0;});
  m.winner=null;m.method=null;m.finishClock=null;
  m.roundEndsAt=Date.now()+m.roundSec*1000;
  pvpEvent(m,{actor:null,move:'reset',react:'reset',kind:'round',state:'distance',
@@ -16664,13 +16667,20 @@ function pvpScoreRound(m){
   m.corners[1].score-m.scoreAtRoundStart[1]];
  const dmg=[m.hpAtRoundStart[1]-m.corners[1].hp,
   m.hpAtRoundStart[0]-m.corners[0].hp];
- let w=d[0]===d[1]?(dmg[0]>=dmg[1]?0:1):(d[0]>d[1]?0:1);
+ const act=[m.corners[0].inputs-(m.inputsAtRoundStart?.[0]||0),
+  m.corners[1].inputs-(m.inputsAtRoundStart?.[1]||0)];
+ let w=d[0]!==d[1]?(d[0]>d[1]?0:1)
+  :dmg[0]!==dmg[1]?(dmg[0]>dmg[1]?0:1)
+  :act[0]!==act[1]?(act[0]>act[1]?0:1)
+  :m.corners[0].hp!==m.corners[1].hp?(m.corners[0].hp>m.corners[1].hp?0:1)
+  :(m.corners[0].stamina>=m.corners[1].stamina?0:1);
  const margin=Math.abs(d[0]-d[1]);
  const loserPts=margin>=9||Math.abs(dmg[0]-dmg[1])>=22?8:9;
  const score=w===0?[10,loserPts]:[loserPts,10];
  m.roundScores.push(score);
  m.scoreAtRoundStart=m.corners.map(c=>c.score);
  m.hpAtRoundStart=m.corners.map(c=>c.hp);
+ m.inputsAtRoundStart=m.corners.map(c=>c.inputs);
  return score;}
 function pvpFinish(m,winner,method,text){
  if(m.status==='finished')return;
@@ -16690,12 +16700,14 @@ function pvpInput(m,side,key,seq,internal){
  if(m.status!=='live')return{error:'The fight is not live yet.'};
  if(seq&&seq<=me.lastSeq)return{error:'Duplicate tap ignored.'};
  if(!internal&&now-me.lastInputAt<110)return{error:'Too fast — one tap at a time.'};
- me.lastInputAt=now;if(seq)me.lastSeq=seq;
  const react=PVP_REACTIONS[key];
  if(react){
+  if(m.pending&&m.pending.actor!==side&&m.pending.reaction)
+   return{error:'Defense locked: '+PVP_REACTIONS[m.pending.reaction].label+'. It resolves in '+Math.max(0,(m.pending.resolveAt-now)/1000).toFixed(1)+'s.'};
   if(now<(me.cooldowns[key]||0))return{error:react.label+' is cooling down.'};
   if(me.stamina<react.cost)return{error:'Not enough stamina for '+react.label+'.'};
-  me.stamina-=react.cost;me.cooldowns[key]=now+react.cd;
+  me.stamina-=react.cost;me.cooldowns[key]=now+react.cd;me.inputs++;
+  me.lastInputAt=now;if(seq)me.lastSeq=seq;
   me.guardUntil=now+1500;me.guardType=key;
   if(m.pending&&m.pending.actor!==side&&!m.pending.reaction){
    const effectiveAt=now-pvpClamp((me.rtt||0)/2,0,350);
@@ -16706,6 +16718,7 @@ function pvpInput(m,side,key,seq,internal){
   return{ok:true,reaction:key};}
  const mv=PVP_MOVES[key];
  if(!mv)return{error:'Unknown move.'};
+ if(now>=m.roundEndsAt)return{error:'Bell — round over.'};
  if(m.pending&&m.pending.actor!==side){
   /* Offense into an incoming attack = counter attempt, live. */
   return pvpInput(m,side,'counter',0,true);}
@@ -16721,7 +16734,8 @@ function pvpInput(m,side,key,seq,internal){
    mv.where[0]==='clinch'?'the clinch':'open space')+'.'};
  if(mv.topOnly&&m.controller!==side)return{error:mv.label+' is for the fighter on top.'};
  if(mv.bottomOnly&&m.controller===side)return{error:'You are on top — advance or strike.'};
- me.stamina-=mv.cost;me.cooldowns[key]=now+mv.cd;
+ me.stamina-=mv.cost;me.cooldowns[key]=now+mv.cd;me.inputs++;
+ me.lastInputAt=now;if(seq)me.lastSeq=seq;
  const pingComp=pvpClamp(Math.max(me.rtt||80,opp.rtt||80),0,700);
  /* Sequence (Jay Dec 29): attack is called, then the defender
     gets a full 2-second window to answer with 🛡️ Defense before
@@ -16848,7 +16862,7 @@ setInterval(()=>{
     const regen=2.1*(0.75+pvpAttr(c,'Endurance')/90);
     c.stamina=pvpClamp(c.stamina+regen*0.1,0,100);});
    pvpResolve(m,now);pvpCpu(m,now);
-   if(m.status==='live'&&now>=m.roundEndsAt){
+   if(m.status==='live'&&now>=m.roundEndsAt&&!m.pending){
     m.pending=null;
     pvpScoreRound(m);
     if(m.round>=m.rounds){
@@ -16861,8 +16875,9 @@ setInterval(()=>{
     }else{
      const done=m.round;m.round++;m.status='break';
      m.breakEndsAt=now+20000;m.position='distance';m.controller=null;
+     m.nextAttackAt=0;
      m.corners.forEach(c=>{c.stamina=pvpClamp(c.stamina+22,0,100);
-      c.hp=pvpClamp(c.hp+4,0,100);});
+      c.hp=pvpClamp(c.hp+4,0,100);c.busyUntil=0;c.guardUntil=0;c.guardType=null;});
      pvpEvent(m,{actor:null,move:'reset',react:'reset',kind:'round',
       state:'distance',dur:2.2,
       text:'End of round '+done+'. Corners — breathe. Round '+m.round+' next.'});}}
@@ -17015,6 +17030,8 @@ function settleOfficialPvP(m){
  const found=interactiveCards().find(([k])=>k===kind);
  if(!found)return;
  const card=found[1];
+ if(m.official.cardInstanceId&&card.cardInstanceId
+  &&card.cardInstanceId!==m.official.cardInstanceId)return;
  const bt=(card.bouts||[]).find(x=>!x.result
   &&x.aId===m.official.aId&&x.bId===m.official.bId);
  if(!bt)return;
@@ -17241,7 +17258,7 @@ function pvpMatchPage(user,m,role){
   <span class="chip" id="pvpPing">Ping —</span>
   <span class="chip" id="pvpFair">Fair window —</span>
   <span class="chip" id="pvpViewers">👁️ 0 watching</span>
-  ${side<0?'<span class="chip">📺 Watch-only — open your Red/Blue corner link for attack + defense buttons</span>':''}
+  ${side<0?'<span class="chip">📺 Watch-only — booked fighter? Sign in with Discord, then reopen this page for your 🥊/🛡️ buttons</span>':''}
   ${user?.isAdmin?'<button class="btn red" type="button" id="pvpForce">🔔 Force start</button><button class="btn ghost" type="button" id="pvpPause">⏸ Pause</button><button class="btn ghost" type="button" id="pvpEnd">🏁 End + settle on cards</button>':''}
   <button class="btn gold" type="button" data-rm-fp data-fp-label="full" aria-pressed="false">👁️ First person</button>
    <button class="btn ghost" type="button" id="rmFullscreen">⛶ Fullscreen vertical</button>
@@ -17258,7 +17275,7 @@ function pvpMatchPage(user,m,role){
   var TOKEN=new URLSearchParams(location.search).get('k')||'';
   var MOVES=${JSON.stringify(Object.fromEntries(Object.entries(PVP_MOVES).map(([k,v])=>[k,{label:v.label,icon:v.icon,cost:v.cost,where:v.where,topOnly:!!v.topOnly,bottomOnly:!!v.bottomOnly}]))).replace(/</g,'\\u003c')};
   var REACT=${JSON.stringify(PVP_REACTIONS).replace(/</g,'\\u003c')};
-  var state=null,seq=0,lastEventSeq=0,myPing=null;
+  var state=null,seq=Date.now(),lastEventSeq=0,myPing=null;
   var dockMode='attack',wasPending=false;
   function setDockMode(mode){
    dockMode=mode;
@@ -17306,19 +17323,27 @@ function pvpMatchPage(user,m,role){
    if(!state.pending&&wasPending&&live)setDockMode('attack');
    wasPending=!!state.pending;
    var ab=el('pvpAttackBtn'),db=el('pvpDefenseBtn');
-   if(ab){ab.disabled=!live||!!incoming||!!ownPending||(state.nextAttackInMs||0)>0;
+   if(ab){ab.disabled=false;
     ab.classList.toggle('hot',false);
     var ah=el('pvpAttackHint');
     if(ah)ah.textContent=incoming?'Incoming — defend first!':
      ownPending?'Your attack is coming…':
      (state.nextAttackInMs||0)>0?'Reset '+((state.nextAttackInMs)/1000).toFixed(1)+'s — no mashing':
      'Tap, then pick your move';}
-   if(db){db.disabled=!live||!!ownPending;
+   if(db){db.disabled=false;
     db.classList.toggle('hot',!!(incoming&&live));
     var dh=el('pvpDefenseHint');
     if(dh)dh.textContent=incoming?'DEFEND NOW — '+(Math.max(0,state.pending.resolveInMs)/1000).toFixed(1)+'s':
      'Block · Slip · Sprawl · Counter';}
    var movesEl=el('pvpMoves'),reactEl=el('pvpReactions');
+   var sig=[state.status,state.position,state.controller,incoming?1:0,ownPending?1:0,
+    (state.nextAttackInMs||0)>0?1:0,me.busyInMs>0?1:0,
+    state.pending?state.pending.reaction||'':'',
+    Object.keys(MOVES).map(function(k){return (me.cooldowns[k]||0)>0||me.stamina<MOVES[k].cost?1:0;}).join(''),
+    Object.keys(REACT).map(function(k){return (me.cooldowns[k]||0)>0||me.stamina<REACT[k].cost?1:0;}).join('')
+   ].join('|');
+   if(sig===window.__pvpBtnSig){paintBanner();return;}
+   window.__pvpBtnSig=sig;
    if(movesEl){
     movesEl.innerHTML=Object.keys(MOVES).filter(function(k){
      var mv=MOVES[k];
@@ -17336,12 +17361,17 @@ function pvpMatchPage(user,m,role){
    if(reactEl){
     reactEl.innerHTML=Object.keys(REACT).map(function(k){
      var r=REACT[k],cd=me.cooldowns[k]||0;
-     var dis=!live||cd>0||me.stamina<r.cost||ownPending;
+     var dis=!live||cd>0||me.stamina<r.cost||ownPending||!!(incoming&&state.pending.reaction);
      return '<button type="button" class="pvp-btn react'+(incoming?' hot':'')+
       '" data-react="'+k+'" '+(dis?'disabled':'')+'>'+r.icon+' '+escT(r.label)+
       '<small>'+r.cost+' stamina'+(cd>0?' · '+(cd/1000).toFixed(1)+'s':'')+'</small></button>';}).join('');
     reactEl.querySelectorAll('[data-react]').forEach(function(b){
      b.addEventListener('click',function(){send(b.getAttribute('data-react'));});});}
+   paintBanner();}
+  function paintBanner(){
+   if(SIDE<0||!state)return;
+   var live=state.status==='live';
+   var incoming=state.pending&&state.pending.actor!==SIDE;
    var banner=el('pvpIncoming');
    if(banner){
     if(incoming&&live){banner.style.display='block';
@@ -17370,7 +17400,8 @@ function pvpMatchPage(user,m,role){
    var viewers=el('pvpViewers');
    if(viewers)viewers.textContent='👁️ '+state.viewers+' watching';
    var ready=el('pvpReady');
-   if(ready&&SIDE>=0)ready.textContent=state.corners[SIDE].ready?'✅ Ready — waiting on the bell':'✅ I\\'m ready';}
+   if(ready&&SIDE>=0){ready.style.display=state.status==='waiting'?'':'none';
+    ready.textContent=state.corners[SIDE].ready?'✅ Ready — waiting on the bell':'✅ I\\'m ready';}}
   function feed(ev){
    var box=el('pvpFeed');if(!box)return;
    var row=document.createElement('p');
@@ -28152,7 +28183,7 @@ const server=http.createServer(async(req,res)=>{
     if(interactiveBoth(bt,'checkedIn')){
      const due=card.nextFightAt?Date.parse(card.nextFightAt)
       :card.scheduledAt?Date.parse(card.scheduledAt):0;
-     if(ip.checkinDeadlineAt||(due&&Date.now()>=due))
+     if(ip.checkinDeadlineAt||card.status==='live'||(due&&Date.now()>=due))
       startOfficialPvP(card,bt,kind,A,B);}
    }else return errPage(res,user,'Unknown interactive action.','/card');
    saveDB();return redirect(res,'/card#interactive-pvp');}
@@ -28862,9 +28893,10 @@ const server=http.createServer(async(req,res)=>{
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Monday Mania',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    const card=db.mondayManiaCard;
    if(!card||!(card.bouts||[]).some(bt=>!bt.result))return errPage(res,user,'No Monday Mania bout left to run.','/admin/monday-mania');
-   runNextCardFight(card,{kind:'monday-mania'});
+   const ran=runNextCardFight(card,{kind:'monday-mania'});
    const nx=card.bouts.find(bt=>!bt.result);
-   card.nextFightAt=nx?new Date(Date.now()+2*60000).toISOString():null;
+   card.nextFightAt=ran&&ran.pendingInteractive?(ran.nextAt||null)
+    :nx?new Date(Date.now()+2*60000).toISOString():null;
    await saveCritical();return redirect(res,'/monday-mania');}
   if(p==='/admin/monday-mania-announce-next'&&req.method==='POST'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Monday Mania',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
@@ -30158,6 +30190,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   if(p==='/admin/pvp-beta/end'&&req.method==='POST'){
    if(!user?.isAdmin)return send(res,403,layout('Interactive PvP Beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    const b=await body(req);const m=PVP_MATCHES.get(String(b.id||''));
+   if(m&&m.official&&m.status!=='finished')
+    return errPage(res,user,'That is a live OFFICIAL card bout — open the match and use End + settle so the card settles clean.','/admin/pvp-beta');
    if(m){for(const r of m.clients)try{r.end();}catch{}PVP_MATCHES.delete(m.id);}
    return redirect(res,'/admin/pvp-beta');}
   const pvpMatchRoute=p.match(/^\/pvp-beta\/([a-f0-9]{8})(?:\/(stream|input|ready|ping|ping-report|admin-action|base-fighter\.glb|octagon\.glb))?$/);
@@ -30214,21 +30248,28 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      if(!user?.isAdmin)return json(res,403,{error:'Admin/Founder only.'});
      const now=Date.now();
      if(b.action==='start'){
+      if(m.official&&m.status==='finished')
+       return json(res,400,{error:'Official bout already settled — no restart.',state:pvpPublic(m)});
       if(m.status==='waiting'||m.status==='finished'){
        m.corners.forEach(c=>{c.ready=true;});
        const out=pvpStart(m);
        if(out.error)return json(res,400,{error:out.error,state:pvpPublic(m)});}}
-     else if(b.action==='pause'&&m.status==='live'){
-      m.pausedFrom='live';m.pauseRemainingMs=Math.max(0,m.roundEndsAt-now);
+     else if(b.action==='pause'&&(m.status==='live'||m.status==='break')){
+      m.pausedFrom=m.status;
+      m.pauseRemainingMs=m.status==='live'?Math.max(0,m.roundEndsAt-now)
+       :Math.max(0,m.breakEndsAt-now);
+      m.pausedAt=now;
       if(m.pending)m.pending.resolveAt+=3600000;
       m.status='paused';}
      else if(b.action==='resume'&&m.status==='paused'){
-      m.status='live';m.roundEndsAt=now+(m.pauseRemainingMs||0);
+      if(m.pausedFrom==='break'){m.status='break';
+       m.breakEndsAt=now+(m.pauseRemainingMs||0);}
+      else{m.status='live';m.roundEndsAt=now+(m.pauseRemainingMs||0);}
       if(m.pending)m.pending.resolveAt-=3600000;}
      else if(b.action==='finish'&&['live','break','paused'].includes(m.status)){
       /* Commissioner ends it (disconnect / stuck match): current
          round scores, cards decide. Official bouts settle. */
-      if(m.status!=='break')pvpScoreRound(m);
+      if(m.status!=='break'&&m.pausedFrom!=='break')pvpScoreRound(m);
       const tot=[0,1].map(i=>m.roundScores.reduce((t,sc)=>t+sc[i],0));
       const w=tot[0]===tot[1]?null:tot[0]>tot[1]?0:1;
       pvpFinish(m,w,'decision',w==null?
