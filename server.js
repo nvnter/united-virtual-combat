@@ -8899,7 +8899,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-3dv10-beta';
+const SITE_VERSION='2026-12-28-gym-table-mobile';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9097,6 +9097,15 @@ main{width:100%;max-width:1180px;margin:0 auto}
 .rank-meta{display:block;margin-top:.15rem}
 .rank-row>.rank-stats{min-width:0;white-space:normal;overflow-wrap:break-word;word-break:normal;text-align:right}
 .rank-row .chip{overflow-wrap:break-word;word-break:normal}
+/* Gym table rows (standings): same squeeze as rankings — the long
+   stats <b> claimed the auto grid column at max-content, crushing
+   the gym name/TOP 4 chip to one letter per line on phones
+   (Jay screenshot Dec 28 8:39 PM CT). Cap stats, wrap normally,
+   stack stats under the gym on small screens. */
+.gym-row{grid-template-columns:minmax(0,1fr) minmax(0,42%);align-items:start;gap:.35rem .8rem}
+.gym-row>.gym-main{min-width:0;overflow-wrap:break-word;word-break:normal}
+.gym-row>.gym-stats{min-width:0;white-space:normal;overflow-wrap:break-word;word-break:normal;text-align:right}
+.gym-row .chip{overflow-wrap:break-word;word-break:normal;white-space:nowrap}
 form{min-width:0}
 select{min-width:0}
 .fighter-name{display:block;font-size:1.25rem;line-height:1.15;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
@@ -9154,6 +9163,8 @@ code{white-space:normal;overflow-wrap:anywhere}
  .slotrow>form{min-width:0;max-width:100%}
  .rank-row{grid-template-columns:minmax(0,1fr);gap:.2rem}
  .rank-row>.rank-stats{text-align:left}
+ .gym-row{grid-template-columns:minmax(0,1fr);gap:.2rem}
+ .gym-row>.gym-stats{text-align:left}
 }
 @media(max-width:380px){
  .statgrid,.hub-actions{grid-template-columns:minmax(0,1fr)}
@@ -23819,10 +23830,10 @@ function standingsPageHtml(user){
  const rows=gymStandings(),t=db.gymTournament;
  const prizeRows=GYM_TOURNAMENT_PRIZES.map(pz=>{const sp=gymPrizeSplit(pz.total);
   return `<div class="slotrow prize-row"><span><b>${pz.label}</b><br><span class="muted">${money(sp.treasury)} treasury · ${money(sp.fighterEach)} owner · ${money(sp.fighterEach)} signed</span></span><b>${money(pz.total)}</b></div>`;}).join('');
- const table=rows.length?rows.map((r,i)=>`<div class="slotrow" style="${i<4?'border-left:4px solid #f5c542;padding-left:.5rem':''}">
-  <span><b>#${i+1} ${esc(r.g.logo||'🏟️')} ${esc(r.g.name)}</b> ${i<4?'<span class="chip gold">TOP 4</span>':''}<br>
+ const table=rows.length?rows.map((r,i)=>`<div class="slotrow gym-row" style="${i<4?'border-left:4px solid #f5c542;padding-left:.5rem':''}">
+  <span class="gym-main"><b>#${i+1} ${esc(r.g.logo||'🏟️')} ${esc(r.g.name)}</b> ${i<4?'<span class="chip gold">TOP 4</span>':''}<br>
   <span class="muted">${stars(r.stars)} · Owner ${esc(r.team.owner?.name||'—')} · Signed ${esc(r.team.signed?.name||'—')} · ⭐ ${r.rep} Rep · 👥 ${r.fans} Fans</span></span>
-  <b>${r.season.wins}–${r.season.losses}${r.season.draws?'–'+r.season.draws:''} · ${Math.round(r.winPct*100)}% win<br><span class="muted">${r.season.finishes} finishes · ${Math.round(r.finishPct*100)}% finish rate · ⏱️ ${r.avgBoutTime} avg bout</span></b></div>`).join('')
+  <b class="gym-stats">${r.season.wins}–${r.season.losses}${r.season.draws?'–'+r.season.draws:''} · ${Math.round(r.winPct*100)}% win<br><span class="muted">${r.season.finishes} finishes · ${Math.round(r.finishPct*100)}% finish rate · ⏱️ ${r.avgBoutTime} avg bout</span></b></div>`).join('')
   :empty('🏟️','No pro gyms yet','Standings light up when the first gym keys hand over.');
  const admin=''; /* tournament control lives in the Control Room */
  const bracket=t?`<h2 class="page-title">🏆 Gym Wars Final Four — Season ${t.season} playoffs</h2>
