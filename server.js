@@ -8899,7 +8899,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-fighter-shop-career-brand-legacy';
+const SITE_VERSION='2026-12-28-first-week-survey';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -25976,6 +25976,38 @@ async function handlePaypalWebhook(req,res){
   return json(res,500,{error:'processing failed, retry'});}
  billingEventDone('paypal:'+ev.id);
  saveDB();return json(res,200,{ok:true});}
+
+/* ---------- First-week survey (Jay, Dec 28) ----------
+   Five questions gauging public perception of UVC's first seven days.
+   Completion gifts 10 FXP exactly once per account. */
+const SURVEY_REWARD_FXP=10;
+const SURVEY_QUESTIONS=[
+ {key:'impression',label:'1. Overall, how has UVC felt in its first seven days?',options:['Loved it','Good so far','Mixed','Rough','Not for me']},
+ {key:'enjoyMost',label:'2. What have you enjoyed most?',options:['Live cards & Monday Mania','Training & building my fighter','Gyms, contracts & the economy','Discord: Showdown, trivia & trash talk','Rankings, callouts & press conferences']},
+ {key:'improve',label:'3. What should we improve first?',options:['Knowing what to do next','Training, energy & attributes','Cards, bets & predictions','Gyms, contracts & money','Nothing major yet — keep building']},
+ {key:'nextSeason',label:'4. What do you want next season to look like?',options:['Bigger roster & more gyms','More cards & tournaments','Deeper career, contracts & economy','More Discord action & mini-games','Cleaner, easier start for new fighters']}];
+function surveyResponses(){db.surveyResponses=db.surveyResponses||[];return db.surveyResponses;}
+function surveyFor(user){return user?surveyResponses().find(x=>String(x.userId)===String(user.id)):null;}
+function surveyPageHtml(user){
+ const me=fighterOf(user),done=surveyFor(user);
+ const head=`<h1 class="page-title">📝 First-Week Survey</h1><p class="lead">Five questions on UVC's first seven days. Real talk helps us build the right thing next. Complete it once and we gift you <b>${SURVEY_REWARD_FXP} FXP</b>.</p>`;
+ if(!user)return head+`<div class="card narrow"><h2>Sign in first</h2><p class="muted">One Discord, one fighter, one survey gift.</p><p><a class="btn" href="/login">Continue with Discord</a></p></div>`;
+ if(!me)return head+`<div class="card narrow"><h2>Create your fighter first</h2><p class="muted">The ${SURVEY_REWARD_FXP} FXP gift lands on your fighter, so make your fighter, then come back. Nothing is used up.</p><p><a class="btn" href="/create-fighter">Create fighter</a></p></div>`;
+ if(done)return head+`<div class="card gold"><h2>✅ Done — thank you</h2><p>Your <b>${SURVEY_REWARD_FXP} FXP</b> gift was claimed ${esc(String(done.at||'').slice(0,10))}. Current balance: <b>${me.fxp||0} FXP</b>.</p><p class="muted">One gift per account, so this survey will not pay again.</p><p><a class="btn" href="/hub">Back to Hub</a> <a class="btn ghost" href="/dashboard#fxp-shop">FXP Shop</a></p></div>`;
+ return head+`<form method="post" action="/survey" class="form">
+ ${SURVEY_QUESTIONS.map(q=>`<section class="card"><h2>${esc(q.label)}</h2>${q.options.map(o=>`<label style="display:block;margin:.55rem 0"><input type="radio" name="${q.key}" value="${esc(o)}" required> ${esc(o)}</label>`).join('')}</section>`).join('')}
+ <section class="card"><h2>5. Any further comments?</h2><p class="muted">Optional. What should Jay hear straight?</p><textarea name="comments" maxlength="1000" rows="5" style="width:100%" placeholder="Say it plain..."></textarea></section>
+ <button class="btn huge" style="width:100%;min-height:58px">Submit survey + claim ${SURVEY_REWARD_FXP} FXP</button>
+ <p class="muted">One completion gift per account. Answers go to Jay in the Control Room, not public.</p></form>`;}
+function adminSurveyHtml(user){
+ const rows=surveyResponses();
+ const dist=q=>q.options.map(o=>{const n=rows.filter(x=>x.answers&&x.answers[q.key]===o).length;return `<tr><td>${esc(o)}</td><td><b>${n}</b></td><td>${rows.length?Math.round(n/rows.length*100):0}%</td></tr>`;}).join('');
+ return `<h1 class="page-title">📝 First-Week Survey results</h1><p class="lead">${rows.length} completed · ${rows.length*SURVEY_REWARD_FXP} FXP gifted</p>
+ <p><a class="btn ghost" href="/admin">👑 Control Room</a> <a class="btn ghost" href="/survey">Member survey</a></p>
+ ${SURVEY_QUESTIONS.map(q=>`<section class="card"><h2>${esc(q.label)}</h2><div class="tablewrap"><table><tr><th>Answer</th><th>Votes</th><th>Share</th></tr>${dist(q)}</table></div></section>`).join('')}
+ <section class="card"><h2>5. Further comments</h2>${rows.filter(x=>x.answers&&x.answers.comments).length?rows.filter(x=>x.answers&&x.answers.comments).slice().reverse().map(x=>`<p><b>${esc(x.name||'Fighter')}</b> <span class="muted">@${esc(x.discord||'')} · ${esc(String(x.at||'').slice(0,10))}</span><br>${esc(x.answers.comments)}</p>`).join(''):'<p class="muted">No comments yet.</p>'}</section>
+ <section class="card"><h2>Who completed it</h2>${rows.length?rows.slice().reverse().map(x=>`<p><b>${esc(x.name||'Fighter')}</b> <span class="muted">@${esc(x.discord||'')} · ${esc(String(x.at||'').slice(0,10))} · +${x.rewardFxp||SURVEY_REWARD_FXP} FXP</span></p>`).join(''):'<p class="muted">No completions yet.</p>'}</section>`;}
+
 function supportPageHtml(user){
  const tiers=supportTiers(),cfg=billingConfigured();
  const me=fighterOf(user);
@@ -26533,6 +26565,24 @@ const server=http.createServer(async(req,res)=>{
    wire(`🎩 MATCHMAKER MADNESS REGISTERED — ${targetLabel}, card matched by ${sub.name}, bell ${fmtCT(bellAt)}. Callouts are locked for this card; winner callouts target the following card. Every bout is a full professional fight: rankings, purse, Rep and contracts all count. Promoter cut ${MATCHMAKER_PROMOTER_PCT}% of gate.${installed?' Installed now — Jay Submit schedules it.':' It installs automatically when that card slot opens.'}`);
    audit(user.email,'matchmaker madness registered '+sub.id+' '+targetLabel+(installed?' installed':' queued'));
    saveDB();return redirect(res,'/admin/matchmaker');}
+
+  if(p==='/survey'&&req.method==='GET'){
+   return send(res,200,layout('First-Week Survey',user,surveyPageHtml(user)));}
+  if(p==='/survey'&&req.method==='POST'){
+   const me=fighterOf(user);if(!me)return redirect(res,user?'/create-fighter':'/login');
+   if(surveyFor(user))return redirect(res,'/survey');
+   const b=await body(req),answers={};
+   for(const q of SURVEY_QUESTIONS){
+    if(!q.options.includes(b[q.key]))return errPage(res,user,'Answer every question 1-4, then submit. No FXP gift was used up.','/survey');
+    answers[q.key]=b[q.key];}
+   answers.comments=String(b.comments||'').trim().slice(0,1000);
+   me.fxp=(me.fxp||0)+SURVEY_REWARD_FXP;
+   surveyResponses().push({id:nid(),userId:user.id,fighterId:me.id,name:me.name,discord:user.discord||'',answers,rewardFxp:SURVEY_REWARD_FXP,at:new Date().toISOString()});
+   audit(user.email,'first-week survey +'+SURVEY_REWARD_FXP+' FXP '+me.name);
+   await saveCritical();return redirect(res,'/survey');}
+  if(p==='/admin/survey'&&req.method==='GET'){
+   if(!user?.isAdmin)return send(res,403,layout('Survey results',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   return send(res,200,layout('First-Week Survey results',user,adminSurveyHtml(user)));}
   if(p==='/support/prefs'&&req.method==='POST'){
    if(!user||!supportActive(user,'supporter'))return redirect(res,'/support');
    const b=await body(req),s=supportOf(user);
@@ -27239,6 +27289,7 @@ const server=http.createServer(async(req,res)=>{
      ['🌟 Fighter Lifestyle Arcade','/lifestyle','One home for every mini-game training: Padwork Pro · Heavybag Heaven · Recovery Room · Mic Check · Autograph Table · Judge the Judges'],
      ['🎲 FXP Shop','/dashboard#fxp-shop','Own/sign to spend FXP'],
      ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, star draw boost, title edge'],
+     ['📝 First-Week Survey','/survey',surveyFor(user)?'Done · 10 FXP claimed':'5 questions · gift 10 FXP once'],
      ['💛 Support UVC','/support',(supportLabel(user)?'Your tier: '+supportLabel(user)+' · ':'Supporter $1.49 · All-Access $2.99 · ')+'Keep UVC hosted']])}
    ${group('📖 Learn',[
      ['▶️ How to Play','/how-to-play','Simple steps. Start here.'],
@@ -27382,6 +27433,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Lifetime badges</b> never reset. 🥊 <b>Bag Exploder</b> (10,000 Heavybag punches) · 💣 <b>Bag Destroyer</b> (50,000) · ✍️ <b>Fan Favorite</b> (100 autographs) · 🖊️ <b>Convention Legend</b> (500) · 🦅 <b>Sharp Eye</b> (Judge the Judges 80% winner accuracy over 25 ranked rounds) · 🧑‍⚖️ <b>Chief Judge</b> (win a weekly judging board) · 🎯 <b>S-Tier Hands</b> (Padwork S at fight pace) · 🎙️ <b>Media Darling</b> (7 Mic Check interviews) · personality honors 🤝 <b>The Professional</b> / 😈 <b>The Menace</b> / 😂 <b>The Comedian</b> (your dominant Mic Check style; swaps if your style does) · 🧊 <b>Ice Cold</b> (10 Recovery Room sessions) · 🎲 <b>Showdown Regular</b> (10 Showdowns played) · 🦈 <b>Showdown Shark</b> (10 Showdown betting wins) · 📈 <b>Market Mover</b> (first renewal at Market Value) · 🧑‍🏫 <b>Cornerman</b> (elected Assistant Head Coach) · 🌟 <b>Founding Class</b> (permanent).</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Season 1 is live. See <a href="/schedule">/schedule</a>.</p>`)}
    ${ch('support','8.5 · Supporter Tiers',`<p><b>Free Fighter $0.</b> Core game free. Same caps, same Rep path, same title path.</p><p><b>Supporter $1.49/month.</b> Badge, Discord role, profile banner colors, extra autograph inks, supporters page, early patch notes. No gameplay edge.</p><p><b>All-Access $2.99/month.</b> Everything in Supporter plus +2 Training Credits per day within energy and caps, +3 energy per hour recovery, personal Film Room scouting, 5 saved gameplans, Mic Takeovers at 2x Rep for successful mic moments, League Wire name color, dev vote on quality-of-life features. Gym Film Room still gives deeper team scouting.</p><p><b>Founding Supporter $12.99 one-time.</b> Permanent badge/frame, Legacy supporters wall, 30 days All-Access included.</p><p><b>🎩 Matchmaker $20/month.</b> Only 4 Matchmakers league-wide per calendar month, first come first serve, regular season (Weeks 1-3) only. Everything in All-Access plus Founding badge/frame/Legacy wall <b>while active</b> (not permanent). Once per month you submit <b>one full card</b> from your Fighter tab Matchmaker area (by My Gym) or <a href="/matchmaker">/matchmaker</a> for Jay approval: Main Event on top, tap ▲/▼ to move fights up and down the ladder, dropdowns grouped by division, live checklist until every fighter is on the card. every active fighter must fight, same division only, no protections, rematch rule still applies. Approved card registers as <b>Matchmaker Madness</b> at least two cards ahead, installs when that slot opens (Jay's Submit schedules it), credited <b>Card matched by you</b>, and <b>callouts lock for that card</b> — winner callouts target the following card. Every bout is a full professional fight: rankings Elo, purse, Rep and contracts all count. You earn a <b>30% promoter cut of each bout's gate pool</b> (views + Fans draw) paid to your fighter purse; gyms split the other 70% by Fans. Fighter purse, 10% gym cut and sponsor money are untouched. A rejected card can be revised and resubmitted the same month; an approved card uses that month's submission.</p><p>Pay on site with PayPal or Stripe at <a href="/support">/support</a>. Cancel anytime with the provider; perks run to end of paid period.</p>`)}
+   ${ch('survey','8.6 · First-Week Survey',`<p>The <a href="/survey">First-Week Survey</a> lives in the UVC Hub under Play &amp; Earn: five questions on UVC's first seven days — overall feel, what you enjoyed most, what to improve first, what next season should look like, and further comments. Complete it once for a <b>10 FXP gift</b> on your fighter. One gift per account; answers go to Jay, not public.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
    <p class="muted">Still stuck? <a href="/faq">FAQ</a> for quick answers, <a href="/hub">UVC Hub</a> for every page, #support in Discord for a human. Manual updated ${MANUAL_UPDATED} · ${SITE_VERSION}.</p>`)}
@@ -28773,7 +28825,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    maybeStartLiveBeta();
    const active=db.fighters.filter(f=>!f.retired);
    return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1><p class="lead">Admin/Founder · Commissioner. Everywhere else, your account plays like every member's.</p>
-   ${liveBetaPanelHtml()}${metaPhase1AdminHtml()}<div class="card gold"><h3>💛 Supporter tiers</h3><p class="muted">Supporter $1.49 · All-Access $2.99 · Founding $12.99 · Matchmaker $20 (only 4 per calendar month, first come first serve). PayPal + Stripe checkout, webhooks, manual grants.</p><p><a class="btn" href="/admin/support">Open supporter tiers</a> <a class="btn" href="/admin/matchmaker">🎩 Matchmaker approvals${matchmakerSubmissions().some(x=>x.status==='pending')?' ('+matchmakerSubmissions().filter(x=>x.status==='pending').length+' waiting)':''}</a></p></div>
+   ${liveBetaPanelHtml()}${metaPhase1AdminHtml()}<div class="card gold"><h3>💛 Supporter tiers</h3><p class="muted">Supporter $1.49 · All-Access $2.99 · Founding $12.99 · Matchmaker $20 (only 4 per calendar month, first come first serve). PayPal + Stripe checkout, webhooks, manual grants.</p><p><a class="btn" href="/admin/support">Open supporter tiers</a> <a class="btn" href="/admin/matchmaker">🎩 Matchmaker approvals${matchmakerSubmissions().some(x=>x.status==='pending')?' ('+matchmakerSubmissions().filter(x=>x.status==='pending').length+' waiting)':''}</a> <a class="btn ghost" href="/admin/survey">📝 Survey results (${surveyResponses().length})</a></p></div>
    <div class="card gold"><h3>💰 Fighter Market Value</h3><p class="muted">Rep + ranking renewal minimums, valuation config, breakdowns and recalculation history.</p><p><a class="btn" href="/admin/market-value">Open market value</a></p></div>
    <div class="card gold"><h3>🏅 Season Rewards badges</h3><p class="muted">Earned-only honors mirrored as Discord roles by Mason. Badges sync automatically; Mason congratulates every new badge in #general. The ceremony posts itself Week 6 when Gym Wars completes — or fire it here (once per season).</p>
    <form method="post" action="/admin/badges/ceremony" class="form" onsubmit="return confirm('Post the season badge ceremony to Discord announcements? Once per season.')"><label>Season<input name="season" type="number" min="1" max="4" value="${leagueScheduleInfo().season}"></label><label>Type CEREMONY to confirm<input name="confirm" placeholder="CEREMONY" required></label><button class="btn">🏆 Post badge ceremony</button></form></div>
