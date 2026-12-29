@@ -8899,7 +8899,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-3dv11-octagon-upright';
+const SITE_VERSION='2026-12-28-3dv11-exchange-animations';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -16312,7 +16312,7 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
- <p><a class="btn red" href="/admin/3dv11">🥊 3DV11 — UVC REMASTERED (Jay only)</a> <span class="muted">New Meshy rigged base fighter in the cage: real baked animations — combo, hook, roundhouse, knee, uppercut, leg sweep, 360 spin. Control Room beta only, official viewing untouched.</span></p>
+ <p><a class="btn red" href="/admin/3dv11">🥊 3DV11 — UVC REMASTERED (Jay only)</a> <span class="muted">Meshy Remastered base fighters in the 3DV10 octagon, animated exchange by exchange from the UVC commentary itself — fight guard idle between exchanges, no warmup fallback. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn gold" href="/admin/beta-studio-remastered">🧬 REMASTERED BETA STUDIO — base fighter (Jay only)</a> <span class="muted">Inspect the new base fighter: 54-bone Mixamo rig, 14 animations, orbit/wireframe/root-motion. This rig is what 3DV11 becomes.</span></p>
  <p><a class="btn red" href="/admin/3dv10">🚀 3DV10 BETA — modern fight experience (Jay only)</a> <span class="muted">The whole fight night rebuilt modern: fight-poster header, glass HUD, control dock, broadcast lower-third caption, timeline text call, camera chips. Same proven 3DV2 engine underneath — walkouts, tape, faceoff, real-time rounds, director camera. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY 3DV2 — Polyfighter Beta (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
@@ -16463,13 +16463,138 @@ function infinityResult(key){
    Jay Dec 28 9:35 PM CT: keep the 3DV10 octagon, keep the fighter;
    every example was upside down (camera right vector was flipped,
    which inverted the up vector -- fixed in viewMat below).
+   Jay Dec 28 9:41 PM CT: fighters went back to pre-fight warmups
+   between exchanges and the loop did not fit UVC commentary.
+   Now: procedural in-fight guard idle (hands up, bounce, head
+   movement, circling footwork, feints/probes -- never warmup),
+   and every exchange animates the sim's own commentary line
+   (kind/state/text/side like the official actionFor), with
+   reactions, cage travel, clinch/ground poses and recovery to
+   guard. Beta-test 3DV11 plays that test's exact events;
+   standalone plays a UVC-commentary demo exchange set.
    Control Room beta only -- official 3D / 2D V8 / sim untouched. */
 const REMASTERED_ANIMS=['Boxing_Warmup','Punch_Combo_1','Left_Hook_from_Guard','Right_Uppercut_from_Guard','Boxing_Guard_Step_Knee_Strike','Roundhouse_Kick','Step_in_High_Kick','Double_kick_forward','Leg_Sweep','_360_Power_Spin_Jump','Walking','Running','push_up','circle_crunch'];
-const REMASTERED_ANIM_LABELS={Boxing_Warmup:'Boxing warmup / guard bounce',Punch_Combo_1:'Punch combo',Left_Hook_from_Guard:'Left hook',Right_Uppercut_from_Guard:'Right uppercut',Boxing_Guard_Step_Knee_Strike:'Step-in knee strike',Roundhouse_Kick:'Roundhouse kick',Step_in_High_Kick:'Step-in high kick',Double_kick_forward:'Double kick forward',Leg_Sweep:'Leg sweep',_360_Power_Spin_Jump:'360 power spin jump',Walking:'Walking',Running:'Running',push_up:'Push-up',circle_crunch:'Circle crunch'};
+const REMASTERED_ANIM_LABELS={Boxing_Warmup:'Boxing warmup (pre-fight only)',Punch_Combo_1:'Punch combo',Left_Hook_from_Guard:'Left hook',Right_Uppercut_from_Guard:'Right uppercut',Boxing_Guard_Step_Knee_Strike:'Step-in knee strike',Roundhouse_Kick:'Roundhouse kick',Step_in_High_Kick:'Step-in high kick',Double_kick_forward:'Double kick forward',Leg_Sweep:'Leg sweep',_360_Power_Spin_Jump:'360 power spin jump',Walking:'Walking',Running:'Running',push_up:'Push-up',circle_crunch:'Circle crunch'};
 function remasteredClientJs(){
  return `<script>(function(){
- var cfg=window.__remastered||{mode:'studio',names:['Base Fighter']};
- var canvas=document.getElementById('rmCanvas'),status=document.getElementById('rmStatus'),caption=document.getElementById('rmCaption');
+ var cfg=window.__remastered||{mode:'studio',names:['Base Fighter'],events:[]};
+ /* ---------- UVC exchange animation layer (Jay Dec 28 9:41 PM CT) ----------
+    Fighters NEVER fall back to the pre-fight Boxing_Warmup between
+    exchanges. Between called actions they live in a procedural
+    in-fight guard: hands up, bounce, head movement, circling
+    footwork, feints and probes -- the same sub-beat language as
+    the current official / 3DV2 viewing experience. Every exchange
+    is driven by the sim commentary itself (kind + state + text +
+    side, exactly like actionFor in the official renderer): the
+    called move is the move animated, the other fighter reacts,
+    then both recover to guard and keep moving. Warmup remains a
+    Beta Studio inspection clip only, labeled pre-fight. */
+ function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+ function lerp(a,b,t){return a+(b-a)*t;}
+ function smooth(t){t=clamp(t,0,1);return t*t*(3-2*t);}
+ function hash(i){var x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x);}
+ function exchangeDur(ev){
+  /* Official exchange clock (base durations), floored so the
+     Remastered action + caption stay readable at 1x. */
+  if(!ev)return 1.6;
+  var base={finish:2.6,knockdown:2.0,wobble:1.8,sub:2.2,takedown:2.0,
+   escape:1.9,control:2.2,clinch:2.0,advance:2.0,round:1.7,reset:1.7,
+   pressure:1.6,power:1.7,counter:1.6,strike:1.5,defense:1.5,
+   foul:1.8,corner:1.8,energy:1.8}[ev.kind]||1.7;
+  return base;}
+ function strikeAct(text,idx){
+  if(/spinning wheel|wheel kick/.test(text))return 'spinwheel';
+  if(/spinning back elbow|spinning elbow|12-to-6/.test(text))return 'spinelbow';
+  if(/spinning backfist/.test(text))return 'spinbackfist';
+  if(/flying knee/.test(text))return 'flyingknee';
+  if(/superman/.test(text))return 'overhand';
+  if(/head kick|question-mark/.test(text))return 'headkick';
+  if(/teep|side kick/.test(text))return 'teep';
+  if(/body kick|liver kick|switch kick/.test(text))return 'bodykick';
+  if(/calf|leg kick|inside leg/.test(text))return 'legkick';
+  if(/combination|one-two|one two|flurry|jab, cross|jab-cross|double jab|three-piece|jab, uppercut|hook to the body, hook/.test(text))return 'combo';
+  if(/knee/.test(text))return 'knee';
+  if(/elbow/.test(text))return 'elbow';
+  if(/uppercut/.test(text))return 'uppercut';
+  if(/hook/.test(text))return 'hook';
+  if(/overhand/.test(text))return 'overhand';
+  if(/cross/.test(text))return 'cross';
+  if(/jab/.test(text))return 'jab';
+  if(/kick/.test(text))return 'bodykick';
+  return ['jab','cross','hook','legkick'][Math.abs(idx||0)%4];}
+ function actionFor(ev,idx){
+  var text=String((ev&&ev.text)||'').toLowerCase();
+  var kind=(ev&&ev.kind)||'action',state=(ev&&ev.state)||'distance';
+  var side=(ev&&(ev.side===0||ev.side===1))?ev.side:null;
+  var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+  var clinch=state==='clinch'||state==='cage';
+  if(kind==='round'||kind==='reset'||kind==='foul'||kind==='corner'||kind==='energy')
+   return{actor:null,act:'reset',react:'reset',state:state,kind:kind};
+  if(kind==='finish'){
+   if(/tap|submission|choke|armbar|kimura|heel hook|kneebar/.test(text))
+    return{actor:side,act:'subfinish',react:'tap',state:state,kind:kind};
+   return{actor:side,act:'celebrate',react:'down',state:state,kind:kind};}
+  if(kind==='knockdown'){
+   var kdAct=/hook|uppercut|overhand|kick|knee|elbow|cross|combination/.test(text)?strikeAct(text,idx):'cross';
+   return{actor:side,act:kdAct,react:'down',state:state,kind:kind};}
+  if(kind==='wobble')return{actor:side,act:'hook',react:'wobble',state:state,kind:kind};
+  if(kind==='takedown'){
+   if(/hits the|puts .* on their back|second effort pays|settles on top|into guard/.test(text))
+    return{actor:side,act:'takedown-land',react:'bottom',state:state,kind:kind};
+   return{actor:side,act:'takedown-shot',react:'sprawl',state:state,kind:kind};}
+  if(kind==='sub'){
+   var bottom=/from the bottom|from closed guard|off the back/.test(text);
+   return{actor:side,act:bottom?'sub-bottom':'sub',react:bottom?'top-defend':'bottom',state:state,kind:kind};}
+  if(kind==='advance')return{actor:side,act:'advance',react:'frame',state:state,kind:kind};
+  if(kind==='escape')return{actor:side,act:'escape',react:'top-release',state:state,kind:kind};
+  if(kind==='control')
+   return{actor:side,act:ground?'control-top':'clinch-pin',react:ground?'bottom':'clinch',state:state,kind:kind};
+  if(kind==='clinch')return{actor:side,act:'clinch-tie',react:'clinch',state:state,kind:kind};
+  if(kind==='pressure')return{actor:side,act:'pressure',react:'backup',state:state,kind:kind};
+  if(kind==='defense'){
+   /* ev.side is the defender; the other fighter threw it. */
+   var defAct=/sprawl|stuffs/.test(text)?'takedown-shot':
+    /checks the kick/.test(text)?'bodykick':
+    /frames and keeps|from advancing/.test(text)?'advance':
+    /defends the submission/.test(text)?'sub':
+    /whizzer|circles off/.test(text)?'clinch-tie':'jab';
+   var react=/sprawl|stuffs/.test(text)?'sprawl':
+    /checks the kick/.test(text)?'check':
+    /rolls under|slips|pulls back|parries|head movement/.test(text)?'slip':
+    /frames|keeps guard|inverts|submission defense/.test(text)?'frame':'block';
+   return{actor:side===null?null:1-side,act:defAct,react:react,state:state,kind:kind};}
+  if(kind==='counter')
+   return{actor:side,act:strikeAct(text,idx),react:'hurt',state:state,kind:kind};
+  if(ground&&(kind==='power'||kind==='strike'))
+   return{actor:side,act:'groundstrike',react:'bottom',state:state,kind:kind};
+  if(clinch&&(kind==='strike'||kind==='power'))
+   return{actor:side,act:strikeAct(text,idx),react:'clinch',state:state,kind:kind};
+  var act=strikeAct(text,idx);
+  return{actor:side,act:act,
+   react:kind==='power'?'hurt':'block',state:state,kind:kind};}
+ /* Baked-clip segments trimmed to the impact window. No warmup:
+    every segment starts/ends near guard and blends back to the
+    procedural fight guard. */
+ var CLIP_SEG={
+  jab:{clip:'Punch_Combo_1',start:0.35,end:0.85},
+  cross:{clip:'Punch_Combo_1',start:0.65,end:1.15},
+  combo:{clip:'Punch_Combo_1',start:0.30,end:1.65},
+  hook:{clip:'Left_Hook_from_Guard',start:0.15,end:0.70},
+  uppercut:{clip:'Right_Uppercut_from_Guard',start:0.30,end:0.88},
+  overhand:{clip:'Right_Uppercut_from_Guard',start:0.25,end:0.80},
+  elbow:{clip:'Left_Hook_from_Guard',start:0.20,end:0.60},
+  spinelbow:{clip:'Leg_Sweep',start:0.45,end:1.15},
+  spinbackfist:{clip:'Leg_Sweep',start:0.45,end:1.15},
+  legkick:{clip:'Leg_Sweep',start:0.50,end:1.20},
+  bodykick:{clip:'Roundhouse_Kick',start:0.80,end:1.70,rootY:-0.16},
+  headkick:{clip:'Step_in_High_Kick',start:0.12,end:0.72},
+  teep:{clip:'Step_in_High_Kick',start:0.05,end:0.50,rootY:-0.22},
+  knee:{clip:'Boxing_Guard_Step_Knee_Strike',start:0.65,end:1.35},
+  flyingknee:{clip:'Boxing_Guard_Step_Knee_Strike',start:0.65,end:1.30,jump:0.34},
+  spinwheel:{clip:'_360_Power_Spin_Jump',start:0.85,end:1.85}};
+ function clipForAction(act){return CLIP_SEG[act]||null;}
+ window.__remasteredInternals={actionFor:actionFor,exchangeDur:exchangeDur,clipForAction:clipForAction};
+ var canvas=document.getElementById('rmCanvas'),status=document.getElementById('rmStatus'),caption=document.getElementById('rmCaption'),meta=document.getElementById('rmMeta');
  var gl=canvas.getContext('webgl2',{antialias:true});
  if(!gl){status.textContent='WebGL2 unavailable on this device — 3DV11 needs it for the 54-bone rig.';return;}
  function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
@@ -16484,26 +16609,327 @@ function remasteredClientJs(){
  function persp(fov,asp,near,far){var f=1/Math.tan(fov/2),o=new Float32Array(16);o[0]=f/asp;o[5]=f;o[10]=(far+near)/(near-far);o[11]=-1;o[14]=2*far*near/(near-far);return o;}
  function trans(x,y,z){var o=ident();o[12]=x;o[13]=y;o[14]=z;return o;}
  function rotY(a){var o=ident(),c=Math.cos(a),s=Math.sin(a);o[0]=c;o[2]=-s;o[8]=s;o[10]=c;return o;}
+ function rotX(a){var o=ident(),c=Math.cos(a),s=Math.sin(a);o[5]=c;o[6]=s;o[9]=-s;o[10]=c;return o;}
+ function rotZ(a){var o=ident(),c=Math.cos(a),s=Math.sin(a);o[0]=c;o[1]=s;o[4]=-s;o[5]=c;return o;}
  function compose(t,q,s){var x=q[0],y=q[1],z=q[2],w=q[3];var x2=x+x,y2=y+y,z2=z+z;var xx=x*x2,xy=x*y2,xz=x*z2,yy=y*y2,yz=y*z2,zz=z*z2,wx=w*x2,wy=w*y2,wz=w*z2;var o=new Float32Array(16);o[0]=(1-(yy+zz))*s[0];o[1]=(xy+wz)*s[0];o[2]=(xz-wy)*s[0];o[4]=(xy-wz)*s[1];o[5]=(1-(xx+zz))*s[1];o[6]=(yz+wx)*s[1];o[8]=(xz+wy)*s[2];o[9]=(yz-wx)*s[2];o[10]=(1-(xx+yy))*s[2];o[12]=t[0];o[13]=t[1];o[14]=t[2];o[15]=1;return o;}
  function viewMat(yaw,pitch,dist,ty){var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);var eye=[dist*cp*sy,ty+dist*sp,dist*cp*cy];var fwd=[-eye[0],ty-eye[1],-eye[2]];var fl=Math.hypot(fwd[0],fwd[1],fwd[2]);fwd=fwd.map(function(v){return v/fl;});var right=[-fwd[2],0,fwd[0]];/* cross(fwd,worldUp); the flipped sign inverted up and rendered every example upside down */var rl=Math.hypot(right[0],right[2])||1;right=[right[0]/rl,0,right[2]/rl];var up=[right[1]*fwd[2]-right[2]*fwd[1],right[2]*fwd[0]-right[0]*fwd[2],right[0]*fwd[1]-right[1]*fwd[0]];var o=ident();o[0]=right[0];o[4]=right[1];o[8]=right[2];o[1]=up[0];o[5]=up[1];o[9]=up[2];o[2]=-fwd[0];o[6]=-fwd[1];o[10]=-fwd[2];o[12]=-(right[0]*eye[0]+right[1]*eye[1]+right[2]*eye[2]);o[13]=-(up[0]*eye[0]+up[1]*eye[1]+up[2]*eye[2]);o[14]=(fwd[0]*eye[0]+fwd[1]*eye[1]+fwd[2]*eye[2]);return o;}
- var model=null,tex=null,vao=null,indexCount=0,indexType=gl.UNSIGNED_INT;
+ var model=null,tex=null,vao=null,indexCount=0,indexType=gl.UNSIGNED_INT,nodeByName={};
  var yaw=cfg.mode==='fight'?0.35:0.5,pitch=cfg.mode==='fight'?0.28:0.18,dist=cfg.mode==='fight'?7.8:3.6,autoRotate=false,wire=false,inPlace=true,speed=1;
- var fighters=cfg.mode==='fight'?[{clip:'Boxing_Warmup',time:0,tint:[1.1,0.84,0.84],x:-0.88,ry:Math.PI/2},{clip:'Boxing_Warmup',time:1.7,tint:[0.84,0.9,1.14],x:0.88,ry:-Math.PI/2}]:[{clip:'Boxing_Warmup',time:0,tint:[1,1,1],x:0,ry:0}];
- var playing=true,seqIdx=0,seqTime=0;
- var SEQ=[
-  {a:'Boxing_Warmup',b:'Boxing_Warmup',dur:3.2,label:'Both bounce in guard — Remastered base fighters, same rig, corner tints.'},
-  {a:'Punch_Combo_1',b:'Boxing_Warmup',dur:2.2,label:cfg.names[0]+' fires the punch combo.'},
-  {a:'Boxing_Warmup',b:'Left_Hook_from_Guard',dur:1.4,label:cfg.names[1]+' answers with the left hook.'},
-  {a:'Roundhouse_Kick',b:'Boxing_Warmup',dur:2.7,label:cfg.names[0]+' chops the roundhouse kick.'},
-  {a:'Boxing_Warmup',b:'Boxing_Guard_Step_Knee_Strike',dur:2.5,label:cfg.names[1]+' steps in with the knee.'},
-  {a:'Right_Uppercut_from_Guard',b:'Boxing_Warmup',dur:1.4,label:cfg.names[0]+' rips the uppercut.'},
-  {a:'Boxing_Warmup',b:'Leg_Sweep',dur:2.5,label:cfg.names[1]+' sweeps the leg.'},
-  {a:'_360_Power_Spin_Jump',b:'Boxing_Warmup',dur:3.0,label:cfg.names[0]+' throws the 360 spin — showtime.'}];
+ var fighters=cfg.mode==='fight'?
+  [{clip:'__guard',time:0,tint:[1.1,0.84,0.84]},{clip:'__guard',time:0,tint:[0.84,0.9,1.14]}]:
+  [{clip:'__guard',time:0,tint:[1,1,1]}];
+ var events=(cfg.events&&cfg.events.length)?cfg.events:[];
+ var playing=true,evIdx=0,evTime=0,clock=0;
+ /* Pair travel through the cage, derived from the exchanges the
+    sim called -- same idea as the official full-octagon track:
+    pressure drives to the fence, defense circles, escapes and
+    resets fight back to center, ground stays where it landed. */
+ var TRACK=(function(){
+  var out=[],cx=0,cz=0,ang=0.35;
+  for(var i=0;i<events.length;i++){
+   var ev=events[i]||{},kind=ev.kind||'',state=ev.state||'distance';
+   var plan=actionFor(ev,i);
+   var u=[Math.cos(ang),Math.sin(ang)],v=[-u[1],u[0]];
+   var sgn=plan.actor===1?-1:1;
+   var h=hash(i+1),turn=(h<0.5?-1:1)*(0.10+0.20*hash(i+101));
+   var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+   if(kind==='round'||kind==='reset'||state==='corner'){cx*=0.15;cz*=0.15;ang+=turn*2.2;}
+   else if(state==='cage'){var r=Math.hypot(cx,cz);
+    var dx=r>0.25?cx/r:u[0]*sgn,dz=r>0.25?cz/r:u[1]*sgn;
+    cx=lerp(cx,dx*2.55,0.85);cz=lerp(cz,dz*2.55,0.85);
+    cx+=v[0]*(h<0.5?-1:1)*0.2;cz+=v[1]*(h<0.5?-1:1)*0.2;ang+=turn*1.5;}
+   else if(state==='clinch'){cx*=0.75;cz*=0.75;
+    cx+=v[0]*(h<0.5?-1:1)*0.36;cz+=v[1]*(h<0.5?-1:1)*0.36;
+    cx+=u[0]*sgn*0.16;cz+=u[1]*sgn*0.16;ang+=turn*2.4;}
+   else if(ground){ang+=turn*(state==='scramble'?2.0:0.6);
+    cx+=v[0]*0.14*(h-0.5);cz+=v[1]*0.14*(h-0.5);
+    if(state==='scramble'){cx*=0.82;cz*=0.82;}}
+   else if(kind==='pressure'){cx+=u[0]*sgn*0.9;cz+=u[1]*sgn*0.9;ang+=turn*0.9;}
+   else if(kind==='defense'){ang+=turn*2.6;
+    cx+=v[0]*(h<0.5?-1:1)*0.36;cz+=v[1]*(h<0.5?-1:1)*0.36;cx*=0.85;cz*=0.85;}
+   else if(kind==='escape'){cx*=0.45;cz*=0.45;ang+=turn*3.0;}
+   else if(kind==='takedown'){cx+=u[0]*sgn*0.75;cz+=u[1]*sgn*0.75;ang+=turn*0.7;}
+   else if(kind==='knockdown'||kind==='wobble'){cx+=u[0]*sgn*0.5;cz+=u[1]*sgn*0.5;ang+=turn*1.2;}
+   else if(kind==='strike'||kind==='power'||kind==='counter'){
+    cx+=u[0]*sgn*0.32;cz+=u[1]*sgn*0.32;
+    cx+=v[0]*(h-0.5)*0.38;cz+=v[1]*(h-0.5)*0.38;cx*=0.93;cz*=0.93;ang+=turn*1.6;}
+   else{ang+=turn*2.0;cx+=v[0]*(h-0.5)*0.4;cz+=v[1]*(h-0.5)*0.4;cx*=0.9;cz*=0.9;}
+   var maxR=state==='cage'?2.7:state==='clinch'?1.8:ground?2.6:2.2;
+   var rr=Math.hypot(cx,cz);if(rr>maxR){cx*=maxR/rr;cz*=maxR/rr;}
+   var gap=ground?0.85:(state==='clinch'||state==='cage')?0.95:
+    state==='pocket'?1.45:1.9;
+   out.push({cx:cx,cz:cz,ang:ang,gap:gap});}
+  return out;})();
  function accessorData(j,bin,idx){var a=j.accessors[idx],bv=j.bufferViews[a.bufferView];var comp={5126:Float32Array,5123:Uint16Array,5125:Uint32Array,5121:Uint8Array}[a.componentType];var n={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16}[a.type];var bytes={5126:4,5123:2,5125:4,5121:1}[a.componentType];var off=(bv.byteOffset||0)+(a.byteOffset||0);if(bv.byteStride&&bv.byteStride!==n*bytes){var out=new comp(a.count*n);var dv=new DataView(bin);for(var i=0;i<a.count;i++)for(var k=0;k<n;k++){var o=off+i*bv.byteStride+k*bytes;out[i*n+k]=a.componentType===5126?dv.getFloat32(o,true):a.componentType===5123?dv.getUint16(o,true):a.componentType===5125?dv.getUint32(o,true):dv.getUint8(o);}return out;}return new comp(bin,off,a.count*n);}
  function parseGLB(buf){var dv=new DataView(buf);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('not GLB');var jl=dv.getUint32(12,true);var j=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,jl)));var bo=20+jl;var bl=dv.getUint32(bo,true);var bin=buf.slice(bo+8,bo+8+bl);return{j:j,bin:bin};}
- function clipDur(name){var a=model.anims[name];return a?a.dur:1;}
- function sampleClip(name,time){var anim=model.anims[name];var over={};if(!anim)return over;var t=((time%anim.dur)+anim.dur)%anim.dur;anim.channels.forEach(function(ch){var inp=ch.input,out=ch.output,n=ch.path==='rotation'?4:3;var i=0;while(i<inp.length-2&&inp[i+1]<t)i++;var t0=inp[i],t1=inp[Math.min(i+1,inp.length-1)];var f=t1>t0?Math.min(1,Math.max(0,(t-t0)/(t1-t0))):0;var v=[];for(var k=0;k<n;k++){var a=out[i*n+k],b=out[Math.min(i+1,inp.length-1)*n+k];v.push(a+(b-a)*f);}if(n===4){var l=Math.hypot(v[0],v[1],v[2],v[3])||1;v=v.map(function(x){return x/l;});}if(!over[ch.node])over[ch.node]={};over[ch.node][ch.path]=v;});return over;}
- function boneMatrices(clip,time){var over=sampleClip(clip,time);var world=new Array(model.j.nodes.length);function walk(idx,parent){var node=model.j.nodes[idx];var local;if(node.matrix)local=new Float32Array(node.matrix);else{var t=(over[idx]&&over[idx].translation)||node.translation||[0,0,0];var r=(over[idx]&&over[idx].rotation)||node.rotation||[0,0,0,1];var s=node.scale||[1,1,1];if(inPlace&&node.name==='mixamorig:Hips')t=[0,t[1],0];local=compose(t,r,s);}world[idx]=parent?mul(parent,local):local;(node.children||[]).forEach(function(c){walk(c,world[idx]);});}model.j.scenes[model.j.scene||0].nodes.forEach(function(n){walk(n,null);});var bones=new Float32Array(54*16);model.j.skins[0].joints.forEach(function(jn,i){bones.set(mul(world[jn],model.ibm[i]),i*16);});return bones;}
+ function sampleClip(name,time){var anim=model.anims[name];var over={};if(!anim)return over;var t=clamp(time,0,anim.dur-0.001);anim.channels.forEach(function(ch){var inp=ch.input,out=ch.output,n=ch.path==='rotation'?4:3;var i=0;while(i<inp.length-2&&inp[i+1]<t)i++;var t0=inp[i],t1=inp[Math.min(i+1,inp.length-1)];var f=t1>t0?clamp((t-t0)/(t1-t0),0,1):0;var v=[];for(var k=0;k<n;k++){var a=out[i*n+k],b=out[Math.min(i+1,inp.length-1)*n+k];v.push(a+(b-a)*f);}if(n===4){var l=Math.hypot(v[0],v[1],v[2],v[3])||1;v=v.map(function(x){return x/l;});}if(!over[ch.node])over[ch.node]={};over[ch.node][ch.path]=v;});return over;}
+ function qmul(a,b){return[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],
+  a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
+  a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],
+  a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];}
+ function axisQ(axis,ang){var s=Math.sin(ang/2);
+  return[axis[0]*s,axis[1]*s,axis[2]*s,Math.cos(ang/2)];}
+ function addDelta(over,name,axis,ang){
+  var idx=nodeByName[name];if(idx===undefined||!ang)return over;
+  if(!over[idx])over[idx]={};
+  var base=over[idx].rotation||model.j.nodes[idx].rotation||[0,0,0,1];
+  var q=qmul(base,axisQ(axis,ang));
+  var l=Math.hypot(q[0],q[1],q[2],q[3])||1;
+  over[idx].rotation=q.map(function(x){return x/l;});
+  return over;}
+ function blendOver(a,b,t){
+  if(t<=0)return a;if(t>=1)return b;
+  var out={},seen={};
+  [a,b].forEach(function(o){Object.keys(o).forEach(function(k){seen[k]=1;});});
+  Object.keys(seen).forEach(function(k){
+   var x=a[k]||{},y=b[k]||{},node=model.j.nodes[k];
+   out[k]={};
+   var tx=x.translation||node.translation||[0,0,0];
+   var ty=y.translation||node.translation||[0,0,0];
+   out[k].translation=[lerp(tx[0],ty[0],t),lerp(tx[1],ty[1],t),lerp(tx[2],ty[2],t)];
+   var qx=x.rotation||node.rotation||[0,0,0,1];
+   var qy=y.rotation||node.rotation||[0,0,0,1];
+   var dot=qx[0]*qy[0]+qx[1]*qy[1]+qx[2]*qy[2]+qx[3]*qy[3];
+   var sgn=dot<0?-1:1;
+   var q=[lerp(qx[0],qy[0]*sgn,t),lerp(qx[1],qy[1]*sgn,t),
+    lerp(qx[2],qy[2]*sgn,t),lerp(qx[3],qy[3]*sgn,t)];
+   var l=Math.hypot(q[0],q[1],q[2],q[3])||1;
+   out[k].rotation=q.map(function(v){return v/l;});});
+  return out;}
+ function root0(){return{fwd:0,lat:0,y:0,yaw:0,pitch:0,roll:0};}
+ function blendRoot(a,b,t){var o=root0();
+  ['fwd','lat','y','yaw','pitch','roll'].forEach(function(k){o[k]=lerp(a[k]||0,b[k]||0,t);});
+  return o;}
+ function blendPose(a,b,t){return{over:blendOver(a.over,b.over,t),root:blendRoot(a.root,b.root,t)};}
+ /* The in-fight guard idle: hands-up stance sampled from the
+    punch-combo / knee guard frames (never the warmup), alive
+    with bounce, head movement, guard pump and stepping feet. */
+ function guardPose(time,side,energy){
+  var e=energy===undefined?1:energy;
+  var sway=0.5+0.5*Math.sin(time*1.7+side*2.1);
+  var over=blendOver(sampleClip('Punch_Combo_1',0),
+   sampleClip('Boxing_Guard_Step_Knee_Strike',0),sway*0.55);
+  var bounce=Math.abs(Math.sin(time*5.2+side*1.7))*0.035*e;
+  var hipsIdx=nodeByName['mixamorig:Hips'];
+  if(over[hipsIdx]&&over[hipsIdx].translation)
+   over[hipsIdx].translation=[0,over[hipsIdx].translation[1]+bounce,0];
+  addDelta(over,'mixamorig:Hips',[0,1,0],Math.sin(time*2.6+side*2.0)*0.10*e);
+  addDelta(over,'mixamorig:Spine',[0,1,0],Math.sin(time*2.6+side*2.0+0.5)*0.07*e);
+  addDelta(over,'mixamorig:Spine2',[1,0,0],0.05+Math.sin(time*5.2+side)*0.02*e);
+  addDelta(over,'mixamorig:Neck',[0,0,1],Math.sin(time*3.1+side*2.4)*0.09*e);
+  addDelta(over,'mixamorig:Head',[1,0,0],Math.sin(time*4.3+side)*0.04*e);
+  addDelta(over,'mixamorig:LeftArm',[0,0,1],Math.sin(time*5.2+side*1.7)*0.07*e);
+  addDelta(over,'mixamorig:RightArm',[0,0,1],-Math.sin(time*5.2+side*1.7)*0.07*e);
+  addDelta(over,'mixamorig:LeftForeArm',[1,0,0],Math.sin(time*4.6+side)*0.06*e);
+  addDelta(over,'mixamorig:RightForeArm',[1,0,0],-Math.sin(time*4.6+side)*0.06*e);
+  addDelta(over,'mixamorig:LeftUpLeg',[1,0,0],Math.max(0,Math.sin(time*5.2+side*1.7))*0.10*e);
+  addDelta(over,'mixamorig:RightUpLeg',[1,0,0],Math.max(0,-Math.sin(time*5.2+side*1.7))*0.10*e);
+  var root=root0();
+  root.lat=Math.sin(time*1.15+side*3.0)*0.10*e;
+  root.fwd=Math.sin(time*0.9+side*1.3)*0.07*e;
+  root.y=bounce*0.6;
+  root.yaw=Math.sin(time*1.15+side*3.0)*0.08*e;
+  return{over:over,root:root};}
+ function clipPose(act,prog,time,side){
+  var seg=clipForAction(act);
+  var t=lerp(seg.start,seg.end,smooth(prog));
+  var over=sampleClip(seg.clip,t);
+  var root=root0();
+  var strike=Math.sin(clamp(prog,0,1)*Math.PI);
+  root.fwd=0.16*strike;
+  root.y=(seg.rootY||0)*strike+(seg.jump?seg.jump*strike:0);
+  if(act==='spinwheel'||act==='spinelbow'||act==='spinbackfist')
+   root.yaw=strike*0.5;
+  var pose={over:over,root:root};
+  /* blend in/out of guard so no clip ever pops or idles */
+  if(prog<0.18)pose=blendPose(guardPose(time,side),pose,smooth(prog/0.18));
+  else if(prog>0.82)pose=blendPose(pose,guardPose(time,side),smooth((prog-0.82)/0.18));
+  return pose;}
+ function groundBottomPose(time,side,work){
+  var over=sampleClip('circle_crunch',0.4+0.5*Math.sin(time*2.2+side));
+  addDelta(over,'mixamorig:LeftUpLeg',[1,0,0],Math.sin(time*3.4+side)*0.14*work);
+  addDelta(over,'mixamorig:RightUpLeg',[1,0,0],-Math.sin(time*3.4+side)*0.14*work);
+  addDelta(over,'mixamorig:LeftArm',[0,0,1],Math.sin(time*4.0+side)*0.10*work);
+  addDelta(over,'mixamorig:RightArm',[0,0,1],-Math.sin(time*4.0+side)*0.10*work);
+  var root=root0();root.roll=Math.sin(time*2.2+side)*0.06*work;
+  root.lat=Math.sin(time*1.8+side*2)*0.05*work;
+  return{over:over,root:root};}
+ function groundTopPose(time,side,work){
+  var over=sampleClip('push_up',0.35+0.55*(0.5+0.5*Math.sin(time*4.4+side*2)));
+  addDelta(over,'mixamorig:Spine',[0,1,0],Math.sin(time*4.4+side*2)*0.08*work);
+  var root=root0();root.y=0.06+Math.abs(Math.sin(time*4.4+side*2))*0.05*work;
+  root.fwd=0.10;
+  return{over:over,root:root};}
+ function actionPose(act,prog,time,side){
+  prog=clamp(prog,0,1);
+  var pulse=Math.sin(prog*Math.PI);
+  if(clipForAction(act))return clipPose(act,prog,time,side);
+  var pose,root;
+  switch(act){
+   case 'pressure':{
+    pose=guardPose(time,side,1.15);
+    pose.root.fwd=0.42*smooth(prog);
+    pose.root.pitch=0.06*pulse;
+    if(prog>0.45&&prog<0.9){
+     var probe=clipPose('jab',clamp((prog-0.45)/0.45,0,1),time,side);
+     pose=blendPose(pose,probe,0.75);}
+    return pose;}
+   case 'backup':{
+    pose=guardPose(time,side,1.1);
+    pose.root.fwd=-0.40*smooth(prog);
+    pose.root.lat=Math.sin(prog*Math.PI*1.2+side)*0.22;
+    pose.root.yaw=0.18*pulse*(side? -1:1);
+    return pose;}
+   case 'block':{
+    pose=guardPose(time,side,0.55);
+    pose.root.fwd=-0.14*pulse;pose.root.pitch=-0.05*pulse;
+    addDelta(pose.over,'mixamorig:LeftArm',[0,0,1],0.22*pulse);
+    addDelta(pose.over,'mixamorig:RightArm',[0,0,1],-0.22*pulse);
+    addDelta(pose.over,'mixamorig:Neck',[1,0,0],0.14*pulse);
+    return pose;}
+   case 'slip':{
+    pose=guardPose(time,side,1.1);
+    pose.root.lat=(side? -1:1)*0.34*pulse;
+    pose.root.yaw=(side? -1:1)*0.28*pulse;
+    pose.root.y=-0.07*pulse;
+    addDelta(pose.over,'mixamorig:Spine2',[0,0,1],0.20*pulse*(side?-1:1));
+    return pose;}
+   case 'check':{
+    pose=guardPose(time,side,0.8);
+    addDelta(pose.over,'mixamorig:LeftUpLeg',[1,0,0],0.75*pulse);
+    addDelta(pose.over,'mixamorig:LeftLeg',[1,0,0],-0.45*pulse);
+    pose.root.y=0.03*pulse;
+    return pose;}
+   case 'hurt':{
+    pose=guardPose(time,side,0.7);
+    pose.root.fwd=-0.26*pulse;
+    pose.root.yaw=0.30*pulse*(side?-1:1);
+    pose.root.roll=0.10*pulse;
+    addDelta(pose.over,'mixamorig:Neck',[1,0,0],-0.28*pulse);
+    addDelta(pose.over,'mixamorig:Spine2',[1,0,0],-0.14*pulse);
+    return pose;}
+   case 'wobble':{
+    pose=guardPose(time,side,0.45);
+    pose.root.lat=Math.sin(prog*Math.PI*3+side)*0.20*pulse;
+    pose.root.roll=Math.sin(prog*Math.PI*3+side)*0.16*pulse;
+    pose.root.yaw=Math.sin(prog*Math.PI*2)*0.22*pulse;
+    pose.root.y=-0.06*pulse;
+    addDelta(pose.over,'mixamorig:LeftArm',[0,0,1],-0.35*pulse);
+    addDelta(pose.over,'mixamorig:RightArm',[0,0,1],0.35*pulse);
+    return pose;}
+   case 'clinch':case 'clinch-tie':case 'clinch-pin':{
+    pose=guardPose(time,side,0.9);
+    pose.root.fwd=act==='clinch-pin'?0.30*smooth(prog):0.20*pulse;
+    pose.root.lat=Math.sin(time*2.4+side*2.2)*0.09;
+    pose.root.yaw=Math.sin(time*2.4+side*2.2)*0.14;
+    pose.root.pitch=0.10;
+    addDelta(pose.over,'mixamorig:LeftArm',[1,0,0],0.38);
+    addDelta(pose.over,'mixamorig:RightArm',[1,0,0],0.38);
+    addDelta(pose.over,'mixamorig:LeftForeArm',[1,0,0],0.30*Math.sin(time*3.2+side));
+    addDelta(pose.over,'mixamorig:RightForeArm',[1,0,0],-0.30*Math.sin(time*3.2+side));
+    addDelta(pose.over,'mixamorig:Neck',[1,0,0],0.16);
+    return pose;}
+   case 'takedown-shot':{
+    pose=guardPose(time,side,1.0);
+    var drive=smooth(clamp(prog/0.7,0,1));
+    pose.root.fwd=0.55*drive;
+    pose.root.y=-0.34*drive;
+    pose.root.pitch=0.52*drive;
+    addDelta(pose.over,'mixamorig:LeftArm',[1,0,0],0.55*drive);
+    addDelta(pose.over,'mixamorig:RightArm',[1,0,0],0.55*drive);
+    addDelta(pose.over,'mixamorig:LeftUpLeg',[1,0,0],0.35*drive);
+    addDelta(pose.over,'mixamorig:RightUpLeg',[1,0,0],-0.20*drive);
+    if(prog>0.8)pose=blendPose(pose,guardPose(time,side),smooth((prog-0.8)/0.2)*0.7);
+    return pose;}
+   case 'sprawl':{
+    pose=guardPose(time,side,0.9);
+    pose.root.fwd=-0.34*pulse;
+    pose.root.y=-0.26*pulse;
+    pose.root.pitch=0.42*pulse;
+    addDelta(pose.over,'mixamorig:LeftArm',[1,0,0],0.65*pulse);
+    addDelta(pose.over,'mixamorig:RightArm',[1,0,0],0.65*pulse);
+    addDelta(pose.over,'mixamorig:LeftUpLeg',[1,0,0],-0.45*pulse);
+    addDelta(pose.over,'mixamorig:RightUpLeg',[1,0,0],-0.45*pulse);
+    return pose;}
+   case 'takedown-land':{
+    var shot=actionPose('takedown-shot',clamp(prog/0.45,0,1),time,side);
+    if(prog<0.45)return shot;
+    return blendPose(shot,groundTopPose(time,side,1),smooth((prog-0.45)/0.3));}
+   case 'bottom':case 'frame':{
+    pose=groundBottomPose(time,side,act==='frame'?1.25:0.9);
+    if(act==='frame'){
+     addDelta(pose.over,'mixamorig:LeftArm',[1,0,0],0.4*pulse);
+     addDelta(pose.over,'mixamorig:RightArm',[1,0,0],0.4*pulse);}
+    return pose;}
+   case 'groundstrike':case 'control-top':case 'advance':case 'sub':case 'subfinish':{
+    pose=groundTopPose(time,side,act==='control-top'?0.45:1.15);
+    if(act==='advance'){pose.root.lat=0.30*smooth(prog);pose.root.fwd=0.14*smooth(prog);}
+    if(act==='sub'||act==='subfinish'){
+     pose.root.roll=Math.sin(time*3.0+side)*0.14;
+     pose.root.fwd=0.20;
+     addDelta(pose.over,'mixamorig:LeftArm',[1,0,0],0.5);
+     addDelta(pose.over,'mixamorig:RightArm',[1,0,0],0.5);}
+    if(act==='groundstrike'){
+     addDelta(pose.over,'mixamorig:RightArm',[1,0,0],0.55*Math.max(0,Math.sin(time*6.2+side)));
+     addDelta(pose.over,'mixamorig:LeftArm',[1,0,0],0.55*Math.max(0,-Math.sin(time*6.2+side)));}
+    return pose;}
+   case 'sub-bottom':{
+    pose=groundBottomPose(time,side,1.3);
+    pose.root.roll=Math.sin(time*3.4+side)*0.16;
+    addDelta(pose.over,'mixamorig:LeftUpLeg',[1,0,0],0.45);
+    addDelta(pose.over,'mixamorig:RightUpLeg',[1,0,0],0.30);
+    return pose;}
+   case 'top-defend':case 'top-release':{
+    pose=groundTopPose(time,side,0.8);
+    if(act==='top-release'&&prog>0.35)
+     pose=blendPose(pose,guardPose(time,side),smooth((prog-0.35)/0.5));
+    return pose;}
+   case 'escape':{
+    pose=blendPose(groundBottomPose(time,side,1.3),
+     guardPose(time,side,1.15),smooth(clamp((prog-0.15)/0.6,0,1)));
+    pose.root.fwd=-0.30*smooth(prog);
+    pose.root.lat=0.24*pulse*(side?-1:1);
+    return pose;}
+   case 'down':{
+    pose=blendPose(guardPose(time,side,0.6),
+     groundBottomPose(time,side,0.7),smooth(clamp(prog/0.4,0,1)));
+    pose.root.fwd=-0.30*smooth(clamp(prog/0.4,0,1));
+    return pose;}
+   case 'tap':{
+    pose=groundBottomPose(time,side,1.1);
+    addDelta(pose.over,'mixamorig:RightArm',[0,0,1],
+     -0.7-0.25*Math.sin(time*9));
+    return pose;}
+   case 'celebrate':{
+    pose=guardPose(time,side,1.2);
+    pose.root.y=Math.abs(Math.sin(time*5.5))*0.10;
+    addDelta(pose.over,'mixamorig:RightArm',[0,0,1],-1.15);
+    addDelta(pose.over,'mixamorig:RightForeArm',[1,0,0],0.25*Math.sin(time*7));
+    return pose;}
+   case 'reset':default:{
+    pose=guardPose(time,side,1.0);
+    pose.root.lat=Math.sin(time*1.4+side*3.1)*0.16;
+    pose.root.fwd=-0.10+0.08*Math.sin(time*0.8+side);
+    return pose;}
+  }}
+ function boneMatrices(over,keepRoot){
+  var world=new Array(model.j.nodes.length);
+  function walk(idx,parent){
+   var node=model.j.nodes[idx];var local;
+   if(node.matrix)local=new Float32Array(node.matrix);
+   else{
+    var t=(over[idx]&&over[idx].translation)||node.translation||[0,0,0];
+    var r=(over[idx]&&over[idx].rotation)||node.rotation||[0,0,0,1];
+    var s=node.scale||[1,1,1];
+    if(!keepRoot&&node.name==='mixamorig:Hips')t=[0,t[1],0];
+    local=compose(t,r,s);}
+   world[idx]=parent?mul(parent,local):local;
+   (node.children||[]).forEach(function(c){walk(c,world[idx]);});}
+  model.j.scenes[model.j.scene||0].nodes.forEach(function(n){walk(n,null);});
+  var bones=new Float32Array(54*16);
+  model.j.skins[0].joints.forEach(function(jn,i){
+   bones.set(mul(world[jn],model.ibm[i]),i*16);});
+  return bones;}
  function makeBuffer(data,target){var b=gl.createBuffer();gl.bindBuffer(target||gl.ARRAY_BUFFER,b);gl.bufferData(target||gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b;}
  /* 3DV10 octagon (buildOctagon in the 3DV2/3DV10 pipeline, R=4.6):
     apron + sponsor boards, branded mat, posts, rails, transparent
@@ -16581,28 +17007,127 @@ function remasteredClientJs(){
  var octBufs=null,octCounts=null;
  function resize(){var r=canvas.getBoundingClientRect();var dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.max(320,Math.round(r.width*dpr));canvas.height=Math.max(240,Math.round(r.height*dpr));gl.viewport(0,0,canvas.width,canvas.height);}
  function drawGeo(mvp,buf,count,mode){if(!count)return;gl.useProgram(flatProg);gl.uniformMatrix4fv(gl.getUniformLocation(flatProg,'uMVP'),false,mvp);gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);gl.drawArrays(mode,0,count);gl.disableVertexAttribArray(0);gl.disableVertexAttribArray(1);}
+ function setExchange(i){
+  evIdx=events.length?((i%events.length)+events.length)%events.length:0;
+  evTime=0;
+  var ev=events[evIdx];
+  if(!ev)return;
+  if(caption)caption.textContent='🥊 R'+(ev.round||1)+' '+(ev.clockFmt||'')+' — '+ev.text;
+  if(meta)meta.textContent='Exchange '+(evIdx+1)+' / '+events.length+
+   ' · '+(ev.state||'distance')+' · '+(ev.kind||'action')+
+   ' · guard idle between exchanges — no warmup';
+  if(ev.hud){
+   [0,1].forEach(function(s){
+    var hp=document.getElementById('rmHp'+s);
+    var st=document.getElementById('rmSt'+s);
+    if(hp&&ev.hud[s])hp.style.width=clamp(ev.hud[s].health,0,100)+'%';
+    if(st&&ev.hud[s])st.style.width=clamp(ev.hud[s].stamina,0,100)+'%';});}}
+ function fightPose(side,prog){
+  var ev=events[evIdx];
+  if(!ev)return{pose:guardPose(clock,side),pos:[side?0.95:-0.95,0,0],yaw:side?-Math.PI/2:Math.PI/2};
+  var plan=actionFor(ev,evIdx);
+  var isActor=plan.actor===side;
+  var act=plan.actor===null?'reset':isActor?plan.act:plan.react;
+  var ground=['top','mount','back','guard','scramble'].indexOf(plan.state)>=0;
+  var clinch=plan.state==='clinch'||plan.state==='cage';
+  var sustained=ground||clinch||act==='down'||act==='tap'||
+   act==='celebrate'||act==='subfinish';
+  var pose;
+  if(prog<0.16&&!sustained){
+   /* windup: guard footwork, actor feints -- never warmup */
+   pose=guardPose(clock,side,1.1);
+   if(isActor&&clipForAction(act)){
+    var feint=clipPose('jab',clamp(prog/0.16,0,1)*0.45,clock,side);
+    pose=blendPose(pose,feint,0.45);}
+  }else{
+   var aProg=clamp((prog-0.16)/0.52,0,1);
+   if(!isActor&&plan.actor!==null)aProg=clamp((prog-0.30)/0.45,0,1);
+   if(sustained)aProg=clamp(prog/0.85,0,1);
+   if((act==='knee'||act==='groundstrike')&&prog>0.16)
+    aProg=((prog-0.16)/0.34)%1;
+   pose=actionPose(act,aProg,clock,side);
+   if(prog>0.68&&!sustained){
+    /* recover: back to fight guard with a movement sub-beat */
+    var rec=smooth((prog-0.68)/0.32);
+    var idle=guardPose(clock,side,1.1);
+    var mv=hash(evIdx*3+side*7);
+    if(mv<0.4){idle.root.lat+=(side?-1:1)*0.26*rec;idle.root.yaw+=0.20*rec;}
+    else if(mv<0.7){idle.root.fwd-=0.22*rec;}
+    else{
+     var probe=clipPose('jab',rec*0.8,clock,side);
+     idle=blendPose(idle,probe,0.55);}
+    pose=blendPose(pose,idle,rec);}
+   if(prog>0.78&&sustained){
+    var next=events[(evIdx+1)%events.length];
+    var nextGround=next&&['top','mount','back','guard','scramble'].indexOf(next.state)>=0;
+    var nextClinch=next&&(next.state==='clinch'||next.state==='cage');
+    if(!nextGround&&!nextClinch&&ev.kind!=='finish')
+     pose=blendPose(pose,guardPose(clock,side),smooth((prog-0.78)/0.22)*0.85);}}
+  var cur=TRACK[evIdx]||{cx:0,cz:0,ang:0.35,gap:1.9};
+  var prev=evIdx>0?TRACK[evIdx-1]:{cx:0,cz:0,ang:0.35,gap:1.9};
+  var tp=smooth(prog);
+  var cx=lerp(prev.cx,cur.cx,tp),cz=lerp(prev.cz,cur.cz,tp);
+  var ang=lerp(prev.ang,cur.ang,tp),gap=lerp(prev.gap,cur.gap,tp);
+  var ux=Math.cos(ang),uz=Math.sin(ang);
+  var vx=-uz,vz=ux;
+  var dir=side===0?-1:1;
+  var fx=-dir*ux,fz=-dir*uz; /* facing vector toward opponent */
+  var lx=-fz,lz=fx;
+  var px=cx+dir*ux*gap/2+fx*pose.root.fwd+lx*pose.root.lat;
+  var pz=cz+dir*uz*gap/2+fz*pose.root.fwd+lz*pose.root.lat;
+  var faceYaw=Math.atan2(fx,fz)+pose.root.yaw;
+  return{pose:pose,pos:[px,pose.root.y,pz],yaw:faceYaw};}
  var last=performance.now();
- function frame(now){requestAnimationFrame(frame);if(!model)return;var dt=Math.min(0.05,(now-last)/1000);last=now;resize();
-  if(playing){fighters.forEach(function(f){f.time+=dt*speed;});if(cfg.mode==='fight'){seqTime+=dt*speed;var step=SEQ[seqIdx];if(seqTime>=step.dur){seqIdx=(seqIdx+1)%SEQ.length;seqTime=0;applySeq();}}}
+ function frame(now){requestAnimationFrame(frame);if(!model)return;
+  var dt=Math.min(0.05,(now-last)/1000);last=now;resize();
+  if(playing){
+   clock+=dt*speed;
+   fighters.forEach(function(f){f.time+=dt*speed;});
+   if(cfg.mode==='fight'&&events.length){
+    evTime+=dt*speed;
+    if(evTime>=exchangeDur(events[evIdx]))setExchange(evIdx+1);}}
   if(autoRotate)yaw+=dt*0.5;
   gl.clearColor(0.02,0.03,0.07,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  var asp=canvas.width/canvas.height;var mvp=mul(persp(0.72,asp,0.1,60),viewMat(yaw,pitch,dist,cfg.mode==='fight'?0.95:0.92));
+  var asp=canvas.width/canvas.height;
+  var mvp=mul(persp(0.72,asp,0.1,60),viewMat(yaw,pitch,dist,cfg.mode==='fight'?0.95:0.92));
   drawGeo(mvp,octBufs.opaque,octCounts.opaque,gl.TRIANGLES);
   gl.useProgram(skinProg);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(skinProg,'uTex'),0);gl.uniform1f(gl.getUniformLocation(skinProg,'uWire'),wire?1:0);
   gl.bindVertexArray(vao);
-  fighters.forEach(function(f){var modelM=mul(trans(f.x,0,0),rotY(f.ry));gl.uniformMatrix4fv(gl.getUniformLocation(skinProg,'uMVP'),false,mvp);gl.uniformMatrix4fv(gl.getUniformLocation(skinProg,'uModel'),false,modelM);gl.uniform3fv(gl.getUniformLocation(skinProg,'uTint'),f.tint);gl.uniformMatrix4fv(gl.getUniformLocation(skinProg,'uBones[0]'),false,boneMatrices(f.clip,f.time));gl.drawElements(wire?gl.LINES:gl.TRIANGLES,indexCount,indexType,0);});
+  fighters.forEach(function(f,side){
+   var pose,modelM;
+   if(cfg.mode==='fight'){
+    var ev=events[evIdx];
+    var prog=ev?clamp(evTime/exchangeDur(ev),0,1):0;
+    var fp=fightPose(side,prog);
+    pose=fp.pose;
+    modelM=mul(trans(fp.pos[0],fp.pos[1],fp.pos[2]),
+     mul(rotY(fp.yaw),mul(rotX(pose.root.pitch),rotZ(pose.root.roll))));
+   }else if(f.clip==='__guard'){
+    pose=guardPose(clock,side,1.1);
+    modelM=mul(trans(pose.root.lat,pose.root.y,pose.root.fwd),
+     mul(rotY(pose.root.yaw),mul(rotX(pose.root.pitch),rotZ(pose.root.roll))));
+   }else{
+    var dur=model.anims[f.clip]?model.anims[f.clip].dur:1;
+    pose={over:sampleClip(f.clip,f.time%dur),root:root0()};
+    modelM=ident();}
+   gl.uniformMatrix4fv(gl.getUniformLocation(skinProg,'uMVP'),false,mvp);
+   gl.uniformMatrix4fv(gl.getUniformLocation(skinProg,'uModel'),false,modelM);
+   gl.uniform3fv(gl.getUniformLocation(skinProg,'uTint'),f.tint);
+   gl.uniformMatrix4fv(gl.getUniformLocation(skinProg,'uBones[0]'),false,
+    boneMatrices(pose.over,cfg.mode==='studio'&&!inPlace&&f.clip!=='__guard'));
+   gl.drawElements(wire?gl.LINES:gl.TRIANGLES,indexCount,indexType,0);});
   gl.bindVertexArray(null);
   gl.depthMask(false);
   drawGeo(mvp,octBufs.glass,octCounts.glass,gl.TRIANGLES);
   drawGeo(mvp,octBufs.lines,octCounts.lines,gl.LINES);
   gl.depthMask(true);}
- function applySeq(){var s=SEQ[seqIdx];fighters[0].clip=s.a;fighters[0].time=0;fighters[1].clip=s.b;fighters[1].time=0;if(caption)caption.textContent='🥊 '+s.label;}
  fetch('/admin/3dv11/base-fighter.glb',{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){
   var parsed=parseGLB(buf);var j=parsed.j,bin=parsed.bin;
   var prim=j.meshes[0].primitives[0];
   var ibmRaw=accessorData(j,bin,j.skins[0].inverseBindMatrices);var ibm=[];for(var i=0;i<j.skins[0].joints.length;i++)ibm.push(ibmRaw.slice(i*16,i*16+16));
   var anims={};j.animations.forEach(function(a){var dur=0;var channels=a.channels.map(function(ch){var s=a.samplers[ch.sampler];var input=accessorData(j,bin,s.input);dur=Math.max(dur,input[input.length-1]);return{node:ch.target.node,path:ch.target.path,input:input,output:accessorData(j,bin,s.output)};});anims[a.name]={dur:dur,channels:channels};});
   model={j:j,bin:bin,ibm:ibm,anims:anims};
+  j.nodes.forEach(function(n,i){if(n.name)nodeByName[n.name]=i;});
   vao=gl.createVertexArray();gl.bindVertexArray(vao);
   [['POSITION',0,3],['NORMAL',1,3],['TEXCOORD_0',2,2],['JOINTS_0',3,4],['WEIGHTS_0',4,4]].forEach(function(spec){var data=accessorData(j,bin,prim.attributes[spec[0]]);if(spec[0]==='JOINTS_0')data=Float32Array.from(data);makeBuffer(data);gl.enableVertexAttribArray(spec[1]);gl.vertexAttribPointer(spec[1],spec[2],gl.FLOAT,false,0,0);});
   var idx=accessorData(j,bin,prim.indices);indexCount=idx.length;indexType=idx instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;makeBuffer(idx,gl.ELEMENT_ARRAY_BUFFER);
@@ -16611,8 +17136,8 @@ function remasteredClientJs(){
   var imgBv=j.bufferViews[j.images[0].bufferView];var imgBytes=new Uint8Array(bin,imgBv.byteOffset||0,imgBv.byteLength);
   return createImageBitmap(new Blob([imgBytes],{type:j.images[0].mimeType||'image/jpeg'}));
  }).then(function(bitmap){tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  status.textContent='✅ UVC Remastered base fighter loaded — Meshy rig · 54 bones · 14 animations';
-  if(cfg.mode==='fight')applySeq();
+  status.textContent='✅ UVC Remastered base fighter loaded — Meshy rig · 54 bones · fight guard + exchange animations';
+  if(cfg.mode==='fight')setExchange(0);
   requestAnimationFrame(frame);
  }).catch(function(e){status.textContent='⚠️ Remastered model failed to load: '+e.message;});
  var drag=null;
@@ -16620,10 +17145,12 @@ function remasteredClientJs(){
  canvas.addEventListener('pointermove',function(e){if(!drag)return;yaw+=(e.clientX-drag.x)*0.008;pitch=Math.max(-0.25,Math.min(1.1,pitch+(e.clientY-drag.y)*0.006));drag={x:e.clientX,y:e.clientY};});
  canvas.addEventListener('pointerup',function(){drag=null;});
  canvas.addEventListener('wheel',function(e){e.preventDefault();dist=Math.max(2.2,Math.min(13,dist+e.deltaY*0.005));},{passive:false});
- document.querySelectorAll('[data-rm-anim]').forEach(function(b){b.addEventListener('click',function(){fighters[0].clip=b.getAttribute('data-rm-anim');fighters[0].time=0;playing=true;var pb=document.getElementById('rmPlay');if(pb)pb.textContent='⏸ Pause';if(caption)caption.textContent='🎬 '+b.textContent.trim();});});
+ document.querySelectorAll('[data-rm-anim]').forEach(function(b){b.addEventListener('click',function(){fighters[0].clip=b.getAttribute('data-rm-anim');fighters[0].time=0;clock=0;playing=true;var pb=document.getElementById('rmPlay');if(pb)pb.textContent='⏸ Pause';if(caption)caption.textContent='🎬 '+b.textContent.trim();});});
  document.querySelectorAll('[data-rm-view]').forEach(function(b){b.addEventListener('click',function(){var v=b.getAttribute('data-rm-view');if(v==='front')yaw=0;if(v==='side')yaw=Math.PI/2;if(v==='rear')yaw=Math.PI;if(v==='threequarter')yaw=0.6;if(v==='broadcast'){yaw=0.35;pitch=0.28;dist=7.8;}if(v==='close'){yaw=0.2;pitch=0.16;dist=5.0;}if(v==='wide'){yaw=0;pitch=0.38;dist=10.8;}});});
  var playBtn=document.getElementById('rmPlay');if(playBtn)playBtn.addEventListener('click',function(){playing=!playing;playBtn.textContent=playing?'⏸ Pause':'▶ Play';});
- var restart=document.getElementById('rmRestart');if(restart)restart.addEventListener('click',function(){seqIdx=0;seqTime=0;fighters.forEach(function(f){f.time=0;});if(cfg.mode==='fight')applySeq();playing=true;if(playBtn)playBtn.textContent='⏸ Pause';});
+ var restart=document.getElementById('rmRestart');if(restart)restart.addEventListener('click',function(){clock=0;fighters.forEach(function(f){f.time=0;});if(cfg.mode==='fight')setExchange(0);playing=true;if(playBtn)playBtn.textContent='⏸ Pause';});
+ var prevBtn=document.getElementById('rmPrev');if(prevBtn)prevBtn.addEventListener('click',function(){setExchange(evIdx-1);});
+ var nextBtn=document.getElementById('rmNext');if(nextBtn)nextBtn.addEventListener('click',function(){setExchange(evIdx+1);});
  var wireBox=document.getElementById('rmWire');if(wireBox)wireBox.addEventListener('change',function(){wire=wireBox.checked;});
  var spinBox=document.getElementById('rmSpin');if(spinBox)spinBox.addEventListener('change',function(){autoRotate=spinBox.checked;});
  var rootBox=document.getElementById('rmRoot');if(rootBox)rootBox.addEventListener('change',function(){inPlace=!rootBox.checked;});
@@ -16635,14 +17162,15 @@ function remasteredStudioPage(user){
  <p class="eyebrow">🧬 UVC REMASTERED · BETA STUDIO · 3DV11 BASE FIGHTER · CONTROL ROOM ONLY</p>
  <h1>Remastered Beta Studio</h1>
  <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">NEW BASE FIGHTER — Meshy rigged model · Jay only · official viewing untouched</b></p>
- <p class="muted" style="text-align:center">This is the base fighter 3DV11 is built on: one rigged mesh, Mixamo skeleton, UVC shorts texture, 14 baked animations. Drag to orbit · scroll/pinch to zoom. Pick an animation and judge it on your phone.</p>
+ <p class="muted" style="text-align:center">This is the base fighter 3DV11 is built on: one rigged mesh, Mixamo skeleton, UVC shorts texture, 14 baked animations. Drag to orbit · scroll/pinch to zoom. It opens in the new in-fight guard idle — hands up, bounce, head movement, stepping feet. That is what fighters return to between exchanges now; the warmup clip is pre-fight only. Pick an animation and judge it on your phone.</p>
  <div style="position:relative;background:radial-gradient(ellipse at 50% 28%,#232a44,#070912 72%);border:1px solid rgba(245,197,66,.5);border-radius:20px;overflow:hidden">
   <canvas id="rmCanvas" style="display:block;width:100%;height:min(62vh,580px);touch-action:none;cursor:grab" role="img" aria-label="UVC Remastered base fighter in Beta Studio"></canvas>
   <div id="rmStatus" style="position:absolute;left:.7rem;top:.7rem;background:rgba(0,0,0,.62);color:#f5c542;padding:.3rem .7rem;border-radius:999px;font-size:.82rem">Loading Remastered base fighter…</div>
  </div>
- <p id="rmCaption" aria-live="polite" style="margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem">🎬 Boxing warmup / guard bounce</p>
+ <p id="rmCaption" aria-live="polite" style="margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem">🥊 Fight guard idle — hands up, bounce, head movement, footwork (new default between exchanges)</p>
  <div style="display:flex;flex-wrap:wrap;gap:.5rem" role="group" aria-label="Remastered animations">
-  ${REMASTERED_ANIMS.map(a=>`<button class="btn small ${a==='Boxing_Warmup'?'gold':'ghost'}" type="button" data-rm-anim="${a}">${REMASTERED_ANIM_LABELS[a]}</button>`).join('')}
+  <button class="btn small gold" type="button" data-rm-anim="__guard">🥊 Fight guard idle (between exchanges)</button>
+  ${REMASTERED_ANIMS.map(a=>`<button class="btn small ghost" type="button" data-rm-anim="${a}">${REMASTERED_ANIM_LABELS[a]}</button>`).join('')}
  </div>
  <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem;align-items:center">
   <button class="btn small red" type="button" id="rmPlay">⏸ Pause</button>
@@ -16655,7 +17183,7 @@ function remasteredStudioPage(user){
   <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rmWire"> Wireframe</label>
   <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rmRoot"> Root motion (travel)</label>
  </div>
- <p class="muted" style="font-size:.88rem;margin-top:.9rem">🧬 <b>Base fighter specs:</b> 13,172 vertices · 1.85 m · 54-joint Mixamo rig · one textured mesh (UVC shorts) · animations: warmup, punch combo, hook, uppercut, knee, roundhouse, high kick, double kick, leg sweep, 360 spin, walk, run, push-up, crunch. Texture optimized for web; rig and animation data unchanged. <a href="/admin/3dv11/base-fighter.glb">Download the base fighter GLB</a> (Admin only).</p>
+ <p class="muted" style="font-size:.88rem;margin-top:.9rem">🧬 <b>Base fighter specs:</b> 13,172 vertices · 1.85 m · 54-joint Mixamo rig · one textured mesh (UVC shorts) · animations: fight guard idle (procedural, between exchanges), warmup (pre-fight only), punch combo, hook, uppercut, knee, roundhouse, high kick, double kick, leg sweep, 360 spin, walk, run, push-up, crunch. Texture optimized for web; rig and animation data unchanged. <a href="/admin/3dv11/base-fighter.glb">Download the base fighter GLB</a> (Admin only).</p>
  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/admin/3dv11">🥊 Open 3DV11 — UVC Remastered fight</a><a class="btn ghost" href="/admin/beta-studio">🧬 Old Beta Studio (pack mold)</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
  </div>
  <script>window.__remastered={mode:'studio',names:['Base Fighter']};</script>
@@ -16666,20 +17194,57 @@ function remasteredFightPage(user,t){
  const jay=active.find(f=>/jay spacely/i.test(f.name||''))||active[0]||{name:'Fighter A'};
  const other=active.find(f=>f!==jay)||{name:'Fighter B'};
  const aName=t?t.aName:jay.name,bName=t?t.bName:other.name;
+ /* Jay Dec 28 9:41 PM CT: exchanges must fit the UVC commentary.
+    A beta test plays its exact sim events; standalone plays a
+    demo set written in the engine's own commentary language. */
+ const demoHud=(h0,h1,s0,s1)=>[{health:h0,stamina:s0},{health:h1,stamina:s1}];
+ const demoEvents=[
+  {round:1,clockFmt:'5:00',state:'distance',side:null,kind:'round',hud:demoHud(100,100,100,100),text:`Round 1. ${aName} vs ${bName}, they meet in the center.`},
+  {round:1,clockFmt:'4:48',state:'distance',side:0,kind:'pressure',hud:demoHud(100,100,99,100),text:`${aName} walks them down behind the jab, cutting off the cage.`},
+  {round:1,clockFmt:'4:39',state:'pocket',side:0,kind:'strike',hud:demoHud(100,96,98,99),text:`${aName} lands a crisp combination — jab, cross, hook (3/4 significant).`},
+  {round:1,clockFmt:'4:31',state:'distance',side:1,kind:'defense',hud:demoHud(100,96,97,98),text:`${bName} rolls under and pivots out — ${aName}'s shots find air.`},
+  {round:1,clockFmt:'4:24',state:'pocket',side:1,kind:'counter',hud:demoHud(95,96,96,97),text:`${bName} counters over the top — check hook, cross behind it!`},
+  {round:1,clockFmt:'4:12',state:'distance',side:0,kind:'strike',hud:demoHud(95,92,95,96),text:`${aName} lands a thudding body kick behind the jab (2/3 significant).`},
+  {round:1,clockFmt:'3:58',state:'clinch',side:1,kind:'clinch',hud:demoHud(95,92,94,95),text:`${bName} closes distance and ties up — clinch work coming.`},
+  {round:1,clockFmt:'3:44',state:'clinch',side:1,kind:'power',hud:demoHud(91,92,92,93),text:`${bName} lands Thai clinch knees to the body (3/4 significant).`},
+  {round:1,clockFmt:'3:31',state:'distance',side:null,kind:'reset',hud:demoHud(91,92,92,93),text:'They separate from the clinch and reset at range.'},
+  {round:1,clockFmt:'3:18',state:'distance',side:0,kind:'takedown',hud:demoHud(91,92,90,92),text:`${aName} shoots for the takedown!`},
+  {round:1,clockFmt:'3:12',state:'distance',side:1,kind:'defense',hud:demoHud(91,92,89,91),text:`${bName} sprawls heavy, crossface in — stuffs the takedown.`},
+  {round:1,clockFmt:'2:57',state:'top',side:0,kind:'takedown',hud:demoHud(91,90,87,89),text:`${aName} hits the double leg through the hips — settles on top.`},
+  {round:1,clockFmt:'2:38',state:'mount',side:0,kind:'advance',hud:demoHud(91,88,85,87),text:`${aName} advances to full mount — heavy pressure, ground control scoring.`},
+  {round:1,clockFmt:'2:19',state:'mount',side:0,kind:'power',hud:demoHud(91,82,83,84),text:`${aName} postures up — ground and pound — hammerfists from top control, 4 heavy ground strikes land.`},
+  {round:1,clockFmt:'1:58',state:'guard',side:1,kind:'sub',hud:demoHud(89,82,81,82),text:`Submission threat from the bottom — ${bName} nearly finishes the triangle choke from closed guard!`},
+  {round:1,clockFmt:'1:41',state:'scramble',side:1,kind:'escape',hud:demoHud(89,82,80,80),text:`Scramble! ${bName} explodes out and they reset in space.`},
+  {round:1,clockFmt:'1:22',state:'pocket',side:1,kind:'wobble',hud:demoHud(84,82,78,79),text:`${bName} wobbles ${aName} with a clean power shot!`},
+  {round:1,clockFmt:'1:03',state:'distance',side:0,kind:'strike',hud:demoHud(84,78,76,77),text:`${aName} lands chopping calf kicks to slow the base (2/3 significant).`},
+  {round:1,clockFmt:'0:44',state:'pocket',side:0,kind:'knockdown',hud:demoHud(84,70,74,73),text:`💥 ${aName} drops ${bName} — knockdown! ${bName} scrambles back up, legs unsteady.`},
+  {round:1,clockFmt:'0:21',state:'distance',side:1,kind:'pressure',hud:demoHud(84,70,72,71),text:`${bName} feints and draws them onto the counter, cutting off the cage.`},
+  {round:1,clockFmt:'0:00',state:'distance',side:null,kind:'round',hud:demoHud(84,70,72,71),text:`End of round 1. Judges' cards stay sealed — scorecards reveal at the final bell.`}];
+ const fightEvents=(t&&Array.isArray(t.events)&&t.events.length?t.events:demoEvents)
+  .map(e=>({round:e.round||1,clockFmt:e.clockFmt||'',state:e.state||'distance',
+   side:(e.side===0||e.side===1)?e.side:null,kind:e.kind||'action',
+   text:String(e.text||''),hud:e.hud||null}));
  return layout('3DV11 — UVC Remastered — Control Room beta',user,`<div class="card hero-card">
  <p class="eyebrow">🥊 3DV11 · UVC REMASTERED · CONTROL ROOM ONLY · OFFICIAL VIEWING UNTOUCHED</p>
  <h1>${esc(aName)} vs ${esc(bName)}</h1>
- <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">REMASTERED BASE FIGHTERS — Meshy rig · real baked animations · Jay only</b></p>
- <p class="muted" style="text-align:center">Both corners run the new Remastered base fighter with corner tints, inside the 3DV10 octagon. The exchange loop plays the real animation set — combo, hook, roundhouse, knee, uppercut, leg sweep, 360 spin. Drag to orbit · scroll to zoom.</p>
+ <p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">REMASTERED BASE FIGHTERS — exchange animations from the UVC commentary · Jay only</b></p>
+ <p class="muted" style="text-align:center">Both corners run the Remastered base fighter inside the 3DV10 octagon, animated exchange by exchange from the commentary under the cage — the called move is the move you see, the other fighter reacts, then both recover to a real fight guard with footwork and feints. No pre-fight warmup between exchanges. Drag to orbit · scroll to zoom.</p>
  <div style="position:relative;background:radial-gradient(ellipse at 50% 24%,#2a2138,#05060c 72%);border:1px solid rgba(245,197,66,.5);border-radius:20px;overflow:hidden">
   <canvas id="rmCanvas" style="display:block;width:100%;aspect-ratio:16/10;min-height:340px;touch-action:none;cursor:grab" role="img" aria-label="3DV11 UVC Remastered fight preview"></canvas>
   <div id="rmStatus" style="position:absolute;left:.7rem;bottom:.7rem;background:rgba(0,0,0,.62);color:#f5c542;padding:.3rem .7rem;border-radius:999px;font-size:.82rem">Loading Remastered base fighters…</div>
   <div style="position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:.5rem;padding:.55rem .7rem;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent)"><b style="color:#ff8a8a">${esc(aName)}</b><b style="color:#f5c542">3DV11</b><b style="color:#8ab8ff">${esc(bName)}</b></div>
  </div>
  <p id="rmCaption" aria-live="polite" style="margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem">🥊 Inside the Remastered cage.</p>
+ <p id="rmMeta" class="muted" style="margin:.2rem 0 .6rem;font-size:.85rem">Exchange by exchange — guard idle between exchanges, no warmup.</p>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.7rem" aria-label="Fighter health and stamina">
+  <div><b style="color:#ff8a8a">${esc(aName)}</b><div style="height:10px;background:#3a1014;border-radius:6px;overflow:hidden"><div id="rmHp0" style="height:100%;width:100%;background:#e02030"></div></div><div style="height:7px;background:#12233a;border-radius:6px;overflow:hidden;margin-top:3px"><div id="rmSt0" style="height:100%;width:100%;background:#2f7fe0"></div></div></div>
+  <div><b style="color:#8ab8ff">${esc(bName)}</b><div style="height:10px;background:#3a1014;border-radius:6px;overflow:hidden"><div id="rmHp1" style="height:100%;width:100%;background:#e02030"></div></div><div style="height:7px;background:#12233a;border-radius:6px;overflow:hidden;margin-top:3px"><div id="rmSt1" style="height:100%;width:100%;background:#2f7fe0"></div></div></div>
+ </div>
  <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
   <button class="btn small red" type="button" id="rmPlay">⏸ Pause</button>
-  <button class="btn small ghost" type="button" id="rmRestart">↻ Restart loop</button>
+  <button class="btn small ghost" type="button" id="rmPrev">⏮ Prev exchange</button>
+  <button class="btn small ghost" type="button" id="rmNext">Next exchange ⏭</button>
+  <button class="btn small ghost" type="button" id="rmRestart">↻ Restart fight</button>
   <button class="btn small gold" type="button" data-rm-view="broadcast">🎥 Broadcast</button>
   <button class="btn small ghost" type="button" data-rm-view="close">🔍 Close-up</button>
   <button class="btn small ghost" type="button" data-rm-view="wide">🏟️ Wide</button>
@@ -16687,10 +17252,10 @@ function remasteredFightPage(user,t){
   <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rmSpin"> Auto-orbit</label>
   <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rmWire"> Wireframe</label>
  </div>
- <p class="muted" style="font-size:.88rem;margin-top:.9rem">Next build steps once Jay approves the base: per-fighter looks on this rig, walkouts/tape/faceoff, exchange-synced fight engine, HUD. This room proves the fighter first.</p>
+ <p class="muted" style="font-size:.88rem;margin-top:.9rem">Judge it on your phone: guard between exchanges, called move matching the caption, reactions, clinch/ground positions, cage travel. Next after Jay approves: per-fighter looks on this rig, walkouts/tape/faceoff.</p>
  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/admin/beta-studio-remastered">🧬 Remastered Beta Studio</a><a class="btn ghost" href="/admin/3dv10">🚀 3DV10</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
  </div>
- <script>window.__remastered={mode:'fight',names:${JSON.stringify([aName,bName]).replace(/</g,'\\u003c')}};</script>
+ <script>window.__remastered={mode:'fight',names:${JSON.stringify([aName,bName]).replace(/</g,'\\u003c')},events:${JSON.stringify(fightEvents).replace(/</g,'\\u003c')}};</script>
  ${remasteredClientJs()}`);
 }
 
