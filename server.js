@@ -8512,7 +8512,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-public-exhibitions';
+const SITE_VERSION='2026-12-29-remastered-public-model-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -19881,7 +19881,7 @@ function remasteredClientJs(){
         indexType:pr.indexType,alpha:pr.alpha,sector:pr.sector,tex:t,mat:mat});});});});}
  if(isV13){
   var venueLoads=[loadStatic('arena',
-   (cfg.venueUrl||(isV14?'/admin/3dv14/octagon.glb':'/admin/3dv13/arena.glb'))+(cfg.venueUrl?'&v=':'?v=')+'${SITE_VERSION}',
+   (cfg.venueUrl||(isV14?'/3d/octagon.glb':'/admin/3dv13/arena.glb'))+(cfg.venueUrl?'&v=':'?v=')+'${SITE_VERSION}',
    isV14?compose([0,0.57,0],[0,0,0,1],[4.93,5.69,4.93])
         :compose([0,0.497,0],[0,0,0,1],[7.1,7.1,7.1]))];
   if(!isV14)venueLoads.push(loadStatic('walkout',
@@ -20006,7 +20006,13 @@ function remasteredClientJs(){
    drawGeo(mvp,octBufs.glass,octCounts.glass,gl.TRIANGLES);
    drawGeo(mvp,octBufs.lines,octCounts.lines,gl.LINES);
    gl.depthMask(true);}}
- fetch((cfg.modelUrl||(isV14?'/admin/3dv14/base-fighter.glb':isV13?'/admin/3dv13/base-fighter.glb':'/admin/3dv11/base-fighter.glb'))+'?v=${SITE_VERSION}',{credentials:'same-origin',cache:(isOfficial||isStudio)?'default':'no-cache'}).then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){
+ (function(){var modelUrls=[cfg.modelUrl||(isV14?'/admin/3dv14/base-fighter.glb':isV13?'/admin/3dv13/base-fighter.glb':'/admin/3dv11/base-fighter.glb'),'/studio/base-fighter.glb'];
+  /* Mason Dec 29: public exhibition pointed at the admin-only
+     GLB, so members got GLB HTTP 403 and an empty cage. The
+     public studio GLB is the same Remastered fighter — always
+     fall back to it before giving up. */
+  function tryModel(i){return fetch(modelUrls[i]+(modelUrls[i].indexOf('?')>=0?'&v=':'?v=')+'${SITE_VERSION}',{credentials:'same-origin',cache:(isOfficial||isStudio)?'default':'no-cache'}).then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);return r.arrayBuffer();}).catch(function(e){if(i+1<modelUrls.length&&modelUrls[i+1]!==modelUrls[i])return tryModel(i+1);throw e;});}
+  return tryModel(0);})().then(function(buf){
   var parsed=parseGLB(buf);var j=parsed.j,bin=parsed.bin;
   var prim=j.meshes[0].primitives[0];
   var ibmRaw=accessorData(j,bin,j.skins[0].inverseBindMatrices);var ibm=[];for(var i=0;i<j.skins[0].joints.length;i++)ibm.push(ibmRaw.slice(i*16,i*16+16));
@@ -20650,7 +20656,7 @@ function remasteredFightPage(user,t,opts){
  <p class="muted" style="font-size:.88rem;margin-top:.9rem">Judge it on your phone: ${v14?'new octagon fit, tale of the tape, HUD/timer, ':''}guard between exchanges, called move matching the caption, reactions, clinch/ground positions, cage travel. Each fighter wears the look saved in their Fighter Studio — skin, hair, facial hair, kit, gloves and tattoos.</p>
  ${exhibition?'<p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/exhibitions">🧪 All exhibitions</a><a class="btn ghost" href="/card">🥊 Official card</a></p>':`<p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/admin/beta-studio-remastered">🧬 Remastered Beta Studio</a>${v14?'<a class="btn ghost" href="/admin/3dv13">🏟️ 3DV13 Meshy Octagon</a><a class="btn ghost" href="/admin/3dv11">🥊 3DV11 (procedural cage)</a>':v13?'<a class="btn ghost" href="/admin/3dv14">🏟️ 3DV14 Our Octagon</a><a class="btn ghost" href="/admin/3dv11">🥊 3DV11 (procedural cage)</a><a class="btn ghost" href="/admin/beta-venue">🏟️ Meshy Venue</a>':'<a class="btn ghost" href="/admin/3dv14">🏟️ 3DV14 Our Octagon</a><a class="btn ghost" href="/admin/3dv13">🏟️ 3DV13 Meshy Octagon</a>'}<a class="btn ghost" href="/admin/3dv10">🚀 3DV10</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>`}
  </div>
- <script>window.__remastered={mode:'fight',venue:'${v14?'octagon':v13?'meshy':'procedural'}',names:${JSON.stringify([aName,bName]).replace(/</g,'\\u003c')},looks:${JSON.stringify([threeDLookOf(lookA),threeDLookOf(lookB)]).replace(/</g,'\\u003c')},format:${JSON.stringify(fightFormat)},events:${JSON.stringify(fightEvents).replace(/</g,'\\u003c')}};</script>
+ <script>window.__remastered={mode:'fight',venue:'${v14?'octagon':v13?'meshy':'procedural'}',${exhibition?"modelUrl:'/studio/base-fighter.glb',venueUrl:'/3d/octagon.glb',":''}names:${JSON.stringify([aName,bName]).replace(/</g,'\\u003c')},looks:${JSON.stringify([threeDLookOf(lookA),threeDLookOf(lookB)]).replace(/</g,'\\u003c')},format:${JSON.stringify(fightFormat)},events:${JSON.stringify(fightEvents).replace(/</g,'\\u003c')}};</script>
  ${remasteredClientJs()}`);
 }
 
@@ -29784,6 +29790,11 @@ const server=http.createServer(async(req,res)=>{
     return res.end(JSON.stringify(d));}
    if((p==='/studio/base-fighter.glb'||p==='/3d/base-fighter.glb')&&req.method==='GET'){
      return sendPack(req,res,REMASTERED_GLB_B64,true,'public','model/gltf-binary');}
+   if(p==='/3d/octagon.glb'&&req.method==='GET'){
+     /* Public exhibitions watch in our octagon (Jay Dec 29):
+        the cage GLB must load for members/guests, not just
+        admin. Same pack as /admin/3dv14/octagon.glb. */
+     return sendPack(req,res,MESHY_OCTAGON_GLB_B64,true,'public','model/gltf-binary');}
    if((p==='/admin/3dv11/base-fighter.glb'||p==='/admin/3dv13/base-fighter.glb'||p==='/admin/3dv14/base-fighter.glb')&&req.method==='GET'){
      if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
      return sendPack(req,res,REMASTERED_GLB_B64,true,'private','model/gltf-binary');}
