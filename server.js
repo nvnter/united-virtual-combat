@@ -260,6 +260,21 @@ const TATTOO_LEGACY={wings:'skull-roses',skull:'skull-roses',rose:'skull-roses',
  koi:'koi-waves',anchor:'koi-waves',tiger:'geometric-lion',crown:'geometric-lion',
  octagon:'geometric-lion'};
 function tattooDesignOf(d){return TATTOO_LEGACY[d]||(LOOK.tattoo.includes(d)?d:'none');}
+/* Tattoo Portal (Jay Dec 29): Jay uploads his own PNGs in the
+   Control Room, titles them and places each one on a body
+   location once, dev-side. Members just pick the name in Fighter
+   Studio like a hairstyle — bald shows bald, the named tattoo
+   shows that tattoo, exactly where Jay placed it. Assets live in
+   db.tattooAssets (processed PNG, max 512px) and ride the Drive
+   snapshot; the PNG itself serves at /tattoo-assets/<id>.png. */
+function tattooAssets(){return (typeof db!=='undefined'&&db&&Array.isArray(db.tattooAssets))?db.tattooAssets:[];}
+function tattooAssetById(id){return tattooAssets().find(a=>a.id===id)||null;}
+function tattooSlotOf(asset){return asset?{design:asset.id,title:asset.title,
+ url:'/tattoo-assets/'+asset.id+'.png?v='+(asset.updatedAt||asset.createdAt||1),
+ placement:TATTOO_PLACEMENTS[asset.placement]?asset.placement:'chest',
+ scale:Math.max(0.4,Math.min(2,+asset.scale||1)),
+ rotation:Math.max(-60,Math.min(60,Math.round(+asset.rotation||0))),
+ mirror:!!asset.mirror}:null;}
 function normalizeTattoos(raw,legacy){
  const list=Array.isArray(raw)?raw:[];
  const out=list.slice(0,4).map(t=>({
@@ -273,7 +288,9 @@ function normalizeTattoos(raw,legacy){
   out.push({design:tattooDesignOf(legacy),placement:legacy==='sleeve'?'leftArm':'chest',scale:1,rotation:0,color:'#14141e',mirror:false});
  return out;}
 function normalizeLook(raw){
- const L=raw||{},tattoos=normalizeTattoos(L.tattoos,L.tattoo);
+ const L=raw||{};
+ const tattooAssetId=/^tat-[a-z0-9-]{3,60}$/.test(String(L.tattooAssetId||''))?String(L.tattooAssetId):'';
+ const tattooSlot=tattooSlotOf(tattooAssetById(tattooAssetId));
  return{skin:LOOK.skin.includes(L.skin)?L.skin:LOOK.skin[0],
   /* Jay Dec 29: ONLY 3D assets — bald base + Meshy mullet/skullet
      meshes. Every procedural/2D layer (other hairstyles, facial
@@ -283,7 +300,7 @@ function normalizeLook(raw){
   facialHair:'clean',
   kit:LOOK.kit[0], /* standard UVC kit for everyone */
   gloves:'#111318', /* standard gloves — glove color removed */
-  tattoo:'none',tattoos:[],
+  tattoo:'none',tattooAssetId,tattoos:tattooSlot?[tattooSlot]:[],
   walkoutStyle:WALKOUT_STYLES[L.walkoutStyle]?L.walkoutStyle:''};}
 function lookFromBody(b,existing){
  const cur=normalizeLook(existing),slots=[];
@@ -295,8 +312,7 @@ function lookFromBody(b,existing){
   hairStyle:b.hairStyle,hairColor:b.hairColor,facialHair:b.facialHair,
   kit:b.kit,gloves:b.gloves,
   walkoutStyle:b.walkoutStyle===undefined?cur.walkoutStyle:b.walkoutStyle,
-  tattoo:hasSlots?undefined:(b.tattoo||cur.tattoo),
-  tattoos:hasSlots?slots:cur.tattoos});}
+  tattooAssetId:b.tattooAssetId===undefined?cur.tattooAssetId:b.tattooAssetId});}
 function studioTattooSlot(look,i){
  const t=normalizeLook(look).tattoos[i-1]||{design:'none',placement:i===1?'chest':i===2?'leftArm':i===3?'rightArm':'back',scale:1,rotation:0,color:'#14141e',mirror:false};
  const opt=(vals,cur,labels)=>vals.map(v=>`<option value="${v}" ${v===cur?'selected':''}>${labels[v]||v}</option>`).join('');
@@ -308,18 +324,143 @@ function studioTattooSlot(look,i){
  <label>Rotation <span data-studio-out>${t.rotation}°</span><input type="range" name="tattooRotation${i}" min="-45" max="45" step="5" value="${t.rotation}" data-studio-field></label>
  <label><input type="checkbox" name="tattooMirror${i}" value="1" ${t.mirror?'checked':''} data-studio-field> Mirror design</label></details>`;}
 function studioLookControls(look){
- const L=normalizeLook(look);
+ const L=normalizeLook(look),assets=tattooAssets();
  return `<h4>🧊 3D assets only</h4>
- <p class="muted">Your fighter is the official UVC 3D character. The only swap-in assets right now are real 3D hair meshes — <b>Mullet</b> and <b>Skullet</b> — on the clean bald base. More 3D assets are coming. Standard UVC fight kit and standard gloves for everyone.</p>
+ <p class="muted">Your fighter is the official UVC 3D character. Swap-in assets are real 3D hair meshes — <b>Mullet</b> and <b>Skullet</b> — on the clean bald base, plus Jay's tattoo library below. Standard UVC fight kit and standard gloves for everyone.</p>
  <label>Hair style<select name="hairStyle" data-studio-field>${['bald','mullet','skullet'].map(v=>`<option value="${v}" ${L.hairStyle===v?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
+ <label>Tattoo<select name="tattooAssetId" data-studio-field>
+ <option value="" ${!L.tattooAssetId?'selected':''}>None</option>
+ ${assets.map(a=>{const sl=tattooSlotOf(a);return `<option value="${esc(a.id)}" ${L.tattooAssetId===a.id?'selected':''} data-url="${esc(sl.url)}" data-placement="${esc(sl.placement)}" data-scale="${sl.scale}" data-rotation="${sl.rotation}" data-mirror="${sl.mirror?1:0}">${esc(a.title)} — ${esc(TATTOO_PLACEMENTS[sl.placement])}</option>`;}).join('')}
+ </select></label>
+ ${assets.length?'<p class="muted" style="font-size:.82rem">Pick a tattoo by name and it shows on him live, right where Jay placed it. Save look keeps it everywhere.</p>':'<p class="muted" style="font-size:.82rem">Tattoo library is being built — Jay uploads and places each design himself. Check back soon.</p>'}
  <label>Hair color</label>${lookSwatches('hairColor',L.hairColor)}
  <label>Skin tone</label>${lookSwatches('skin',L.skin)}`;}
 /* Jay Dec 29: tattoo art scrubbed — only 3D assets hosted.
    Blank no-op layer keeps old renderers safe until 3D assets land. */
+/* Tattoo paint layer (Jay Dec 29, Tattoo Portal): Jay's PNG is
+   rasterized PER PIXEL into the body UV layer. Every painted
+   pixel's 3D rest position is interpolated from its own UV
+   triangle and tested against the placement frame Jay set, so
+   ink can only land inside that frame on skin facing that way —
+   no triangle bleed, no seam streaks, no wrap-around lines like
+   the old import. Frames are in Mint coords (x forward, z
+   lateral); the Remastered renderer transforms its rest pose
+   into this frame before calling. */
 const TATTOO_PAINT_JS=`
-function uvcTattooArtOnReady(fn){}
+var uvcTatArtVersion=0,uvcTatImages={},uvcTatReadyCbs=[];
+function uvcTattooArtOnReady(fn){uvcTatReadyCbs.push(fn);}
+function uvcTatImage(url){
+ if(!url)return null;
+ var hit=uvcTatImages[url];
+ if(hit)return hit.ready?hit:null;
+ var rec={ready:false,bad:false};uvcTatImages[url]=rec;
+ var im=new Image();
+ im.onload=function(){
+  try{var cv=document.createElement('canvas');
+   cv.width=im.naturalWidth;cv.height=im.naturalHeight;
+   var cx=cv.getContext('2d');cx.drawImage(im,0,0);
+   rec.data=cx.getImageData(0,0,cv.width,cv.height).data;
+   rec.w=cv.width;rec.h=cv.height;rec.ready=true;
+   uvcTatArtVersion++;
+   uvcTatReadyCbs.forEach(function(fn){try{fn();}catch(e){}});
+  }catch(e){rec.bad=true;}};
+ im.onerror=function(){rec.bad=true;};
+ im.src=url;return null;}
 function uvcTattooDesignCanvas(kind,ink,acc){var c=document.createElement('canvas');c.width=512;c.height=512;return c;}
-function uvcPaintTattooLayer(pos,nor,idx,uv,slots,acc,res,frameMode){var cv=document.createElement('canvas');cv.width=res||512;cv.height=res||512;cv._painted=0;return cv;}
+var UVC_TAT_FRAMES={
+ chest:{c:[0.13,1.37,0],u:[0,0,1],v:[0,1,0],n:[1,0,0],w:0.36,h:0.32},
+ back:{c:[-0.14,1.37,0],u:[0,0,-1],v:[0,1,0],n:[-1,0,0],w:0.36,h:0.34},
+ neck:{c:[0.07,1.555,0],u:[0,0,1],v:[0,1,0],n:[1,0,0],w:0.17,h:0.15},
+ leftShoulder:{c:[0,1.44,0.27],u:[-1,0,0],v:[0,1,0],n:[0,0,1],w:0.20,h:0.22},
+ rightShoulder:{c:[0,1.44,-0.27],u:[1,0,0],v:[0,1,0],n:[0,0,-1],w:0.20,h:0.22},
+ leftArm:{c:[0,1.20,0.35],u:[-1,0,0],v:[0,1,0],n:[0,0,1],w:0.20,h:0.36},
+ rightArm:{c:[0,1.20,-0.35],u:[1,0,0],v:[0,1,0],n:[0,0,-1],w:0.20,h:0.36},
+ leftForearm:{c:[0,0.94,0.41],u:[-1,0,0],v:[0,1,0],n:[0,0,1],w:0.16,h:0.30},
+ rightForearm:{c:[0,0.94,-0.41],u:[1,0,0],v:[0,1,0],n:[0,0,-1],w:0.16,h:0.30}};
+function uvcPaintTattooLayer(pos,nor,idx,uv,slots,acc,res,frameMode){
+ res=res||1024;
+ var cv=document.createElement('canvas');cv.width=res;cv.height=res;
+ cv._painted=0;
+ if(!slots||!slots.length||!pos||!idx||!uv)return cv;
+ var ctx=cv.getContext('2d');
+ var out=ctx.createImageData(res,res),od=out.data;
+ function dot3(ax,ay,az,b){return ax*b[0]+ay*b[1]+az*b[2];}
+ function sstep(a,b,x){var t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);}
+ slots.forEach(function(slot){
+  if(!slot||!slot.url)return;
+  var img=uvcTatImage(slot.url);if(!img)return;
+  var fr=UVC_TAT_FRAMES[slot.placement]||UVC_TAT_FRAMES.chest;
+  var scale=Math.max(0.4,Math.min(2,+slot.scale||1));
+  var aspect=img.w/Math.max(1,img.h);
+  var dw=fr.w,dh=dw/aspect;
+  if(dh>fr.h){dh=fr.h;dw=dh*aspect;}
+  dw*=scale;dh*=scale;
+  var rot=(+slot.rotation||0)*Math.PI/180;
+  var cosr=Math.cos(rot),sinr=Math.sin(rot);
+  var bound=Math.hypot(dw,dh)/2+0.02;
+  for(var ti=0;ti+2<idx.length;ti+=3){
+   var ia=idx[ti],ib=idx[ti+1],ic=idx[ti+2];
+   var P=[[pos[ia*3],pos[ia*3+1],pos[ia*3+2]],
+          [pos[ib*3],pos[ib*3+1],pos[ib*3+2]],
+          [pos[ic*3],pos[ic*3+1],pos[ic*3+2]]];
+   var du=[],dv=[],face=[],near=false,maxFace=-1;
+   for(var k=0;k<3;k++){
+    var rx=P[k][0]-fr.c[0],ry=P[k][1]-fr.c[1],rz=P[k][2]-fr.c[2];
+    du[k]=dot3(rx,ry,rz,fr.u);dv[k]=dot3(rx,ry,rz,fr.v);
+    var vi=[ia,ib,ic][k];
+    face[k]=dot3(nor[vi*3],nor[vi*3+1],nor[vi*3+2],fr.n);
+    if(face[k]>maxFace)maxFace=face[k];
+    if(Math.abs(du[k])<bound&&Math.abs(dv[k])<bound)near=true;}
+   if(!near||maxFace<0.18)continue;
+   var U=[[uv[ia*2],uv[ia*2+1]],[uv[ib*2],uv[ib*2+1]],[uv[ic*2],uv[ic*2+1]]];
+   var x0=Math.max(0,Math.floor(Math.min(U[0][0],U[1][0],U[2][0])*res)-1);
+   var x1=Math.min(res-1,Math.ceil(Math.max(U[0][0],U[1][0],U[2][0])*res)+1);
+   var y0=Math.max(0,Math.floor(Math.min(U[0][1],U[1][1],U[2][1])*res)-1);
+   var y1=Math.min(res-1,Math.ceil(Math.max(U[0][1],U[1][1],U[2][1])*res)+1);
+   if(x1<x0||y1<y0)continue;
+   var den=(U[1][1]-U[2][1])*(U[0][0]-U[2][0])+(U[2][0]-U[1][0])*(U[0][1]-U[2][1]);
+   if(Math.abs(den)<1e-12)continue;
+   for(var y=y0;y<=y1;y++)for(var x=x0;x<=x1;x++){
+    var pu=(x+0.5)/res,pv=(y+0.5)/res;
+    var w0=((U[1][1]-U[2][1])*(pu-U[2][0])+(U[2][0]-U[1][0])*(pv-U[2][1]))/den;
+    var w1=((U[2][1]-U[0][1])*(pu-U[2][0])+(U[0][0]-U[2][0])*(pv-U[2][1]))/den;
+    var w2=1-w0-w1;
+    if(w0<-0.001||w1<-0.001||w2<-0.001)continue;
+    var pu2=w0*du[0]+w1*du[1]+w2*du[2];
+    var pv2=w0*dv[0]+w1*dv[1]+w2*dv[2];
+    var ru=cosr*pu2+sinr*pv2,rv=-sinr*pu2+cosr*pv2;
+    if(Math.abs(ru)>dw/2||Math.abs(rv)>dh/2)continue;
+    var iu=ru/dw+0.5,iv=0.5-rv/dh;
+    if(slot.mirror)iu=1-iu;
+    var fc=w0*face[0]+w1*face[1]+w2*face[2];
+    var fade=sstep(0.18,0.55,fc)*
+      sstep(0,0.035,Math.min(iu,1-iu,iv,1-iv)+0.035);
+    if(fade<=0.003)continue;
+    var sx=Math.max(0,Math.min(img.w-1,iu*img.w-0.5));
+    var sy=Math.max(0,Math.min(img.h-1,iv*img.h-0.5));
+    var ix=Math.floor(sx),iy=Math.floor(sy);
+    var fx=sx-ix,fy=sy-iy;
+    var ix1=Math.min(img.w-1,ix+1),iy1=Math.min(img.h-1,iy+1);
+    var rgba=[0,0,0,0];
+    for(var ch=0;ch<4;ch++){
+     var top=img.data[(iy*img.w+ix)*4+ch]*(1-fx)+img.data[(iy*img.w+ix1)*4+ch]*fx;
+     var bot=img.data[(iy1*img.w+ix)*4+ch]*(1-fx)+img.data[(iy1*img.w+ix1)*4+ch]*fx;
+     rgba[ch]=top*(1-fy)+bot*fy;}
+    var a=(rgba[3]/255)*fade;
+    if(a<=0.003)continue;
+    var oi=(y*res+x)*4;
+    var oa=od[oi+3]/255;
+    var na=a+oa*(1-a);
+    if(na<=0)continue;
+    for(var ch2=0;ch2<3;ch2++)
+     od[oi+ch2]=(rgba[ch2]*a+od[oi+ch2]*oa*(1-a))/na;
+    od[oi+3]=na*255;
+    cv._painted++;
+   }
+  }
+ });
+ ctx.putImageData(out,0,0);
+ return cv;}
 `;
 /* 3DV2 Revamp 1 rollback (Jay Dec 27 10:06 PM): detailed-variant
    packs + photoreal shader removed. Beta fighters are the legacy
@@ -388,7 +529,7 @@ function studioPreviewHtml(division,opts){
   root.querySelector('[data-studio-reset]').addEventListener('click',function(){
    var vals=Object.assign({},initial,{skin:'#f2c79b',hairStyle:'bald',
     hairColor:'#14141c',facialHair:'clean',kit:'#c8102e',
-    tattoo:'none'});
+    tattoo:'none',tattooAssetId:''});
    setValues(vals);paintState();});
   form.addEventListener('input',function(){syncOutputs();paintState();});
   form.addEventListener('change',function(){syncOutputs();paintState();});
@@ -398,7 +539,7 @@ function studioPreviewHtml(division,opts){
 }
 
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
-bouts:[],mondayMania:null,mondayManiaCard:null,mondayManiaHistory:[],mondayManiaChampions:{},mondayManiaTitleHistory:[],walkonRecords:{},betaTests:[],sparSessions:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
+bouts:[],mondayMania:null,mondayManiaCard:null,mondayManiaHistory:[],mondayManiaChampions:{},mondayManiaTitleHistory:[],walkonRecords:{},betaTests:[],tattooAssets:[],sparSessions:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
 audit:[],viewerFxpLedger:[],botKeys:{},discordEvents:[],bracket:null,offers:[],gymKeyTransfers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false,uploads:0,uploadBytes:0,skippedIdentical:0,coalesced:0,lastSnapshotBytes:null,lastCompressedBytes:null};
@@ -780,7 +921,7 @@ function maybeRestoreGymLogos(){
  if(restored)saveDB();
  return restored>0;}
 function migrateDB(){const e=emptyDB();for(const k of Object.keys(e))if(db[k]===undefined)db[k]=e[k];
- db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.divisionTournaments=db.divisionTournaments||[];db.mondayMania=db.mondayMania||null;db.mondayManiaCard=db.mondayManiaCard||null;db.mondayManiaHistory=db.mondayManiaHistory||[];db.mondayManiaChampions=db.mondayManiaChampions||{};db.mondayManiaTitleHistory=db.mondayManiaTitleHistory||[];db.championships=db.championships||[];db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.gymKeyTransfers=db.gymKeyTransfers||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);ensureWeightBase(f);recalcOvr(f);});db.walkonRecords=db.walkonRecords||{};[db.card,db.wednesdayCard,db.midweekCard,db.mondayManiaCard].forEach((c,i)=>{if(c&&(c.bouts||[]).length)ensureCardInstance(c,['saturday','wednesday','callout','monday-mania'][i]);});migrateRecords();backfillWalkonRecords();ensureJayIndependentPro();
+ db.botKeys=db.botKeys||{};db.viewerFxpLedger=db.viewerFxpLedger||[];db.betaTests=db.betaTests||[];db.tattooAssets=Array.isArray(db.tattooAssets)?db.tattooAssets:[];db.sparSessions=db.sparSessions||[];db.gymTournament=db.gymTournament||null;db.divisionTournaments=db.divisionTournaments||[];db.mondayMania=db.mondayMania||null;db.mondayManiaCard=db.mondayManiaCard||null;db.mondayManiaHistory=db.mondayManiaHistory||[];db.mondayManiaChampions=db.mondayManiaChampions||{};db.mondayManiaTitleHistory=db.mondayManiaTitleHistory||[];db.championships=db.championships||[];db.gyms.forEach(g=>ensureGymSeason(g));db.callouts=db.callouts||[];db.gymKeyTransfers=db.gymKeyTransfers||[];db.discordEvents=db.discordEvents||[];db.bracket=db.bracket||null;db.offers=db.offers||[];db.proApplications=db.proApplications||[];db.gymTemplates=db.gymTemplates||[];db.auction=db.auction||null;db.settings={...e.settings,...(db.settings||{})};ensureGymTemplates();db.gyms.forEach(g=>ensureGymUpgrades(g));db.fighters.forEach(f=>{consumeDuplicateGymKeys(f);delete f.recoverDay;if(f.campFocus==='Recovery')f.campFocus='Conditioning';ensureFighterEconomy(f);ensureWeightBase(f);recalcOvr(f);});db.walkonRecords=db.walkonRecords||{};[db.card,db.wednesdayCard,db.midweekCard,db.mondayManiaCard].forEach((c,i)=>{if(c&&(c.bouts||[]).length)ensureCardInstance(c,['saturday','wednesday','callout','monday-mania'][i]);});migrateRecords();backfillWalkonRecords();ensureJayIndependentPro();
  /* Roster arrays hold ACTIVE fighters only (retired signed spot is
     open; a retired owner keeps their gym). Max 2 counts actives. */
  for(const g of db.gyms)g.roster=(g.roster||[]).filter(id=>{const f=db.fighters.find(x=>x.id===id);
@@ -8335,7 +8476,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-studio-live-save-scroll';
+const SITE_VERSION='2026-12-29-tattoo-portal';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -16168,6 +16309,171 @@ function liveBetaWaitingPage(user,now=Date.now()){
  <p style="text-align:center"><a class="btn ghost" href="/admin#live-beta">👑 Back to Control Room</a></p>
  </div>`);}
 
+/* ---------- Tattoo Portal (Jay Dec 29, Control Room only) ----------
+   Jay uploads his own PNG, titles it, places it on a body
+   location on the base character, saves. Members then select it
+   by name in Fighter Studio like a hairstyle. Placement is
+   dev-side only — members never move ink, so it cannot bleed or
+   wrap wrong on their end. */
+function tattooPortalPage(user){
+ const assets=tattooAssets();
+ const worn=id=>db.fighters.filter(f=>!f.retired&&f.look&&f.look.tattooAssetId===id).length;
+ const totalKb=Math.round(assets.reduce((a,x)=>a+String(x.png||'').length,0)*0.75/1024);
+ return layout('Tattoo Portal — Control Room',user,`<div class="card hero-card">
+ <p class="eyebrow">👑 CONTROL ROOM · JAY ONLY</p>
+ <h1>🖋️ Tattoo Portal</h1>
+ <p class="muted">Upload your own PNG, title it, place it on the body, save. Members pick it by name in Fighter Studio — like Bald / Mullet / Skullet, the name shows the tattoo exactly where you placed it. Ink is painted per pixel inside your placement only: no bleed lines, no wrap-around streaks.</p>
+ <form id="tatForm" class="form" onsubmit="return false">
+ ${studioPreviewHtml('',{look:{skin:'#e0aa72',hairStyle:'bald',hairColor:'#14141c'},saveLabel:'Save tattoo'})}
+ <input type="hidden" name="tattooPreviewUrl" value="">
+ <input type="hidden" name="tattooEditId" value="">
+ <label>Your PNG<input type="file" id="tatFile" accept="image/png"></label>
+ <p class="muted" style="font-size:.82rem">Transparent PNG is best. White-background art works too — leave the knockout on. It is trimmed and shrunk to 512px on your phone before saving, so the game stays light.</p>
+ <label><input type="checkbox" id="tatKnockout" checked> Knock out white background</label>
+ <label><input type="checkbox" id="tatBlackInk"> Black ink only (recolor art to ink black)</label>
+ <label>Tattoo title<input name="tattooTitle" maxlength="60" placeholder="e.g. Dragon Dagger"></label>
+ <label>Body location<select name="tattooPlacement">${Object.entries(TATTOO_PLACEMENTS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+ <label>Size <span data-studio-out>1.0x</span><input type="range" name="tattooScale" min="0.4" max="2" step="0.05" value="1" data-studio-field></label>
+ <label>Rotation <span data-studio-out>0°</span><input type="range" name="tattooRotation" min="-60" max="60" step="1" value="0" data-studio-field></label>
+ <label><input type="checkbox" name="tattooMirror" value="1" data-studio-field> Mirror design</label>
+ <p class="muted" style="font-size:.82rem">Drag him around — Front / Side / Back buttons frame each location. Size, rotation and location update on the body live.</p>
+ <div class="sticky-action"><button class="btn big gold" type="button" id="tatSave">💾 Save tattoo</button></div>
+ <p><button class="btn ghost" type="button" id="tatNew">＋ New tattoo (clear)</button>
+ <a class="btn ghost" href="/admin">👑 Control Room</a></p>
+ <p id="tatStatus" class="muted" role="status"></p>
+ </form></div>
+ <div class="card"><h2>Library — ${assets.length} tattoo${assets.length===1?'':'s'} · ~${totalKb} KB stored</h2>
+ ${assets.length?assets.map(a=>`<div class="slotrow" style="align-items:center;gap:10px">
+  <span style="display:flex;align-items:center;gap:10px;min-width:0">
+  <img src="/tattoo-assets/${esc(a.id)}.png?v=${a.updatedAt||a.createdAt||1}" alt="" style="width:56px;height:56px;object-fit:contain;background:repeating-conic-gradient(#222 0% 25%,#333 0% 50%) 0 0/14px 14px;border-radius:10px">
+  <span><b>${esc(a.title)}</b><br><span class="muted">${esc(TATTOO_PLACEMENTS[a.placement]||a.placement)} · size ${(+a.scale||1).toFixed(2)}x · ${Math.round(+a.rotation||0)}°${a.mirror?' · mirrored':''} · worn by ${worn(a.id)}</span></span></span>
+  <span style="display:flex;gap:.4rem;flex-wrap:wrap">
+  <button class="btn small gold" type="button" data-tat-edit="${esc(a.id)}">Edit / place</button>
+  <button class="btn small ghost" type="button" data-tat-delete="${esc(a.id)}" data-tat-title="${esc(a.title)}">Delete</button></span></div>`).join('')
+ :'<p class="muted">No tattoos yet. Upload your first PNG above, title it, place it, save — it appears in every member\'s Fighter Studio by name.</p>'}
+ </div>
+ <script>(function(){
+ var form=document.getElementById('tatForm');
+ var status=document.getElementById('tatStatus');
+ var assets=${JSON.stringify(assets.map(a=>({id:a.id,title:a.title,placement:a.placement,scale:a.scale,rotation:a.rotation,mirror:!!a.mirror,url:'/tattoo-assets/'+a.id+'.png?v='+(a.updatedAt||a.createdAt||1)}))).replace(/</g,'\\u003c')};
+ function field(n){return form.querySelector('[name="'+n+'"]');}
+ function poke(){form.dispatchEvent(new Event('input',{bubbles:true}));}
+ function say(t){status.textContent=t;}
+ function processImage(im){
+  var maxSide=512;
+  var scale=Math.min(1,maxSide/Math.max(im.naturalWidth,im.naturalHeight));
+  var w=Math.max(1,Math.round(im.naturalWidth*scale));
+  var h=Math.max(1,Math.round(im.naturalHeight*scale));
+  var cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  var cx=cv.getContext('2d');cx.drawImage(im,0,0,w,h);
+  var img=cx.getImageData(0,0,w,h),d=img.data;
+  var knockout=document.getElementById('tatKnockout').checked;
+  var blackInk=document.getElementById('tatBlackInk').checked;
+  for(var i=0;i<d.length;i+=4){
+   var r=d[i],g=d[i+1],b=d[i+2];
+   var lum=0.299*r+0.587*g+0.114*b;
+   if(knockout){
+    var f=Math.max(0,Math.min(1,(250-Math.min(r,g,b))/60));
+    d[i+3]=Math.round(d[i+3]*f);}
+   if(blackInk){
+    if(!knockout)d[i+3]=Math.round(d[i+3]*(1-lum/255));
+    d[i]=20;d[i+1]=20;d[i+2]=28;}}
+  cx.putImageData(img,0,0);
+  var minX=w,minY=h,maxX=-1,maxY=-1;
+  for(var y=0;y<h;y++)for(var x=0;x<w;x++){
+   if(d[(y*w+x)*4+3]>8){
+    if(x<minX)minX=x;if(x>maxX)maxX=x;
+    if(y<minY)minY=y;if(y>maxY)maxY=y;}}
+  if(maxX<0)return null;
+  minX=Math.max(0,minX-4);minY=Math.max(0,minY-4);
+  maxX=Math.min(w-1,maxX+4);maxY=Math.min(h-1,maxY+4);
+  var tw=maxX-minX+1,th=maxY-minY+1;
+  var out=document.createElement('canvas');out.width=tw;out.height=th;
+  out.getContext('2d').drawImage(cv,minX,minY,tw,th,0,0,tw,th);
+  var url=out.toDataURL('image/png');
+  var side=384;
+  while(url.length>850000&&side>=192){
+   var s2=side/Math.max(tw,th);
+   var c2=document.createElement('canvas');
+   c2.width=Math.max(1,Math.round(tw*s2));
+   c2.height=Math.max(1,Math.round(th*s2));
+   c2.getContext('2d').drawImage(out,0,0,c2.width,c2.height);
+   url=c2.toDataURL('image/png');side-=96;}
+  return url;}
+ document.getElementById('tatFile').addEventListener('change',function(e){
+  var file=e.target.files&&e.target.files[0];if(!file)return;
+  if(file.type&&file.type!=='image/png'){say('PNG only — that file is '+file.type+'.');return;}
+  var url=URL.createObjectURL(file),im=new Image();
+  im.onload=function(){
+   var processed=processImage(im);
+   URL.revokeObjectURL(url);
+   if(!processed){say('That PNG came out empty after cleanup. Try another, or turn the white knockout off.');return;}
+   field('tattooPreviewUrl').value=processed;
+   if(!field('tattooTitle').value)
+    field('tattooTitle').value=file.name.replace(/\\.png$/i,'').replace(/[-_]+/g,' ').slice(0,60);
+   poke();
+   say('Loaded on the body. Place it, title it, then Save tattoo.');};
+  im.onerror=function(){say('Could not read that PNG.');};
+  im.src=url;});
+ ['tatKnockout','tatBlackInk'].forEach(function(id){
+  document.getElementById(id).addEventListener('change',function(){
+   say('Re-pick the PNG to apply that cleanup choice.');});});
+ document.getElementById('tatNew').addEventListener('click',function(){
+  field('tattooEditId').value='';field('tattooPreviewUrl').value='';
+  field('tattooTitle').value='';field('tattooPlacement').value='chest';
+  field('tattooScale').value='1';field('tattooRotation').value='0';
+  field('tattooMirror').checked=false;
+  document.getElementById('tatFile').value='';
+  poke();say('Cleared. Upload a PNG to start the next one.');
+  window.scrollTo({top:0,behavior:'smooth'});});
+ document.querySelectorAll('[data-tat-edit]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+   var a=assets.find(function(x){return x.id===btn.getAttribute('data-tat-edit');});
+   if(!a)return;
+   field('tattooEditId').value=a.id;
+   field('tattooTitle').value=a.title;
+   field('tattooPlacement').value=a.placement;
+   field('tattooScale').value=String(a.scale||1);
+   field('tattooRotation').value=String(a.rotation||0);
+   field('tattooMirror').checked=!!a.mirror;
+   field('tattooPreviewUrl').value=a.url+'&edit='+Date.now();
+   poke();
+   say('Editing “'+a.title+'”. Move it, then Save tattoo — members wearing it update too.');
+   window.scrollTo({top:0,behavior:'smooth'});});});
+ document.querySelectorAll('[data-tat-delete]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+   var title=btn.getAttribute('data-tat-title');
+   if(!confirm('Delete “'+title+'”? Fighters wearing it go back to None.'))return;
+   fetch('/admin/tattoo-portal/delete',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:btn.getAttribute('data-tat-delete')})})
+   .then(function(r){return r.json();})
+   .then(function(j){
+    if(j.error){say(j.error);return;}
+    say('Deleted “'+title+'”.');setTimeout(function(){location.reload();},500);})
+   .catch(function(){say('Delete failed — check connection and retry.');});});});
+ document.getElementById('tatSave').addEventListener('click',function(){
+  var title=field('tattooTitle').value.trim();
+  var preview=field('tattooPreviewUrl').value;
+  if(!title){say('Title it first — members pick it by that name.');field('tattooTitle').focus();return;}
+  if(!preview){say('Upload a PNG first (or Edit one from the library).');return;}
+  say('Saving…');
+  fetch('/admin/tattoo-portal/save',{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({
+    id:field('tattooEditId').value||null,title:title,
+    placement:field('tattooPlacement').value,
+    scale:parseFloat(field('tattooScale').value)||1,
+    rotation:parseFloat(field('tattooRotation').value)||0,
+    mirror:field('tattooMirror').checked,
+    png:preview.indexOf('data:image/png')===0?preview:null})})
+  .then(function(r){return r.json();})
+  .then(function(j){
+   if(j.error){say(j.error);return;}
+   say('✅ Saved “'+j.title+'” — it is in Fighter Studio by name now.');
+   setTimeout(function(){location.reload();},700);})
+  .catch(function(){say('Save failed — check connection and retry. Nothing was saved.');});});
+ })();</script>`);}
 function betaTestCardHtml(){
  const list=db.betaTests||[];
  return `<div class="card gold"><h3>${BETA_TEST_LABEL} — fight preview</h3>
@@ -16253,7 +16559,7 @@ const MESHY_OCTAGON_GLB_B64='H4sIABR/M2sC/8z8dVhcybYGjDf0hgCNSyPddEML7e407lC7Ibi
 function threeDLookOf(f){const L=normalizeLook(f&&f.look);
  return{skin:L.skin,hairStyle:L.hairStyle,
   hairColor:L.hairColor,facialHair:L.facialHair,kit:L.kit,
-  gloves:L.gloves,tattoo:L.tattoo,tattoos:L.tattoos,
+  gloves:L.gloves,tattoo:L.tattoo,tattooAssetId:L.tattooAssetId,tattoos:L.tattoos,
   accent:(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542',
   build:normalizeBuild(f&&f.build),name:(f&&f.name)||'Fighter',
   division:(f&&f.division)||'',style:(f&&f.style)||'',
@@ -17835,8 +18141,23 @@ function remasteredClientJs(){
      gloves:'#111318',
      build:fieldOf('build','Athletic'),
      division:fieldOf('division',cfg.division||''),
-     height:parseFloat(fieldOf('height','70'))||70,
-     tattoos:[]};};
+      height:parseFloat(fieldOf('height','70'))||70,
+      tattoos:(function(){
+       var pv=studioForm.querySelector('[name="tattooPreviewUrl"]');
+       if(pv&&pv.value)return[{design:'portal-preview',url:pv.value,
+        placement:fieldOf('tattooPlacement','chest'),
+        scale:parseFloat(fieldOf('tattooScale','1'))||1,
+        rotation:parseFloat(fieldOf('tattooRotation','0'))||0,
+        mirror:!!studioForm.querySelector('[name="tattooMirror"]:checked')}];
+       var sel=studioForm.querySelector('select[name="tattooAssetId"]');
+       if(!sel||!sel.value)return[];
+       var opt=sel.options[sel.selectedIndex];
+       if(!opt||!opt.dataset.url)return[];
+       return[{design:sel.value,url:opt.dataset.url,
+        placement:opt.dataset.placement||'chest',
+        scale:parseFloat(opt.dataset.scale)||1,
+        rotation:parseFloat(opt.dataset.rotation)||0,
+        mirror:opt.dataset.mirror==='1'}];})()};};
    var syncStudioLook=function(){
     fighters[0].look=readStudioLook();};
    studioForm.addEventListener('input',syncStudioLook);
@@ -27124,7 +27445,7 @@ const server=http.createServer(async(req,res)=>{
    ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
-   <p><b>Look:</b> plain color names and swatches, no hex codes. Fighter Studio opens on your <b>saved look first</b> on the official UVC 3D character — pick a change and it shows on him live, no apply step. Nothing is kept until you press <b>Save look</b> (it sticks to the bottom of the screen and pulses when you have unsaved changes). Skin tone, hair color, and the only swap-in assets are real 3D hair meshes — Mullet and Skullet — on the clean bald base. Standard UVC fight kit and standard gloves for everyone. More 3D assets are coming; nothing 2D is hosted on your fighter. Long pages keep your place: chapter bars stick under the header, section headers stay pinned, and the ↑ button takes you back to the top.</p>
+   <p><b>Look:</b> plain color names and swatches, no hex codes. Fighter Studio opens on your <b>saved look first</b> on the official UVC 3D character — pick a change and it shows on him live, no apply step. Nothing is kept until you press <b>Save look</b> (it sticks to the bottom of the screen and pulses when you have unsaved changes). Skin tone, hair color, real 3D hair meshes — Mullet and Skullet — on the clean bald base, and Jay's tattoo library: pick a tattoo by name in Fighter Studio and it shows live exactly where Jay placed it on the body. Standard UVC fight kit and standard gloves for everyone. More 3D assets are coming; nothing 2D is hosted on your fighter. Long pages keep your place: chapter bars stick under the header, section headers stay pinned, and the ↑ button takes you back to the top.</p>
    <p><b>Replay:</b> opens in official 3D — full UVC 3D — with the official text broadcast running under the cage, that feed is the primary call. Text version is one tap away. <b>Awards voting is off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), callouts (<code>!callouts</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
@@ -27135,7 +27456,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
-   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, Meshy mullet or skullet) and hair color, in the standard UVC fight kit with standard gloves, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
+   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, Meshy mullet or skullet), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
@@ -28177,7 +28498,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <p><input readonly value="${esc((req.headers['x-forwarded-proto']||'https').split(',')[0]+'://'+req.headers.host+'/?ref='+encodeURIComponent(user.discord||''))}" style="width:100%"></p>
    <p>Invites credited: <b>${user.invites||f.invites||0}</b>${user.referredBy?' · You were invited by @'+esc(user.referredBy):''}</p>
    </div></details>
-   <details class="dash-fold"><summary>🎨 Studio + style</summary><form method="post" action="/style-reset" class="card"><h3>🔄 Free Style Reset (1 per career)</h3><p class="muted">${f.styleResetUsed?'Already used this career.':'Change archetype once free. Attributes rebalanced to new style, record/purse/Fans kept.'}</p><label>New style<select name="style">${Object.keys(ARCH).map(a=>`<option ${a===f.style?'selected':''}>${a}</option>`).join('')}</select></label><button class="btn" ${f.styleResetUsed?'disabled':''}>Use free reset</button></form><form method="post" action="/edit-look" class="card" id="studio"><h3>🎨 Fighter Studio — 3D character</h3><p class="muted">Saved look: <b>${esc(LOOK_LABELS.hairStyle[normalizeLook(f.look).hairStyle]||'Bald')}</b> hair, standard UVC kit + gloves. He shows your saved look first — pick a change below and it shows live, then press <b>Save look</b> to keep it everywhere.</p>${studioPreviewHtml(f.division,{look:f.look,build:f.build,height:f.height})}
+   <details class="dash-fold"><summary>🎨 Studio + style</summary><form method="post" action="/style-reset" class="card"><h3>🔄 Free Style Reset (1 per career)</h3><p class="muted">${f.styleResetUsed?'Already used this career.':'Change archetype once free. Attributes rebalanced to new style, record/purse/Fans kept.'}</p><label>New style<select name="style">${Object.keys(ARCH).map(a=>`<option ${a===f.style?'selected':''}>${a}</option>`).join('')}</select></label><button class="btn" ${f.styleResetUsed?'disabled':''}>Use free reset</button></form><form method="post" action="/edit-look" class="card" id="studio"><h3>🎨 Fighter Studio — 3D character</h3><p class="muted">Saved look: <b>${esc(LOOK_LABELS.hairStyle[normalizeLook(f.look).hairStyle]||'Bald')}</b> hair${normalizeLook(f.look).tattoos.length?', <b>'+esc(normalizeLook(f.look).tattoos[0].title)+'</b> tattoo':''}, standard UVC kit + gloves. He shows your saved look first — pick a change below and it shows live, then press <b>Save look</b> to keep it everywhere.</p>${studioPreviewHtml(f.division,{look:f.look,build:f.build,height:f.height})}
    ${(user.isAdmin||isAdminUser(user))?'<p class="muted">♾️ 3DV2 Revamp 2: Athletic A-pose body (hands off hips) in beta; Slim / Chunky legacy morphs. Official Studio/2D unchanged.</p>':''}
    ${studioLookControls(f.look)}
    <label>Build<select name="build" data-studio-field>${BUILDS.map(v=>`<option ${normalizeBuild(f.build)===v?'selected':''}>${v}</option>`).join('')}</select></label>
@@ -28626,6 +28947,58 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    audit(user.email,'retired '+f.name);saveDB();return redirect(res,'/dashboard');}
 
   /* admin Control Room */
+
+  const tatPngMatch=p.match(/^\/tattoo-assets\/(tat-[a-z0-9-]+)\.png$/);
+  if(tatPngMatch&&req.method==='GET'){
+   const asset=tattooAssetById(tatPngMatch[1]);
+   if(!asset||!asset.png)return send(res,404,layout('Tattoo',user,'<div class="card narrow"><h1>Tattoo not found</h1></div>'));
+   const buf=Buffer.from(asset.png,'base64');
+   const etag='"tat-'+asset.id+'-'+(asset.updatedAt||asset.createdAt||1)+'"';
+   if(req.headers['if-none-match']===etag){res.writeHead(304,{ETag:etag,'Cache-Control':'public,max-age=86400'});return res.end();}
+   res.writeHead(200,{'Content-Type':'image/png','Content-Length':buf.length,ETag:etag,'Cache-Control':'public,max-age=86400'});
+   return res.end(buf);}
+  if(p==='/admin/tattoo-portal'&&req.method==='GET'){
+   if(!user?.isAdmin)return send(res,403,layout('Tattoo Portal',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   return send(res,200,tattooPortalPage(user));}
+  if((p==='/admin/tattoo-portal/save'||p==='/admin/tattoo-portal/delete')&&req.method==='POST'){
+   if(!user?.isAdmin)return json(res,403,{error:'Admin/Founder only.'});
+   const raw=await new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>1600000)req.destroy();});req.on('end',()=>r(d));});
+   let b={};try{b=JSON.parse(raw||'{}');}catch{return json(res,400,{error:'Bad request.'});}
+   db.tattooAssets=Array.isArray(db.tattooAssets)?db.tattooAssets:[];
+   if(p.endsWith('/delete')){
+    const before=db.tattooAssets.length;
+    const gone=db.tattooAssets.find(a=>a.id===b.id);
+    db.tattooAssets=db.tattooAssets.filter(a=>a.id!==b.id);
+    if(db.tattooAssets.length===before)return json(res,404,{error:'That tattoo is already gone.'});
+    audit(user.email,'deleted tattoo '+(gone?gone.title:b.id));
+    await saveCritical();return json(res,200,{ok:true});}
+   const title=String(b.title||'').trim().slice(0,60);
+   if(!title)return json(res,400,{error:'Title it first — members pick it by that name.'});
+   if(db.tattooAssets.length>=80&&!b.id)return json(res,400,{error:'Library is full at 80 tattoos. Delete one first.'});
+   const placement=TATTOO_PLACEMENTS[b.placement]?b.placement:'chest';
+   const scale=Math.max(0.4,Math.min(2,+b.scale||1));
+   const rotation=Math.max(-60,Math.min(60,Math.round(+b.rotation||0)));
+   let asset=b.id?db.tattooAssets.find(a=>a.id===b.id):null;
+   if(b.id&&!asset)return json(res,404,{error:'That tattoo is gone. Reload the portal.'});
+   let png=asset?asset.png:null;
+   if(b.png){
+    const m=String(b.png).match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+    if(!m||m[1].length>900000)return json(res,400,{error:'PNG too large or not a PNG. It shrinks on upload — try a smaller file.'});
+    const buf=Buffer.from(m[1],'base64');
+    const magic=buf.length>24&&buf[0]===0x89&&buf[1]===0x50&&buf[2]===0x4e&&buf[3]===0x47;
+    const w=magic?buf.readUInt32BE(16):0,h=magic?buf.readUInt32BE(20):0;
+    if(!magic||w<8||h<8||w>1024||h>1024)return json(res,400,{error:'That is not a valid PNG (8-1024px).'});
+    png=m[1];}
+   if(!png)return json(res,400,{error:'Upload a PNG first.'});
+   const now=Date.now();
+   if(!asset){
+    const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32)||'tattoo';
+    asset={id:'tat-'+slug+'-'+crypto.randomBytes(3).toString('hex'),createdAt:now};
+    db.tattooAssets.push(asset);}
+   Object.assign(asset,{title,placement,scale,rotation,mirror:!!b.mirror,png,updatedAt:now});
+   audit(user.email,'saved tattoo '+title+' ('+placement+')');
+   await saveCritical();
+   return json(res,200,{ok:true,id:asset.id,title:asset.title});}
   if(p==='/admin'){
    if(!user.isAdmin)return send(res,403,layout('Control Room',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    maybeStartLiveBeta();
@@ -28700,7 +29073,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${db.auction?.status==='open'&&db.auction?.bidsPaused?'<form method="post" action="/auction/resume" class="inline" onsubmit="return confirm(\'Reset ALL bids, refund escrow, and resume auction for a fresh 12 hours?\')"><button class="btn small">▶️ Reset bids + resume auction</button></form>':''}
    ${db.auction?.status==='open'&&!db.auction?.bidsPaused?'<form method="post" action="/auction/pause" class="inline" onsubmit="return confirm(\'Pause auction bids? Resume resets all bids and refunds escrow.\')"><button class="btn small ghost">⏸️ Pause auction bids</button></form>':''}
    ${db.auction?.status==='open'?'<form method="post" action="/auction/close" class="inline" onsubmit="return confirm(\'Close the silent auction early and reveal results?\')"><button class="btn small red">🔨 Close auction early</button></form>':''}</div>
-   ${betaTestCardHtml()}
+       <div class="card gold"><h3>🖋️ Tattoo Portal</h3><p class="muted">Upload your own PNGs, title them, place each on a body location. Members select by name in Fighter Studio. ${tattooAssets().length} in the library.</p><p><a class="btn" href="/admin/tattoo-portal">Open Tattoo Portal</a></p></div>
+    ${betaTestCardHtml()}
    ${revise1010CardHtml()}
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
    <label>Announcement<input name="text" required></label><button class="btn small">Post to League Wire</button></form>
