@@ -8476,7 +8476,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-pvp-first-person';
+const SITE_VERSION='2026-12-29-pvp-buttons-fullscreen';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -16833,31 +16833,59 @@ function pvpMatchPage(user,m,role){
    text:'🎮 Interactive PvP beta — '+names[0]+' vs '+names[1]+
     '. Waiting on the corners.'}]};
  const tape=m.corners.map(c=>({name:c.name,style:c.style,division:c.division,ovr:c.ovr}));
+ /* Attack/defense dock lives INSIDE rmStage (Jay Dec 29 screenshot):
+    fullscreen only shows the stage element, so controls below it
+    vanished in fullscreen. Server-render the opening buttons so
+    they are visible before the first live state paints. */
+ const pvpInitialMoves=Object.entries(PVP_MOVES)
+  .filter(([,v])=>v.where.includes('distance'))
+  .map(([k,v])=>`<button type="button" class="pvp-btn" data-move="${k}">${v.icon} ${esc(v.label)}<small>${v.cost} stamina</small></button>`).join('');
+ const pvpInitialReactions=Object.entries(PVP_REACTIONS)
+  .map(([k,v])=>`<button type="button" class="pvp-btn react" data-react="${k}">${v.icon} ${esc(v.label)}<small>${v.cost} stamina</small></button>`).join('');
+ const pvpDock=side>=0?`<div id="pvpDock" aria-label="Your attack and defense controls">
+  <div id="pvpIncoming" role="alert"></div>
+   <div class="pvp-dock-head"><span>⚔️ ATTACK</span><button class="btn gold" type="button" id="pvpReady">✅ I'm ready</button></div>
+  <div id="pvpMoves" class="pvp-grid" aria-label="Attack moves">${pvpInitialMoves}</div>
+  <div class="pvp-dock-head"><span>🛡️ DEFENSE — react when INCOMING flashes</span></div>
+  <div id="pvpReactions" class="pvp-grid" aria-label="Defense reactions">${pvpInitialReactions}</div>
+ </div>`:'';
  return layout('Interactive PvP Beta — '+names[0]+' vs '+names[1],user,`<div class="card hero-card">
  <p class="eyebrow">🎮 INTERACTIVE PvP BETA · LIVE BROADCAST · ${role==='watch'?'WATCHING':role==='admin'?'CONTROL ROOM':role.toUpperCase()+' CORNER'}</p>
  <h1>${esc(names[0])} vs ${esc(names[1])}</h1>
  <style>
  .rm-stage{position:relative;background:radial-gradient(ellipse at 50% 24%,#2a2138,#05060c 72%);border:1px solid rgba(245,197,66,.5);border-radius:20px;overflow:hidden}
  .rm-stage canvas{display:block;width:100%;aspect-ratio:16/10;min-height:340px;touch-action:none;cursor:grab}
- .rm-stage:fullscreen,.rm-stage.rm-theater{width:100dvw;height:100dvh;border:0;border-radius:0;background:#05060c}
+ .rm-stage:fullscreen,.rm-stage:-webkit-full-screen,.rm-stage.rm-theater{width:100dvw;height:100dvh;border:0;border-radius:0;background:#05060c}
  .rm-stage.rm-theater{position:fixed;inset:0;z-index:9999}
- .rm-stage:fullscreen canvas,.rm-stage.rm-theater canvas{width:100%;height:100%;aspect-ratio:auto;min-height:0}
- .rm-screen-controls{position:absolute;right:.7rem;bottom:.7rem;z-index:8;display:flex;gap:.55rem}
+ .rm-stage:fullscreen canvas,.rm-stage:-webkit-full-screen canvas,.rm-stage.rm-theater canvas{width:100%;height:100%;aspect-ratio:auto;min-height:0}
+ .rm-screen-controls{position:absolute;right:.7rem;bottom:.7rem;z-index:12;display:flex;gap:.55rem}
  .rm-screen-controls button{width:52px;height:52px;border-radius:50%;border:1px solid rgba(245,197,66,.75);background:rgba(0,0,0,.68);color:#fff;font-size:1.3rem;cursor:pointer;touch-action:manipulation}
  #rmCaptionFs{display:none}
- .rm-stage:fullscreen #rmCaptionFs,.rm-stage.rm-theater #rmCaptionFs{display:block;position:absolute;left:.7rem;right:8.2rem;bottom:.7rem;z-index:7;margin:0;background:rgba(0,0,0,.66);border:1px solid rgba(245,197,66,.45);border-radius:12px;padding:.55rem .75rem;color:#fff}
- @media (orientation:portrait){.rm-stage canvas{aspect-ratio:4/5;min-height:420px}.rm-stage:fullscreen canvas,.rm-stage.rm-theater canvas{aspect-ratio:auto}}
- .pvp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;margin:.6rem 0}
- .pvp-btn{min-height:64px;border-radius:16px;border:1px solid rgba(245,197,66,.55);background:linear-gradient(180deg,#232946,#12162b);color:#fff;font-weight:900;font-size:1rem;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer;padding:.45rem .2rem}
- .pvp-btn small{display:block;color:#aeb8cc;font-weight:700;font-size:.72rem;margin-top:.15rem}
+ .rm-stage:fullscreen #rmCaptionFs,.rm-stage:-webkit-full-screen #rmCaptionFs,.rm-stage.rm-theater #rmCaptionFs{display:block;position:absolute;left:.7rem;right:8.2rem;bottom:.7rem;z-index:7;margin:0;background:rgba(0,0,0,.66);border:1px solid rgba(245,197,66,.45);border-radius:12px;padding:.55rem .75rem;color:#fff}
+ @media (orientation:portrait){.rm-stage canvas{aspect-ratio:4/5;min-height:420px}.rm-stage:fullscreen canvas,.rm-stage:-webkit-full-screen canvas,.rm-stage.rm-theater canvas{aspect-ratio:auto}}
+ /* Corner controls dock inside the stage so attack/defense stay
+    on screen in fullscreen vertical and in-page on mobile. */
+ .rm-stage.pvp-corner canvas{height:min(78dvh,720px);min-height:560px;aspect-ratio:auto}
+ .rm-stage.pvp-corner:fullscreen canvas,.rm-stage.pvp-corner:-webkit-full-screen canvas,.rm-stage.pvp-corner.rm-theater canvas{height:100%;min-height:0}
+ .rm-stage.pvp-corner .rm-screen-controls{bottom:auto;top:7.4rem}
+ .rm-stage.pvp-corner:fullscreen #rmCaptionFs,.rm-stage.pvp-corner:-webkit-full-screen #rmCaptionFs,.rm-stage.pvp-corner.rm-theater #rmCaptionFs{left:.55rem;right:.55rem;bottom:calc(14.6rem + env(safe-area-inset-bottom,0px));font-size:.86rem;padding:.45rem .6rem}
+ .rm-stage.pvp-corner #rmStatus{bottom:calc(14.6rem + env(safe-area-inset-bottom,0px))}
+ #pvpDock{position:absolute;left:0;right:0;bottom:0;z-index:11;padding:.45rem .55rem calc(.55rem + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(5,6,12,0),rgba(5,6,12,.82) 22%,rgba(5,6,12,.96));touch-action:manipulation}
+ .pvp-dock-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;color:#f5c542;font-weight:900;font-size:.78rem;letter-spacing:.06em;margin:.15rem 0 .35rem;text-shadow:0 1px 4px #000}
+ .pvp-dock-head .btn{min-height:38px;padding:.35rem .8rem}
+ .pvp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.42rem;margin:0 0 .45rem}
+ .pvp-btn{min-height:54px;border-radius:14px;border:1px solid rgba(245,197,66,.6);background:linear-gradient(180deg,rgba(35,41,70,.96),rgba(18,22,43,.96));color:#fff;font-weight:900;font-size:.86rem;line-height:1.12;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer;padding:.35rem .15rem}
+ .pvp-btn small{display:block;color:#aeb8cc;font-weight:700;font-size:.66rem;margin-top:.12rem}
  .pvp-btn:active{transform:scale(.97);background:#c8102e}
- .pvp-btn:disabled{opacity:.38;cursor:default}
- .pvp-btn.react{border-color:#57c8ff;background:linear-gradient(180deg,#123a5e,#0b1c30)}
+ .pvp-btn:disabled{opacity:.42;cursor:default}
+ .pvp-btn.react{border-color:#57c8ff;background:linear-gradient(180deg,rgba(18,58,94,.96),rgba(11,28,48,.96))}
  .pvp-btn.hot{animation:pvpPulse .45s infinite alternate;border-color:#ff2e3e}
  @keyframes pvpPulse{from{box-shadow:0 0 0 rgba(255,46,62,0)}to{box-shadow:0 0 18px rgba(255,46,62,.85)}}
- #pvpIncoming{display:none;background:#c8102e;color:#fff;font-weight:900;text-align:center;border-radius:14px;padding:.65rem;margin:.6rem 0}
+ #pvpIncoming{display:none;background:#c8102e;color:#fff;font-weight:900;text-align:center;border-radius:12px;padding:.5rem;margin:0 0 .45rem}
+ @media (orientation:portrait){.rm-stage.pvp-corner canvas{height:min(84dvh,780px);min-height:600px}.rm-stage.pvp-corner:fullscreen canvas,.rm-stage.pvp-corner:-webkit-full-screen canvas,.rm-stage.pvp-corner.rm-theater canvas{height:100%;min-height:0}}
+ @media (max-width:420px){.pvp-btn{font-size:.8rem;min-height:52px}.pvp-dock-head{font-size:.72rem}}
  </style>
- <div class="rm-stage" id="rmStage">
+ <div class="rm-stage${side>=0?' pvp-corner':''}" id="rmStage">
   <canvas id="rmCanvas" role="img" aria-label="Interactive PvP beta octagon"></canvas>
   <div id="rmStatus" style="position:absolute;left:.7rem;bottom:.7rem;background:rgba(0,0,0,.62);color:#f5c542;padding:.3rem .7rem;border-radius:999px;font-size:.82rem">Loading fighters + octagon…</div>
   <p id="rmCaptionFs" aria-live="polite">🎮 PvP beta.</p>
@@ -16871,23 +16899,21 @@ function pvpMatchPage(user,m,role){
     <div style="display:flex;align-items:center;gap:.35rem;margin-top:.2rem;${s?'flex-direction:row-reverse;':''}"><small style="color:#8ab8ff;font-weight:800">ST</small><div style="flex:1;height:7px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden"><div id="rmHudSt${s}" style="height:100%;width:100%;background:linear-gradient(90deg,#2f7fe0,#57c8ff)"></div></div><small id="rmHudStTxt${s}" style="color:#fff;font-weight:800">100</small></div>
    </div>`).join('<div style="text-align:center;padding:.15rem .55rem;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.55);border-radius:12px"><small id="rmHudRound" style="color:#f5c542;font-weight:900;letter-spacing:.08em;display:block;font-size:.68rem">PVP BETA</small><b id="rmHudClock" style="color:#fff;font-size:1.35rem;line-height:1.05;font-variant-numeric:tabular-nums">—</b><small style="color:#cfd6e4;display:block;font-size:.65rem;font-weight:800">🔴 LIVE · UVC</small></div>')}
    </div></div>
+  ${pvpDock}
  </div>
  <p id="rmCaption" aria-live="polite" style="margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem">🎮 Waiting on the corners.</p>
  <p id="rmMeta" class="muted" style="margin:.2rem 0 .6rem;font-size:.85rem">Real time — no turns. Stamina + cooldowns stop spam.</p>
- <div id="pvpIncoming" role="alert"></div>
  <div id="pvpBar" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0">
   <span class="chip" id="pvpStatus">Connecting…</span>
   <span class="chip" id="pvpPing">Ping —</span>
   <span class="chip" id="pvpFair">Fair window —</span>
   <span class="chip" id="pvpViewers">👁️ 0 watching</span>
-  ${side>=0?'<button class="btn gold" type="button" id="pvpReady">✅ I\'m ready</button>':''}
+  ${side<0?'<span class="chip">📺 Watch-only — open your Red/Blue corner link for attack + defense buttons</span>':''}
   ${role==='admin'?'<button class="btn red" type="button" id="pvpForce">🔔 Force start</button><button class="btn ghost" type="button" id="pvpPause">⏸ Pause</button>':''}
   <button class="btn gold" type="button" data-rm-fp data-fp-label="full" aria-pressed="false">👁️ First person</button>
    <button class="btn ghost" type="button" id="rmFullscreen">⛶ Fullscreen vertical</button>
  </div>
- ${side>=0?`<div id="pvpMoves" class="pvp-grid" aria-label="Your moves"></div>
- <div id="pvpReactions" class="pvp-grid" style="grid-template-columns:repeat(4,1fr)" aria-label="Reactions"></div>
- <p class="muted" style="font-size:.88rem">Tap anytime — this is not turn-for-turn. Offense costs stamina and cools down. When the red banner flashes, Block / Slip / Sprawl / Counter before it lands. Your ping is measured live and the slower phone sets the fair reaction window for both. Tap 👁️ First person to fight through your fighter's eyes — opponent right in front of you, below you when you take them down; drag to look around, tap again for broadcast.</p>`
+ ${side>=0?`<p class="muted" style="font-size:.88rem">⚔️ Attack + 🛡️ Defense buttons are pinned at the bottom of the cage — they stay on screen in fullscreen. Tap anytime — this is not turn-for-turn. Offense costs stamina and cools down. When the red banner flashes, Block / Slip / Sprawl / Counter before it lands. Your ping is measured live and the slower phone sets the fair reaction window for both. Tap 👁️ First person to fight through your fighter's eyes — opponent right in front of you, below you when you take them down; drag to look around, tap again for broadcast.</p>`
  :'<p class="muted">📺 Broadcast view — same octagon, HUD, animations and commentary the corners see, live as it happens. Tap 👁️ First person to cycle Red POV → Blue POV → broadcast.</p>'}
  <div id="pvpFeed" style="margin:.7rem 0"></div>
  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn ghost" href="/admin/pvp-beta">🎮 PvP beta room</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
