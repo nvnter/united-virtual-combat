@@ -2166,6 +2166,79 @@ function maybeCalloutWindowsRule(){
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='callout-windows-rule';}
  audit('system','callout windows rule live: '+closed+' old open presser callouts closed, '+refunded+' Rep refunded; booked + winner windows only');
  saveDB();return true;}
+
+/* Matchmaker Madness (Jay, Dec 28): a Matchmaker card registers at
+   least TWO cards ahead, callouts lock for that card (winner
+   callouts skip it and target the following card), and the bouts
+   are full professional fights — rankings Elo, purse, Rep,
+   contracts and records all count exactly like any Wed/Sat card.
+   No exhibition, no protection. */
+function matchmakerUpcomingSlots(now=Date.now()){
+ const info=leagueScheduleInfo(now),out=[];
+ for(let overall=Math.max(1,info.overall-1);overall<=Math.min(24,info.overall+4);overall++){
+  out.push({overall,day:'saturday',bellAt:saturdayBellAt(overall)});
+  out.push({overall,day:'wednesday',bellAt:wednesdayBellAt(overall)});}
+ return out.filter(x=>x.bellAt>now).sort((a,b)=>a.bellAt-b.bellAt)
+  .map((x,i)=>({...x,cardsAhead:i+1,
+   season:Math.ceil(x.overall/6),week:((x.overall-1)%6)+1,
+   label:cardDayLabel(x.overall,x.day)}));}
+function matchmakerTargetSlots(now=Date.now()){
+ return matchmakerUpcomingSlots(now)
+  .filter(x=>x.cardsAhead>=2&&x.week>=1&&x.week<=3)
+  .slice(0,4);}
+function matchmakerRegisteredCards(){
+ db.matchmakerRegisteredCards=db.matchmakerRegisteredCards||[];
+ return db.matchmakerRegisteredCards;}
+function matchmakerMadnessForSlot(overall,day){
+ const reg=matchmakerRegisteredCards().find(r=>r.status==='registered'
+  &&r.targetOverall===overall&&r.targetDay===day);
+ if(reg)return reg;
+ const card=day==='wednesday'?db.wednesdayCard:db.card;
+ if(card&&card.matchmakerMadness&&card.overallWeek===overall)
+  return{status:'installed',targetOverall:overall,targetDay:day,
+   name:card.matchmaker?.name||'Matchmaker',submissionId:card.matchmaker?.submissionId||null};
+ const sub=(db.matchmakerSubmissions||[]).find(x=>x.status==='approved'
+  &&x.targetOverall===overall&&x.day===day);
+ return sub?{status:'registered',targetOverall:overall,targetDay:day,
+  name:sub.name,submissionId:sub.id}:null;}
+function installRegisteredMatchmakerCard(reg){
+ const day=reg.targetDay,kind=day;
+ const built=validateMatchmakerCard(reg.rows,day);
+ const bouts=built.error?reg.boutsFull:built.bouts;
+ if(!bouts||!bouts.length)return null;
+ const card={status:'built',kind,day,season:reg.season,week:reg.week,
+  overallWeek:reg.targetOverall,bouts,at:new Date().toISOString(),
+  manual:true,matchmakerOrder:true,matchmakerMadness:true,
+  eventName:'Matchmaker Madness',calloutsLocked:true,
+  scheduledAt:new Date(reg.bellAt).toISOString(),
+  mainEventPinKey:boutOrderKey(bouts[bouts.length-1]),
+  matchmaker:{userId:reg.userId,name:reg.name,submissionId:reg.submissionId,
+   promoterCutPct:MATCHMAKER_PROMOTER_PCT},
+  noCatchweight:true,autoRun:false,nextFightAt:null,
+  announceAt:null,announcedAt:null,submittedAt:null,submittedBy:null};
+ const old=cardObjForKind(kind);
+ pruneCardEngagement(old?.cardInstanceId);resetCardEngagement(card,kind);
+ setCardObjForKind(kind,card);
+ syncDynamicCardOrder(card,day);
+ reg.status='installed';reg.installedAt=new Date().toISOString();
+ if(built.error)wire(`🎩 MATCHMAKER MADNESS — ${reg.label} installed as registered by ${reg.name}. Roster moved since registration (${built.error}) — Jay, check the card before Submit. Callouts stay locked for this card. Rankings, purse and Rep all count.`);
+ else wire(`🎩 MATCHMAKER MADNESS — ${reg.label} is registered and installed, card matched by ${reg.name}. Callouts are locked for this card. Every bout is a full professional fight: rankings, purse, Rep and contracts all count. Jay Submit schedules it.`);
+ audit('system','matchmaker madness installed '+reg.label+' sub '+reg.submissionId);
+ return card;}
+function maybeInstallRegisteredMatchmakerCards(){
+ let installed=null;
+ for(const reg of matchmakerRegisteredCards()){
+  if(reg.status!=='registered')continue;
+  const card=cardObjForKind(reg.targetDay);
+  const slotOpen=!card||card.overallWeek===reg.targetOverall
+   ||(card.status==='complete'&&card.overallWeek<reg.targetOverall);
+  const replaceable=!card||(!(card.bouts||[]).some(bt=>bt.result)
+   &&!['scheduled','locked','live'].includes(card.status)
+   &&(card.overallWeek===reg.targetOverall||!card.overallWeek));
+  if(slotOpen&&replaceable){
+   try{installed=installRegisteredMatchmakerCard(reg)||installed;}
+   catch(e){console.error('matchmaker madness install',e.message);}}}
+ return installed;}
 /* Presser target: the card callouts book onto. If a Saturday card is
    already booked (built/submitted/scheduled/live with unrun fights),
    callouts skip it and target the FOLLOWING Saturday — they cannot
@@ -2184,7 +2257,7 @@ function bookedSaturdayCard(){return bookedCardFor(leagueScheduleInfo().overall,
 function calloutTargetCard(now=Date.now()){
  const info=leagueScheduleInfo(now);
  const cands=[];
- for(let overall=info.overall;overall<=Math.min(25,info.overall+2);overall++){
+ for(let overall=info.overall;overall<=Math.min(25,info.overall+4);overall++){
   cands.push({overall,day:'saturday',bellAt:saturdayBellAt(Math.min(24,overall))+(overall>24?7*864e5:0)});
   cands.push({overall,day:'wednesday',bellAt:wednesdayBellAt(Math.min(24,overall))+(overall>24?7*864e5:0)});}
  cands.sort((a,b)=>a.bellAt-b.bellAt);
@@ -2193,6 +2266,8 @@ function calloutTargetCard(now=Date.now()){
   if(c.bellAt<now-2*3600e3)continue;
   const booked=bookedCardFor(c.overall,c.day);
   const doneCard=c.day==='wednesday'?db.wednesdayCard:db.card;
+  const madness=matchmakerMadnessForSlot(c.overall,c.day);
+  if(madness){bookedLabel='🎩 Matchmaker Madness — '+cardDayLabel(c.overall,c.day)+' (callouts locked)';continue;}
   if(booked||(doneCard&&doneCard.overallWeek===c.overall&&doneCard.status==='complete')){
    bookedLabel=cardDayLabel(c.overall,c.day);continue;}
   const season=Math.ceil(c.overall/6),week=((c.overall-1)%6)+1;
@@ -2239,6 +2314,8 @@ function seedCalloutOnInitialCard(c){
  if(!c||c.status!=='accepted'||!c.escrowMatched||c.settledAt)return null;
  const kind=c.targetDay==='wednesday'?'wednesday':'saturday';
  const card=cardObjForKind(kind);
+ if(card&&card.matchmakerMadness)return null; /* callouts locked for Madness */
+ if(matchmakerMadnessForSlot(c.targetOverallWeek||card?.overallWeek,kind))return null;
  if(!card||!card.initialSchedule||card.status==='complete'||card.orderFrozenAt||card.status==='locked')return null;
  const lock=cardLockAt(card,kind);if(lock&&Date.now()>=lock)return null;
  if((card.overallWeek||0)!==(c.targetOverallWeek||card.overallWeek))return null;
@@ -2262,6 +2339,11 @@ function seedCalloutOnInitialCard(c){
  if(seeded)c.cardSlot=seeded.slot;
  return card;}
 function openInitialSchedule(slot,fromLabel){
+ const madnessReg=matchmakerRegisteredCards().find(r=>r.status==='registered'
+  &&r.targetOverall===slot.overall&&r.targetDay===slot.day);
+ if(madnessReg){
+  const installed=installRegisteredMatchmakerCard(madnessReg);
+  if(installed)return{card:installed,opened:true,removed:0,kept:installed.bouts.length,madness:true};}
  let card=cardObjForKind(slot.kind);
  const bell=slot.bellAt;
  if(card&&card.initialSchedule&&card.overallWeek===slot.overall&&card.status!=='complete')
@@ -3632,6 +3714,10 @@ function syncDynamicCardOrder(card,kind,now=Date.now(),opts={}){
   labelDynamicCardOrder(card);
   return{changed:before!==card.bouts.map(bt=>boutOrderKey(bt)+'|'+(bt.slot||'')+'|'+(bt.repOnLine||0)).join(','),frozen:true,lockAt:lock};}
  const sortOpen=()=>{
+  /* Matchmaker card: the submitted ladder IS the order Jay approved
+     (Main Event on top of the builder). Press stakes never reshuffle
+     it; labels still refresh and the lock still freezes it. */
+  if(card.matchmakerOrder){labelDynamicCardOrder(card);return;}
   const done=card.bouts.filter(bt=>bt.result);
   const open=card.bouts.filter(bt=>!bt.result).map((bt,i)=>({bt,i,imp:boutImportance(card,bt)}));
   open.sort((x,y)=>(x.imp.tier-y.imp.tier)||(x.imp.score-y.imp.score)
@@ -3656,6 +3742,7 @@ function syncDynamicCardOrder(card,kind,now=Date.now(),opts={}){
  delete card.orderFrozenAt;delete card.frozenOrder;
  return{changed:before!==card.bouts.map(bt=>boutOrderKey(bt)+'|'+(bt.slot||'')+'|'+(bt.repOnLine||0)).join(','),frozen:false,lockAt:lock};}
 function syncAllDynamicCardOrders(now=Date.now()){
+ try{maybeInstallRegisteredMatchmakerCards();}catch(e){console.error('madness install tick',e.message);}
  let changed=false;
  for(const[card,kind]of[[db.card,'saturday'],[db.wednesdayCard,'wednesday'],[db.midweekCard,'callout'],[db.mondayManiaCard,'monday-mania']]){
   if(!card)continue;
@@ -3665,6 +3752,7 @@ function syncAllDynamicCardOrders(now=Date.now()){
 function cardOrderNoteHtml(card){
  if(!card||!(card.bouts||[]).length)return '';
  const lock=card.orderLockAt?Date.parse(card.orderLockAt):cardLockAt(card,card.kind);
+ if(card.matchmakerOrder)return `<p class="sub-tight">🎩 ${card.matchmakerMadness?'Matchmaker Madness · callouts locked for this card · ':''}Card matched by ${esc(card.matchmaker?.name||'Matchmaker')} — order set by the Matchmaker, approved by Jay. Rankings, purse and Rep all count.</p>`;
  return card.orderFrozenAt
   ?`<p class="sub-tight">🔒 Card order frozen at approach lock${lock?' ('+esc(fmtCT(lock))+')':''}.</p>`
   :`<p class="sub-tight">🔀 Card order shifts live until approach lock${lock?' ('+esc(fmtCT(lock))+')':''} — most Rep on the line headlines.</p>`;}
@@ -8720,9 +8808,9 @@ function nextCardPageHtml(user,card,kind,req){
   if(a&&b&&!a.walkon&&!b.walkon)annotateBoutDivision(bt,a,b);
   return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.callout?' 🎤':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'a'))}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line — winner takes both.</p>`:''}${pressBoutHtml(bt)}${watchButtonsHtml(kind,bt)}${predictHtml(a,b,user,'/card',card)}</div></article>`;}).join('');
  return `<div class="card hero-card"><p class="eyebrow">Season ${card.season||leagueScheduleInfo().season} · Week ${card.week||leagueScheduleInfo().week} · ${esc(card.status)}${card.initialSchedule?' · initial schedule':''}</p>
- <h1 class="card-headline">${icon} ${label} — ${card.initialSchedule?'initial schedule':'Main Card'}</h1>
+ <h1 class="card-headline">${card.matchmakerMadness?'🎩 Matchmaker Madness — '+label:icon+' '+label+' — '+(card.initialSchedule?'initial schedule':'Main Card')}</h1>
  <p><b>First bell ${esc(fmtCT(bell))} · approaches lock ${esc(fmtCT(bell-2*3600e3))}</b> · ${kind==='wednesday'?'$10k / $10k standard contract · burns a contract fight':'$10k / $10k standard contract'}</p>
- ${card.initialSchedule?'<p class="lead">🎤 <b>Post-fight callouts from the winners make this schedule.</b> Accepted callouts seed bouts below the moment they are accepted. Rest of the card: <b>TBD</b> until the fill is built and submitted.</p>':'<p class="lead">🥊 <b>Main Card.</b> Every booked bout stands as scheduled. Set approaches, stake press Rep, bet FXP before lock.</p>'}${cardOrderNoteHtml(card)}
+ ${card.matchmakerMadness?'<p class="lead">🎩 <b>Matchmaker Madness.</b> Card matched by '+esc(card.matchmaker?.name||'Matchmaker')+', registered ahead and approved by Jay. <b>Callouts are locked for this card</b> — winner callouts target the following card. Every bout is a full professional fight: rankings, purse, Rep and contracts all count.</p>':card.initialSchedule?'<p class="lead">🎤 <b>Post-fight callouts from the winners make this schedule.</b> Accepted callouts seed bouts below the moment they are accepted. Rest of the card: <b>TBD</b> until the fill is built and submitted.</p>':'<p class="lead">🥊 <b>Main Card.</b> Every booked bout stands as scheduled. Set approaches, stake press Rep, bet FXP before lock.</p>'}${cardOrderNoteHtml(card)}
  <div class="quick-actions"><a class="btn red" href="/callouts">🎤 Winner's callouts</a><a class="btn ghost" href="/archive">🗄️ Archive</a><a class="btn ghost" href="/schedule">🗓️ Schedule</a></div>
  <p>${livePresenceHtml('card:'+kind,label+' together')}</p>
  <p><b>👀 ${liveViewers} live · ${counts.unique} unique</b> · Viewer FXP tier: <b>${counts.unique>=100?'10 FXP':counts.unique>=25?'5 FXP':'1 FXP'}</b></p>
@@ -8741,7 +8829,8 @@ function schedulePageHtml(user){
   const season=Math.ceil(overall/6),week=((overall-1)%6)+1;
   const sat=saturdayBellAt(overall),wed=wednesdayBellAt(overall),mania=week<=3?mondayManiaBellAt(overall):null;
   const now=overall===info.overall&&!info.week0;
-  rows.push(`<div class="slotrow"><span>${now?'▶ ':''}Season ${season} · Week ${week} — ${SEASON_WEEK_TYPES[week-1]}<br><span class="muted">${SEASON_PHASES[season-1]}${mania?' · 🔥 Mon Mania lock '+fmtCT(mania-15*60000):''} · 🔥 Sat Beef lock ${fmtCT(sat-2*3600e3)} · ⚙️ Wed Grind lock ${fmtCT(wed-2*3600e3)}${overall>1?'<br>📋 '+TBD_MATCHUPS_TEXT:''}</span></span><b>${mania?'🔥 '+fmtCT(mania)+'<br>':''}🔥 ${fmtCT(sat)}<br>⚙️ ${fmtCT(wed)}</b></div>`);}
+  const madSat=matchmakerMadnessForSlot(overall,'saturday'),madWed=matchmakerMadnessForSlot(overall,'wednesday');
+  rows.push(`<div class="slotrow"><span>${now?'▶ ':''}Season ${season} · Week ${week} — ${SEASON_WEEK_TYPES[week-1]}<br><span class="muted">${SEASON_PHASES[season-1]}${mania?' · 🔥 Mon Mania lock '+fmtCT(mania-15*60000):''} · 🔥 Sat Beef lock ${fmtCT(sat-2*3600e3)}${madSat?' · 🎩 <b>Matchmaker Madness</b> (callouts locked)':''} · ⚙️ Wed Grind lock ${fmtCT(wed-2*3600e3)}${madWed?' · 🎩 <b>Matchmaker Madness</b> (callouts locked)':''}${overall>1&&!madSat&&!madWed?'<br>📋 '+TBD_MATCHUPS_TEXT:''}</span></span><b>${mania?'🔥 '+fmtCT(mania)+'<br>':''}${madSat?'🎩':'🔥'} ${fmtCT(sat)}<br>${madWed?'🎩':'⚙️'} ${fmtCT(wed)}</b></div>`);}
  const target=calloutTargetCard();
  return `<h1 class="page-title">🗓️ League Schedule</h1>
  <p class="lead"><b>4 seasons × 6 weeks. Monday Mania Weeks 1–3, Wednesday Grind, Saturday Beef. One career.</b></p>
@@ -8794,7 +8883,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-matchmaker-tier';
+const SITE_VERSION='2026-12-28-matchmaker-madness';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8886,6 +8975,36 @@ a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{ou
 @media(min-width:700px){.train-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.train-weight .train-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:1020px){.train-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.train-card{transition:none}}
+
+/* Matchmaker card builder (Jay, Dec 28): modern UI like training,
+   Main Event on top, up/down ladder instead of drag and drop. */
+.mm-day{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.6rem 0}
+.mm-day label{position:relative;display:block;padding:.7rem;border:1px solid rgba(255,255,255,.14);border-radius:16px;background:linear-gradient(155deg,rgba(255,255,255,.065),rgba(255,255,255,.025));cursor:pointer;text-align:center;font-weight:850}
+.mm-day input{position:absolute;opacity:0;pointer-events:none}
+.mm-day label:has(input:checked){border-color:#f5c542;background:linear-gradient(155deg,rgba(245,197,66,.20),rgba(255,90,42,.10));box-shadow:0 0 0 1px #f5c542 inset}
+.mm-day small{display:block;font-weight:600;opacity:.75;margin-top:.15rem}
+.mm-bout{display:grid;grid-template-columns:44px 1fr;gap:.6rem;align-items:stretch;margin:.55rem 0;padding:.65rem;border:1px solid rgba(255,255,255,.13);border-radius:16px;background:linear-gradient(155deg,rgba(255,255,255,.065),rgba(255,255,255,.025));transition:border-color .15s,transform .15s}
+.mm-bout.mm-main{border-color:rgba(245,197,66,.75);background:linear-gradient(155deg,rgba(245,197,66,.18),rgba(255,90,42,.08));box-shadow:0 10px 28px rgba(0,0,0,.35)}
+.mm-bout.mm-comain{border-color:rgba(245,197,66,.4)}
+.mm-bout.mm-spare{border-style:dashed;opacity:.75}
+.mm-bout.mm-bad{border-color:rgba(255,80,80,.8)}
+.mm-arrows{display:grid;grid-template-rows:1fr 1fr;gap:.35rem}
+.mm-arrow{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:inherit;font-size:1.05rem;font-weight:900;cursor:pointer;touch-action:manipulation}
+.mm-arrow:active{transform:scale(.94)}
+.mm-arrow:disabled{opacity:.25;cursor:default}
+.mm-slot{font-size:.72rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#f5c542;margin-bottom:.4rem}
+.mm-vs{display:grid;grid-template-columns:1fr auto 1fr;gap:.45rem;align-items:center}
+.mm-vs b{opacity:.65;font-size:.8rem}
+.mm-vs select{width:100%;min-height:48px;border-radius:12px}
+@media(max-width:560px){.mm-vs{grid-template-columns:1fr}.mm-vs b{text-align:center}}
+.mm-check{position:sticky;bottom:calc(5.4rem + env(safe-area-inset-bottom,0px));z-index:60;margin-top:.8rem;padding:.72rem;border:1px solid rgba(245,197,66,.38);border-radius:18px;background:rgba(10,10,17,.95);backdrop-filter:blur(12px);box-shadow:0 14px 34px rgba(0,0,0,.42)}
+@media(min-width:900px){.mm-check{bottom:.65rem}}
+.mm-check .btn{width:100%;min-height:54px;border-radius:14px;font-size:1rem}
+.mm-check .btn:disabled{opacity:.45}
+.mm-status{margin:.1rem 0 .55rem;font-weight:750}
+.mm-admin-bout{display:flex;justify-content:space-between;gap:.7rem;padding:.45rem 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.mm-admin-bout b{color:#f5c542;white-space:nowrap}
+
 
 </style>`;
 
@@ -25116,7 +25235,7 @@ function supportTiers(){return{
  founding:{key:'founding',name:'Founding Supporter',price:'$12.99 one-time',cents:1299,recurring:false,
   perks:['Permanent Founding badge and profile frame','Name on Legacy supporters wall','30 days of All-Access included']},
  matchmaker:{key:'matchmaker',name:'Matchmaker',price:'$20/month',cents:2000,recurring:true,slots:4,
-  perks:['Everything in All-Access while active','Founding Supporter badge, frame and Legacy wall while active (not permanent)','Submit ONE full card per month for Jay approval','Every fighter fights — no protections, no one left off','30% promoter cut of your card gate pool','Only 4 Matchmaker slots in regular season','Card credited: Card matched by you']}};}
+  perks:['Everything in All-Access while active','Founding Supporter badge, frame and Legacy wall while active (not permanent)','Submit ONE Matchmaker Madness card per month, registered at least two cards ahead, callouts locked for that card','Every fighter fights — no protections, no one left off','30% promoter cut of your card gate pool','Only 4 Matchmakers league-wide per calendar month — first come, first serve','Card credited: Card matched by you']}};}
 const MATCHMAKER_SLOTS=4,MATCHMAKER_PROMOTER_PCT=30;
 function matchmakerActiveUsers(now=Date.now()){
  return (db.users||[]).filter(u=>supportActive(u,'matchmaker',now));}
@@ -25127,6 +25246,17 @@ function matchmakerMonthKey(now=Date.now()){
  const parts=new Intl.DateTimeFormat('en-US',{timeZone:TZ,year:'numeric',month:'2-digit'}).formatToParts(new Date(now));
  const o={};parts.forEach(x=>o[x.type]=x.value);return o.year+'-'+o.month;}
 function matchmakerSubmissions(){db.matchmakerSubmissions=db.matchmakerSubmissions||[];return db.matchmakerSubmissions;}
+/* Only 4 Matchmakers league-wide per calendar month, first come
+   first serve (Jay, Dec 28): active-slot cap at checkout plus a
+   distinct-submitter cap per month so churn/lapses inside a month
+   can never put a 5th Matchmaker card in that month. */
+function matchmakerMonthSubmitters(month){
+ return [...new Set(matchmakerSubmissions()
+  .filter(x=>x.month===month&&['pending','approved'].includes(x.status))
+  .map(x=>String(x.userId)))];}
+function matchmakerMonthSlotOpenFor(user,month){
+ const subs=matchmakerMonthSubmitters(month);
+ return subs.includes(String(user&&user.id))||subs.length<MATCHMAKER_SLOTS;}
 function regularSeasonNow(){const i=leagueScheduleInfo();return !i.complete&&i.week>=1&&i.week<=3;}
 function supportOf(u){if(!u)return null;u.support=u.support||{};const s=u.support;
  s.subscriptions=s.subscriptions||{};
@@ -25840,54 +25970,184 @@ function validateMatchmakerCard(rows,day){
  const missing=eligible.filter(f=>!onCard.has(f.id));
  if(missing.length)return{error:'Every fighter must fight — left off: '+missing.map(f=>f.name+' ('+f.division+')').join(', ')+'. Pair them same-division (a lone Pro can take a same-division Regional walk-on catch-up). Nothing submitted.'};
  return built;}
+function matchmakerPrefillRows(eligible){
+ /* Sensible starting card: pair adjacent fighters inside each
+    division (Pros first, Ranking Elo order), lone fighter takes a
+    same-division Regional walk-on. Rows returned opener -> Main
+    Event (strongest pairing last), matching buildManualBouts. */
+ const rows=[];
+ for(const div of DIVISIONS){
+  const list=eligible.filter(f=>f.division===div)
+   .sort((a,b)=>((b.pro?1:0)-(a.pro?1:0))||rankingEloOf(b)-rankingEloOf(a));
+  for(let i=0;i<list.length;i+=2){
+   if(list[i+1])rows.push({a:'f:'+list[i].id,b:'f:'+list[i+1].id,
+    heat:rankingEloOf(list[i])+rankingEloOf(list[i+1])});
+   else{const wi=WALKON_DIVISIONS.findIndex(d=>d===div);
+    rows.push({a:'f:'+list[i].id,b:wi>=0?'w:'+wi:'',heat:rankingEloOf(list[i])});}}}
+ rows.sort((x,y)=>x.heat-y.heat);
+ return rows;}
+function matchmakerSlotLabels(bouts){
+ bouts.forEach((bt,i)=>{const fromEnd=bouts.length-1-i;
+  bt.slot=(fromEnd===0?'Main Event':fromEnd===1?'Co-Main Event':'Bout '+(i+1))
+   +(bt.catchUp?' — Lonely Pro vs Regional':'');});
+ return bouts;}
+function matchmakerBuilderHtml(user,returnTo){
+ const eligible=matchmakerEligibleFighters();
+ const byDiv=DIVISIONS.map(div=>{
+  const list=eligible.filter(f=>f.division===div);
+  if(!list.length)return'';
+  return `<optgroup label="${esc(div)} (${list.length})">`
+   +list.map(f=>`<option value="f:${f.id}" data-div="${esc(div)}" data-fid="${f.id}">${esc(f.name)} · ${f.ovr} OVR${f.pro?' · Pro':' · Regional'} · ${f.reputation||0} Rep</option>`).join('')
+   +'</optgroup>';}).join('');
+ const walkOpts='<optgroup label="Regional walk-ons (lone Pro catch-up)">'
+  +WALKONS.map((w,i)=>`<option value="w:${i}" data-div="${esc(WALKON_DIVISIONS[i])}">${esc(w.name)} · ${esc(WALKON_DIVISIONS[i])}</option>`).join('')+'</optgroup>';
+ const opts=sel=>`<option value="">— empty corner —</option>`
+  +(byDiv+walkOpts).replace(`value="${sel}"`,`value="${sel}" selected`);
+ const prefill=matchmakerPrefillRows(eligible);
+ const display=[...prefill].reverse(); /* Main Event on top */
+ const total=display.length+2; /* two spare bouts at the bottom */
+ const slotLabel=i=>i===0?'👑 Main Event':i===1?'⭐ Co-Main Event':'🥊 Bout '+(i+1);
+ const rowHtml=(r,i)=>{
+  const nameIdx=total-1-i; /* server rows run opener -> Main */
+  const spare=!r.a&&!r.b;
+  return `<div class="mm-bout${i===0?' mm-main':i===1?' mm-comain':''}${spare?' mm-spare':''}" data-mm-row>
+   <div class="mm-arrows">
+    <button type="button" class="mm-arrow" data-mm-up aria-label="Move this fight up the card" ${i===0?'disabled':''}>▲</button>
+    <button type="button" class="mm-arrow" data-mm-down aria-label="Move this fight down the card" ${i===total-1?'disabled':''}>▼</button>
+   </div>
+   <div><div class="mm-slot" data-mm-slot>${spare?'Spare bout':slotLabel(i)}</div>
+   <div class="mm-vs"><select name="a${nameIdx}" data-mm-pick aria-label="Red corner">${opts(r.a)}</select><b>VS</b><select name="b${nameIdx}" data-mm-pick aria-label="Blue corner">${opts(r.b)}</select></div></div></div>`;};
+ const rowsHtml=display.map(rowHtml).join('')
+  +rowHtml({a:'',b:''},display.length)+rowHtml({a:'',b:''},display.length+1);
+ return `<form method="post" action="/matchmaker/submit" class="form" data-mm-form data-eligible="${eligible.map(f=>f.id).join(',')}">
+  <input type="hidden" name="return" value="${esc(returnTo||'/matchmaker')}">
+  <p class="muted">Build it like a poster: <b>Main Event on top</b>. Tap <b>▲</b> to move a fight up the ladder — up, up, up until it headlines. <b>▼</b> moves it down. Every fighter must fight, same division only, no protections, rematches still need 50+ Rep. We pre-paired the roster for you — change any corner from the dropdowns.</p>
+  <p class="muted"><b>🎩 Matchmaker Madness registers at least two cards ahead.</b> Pick the target card — once Jay approves, it is registered, <b>callouts lock for that card</b> (winner callouts target the following card), and every bout still counts full: rankings, purse, Rep, contracts.</p>
+  <div class="mm-day">
+   ${matchmakerTargetSlots().map((t,i)=>`<label><input type="radio" name="target" value="${t.overall}:${t.day}" ${i===0?'checked':''}>${t.day==='wednesday'?'Wednesday Grind':'Saturday Beef'}<small>${esc(fmtCT(t.bellAt))} · ${t.cardsAhead} cards ahead${matchmakerMadnessForSlot(t.overall,t.day)?' · 🎩 Madness already registered':''}</small></label>`).join('')||'<p class="muted">No regular-season card two or more cards ahead right now.</p>'}
+  </div>
+  <div data-mm-rows>${rowsHtml}</div>
+  <label>Note for Jay <input name="note" maxlength="200" placeholder="Why this card sells"></label>
+  <div class="mm-check"><p class="mm-status" data-mm-status>Checking your card…</p>
+  <button class="btn" data-mm-submit>🎩 Submit card for Jay approval</button></div>
+  <script>(function(){
+   var form=document.currentScript.closest('form');if(!form)return;
+   var wrap=form.querySelector('[data-mm-rows]');
+   var status=form.querySelector('[data-mm-status]');
+   var submit=form.querySelector('[data-mm-submit]');
+   var eligible=(form.dataset.eligible||'').split(',').filter(Boolean);
+   function rows(){return Array.prototype.slice.call(wrap.querySelectorAll('[data-mm-row]'));}
+   function picks(r){return Array.prototype.slice.call(r.querySelectorAll('[data-mm-pick]'));}
+   function refresh(){
+    var rs=rows(),total=rs.length,seen={},dupes=[],picked=0,problems=[];
+    rs.forEach(function(r,i){
+     var ps=picks(r);
+     ps.forEach(function(sel,j){sel.name=(j===0?'a':'b')+(total-1-i);});
+     var vals=ps.map(function(sel){return sel.value;});
+     var filled=vals.filter(Boolean).length;
+     var slot=r.querySelector('[data-mm-slot]');
+     r.classList.toggle('mm-main',i===0&&filled>0);
+     r.classList.toggle('mm-comain',i===1&&filled>0);
+     r.classList.toggle('mm-spare',filled===0);
+     slot.textContent=filled===0?'Spare bout':i===0?'👑 Main Event':i===1?'⭐ Co-Main Event':'🥊 Bout '+(i+1);
+     r.querySelector('[data-mm-up]').disabled=i===0;
+     r.querySelector('[data-mm-down]').disabled=i===total-1;
+     var bad=false;
+     if(filled===1){problems.push('a bout with one empty corner');bad=true;}
+     if(filled===2){
+      var d0=ps[0].selectedOptions[0].dataset.div,d1=ps[1].selectedOptions[0].dataset.div;
+      if(d0!==d1){problems.push('a cross-division pairing');bad=true;}
+      if(vals[0]===vals[1]){problems.push('a fighter vs themselves');bad=true;}}
+     r.classList.toggle('mm-bad',bad);
+     vals.forEach(function(v){
+      if(v.indexOf('f:')!==0)return;
+      var id=v.slice(2);picked++;
+      if(seen[id])dupes.push(ps[0].selectedOptions[0].textContent.split(' ·')[0]);
+      seen[id]=true;});
+    });
+    var missing=eligible.filter(function(id){return !seen[id];}).length;
+    var ok=!problems.length&&!dupes.length&&missing===0;
+    submit.disabled=!ok;
+    status.textContent=ok
+     ?'✅ Every fighter fights ('+eligible.length+'/'+eligible.length+'). Main Event headlines. Ready to submit.'
+     :'🥊 '+picked+' corners picked · '+missing+' fighter'+(missing===1?'':'s')+' still left off'
+      +(dupes.length?' · picked twice: '+dupes.join(', '):'')
+      +(problems.length?' · fix '+problems[0]:'')
+      +'. Every fighter must fight.';
+   }
+   wrap.addEventListener('click',function(e){
+    var up=e.target.closest('[data-mm-up]'),down=e.target.closest('[data-mm-down]');
+    if(!up&&!down)return;
+    var row=e.target.closest('[data-mm-row]');
+    if(up&&row.previousElementSibling)wrap.insertBefore(row,row.previousElementSibling);
+    if(down&&row.nextElementSibling)wrap.insertBefore(row.nextElementSibling,row);
+    refresh();
+    row.scrollIntoView({block:'nearest',behavior:'smooth'});
+   });
+   form.addEventListener('change',refresh);
+   refresh();
+  })();</script></form>`;}
+function matchmakerDashboardHtml(user,f){
+ /* Fighter tab, right by My Gym — Matchmakers only. */
+ if(!user||!supportActive(user,'matchmaker'))return'';
+ const month=matchmakerMonthKey();
+ const mine=matchmakerSubmissions().filter(x=>String(x.userId)===String(user.id)&&x.month===month&&['pending','approved'].includes(x.status));
+ const monthCount=matchmakerMonthSubmitters(month).length;
+ const open=regularSeasonNow()&&!mine.length&&matchmakerMonthSlotOpenFor(user,month);
+ return `<details class="dash-fold" id="matchmaker" ${open?'open':''}><summary>🎩 Matchmaker — build your card</summary>
+ <div class="card gold"><h3>🎩 Matchmaker card room</h3>
+ <p class="muted">Only ${MATCHMAKER_SLOTS} Matchmakers league-wide per calendar month, first come first serve · ${monthCount}/${MATCHMAKER_SLOTS} cards in for ${esc(month)} · ${MATCHMAKER_PROMOTER_PCT}% promoter cut of your card gate.</p>
+ ${mine.length?`<p>✅ Your ${esc(month)} card is <b>${esc(mine[0].status)}</b> (${esc(mine[0].day)}). One full card per month.</p>`
+  :!regularSeasonNow()?'<p>Playoffs/Gym Wars — submissions pause until next regular season.</p>'
+  :!matchmakerMonthSlotOpenFor(user,month)?`<p>All ${MATCHMAKER_SLOTS} Matchmaker cards for ${esc(month)} are already in — first come, first serve. Your next shot opens next month.</p>`
+  :matchmakerBuilderHtml(user,'/dashboard#matchmaker')}
+ </div></details>`;}
 function matchmakerPageHtml(user){
  const used=matchmakerActiveUsers().length,active=user&&supportActive(user,'matchmaker');
  const month=matchmakerMonthKey();
+ const monthCount=matchmakerMonthSubmitters(month).length;
  const mine=user?matchmakerSubmissions().filter(x=>String(x.userId)===String(user.id)).slice().reverse():[];
  const monthUsed=mine.some(x=>x.month===month&&['pending','approved'].includes(x.status));
- const eligible=matchmakerEligibleFighters();
- const opts=`<option value="">— empty —</option>`
-  +WALKONS.map((w,i)=>`<option value="w:${i}">${esc(w.name)} (Regional walk-on · ${esc(WALKON_DIVISIONS[i])})</option>`).join('')
-  +eligible.map(f=>`<option value="f:${f.id}">${esc(f.name)} · ${esc(f.division)}${f.pro?' · Pro':' · Regional'}</option>`).join('');
- const rowCount=Math.max(8,Math.ceil(eligible.length/2)+2);
  let body=`<h1 class="page-title">🎩 Matchmaker</h1>
- <p class="lead">$20/month · ${used}/${MATCHMAKER_SLOTS} slots taken · regular season only. Everything in All-Access plus Founding perks while active. Submit <b>one full card per month</b> — Jay approves it, <b>every fighter fights</b>, no protections, and you take a <b>${MATCHMAKER_PROMOTER_PCT}% promoter cut</b> of the gate pool. Fighter purse and the 10% gym cut stay exactly as they are; gyms split the other ${100-MATCHMAKER_PROMOTER_PCT}% of gate by Fans.</p>`;
+ <p class="lead">$20/month · only ${MATCHMAKER_SLOTS} Matchmakers league-wide per calendar month, first come first serve · ${used}/${MATCHMAKER_SLOTS} slots held · ${monthCount}/${MATCHMAKER_SLOTS} cards in for ${esc(month)} · regular season only. Everything in All-Access plus Founding perks while active. Submit <b>one full Matchmaker Madness card per month</b>, registered <b>at least two cards ahead</b> — Jay approves it, <b>callouts lock for that card</b>, <b>every fighter fights</b>, no protections, rankings/purse/Rep/contracts all count, and you take a <b>${MATCHMAKER_PROMOTER_PCT}% promoter cut</b> of the gate pool. Fighter purse and the 10% gym cut stay exactly as they are; gyms split the other ${100-MATCHMAKER_PROMOTER_PCT}% of gate by Fans.</p>`;
  if(!user)body+=`<div class="card"><p><a class="btn" href="/login">Sign in with Discord</a></p></div>`;
  else if(!active)body+=`<div class="card"><h2>${used>=MATCHMAKER_SLOTS?'All 4 Matchmaker slots are taken':'Become a Matchmaker'}</h2>
-  <p>${used>=MATCHMAKER_SLOTS?'A slot opens when a Matchmaker subscription lapses.':'Slots are first come, regular season only.'}</p>
+  <p>${used>=MATCHMAKER_SLOTS?'First come, first serve — a slot opens when a Matchmaker subscription lapses.':'Slots are first come, first serve, regular season only. Only 4 league-wide per calendar month.'}</p>
   <p><a class="btn" href="/support">See Matchmaker on Support →</a></p></div>`;
  else{
   body+=`<div class="card gold"><h2>🎩 You hold a Matchmaker slot</h2>
   <p>${regularSeasonNow()?'Regular season — card submissions open.':'Playoffs/Gym Wars — submissions pause until next regular season.'}
-  ${monthUsed?'Your '+month+' card is already in (pending or approved). One per month.':'Your '+month+' card has not been submitted yet.'}</p></div>`;
-  if(regularSeasonNow()&&!monthUsed){
-   body+=`<div class="card"><h2>Submit your full card</h2>
-   <p class="muted">Pair every active fighter below (${eligible.length} fighters). Same division only, no catchweight, one bout each, rematches still need 50+ Rep on the line. A lone Pro can take a same-division Regional walk-on. Jay approves before anything is booked — approval installs it as that day's built card, then Jay's Submit schedules it.</p>
-   <form method="post" action="/matchmaker/submit" class="form">
-   <label>Card day <select name="day"><option value="wednesday">Wednesday Grind</option><option value="saturday">Saturday Beef</option></select></label>
-   ${Array.from({length:rowCount},(_,i)=>`<label>Bout ${i+1}<span style="display:flex;gap:8px;flex-wrap:wrap"><select name="a${i}" style="flex:1 1 200px">${opts}</select><select name="b${i}" style="flex:1 1 200px">${opts}</select></span></label>`).join('')}
-   <label>Note for Jay <input name="note" maxlength="200" placeholder="Why this card sells"></label>
-   <button class="btn">🎩 Submit card for Jay approval</button></form></div>`;}
+  ${monthUsed?'Your '+month+' card is already in (pending or approved). One per month.'
+   :!matchmakerMonthSlotOpenFor(user,month)?'All '+MATCHMAKER_SLOTS+' Matchmaker cards for '+month+' are already in — first come, first serve. Next shot opens next month.'
+   :'Your '+month+' card has not been submitted yet. Build it below, or from your Fighter tab by My Gym.'}</p></div>`;
+  if(regularSeasonNow()&&!monthUsed&&matchmakerMonthSlotOpenFor(user,month))
+   body+=`<div class="card"><h2>Submit your full card</h2>${matchmakerBuilderHtml(user,'/matchmaker')}</div>`;
  }
- if(mine.length)body+=`<div class="card"><h2>Your submissions</h2>${mine.map(x=>`<p><b>${esc(x.month)}</b> · ${esc(x.day)} · <b>${esc(x.status)}</b> · ${x.bouts.map(b=>esc(b.aName)+' vs '+esc(b.bName)).join(' · ')}${x.note?'<br><span class="muted">'+esc(x.note)+'</span>':''}</p>`).join('')}</div>`;
+ if(mine.length)body+=`<div class="card"><h2>Your submissions</h2>${mine.map(x=>`<p><b>${esc(x.month)}</b> · ${esc(x.day)} · <b>${esc(x.status)}</b> · ${[...x.bouts].reverse().map(b=>esc(b.slot||'')+': '+esc(b.aName)+' vs '+esc(b.bName)).join(' · ')}${x.note?'<br><span class="muted">'+esc(x.note)+'</span>':''}</p>`).join('')}</div>`;
  const holders=matchmakerActiveUsers().map(u=>{const f=(db.fighters||[]).find(x=>x.userId===u.id&&!x.retired);
   return `<p>🎩 <b>${esc(f?f.name:(u.discord||'member'))}</b></p>`;}).join('');
- body+=`<div class="card"><h2>Current Matchmakers (${used}/${MATCHMAKER_SLOTS})</h2>${holders||'<p class="muted">No Matchmakers yet. Four slots, regular season.</p>'}</div>`;
+ body+=`<div class="card"><h2>Current Matchmakers (${used}/${MATCHMAKER_SLOTS})</h2>${holders||'<p class="muted">No Matchmakers yet. Four per calendar month, first come first serve, regular season.</p>'}</div>`;
  return body;}
 function adminMatchmakerHtml(user){
  const subs=matchmakerSubmissions().slice().reverse();
+ const pending=subs.filter(x=>x.status==='pending');
+ const decided=subs.filter(x=>x.status!=='pending');
  const cfg=billingConfigured();
+ const month=matchmakerMonthKey();
+ const monthCount=matchmakerMonthSubmitters(month).length;
+ const boutList=x=>[...x.bouts].reverse().map(b=>`<div class="mm-admin-bout"><span>${esc(b.aName)} vs ${esc(b.bName)}</span><b>${esc(b.slot||'Bout')}</b></div>`).join('');
  return `<h1 class="page-title">🎩 Matchmaker</h1>
- <div class="card"><h2>Slots ${cfg.matchmakerSlotsUsed}/${MATCHMAKER_SLOTS} · billing setup</h2>
- <p class="muted">Stripe: create product <b>UVC Matchmaker</b>, recurring price <b>$20.00/month</b>, set Railway env <b>STRIPE_PRICE_MATCHMAKER</b> (configured: ${cfg.stripeMatchmaker?'yes':'NO'}).
- PayPal: create subscription plan <b>UVC Matchmaker $20/month</b> on the live app, set <b>PAYPAL_PLAN_MATCHMAKER</b> (configured: ${cfg.paypalMatchmaker?'yes':'NO'}).
- Existing Stripe/PayPal webhooks already grant/revoke it — no new webhook events. Checkout blocks when 4 slots are taken or outside regular season.</p>
+ <div class="card"><h2>${pending.length?pending.length+' card'+(pending.length===1?'':'s')+' waiting on you':'No cards waiting'} · ${monthCount}/${MATCHMAKER_SLOTS} in for ${esc(month)}</h2>
+ <p class="muted">Only ${MATCHMAKER_SLOTS} Matchmakers league-wide per calendar month, first come first serve · ${cfg.matchmakerSlotsUsed}/${MATCHMAKER_SLOTS} slots held. Approve installs the card exactly as built (Main Event headlines, order never reshuffles); your normal Submit on the Card tab schedules it. Reject frees them to revise this month.</p>
+ <p class="muted">Billing — Stripe UVC Matchmaker $20.00/month → STRIPE_PRICE_MATCHMAKER (configured: ${cfg.stripeMatchmaker?'yes':'NO'}) · PayPal UVC Matchmaker $20/month → PAYPAL_PLAN_MATCHMAKER (configured: ${cfg.paypalMatchmaker?'yes':'NO'}). Existing webhooks grant/revoke. Checkout blocks at 4 slots or outside regular season.</p>
  <p><a class="btn small" href="/admin/support">Supporter tiers / manual grants</a> <a class="btn small ghost" href="/matchmaker">Matchmaker card room</a></p></div>
- <div class="card"><h2>Card submissions</h2>
- ${subs.length?subs.map(x=>`<div class="slotrow"><span><b>${esc(x.name)}</b> · ${esc(x.month)} · ${esc(x.day)} · <b>${esc(x.status)}</b><br>${x.bouts.map(b=>esc(b.slot||'')+': '+esc(b.aName)+' vs '+esc(b.bName)).join('<br>')}${x.note?'<br><span class="muted">'+esc(x.note)+'</span>':''}</span>
- ${x.status==='pending'?`<span><form method="post" action="/admin/matchmaker/approve" style="display:inline"><input type="hidden" name="id" value="${x.id}"><button class="btn small">✅ Approve — install as ${esc(x.day)} card</button></form>
- <form method="post" action="/admin/matchmaker/reject" style="display:inline"><input type="hidden" name="id" value="${x.id}"><button class="btn small red">Reject</button></form></span>`:''}</div>`).join('')
- :'<p class="muted">No submissions yet.</p>'}</div>`;}
+ ${pending.map(x=>`<div class="card gold"><h2>🎩 Matchmaker Madness — ${esc(x.name)} · ${esc(x.targetLabel||x.day)}${x.cardsAhead?' · '+x.cardsAhead+' cards ahead':''}</h2>
+ ${boutList(x)}
+ ${x.note?'<p class="muted">“'+esc(x.note)+'”</p>':''}
+ <p class="muted">✅ Every fighter fights · no protections · approve registers it and locks callouts for that card · rankings, purse, Rep and contracts all count · ${MATCHMAKER_PROMOTER_PCT}% promoter cut of gate to ${esc(x.name)}</p>
+ <form method="post" action="/admin/matchmaker/approve" onsubmit="return confirm('Approve ${esc(x.name)} card and install it as the ${esc(x.day)} card?')"><input type="hidden" name="id" value="${x.id}"><button class="btn huge" style="width:100%;min-height:58px">✅ Approve — register Matchmaker Madness</button></form>
+ <form method="post" action="/admin/matchmaker/reject" onsubmit="return confirm('Reject this card? They can submit a revised card this month.')"><input type="hidden" name="id" value="${x.id}"><button class="btn ghost" style="width:100%">Reject — send back for revision</button></form></div>`).join('')}
+ ${decided.length?`<div class="card"><h2>Decided</h2>${decided.map(x=>`<p><b>${esc(x.name)}</b> · ${esc(x.month)} · ${esc(x.day)} · <b>${esc(x.status)}</b><br><span class="muted">${[...x.bouts].reverse().map(b=>esc(b.slot||'')+': '+esc(b.aName)+' vs '+esc(b.bName)).join(' · ')}</span></p>`).join('')}</div>`:''}`;}
 
 /* ---------- routes ---------- */
 const server=http.createServer(async(req,res)=>{
@@ -26090,21 +26350,33 @@ const server=http.createServer(async(req,res)=>{
    if(!user)return redirect(res,'/login');
    if(!supportActive(user,'matchmaker'))return errPage(res,user,'Matchmaker card submissions are for active Matchmakers.','/matchmaker');
    if(!regularSeasonNow())return errPage(res,user,'Regular season only — submissions pause for playoffs/Gym Wars.','/matchmaker');
-   const b=await body(req),day=b.day==='saturday'?'saturday':'wednesday';
+   const b=await body(req);
+   const tm=String(b.target||'').match(/^(\d+):(wednesday|saturday)$/);
+   const target=tm?matchmakerTargetSlots().find(t=>t.overall===+tm[1]&&t.day===tm[2]):null;
+   if(!target)return errPage(res,user,'Pick a Matchmaker Madness target at least two cards ahead — that slot is not open for registration. Nothing submitted.',/^\/(dashboard|matchmaker)(#matchmaker)?$/.test(b.return||'')?b.return:'/matchmaker');
+   if(matchmakerMadnessForSlot(target.overall,target.day))
+    return errPage(res,user,'Matchmaker Madness is already registered for '+target.label+' — callouts are locked for that card. Pick another target at least two cards ahead.',/^\/(dashboard|matchmaker)(#matchmaker)?$/.test(b.return||'')?b.return:'/matchmaker');
+   const day=target.day;
+   const back=/^\/(dashboard|matchmaker)(#matchmaker)?$/.test(b.return||'')?b.return:'/matchmaker';
    const month=matchmakerMonthKey();
    if(matchmakerSubmissions().some(x=>String(x.userId)===String(user.id)&&x.month===month&&['pending','approved'].includes(x.status)))
-    return errPage(res,user,'One full card per month — your '+month+' card is already pending or approved.','/matchmaker');
+    return errPage(res,user,'One full card per month — your '+month+' card is already pending or approved.',back);
+   if(!matchmakerMonthSlotOpenFor(user,month))
+    return errPage(res,user,'All '+MATCHMAKER_SLOTS+' Matchmaker cards for '+month+' are already in — only 4 league-wide per calendar month, first come first serve. Your next shot opens next month.',back);
    const rows=Array.from({length:24},(_,i)=>[b['a'+i]||'',b['b'+i]||'']);
    const built=validateMatchmakerCard(rows,day);
-   if(built.error)return errPage(res,user,built.error,'/matchmaker');
+   if(built.error)return errPage(res,user,built.error,back);
+   matchmakerSlotLabels(built.bouts);
    const me=fighterOf(user);
    const sub={id:nid(),userId:user.id,name:me?me.name:(user.discord||'Matchmaker'),
     month,day,rows,bouts:built.bouts.map(bt=>({slot:bt.slot,aName:bt.aName,bName:bt.bName})),
+    targetOverall:target.overall,targetDay:target.day,targetLabel:target.label,
+    bellAt:target.bellAt,cardsAhead:target.cardsAhead,eventName:'Matchmaker Madness',
     note:String(b.note||'').slice(0,200),status:'pending',at:new Date().toISOString()};
    matchmakerSubmissions().push(sub);
-   wire(`🎩 MATCHMAKER CARD SUBMITTED — ${sub.name} submitted a full ${day==='wednesday'?'Wednesday Grind':'Saturday Beef'} card for Jay approval. Every fighter fights. Promoter cut ${MATCHMAKER_PROMOTER_PCT}% of gate.`);
+   wire(`🎩 MATCHMAKER MADNESS SUBMITTED — ${sub.name} submitted a full card for ${target.label} (${target.cardsAhead} cards ahead, bell ${fmtCT(target.bellAt)}) for Jay approval. Every fighter fights. On approval it registers and callouts lock for that card. Rankings, purse and Rep all count. Promoter cut ${MATCHMAKER_PROMOTER_PCT}% of gate.`);
    audit(user.email,'matchmaker card submitted '+month+' '+day);
-   saveDB();return redirect(res,'/matchmaker');}
+   saveDB();return redirect(res,back);}
   if(p==='/admin/matchmaker'&&req.method==='GET'){
    if(!user?.isAdmin)return send(res,403,layout('Matchmaker admin',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    return send(res,200,layout('Matchmaker admin',user,adminMatchmakerHtml(user)));}
@@ -26118,24 +26390,25 @@ const server=http.createServer(async(req,res)=>{
     audit(user.email,'matchmaker card rejected '+sub.id);saveDB();
     return redirect(res,'/admin/matchmaker');}
    const day=sub.day,kind=day;
-   const target=day==='wednesday'?db.wednesdayCard:db.card;
-   if(target&&((target.bouts||[]).some(bt=>bt.result)||target.status==='live'||target.status==='scheduled'))
-    return errPage(res,user,'That day already has a scheduled/live/resulted card — approve after it wraps or have them submit the other day. Nothing changed.','/admin/matchmaker');
+   const targetOverall=sub.targetOverall||leagueScheduleInfo().overall;
+   const targetLabel=sub.targetLabel||cardDayLabel(targetOverall,day);
+   const bellAt=sub.bellAt||(day==='wednesday'?wednesdayBellAt(targetOverall):saturdayBellAt(targetOverall));
+   if(matchmakerMadnessForSlot(targetOverall,day)&&matchmakerMadnessForSlot(targetOverall,day).submissionId!==sub.id)
+    return errPage(res,user,'Matchmaker Madness is already registered for '+targetLabel+' — callouts are locked for that card. Reject this one or have them pick another target.','/admin/matchmaker');
    const built=validateMatchmakerCard(sub.rows,day);
    if(built.error)return errPage(res,user,'Roster moved since submission: '+built.error,'/admin/matchmaker');
-   const info=leagueScheduleInfo();
-   const card={status:'built',kind,day,season:info.season,week:info.week,
-    overallWeek:info.overall,bouts:built.bouts,at:new Date().toISOString(),
-    manual:true,matchmaker:{userId:sub.userId,name:sub.name,submissionId:sub.id,
-     promoterCutPct:MATCHMAKER_PROMOTER_PCT},
-    noCatchweight:true,autoRun:false,scheduledAt:null,nextFightAt:null,
-    announceAt:null,announcedAt:null,submittedAt:null,submittedBy:null};
-   pruneCardEngagement(target?.cardInstanceId);resetCardEngagement(card,kind);
-   syncDynamicCardOrder(card,day);
-   if(day==='wednesday')db.wednesdayCard=card;else db.card=card;
+   matchmakerSlotLabels(built.bouts);
+   const season=Math.ceil(targetOverall/6),week=((targetOverall-1)%6)+1;
+   const reg={submissionId:sub.id,userId:sub.userId,name:sub.name,
+    targetOverall,targetDay:day,label:targetLabel,bellAt,season,week,
+    rows:sub.rows,boutsFull:built.bouts,status:'registered',
+    registeredAt:new Date().toISOString()};
+   matchmakerRegisteredCards().push(reg);
    sub.status='approved';sub.decidedAt=new Date().toISOString();
-   wire(`🎩 MATCHMAKER CARD APPROVED — Card matched by ${sub.name}. ${day==='wednesday'?'Wednesday Grind':'Saturday Beef'}: ${built.bouts.map(bt=>bt.slot+': '+bt.aName+' vs '+bt.bName).join(' · ')}. Every fighter fights, no protections. Promoter cut ${MATCHMAKER_PROMOTER_PCT}% of gate. Jay Submit schedules it.`);
-   audit(user.email,'matchmaker card approved '+sub.id+' installed '+day);
+   sub.registeredAt=reg.registeredAt;
+   const installed=maybeInstallRegisteredMatchmakerCards();
+   wire(`🎩 MATCHMAKER MADNESS REGISTERED — ${targetLabel}, card matched by ${sub.name}, bell ${fmtCT(bellAt)}. Callouts are locked for this card; winner callouts target the following card. Every bout is a full professional fight: rankings, purse, Rep and contracts all count. Promoter cut ${MATCHMAKER_PROMOTER_PCT}% of gate.${installed?' Installed now — Jay Submit schedules it.':' It installs automatically when that card slot opens.'}`);
+   audit(user.email,'matchmaker madness registered '+sub.id+' '+targetLabel+(installed?' installed':' queued'));
    saveDB();return redirect(res,'/admin/matchmaker');}
   if(p==='/support/prefs'&&req.method==='POST'){
    if(!user||!supportActive(user,'supporter'))return redirect(res,'/support');
@@ -26545,7 +26818,9 @@ const server=http.createServer(async(req,res)=>{
      <label>Line<input name="message" maxlength="180" placeholder="Say it with your chest."></label>
      <button class="btn red"${cap>=1?'':' disabled'}>🎤 Stake Rep — sell the hype</button>${cap<1?'<p class="muted">You need at least 1 Rep to stake.</p>':''}</form>`
        :'<p class="muted">Press conference window closed at the approach lock.</p>'}</div>`;}).join('');
-   const winnerHtml=!me?'':openMine?''
+   const madnessNotice=presserTarget.bookedLabel&&/Matchmaker Madness/.test(presserTarget.bookedLabel)
+    ?`<div class="card gold"><h3>🎩 Callouts locked — Matchmaker Madness</h3><p class="muted">${esc(presserTarget.bookedLabel)}. Winner callouts target <b>${esc(presserTarget.label)}</b> instead. Madness bouts are full professional fights — rankings, purse, Rep and contracts all count.</p></div>`:'';
+   const winnerHtml=madnessNotice+(!me?'':openMine?''
      :!winnerWin?`<div class="card"><h3>🎤 Winner's callout — locked</h3><p class="muted"><b>Win on the card to earn the mic.</b> Only winners from the previous card can call someone out — one post-fight callout each. Lose, draw, or sit out the card and there is no mic.</p></div>`
      :`<form method="post" action="/callouts" class="card form"><input type="hidden" name="mode" value="winner"><h3>🎤 Winner's callout — mic is yours</h3>
    <p class="muted">You won on the previous card (${esc(winnerWin.prevCardLabel||'last card')}) — mic moment. Post the callout and bank a <b>guaranteed +${WINNER_MIC_BONUS_REP} Rep</b> for taking it, whatever they answer. Fair target for <b>${esc(presserTarget.label)}</b> (bell ${esc(fmtCT(presserTarget.bellAt))}). Same gender · same division · same level. Stake Rep — they accept, stake theirs, and <b>the match books on the initial schedule</b>, <b>winner takes both</b>. Rematches: <b>50+ Rep</b> or no repeat. Duck a fair one: <b>−1 Rep</b>. Expires in 48 hours, escrow back (the +${WINNER_MIC_BONUS_REP} stays yours).</p>
@@ -26553,7 +26828,7 @@ const server=http.createServer(async(req,res)=>{
    <label>Reason<select name="reason" required><option value="">Pick why this fight has to happen</option>${Object.entries(CALLOUT_REASONS).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
    <label>Stake Rep in escrow (fresh pairing 1-${stakeCap} by tier; <b>rematch = 25+ each / 50+ total</b>, tier cap waived, both must have the Rep)<input type="number" name="stake" min="1" max="${Math.max(stakeCap,me.reputation||0)}" value="1" required></label>
    <label>Message<input name="message" maxlength="180" placeholder="You're next."></label>
-   <button class="btn"${eligible.some(x=>x.check.ok)&&stakeCap>=1?'':' disabled'}>🎤 Take the mic — post callout, bank +${WINNER_MIC_BONUS_REP} Rep</button></form>`;
+   <button class="btn"${eligible.some(x=>x.check.ok)&&stakeCap>=1?'':' disabled'}>🎤 Take the mic — post callout, bank +${WINNER_MIC_BONUS_REP} Rep</button></form>`);
    /* Incoming callout answers FIRST (James, Dec 26 night): Accept/
       Decline used to live only inside the closed callout-log fold at
       the very bottom, so ANSWER THE CALLOUT landed with no button in
@@ -26902,7 +27177,7 @@ const server=http.createServer(async(req,res)=>{
    <p class="lead">Plain version. Updated December 28, 2026. The <a href="/manual">Game Manual</a> is the full rulebook — if anything disagrees, the Manual wins.</p>
    <section class="card"><h2>The game</h2><p>United Virtual Combat is a free-to-play virtual MMA league run on this site and Discord. One Discord account, one active fighter. In-game money (purse, treasury, Market Value), FXP, Rep and Fans are game numbers with no cash value and cannot be withdrawn or traded for real money.</p></section>
    <section class="card"><h2>Fair play</h2><p>Money never buys attributes, wins, rankings, titles or gyms. No alternate accounts to farm rewards, no bought or thrown fights, no exploiting bugs for advantage — report a bug instead and it gets fixed for every member. Heavybag and other mini-games have fair-play cooldowns for machine-like input; they pause counting, they do not ban.</p></section>
-   <section class="card"><h2>Supporter tiers</h2><p>Supporter ($1.49/month), All-Access ($2.99/month), Founding Supporter ($12.99 one time, includes 30 days of All-Access) and Matchmaker ($20/month, 4 regular-season slots, one Jay-approved full card per month, 30% promoter cut of gate) are optional and help cover hosting. Perks settle automatically on your account after payment and end when a subscription lapses or is refunded. Cancel anytime through Stripe or PayPal; perks run to the end of the paid period. Founding badge and Legacy wall spot are permanent.</p></section>
+   <section class="card"><h2>Supporter tiers</h2><p>Supporter ($1.49/month), All-Access ($2.99/month), Founding Supporter ($12.99 one time, includes 30 days of All-Access) and Matchmaker ($20/month, only 4 league-wide per calendar month first come first serve, one Jay-approved full card per month, 30% promoter cut of gate) are optional and help cover hosting. Perks settle automatically on your account after payment and end when a subscription lapses or is refunded. Cancel anytime through Stripe or PayPal; perks run to the end of the paid period. Founding badge and Legacy wall spot are permanent.</p></section>
    <section class="card"><h2>Conduct</h2><p>No slurs or hate terms anywhere in UVC — auto-deleted for everyone, mods included, with escalating timeouts. No harassment, no promoting other leagues in UVC, no poaching members. Referees can warn, timeout, kick or ban; every action is logged. Discord's Terms of Service also apply in the server.</p></section>
    <section class="card"><h2>Changes and availability</h2><p>UVC is a live beta built in the open. Rules, balance and features change with patch notes; earned balances and history are preserved through patches. The site or bot can go down for updates — cards and settlements are protected, and anything a patch breaks gets made whole. Accounts that break these terms can be removed.</p><p class="muted">See also: <a href="/privacy">Privacy</a> · <a href="/welcome">Start Here</a> · <a href="/support">Support UVC</a></p></section>`));}
   if(p==='/manual'){
@@ -26983,7 +27258,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Season badges</b> carry a season tag (S1, S2...) and archive forever with that tag — next season everybody re-earns. 👑 <b>Champion</b> (win your division final; next season it becomes 👑 Former Champion, permanent) · 🥈 <b>Title Finalist</b> · 🏆 <b>Tournament Four</b> (Week 4 top four) · 🏋️ <b>Championship Gym</b> / <b>Gym Wars Finalist</b> (every member of the winning / runner-up gym) · 💥 <b>Knockout Artist</b> (3 KO/TKO wins) · 🐍 <b>Submission Specialist</b> (3 submission wins) · 🔥 <b>Win Streak</b> (4 straight) upgrading to 🌋 <b>Unstoppable</b> (6) · 🎤 <b>Callout King</b> (win 3 accepted winner-callout fights) · 📣 <b>Press Star</b> (stake Rep at 5 press conferences) · ⭐ <b>Headliner</b> (main event a card) · 🌟 <b>Main Event Regular</b> (3 main events). Week 6 Gym Wars night closes with the badge ceremony announcement.</p>
    <p><b>Lifetime badges</b> never reset. 🥊 <b>Bag Exploder</b> (10,000 Heavybag punches) · 💣 <b>Bag Destroyer</b> (50,000) · ✍️ <b>Fan Favorite</b> (100 autographs) · 🖊️ <b>Convention Legend</b> (500) · 🦅 <b>Sharp Eye</b> (Judge the Judges 80% winner accuracy over 25 ranked rounds) · 🧑‍⚖️ <b>Chief Judge</b> (win a weekly judging board) · 🎯 <b>S-Tier Hands</b> (Padwork S at fight pace) · 🎙️ <b>Media Darling</b> (7 Mic Check interviews) · personality honors 🤝 <b>The Professional</b> / 😈 <b>The Menace</b> / 😂 <b>The Comedian</b> (your dominant Mic Check style; swaps if your style does) · 🧊 <b>Ice Cold</b> (10 Recovery Room sessions) · 🎲 <b>Showdown Regular</b> (10 Showdowns played) · 🦈 <b>Showdown Shark</b> (10 Showdown betting wins) · 📈 <b>Market Mover</b> (first renewal at Market Value) · 🧑‍🏫 <b>Cornerman</b> (elected Assistant Head Coach) · 🌟 <b>Founding Class</b> (permanent).</p>`)}
    ${ch('career','8 · Career & Legacy',`<p>Full career is <b>6 months real life</b> across four phases, one per 6-week season: The Climb (cap style max −24, gains 75%), The Peak (−12, gains 100% — prime), The Craft (−5, technique 80% / Conditioning 45%), The Farewell (full cap, 55% / 30%). Caps and rates pace progression so the ceiling only opens in the final season. Retire early or forced — legacy is preserved, and you immediately create a next-generation fighter on the same Discord. Gym ownership survives retirement unless you hand it to a successor coach. Six division championships, vacant until the Week 5 tournament final is won (nobody is champion off a ranking, and a CPU journeyman can never take one — CPU wins the final, the title stays vacant), Pro and Regional records kept separate (Regional = Regional fights only, cards show both lines split, both corners; walk-on gatekeepers carry a tracked Regional record), separate Pro / Amateur / All filtered rankings, Fight/KO/Sub of the Night voting, Hall of Fame on Legacy Rep. The league runs <b>4 seasons × 6 weeks</b> (24 fight weeks, 48 Wed/Sat cards): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars, then the next season. Season 1 is live. See <a href="/schedule">/schedule</a>.</p>`)}
-   ${ch('support','8.5 · Supporter Tiers',`<p><b>Free Fighter $0.</b> Core game free. Same caps, same Rep path, same title path.</p><p><b>Supporter $1.49/month.</b> Badge, Discord role, profile banner colors, extra autograph inks, supporters page, early patch notes. No gameplay edge.</p><p><b>All-Access $2.99/month.</b> Everything in Supporter plus +2 Training Credits per day within energy and caps, +3 energy per hour recovery, personal Film Room scouting, 5 saved gameplans, Mic Takeovers at 2x Rep for successful mic moments, League Wire name color, dev vote on quality-of-life features. Gym Film Room still gives deeper team scouting.</p><p><b>Founding Supporter $12.99 one-time.</b> Permanent badge/frame, Legacy supporters wall, 30 days All-Access included.</p><p><b>🎩 Matchmaker $20/month.</b> Only 4 slots, regular season (Weeks 1-3) only. Everything in All-Access plus Founding badge/frame/Legacy wall <b>while active</b> (not permanent). Once per month you submit <b>one full card</b> at <a href="/matchmaker">/matchmaker</a> for Jay approval: every active fighter must fight, same division only, no protections, rematch rule still applies. Approved card installs as that Wednesday/Saturday built card and Jay's Submit schedules it, credited <b>Card matched by you</b>. You earn a <b>30% promoter cut of each bout's gate pool</b> (views + Fans draw) paid to your fighter purse; gyms split the other 70% by Fans. Fighter purse, 10% gym cut and sponsor money are untouched. A rejected card can be revised and resubmitted the same month; an approved card uses that month's submission.</p><p>Pay on site with PayPal or Stripe at <a href="/support">/support</a>. Cancel anytime with the provider; perks run to end of paid period.</p>`)}
+   ${ch('support','8.5 · Supporter Tiers',`<p><b>Free Fighter $0.</b> Core game free. Same caps, same Rep path, same title path.</p><p><b>Supporter $1.49/month.</b> Badge, Discord role, profile banner colors, extra autograph inks, supporters page, early patch notes. No gameplay edge.</p><p><b>All-Access $2.99/month.</b> Everything in Supporter plus +2 Training Credits per day within energy and caps, +3 energy per hour recovery, personal Film Room scouting, 5 saved gameplans, Mic Takeovers at 2x Rep for successful mic moments, League Wire name color, dev vote on quality-of-life features. Gym Film Room still gives deeper team scouting.</p><p><b>Founding Supporter $12.99 one-time.</b> Permanent badge/frame, Legacy supporters wall, 30 days All-Access included.</p><p><b>🎩 Matchmaker $20/month.</b> Only 4 Matchmakers league-wide per calendar month, first come first serve, regular season (Weeks 1-3) only. Everything in All-Access plus Founding badge/frame/Legacy wall <b>while active</b> (not permanent). Once per month you submit <b>one full card</b> from your Fighter tab Matchmaker area (by My Gym) or <a href="/matchmaker">/matchmaker</a> for Jay approval: Main Event on top, tap ▲/▼ to move fights up and down the ladder, dropdowns grouped by division, live checklist until every fighter is on the card. every active fighter must fight, same division only, no protections, rematch rule still applies. Approved card registers as <b>Matchmaker Madness</b> at least two cards ahead, installs when that slot opens (Jay's Submit schedules it), credited <b>Card matched by you</b>, and <b>callouts lock for that card</b> — winner callouts target the following card. Every bout is a full professional fight: rankings Elo, purse, Rep and contracts all count. You earn a <b>30% promoter cut of each bout's gate pool</b> (views + Fans draw) paid to your fighter purse; gyms split the other 70% by Fans. Fighter purse, 10% gym cut and sponsor money are untouched. A rejected card can be revised and resubmitted the same month; an approved card uses that month's submission.</p><p>Pay on site with PayPal or Stripe at <a href="/support">/support</a>. Cancel anytime with the provider; perks run to end of paid period.</p>`)}
    ${ch('rules','9 · Rules & Mods',`<p><b>Referees</b> keep order: <b>!mod warn / timeout / kick / ban / slowmode / lock / purge</b> in Discord. Rank ladder Referee &lt; Commissioner &lt; Admin/Founder; nobody mods themselves or higher rank. Every action is logged and the target is DM'd the reason.</p>
    <p><b>Slurs and hate terms are unpostable</b> — auto-deleted for everyone, mods included, never quoted back, with escalating timeouts. Ordinary profanity is fine; we are a fight league, not a library. No promoting other leagues in UVC, no poaching, no bought wins — money never buys attributes, wins, draft points or matchups. Admin/Founder runs cards, drafts and the Control Room; decisions he has not handed over stay his.</p>
    <p class="muted">Still stuck? <a href="/faq">FAQ</a> for quick answers, <a href="/hub">UVC Hub</a> for every page, #support in Discord for a human. Manual updated ${MANUAL_UPDATED} · ${SITE_VERSION}.</p>`)}
@@ -27824,7 +28099,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <div class="quick-actions"><a class="btn" href="#training">🏋️ Train (${trainLeft} free left${trainLeft<=0&&f.credits>0?' + '+f.credits+' credit extra':''})</a><a class="btn ghost" href="#gym-sparring">🥊 Spar / practice</a><a class="btn ghost" href="/gyms">${myGym||!gym.local?'🏟️ My Gym':'🏟️ Gyms'}</a><a class="btn ghost" href="/card">🥊 Card</a><a class="btn ghost" href="/callouts">🎤 Callouts</a></div>
-   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#gym-road">🏟️ My Gym</option>${myGym?'<option value="#gym-keys-transfer">🔑 Transfer gym keys</option>':''}${myGym?'<option value="#roster-status">🧑‍🏫 Coach roster</option>':''}<option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
+   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#gym-road">🏟️ My Gym</option>${supportActive(user,'matchmaker')?'<option value="#matchmaker">🎩 Matchmaker</option>':''}${myGym?'<option value="#gym-keys-transfer">🔑 Transfer gym keys</option>':''}${myGym?'<option value="#roster-status">🧑‍🏫 Coach roster</option>':''}<option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
    ${ovrProgressHtml(f)}
    ${weightHtml(f)}
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Training credits ${f.credits||0} (first 3 sessions/day FREE · 1 credit = 1 extra session past 3 if energy allows · free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
@@ -27879,6 +28154,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      <button class="btn small">Change my gym specialty</button></form>
      ${myGym.logoUrl?`<form method="post" action="/gym-logo-reset" class="form" onsubmit="return confirm('Remove the uploaded gym logo image? Your emoji logo stays. Post a square logo in #league-reps to replace it.')"><p class="muted">Logo image wrong (screenshot got synced)? Remove it here, then post a <b>square</b> logo in #league-reps with the word <b>logo</b>.</p><button class="btn small ghost">Remove uploaded logo image</button></form>`:''}`:''}
    ${gymKeysTransferHtml(f)}${myGym?gymUpgradesHtml(myGym,f):(!gym.local?gymUpgradesHtml(gym,f):'')}</div></details>
+   ${matchmakerDashboardHtml(user,f)}
    <div class="actions">
    ${gymSparAccess(f)?.partners.length?`<a class="btn" href="#gym-sparring">🥊 Gym sparring — daily practice (${sparUsedToday(f)}/${SPAR_SESSIONS_PER_DAY} today)</a>`
    :`<form method="post" action="/practice"><button class="btn" ${practiced?'disabled':''}>${practiced?'✓ Practice done — resets 5 AM CST':gymSparAccess(f)?'🥋 Solo practice (no gym partner yet)':'🥋 Daily practice'}</button></form>`}
@@ -28373,7 +28649,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    maybeStartLiveBeta();
    const active=db.fighters.filter(f=>!f.retired);
    return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1><p class="lead">Admin/Founder · Commissioner. Everywhere else, your account plays like every member's.</p>
-   ${liveBetaPanelHtml()}${metaPhase1AdminHtml()}<div class="card gold"><h3>💛 Supporter tiers</h3><p class="muted">Supporter $1.49 · All-Access $2.99 · Founding $12.99 · Matchmaker $20 (4 slots). PayPal + Stripe checkout, webhooks, manual grants.</p><p><a class="btn" href="/admin/support">Open supporter tiers</a> <a class="btn" href="/admin/matchmaker">🎩 Matchmaker approvals</a></p></div>
+   ${liveBetaPanelHtml()}${metaPhase1AdminHtml()}<div class="card gold"><h3>💛 Supporter tiers</h3><p class="muted">Supporter $1.49 · All-Access $2.99 · Founding $12.99 · Matchmaker $20 (only 4 per calendar month, first come first serve). PayPal + Stripe checkout, webhooks, manual grants.</p><p><a class="btn" href="/admin/support">Open supporter tiers</a> <a class="btn" href="/admin/matchmaker">🎩 Matchmaker approvals${matchmakerSubmissions().some(x=>x.status==='pending')?' ('+matchmakerSubmissions().filter(x=>x.status==='pending').length+' waiting)':''}</a></p></div>
    <div class="card gold"><h3>💰 Fighter Market Value</h3><p class="muted">Rep + ranking renewal minimums, valuation config, breakdowns and recalculation history.</p><p><a class="btn" href="/admin/market-value">Open market value</a></p></div>
    <div class="card gold"><h3>🏅 Season Rewards badges</h3><p class="muted">Earned-only honors mirrored as Discord roles by Mason. Badges sync automatically; Mason congratulates every new badge in #general. The ceremony posts itself Week 6 when Gym Wars completes — or fire it here (once per season).</p>
    <form method="post" action="/admin/badges/ceremony" class="form" onsubmit="return confirm('Post the season badge ceremony to Discord announcements? Once per season.')"><label>Season<input name="season" type="number" min="1" max="4" value="${leagueScheduleInfo().season}"></label><label>Type CEREMONY to confirm<input name="confirm" placeholder="CEREMONY" required></label><button class="btn">🏆 Post badge ceremony</button></form></div>
