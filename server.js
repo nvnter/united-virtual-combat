@@ -8884,7 +8884,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-mania-belts-v2';
+const SITE_VERSION='2026-12-28-fighter-trophy-case';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -13474,6 +13474,82 @@ function badgeShelfHtml(f){
   ${archive.length?`<p class="muted" style="margin-top:.6rem">Archive:</p><div class="chips">${archive.map(chipHtml).join('')}</div>`:''}`
   :`<p class="muted">No badges yet. Season ${season} honors are on the table: Tournament Four, Headliner, Knockout Artist, Press Star and more. Lifetime: explode the bag, sign 100 posters, judge sharp. Full map in the <a href="/manual#season-rewards">Manual</a>.</p>`}
  </section>`;}
+/* ---------- Fighter Trophy Case (Jay, Dec 28, 2026) ----------
+   Major achievements front and center on the Fighter tab
+   (dashboard) and every fighter profile: division championships,
+   Monday Mania belt (real belt art), former Mania reigns, every
+   earned badge (Bag Exploder / Bag Destroyer included, with a
+   Heavybag-record fallback so the explosion shows even before
+   badge sync), legacy achievements, Founding Class and supporter
+   honors. Achievements without artwork get a placeholder trophy
+   until Jay's dev-mode art lands; an empty case shows placeholder
+   trophies, never a blank section. Display only — no competitive
+   effect, nothing here grants or revokes anything. */
+function trophyCaseItems(f){
+ if(!f)return[];
+ const items=[],seen=new Set();
+ const add=(key,item)=>{if(seen.has(key))return;seen.add(key);items.push(item);};
+ /* Division championship — current first, then past reigns. */
+ for(const c of (db.championships||[]).filter(c=>c.fighterId===f.id)
+   .sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))){
+  const current=c.status==='crowned'&&championshipOf(c.division)?.fighterId===f.id;
+  add('division-title-'+c.division+'-'+(c.season||'')+'-'+(c.at||''),
+   {icon:'👑',title:(current?'':'Former ')+c.division+' Champion',major:true,
+    detail:(c.season?'Season '+c.season+' · ':'')+(current?'Reigning division champion':'Division championship reign')+(c.method?' · '+c.method:'')});}
+ /* Monday Mania — current belt with artwork, former reigns after. */
+ if(isMondayManiaChampion(f)){const c=mondayManiaChampionOf(f.division);
+  add('mania-current',{icon:'🔥',title:'Monday Mania Champion',major:true,
+   img:(typeof MANIA_BELT_ART!=='undefined'&&MANIA_BELT_ART[f.division])?MANIA_BELT_ART[f.division][0]:null,
+   detail:f.division+' · '+(c.defenses||0)+' defense'+((c.defenses||0)===1?'':'s')+' · belt defended week to week'});}
+ const maniaReigns=(db.mondayManiaTitleHistory||[])
+  .filter(h=>h.toFighterId===f.id&&(h.event==='crowned'||h.event==='belt-passed'));
+ if(maniaReigns.length&&!isMondayManiaChampion(f)){
+  const defenses=(db.mondayManiaTitleHistory||[])
+   .filter(h=>h.event==='defense'&&h.toFighterId===f.id).length;
+  add('mania-former',{icon:'🔥',title:'Former Monday Mania Champion',major:true,
+   img:(typeof MANIA_BELT_ART!=='undefined'&&MANIA_BELT_ART[f.division])?MANIA_BELT_ART[f.division][0]:null,
+   detail:maniaReigns.length+' reign'+(maniaReigns.length===1?'':'s')+' · '+defenses+' successful defense'+(defenses===1?'':'s')});}
+ /* Every earned badge — Bag Exploder, Headliner, Champion, all. */
+ for(const b of badgesForFighter(f)){
+  add('badge-'+b.key+'-'+(b.season||'lifetime'),
+   {icon:b.icon,title:b.name+(b.season?' S'+b.season:''),major:['champion','championship-gym','bag-exploder','bag-destroyer','unstoppable'].includes(b.key),
+    detail:b.detail||b.how});}
+ /* Heavybag explosion fallback: the record itself is proof even
+    if badge sync has not caught up yet. */
+ try{const hb=hbRecord(f,false),life=hb?(hb.lifetime||0):0;
+  if(life>=50000)add('badge-bag-destroyer-lifetime',{icon:'💣',title:'Bag Destroyer',major:true,
+   detail:life.toLocaleString()+' Heavybag Heaven lifetime punches'});
+  else if(life>=10000)add('badge-bag-exploder-lifetime',{icon:'🥊',title:'Bag Exploder',major:true,
+   detail:'Bag exploded at 10,000 lifetime punches · '+life.toLocaleString()+' and counting'});}catch(e){}
+ /* Legacy achievements (gym keys, first pro contract, ...). */
+ try{backfillCelebrations(f);}catch(e){}
+ for(const a of (f.legacyAchievements||[])){
+  add('legacy-'+a.key,{icon:a.icon||'🏛️',title:a.label,major:a.key==='gym-keys',
+   detail:a.detail||('Legacy achievement · +'+(a.legacyPoints||0)+' Legacy pts')});}
+ if(f.founding)add('founding-class',{icon:'🏛️',title:'Founding Class',major:false,
+  detail:'One of the original UVC fighters'});
+ const supU=(db.users||[]).find(x=>x.id===f.userId);
+ const sup=(typeof supportLabel==='function')?supportLabel(supU):'';
+ if(sup)add('supporter',{icon:'💛',title:sup.replace(/^[^A-Za-z]+/,''),major:false,
+  detail:'Keeping UVC running — thank you'});
+ return items.sort((a,b)=>(b.major-a.major));}
+function trophyCaseHtml(f){
+ if(!f)return'';
+ const items=trophyCaseItems(f);
+ const card=it=>`<article style="border:1px solid ${it.major?'rgba(245,197,66,.55)':'rgba(255,255,255,.12)'};border-radius:16px;padding:.8rem;background:linear-gradient(160deg,rgba(245,197,66,${it.major?'.14':'.05'}),rgba(255,255,255,.02));text-align:center">
+  ${it.img?`<img src="${it.img}" alt="${esc(it.title)} belt" loading="lazy" style="width:100%;height:auto;display:block;border-radius:12px;margin-bottom:.55rem">`
+   :`<div aria-hidden="true" style="font-size:2.6rem;line-height:1.15;filter:drop-shadow(0 4px 10px rgba(0,0,0,.45))">🏆</div><div aria-hidden="true" style="font-size:1.35rem;margin-top:-.35rem">${it.icon}</div>`}
+  <b style="display:block;margin-top:.35rem">${esc(it.title)}</b>
+  <span class="muted" style="display:block;font-size:.86rem;margin-top:.2rem">${esc(it.detail||'')}</span></article>`;
+ const placeholder=n=>`<article aria-label="Empty trophy slot" style="border:1px dashed rgba(255,255,255,.22);border-radius:16px;padding:.8rem;text-align:center;opacity:.55">
+  <div aria-hidden="true" style="font-size:2.6rem;line-height:1.15;filter:grayscale(1)">🏆</div>
+  <b style="display:block;margin-top:.35rem">Trophy slot ${n}</b>
+  <span class="muted" style="display:block;font-size:.86rem;margin-top:.2rem">Waiting on a major achievement</span></article>`;
+ return `<section class="card gold" id="trophy-case"><h2>🏆 Trophy Case</h2>
+  <p class="muted">${items.length?esc(f.name)+' — major achievements, belts and earned honors. Placeholder trophies hold the spot until artwork lands.':'No major achievements yet — the case is built and waiting. First belt, badge or bag explosion goes right here.'}</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem">
+  ${items.length?items.map(card).join(''):[1,2,3].map(placeholder).join('')}
+  </div></section>`;}
 function badgeCeremonyText(season){
  badgeSync();
  const holders=new Map();
@@ -27607,7 +27683,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="statgrid"><div class="mini"><b>${f.ovr}</b><span>OVR</span></div><div class="mini"><b>${proRecordOf(f)}</b><span>Pro Record</span></div><div class="mini"><b>${amateurRecordOf(f)}</b><span>Amateur Record</span></div>
    <div class="mini"><b>${rankingEloOf(f)}</b><span>Ranking Elo</span></div><div class="mini"><b>${regionalEloOf(f)}</b><span>Regional Elo</span></div><div class="mini"><b>${f.fxp||0}</b><span>FXP</span></div></div>
    <p class="muted">📊 Ranking Elo breakdown: ${rankingBreakdownTxt(f)} · Regional Elo ${regionalEloOf(f)} (separate path)</p><div class="chips">${chip(phaseOf(f),'gold')}${chip(esc(proStatusLabel(f)),f.pro?'red':'')}${chip('⭐ '+esc(repTier(f).name)+' · '+(f.reputation||0)+' Rep','gold')}${chip('👥 '+(f.fans||0)+' Fans')}${chip('🏛️ Legacy Rep '+(f.legacyRep||f.reputation||0))}${celebrationBadgesHtml(f)}${fighterShopBadgesHtml(f)}${cornermanBadgeHtml(f)}${championshipOf(f.division)?.fighterId===f.id?chip('👑 '+f.division+' Champion','gold'):''}${f.cpu?chip('Regional Journeyman CPU — cannot be champion'):''}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div></div></section>
-   ${mondayManiaBeltProfileHtml(f)}${marketValueHtml(f)}
+   ${mondayManiaBeltProfileHtml(f)}${trophyCaseHtml(f)}${marketValueHtml(f)}
    ${livingAthleteHtml(f)}${competitiveHtml(f)}${businessHtml(f)}${mediaHtml(f)}${legacyHtml(f)}
    ${ovrProgressHtml(f)}
    ${badgeShelfHtml(f)}
@@ -28108,12 +28184,13 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <div class="mini"><b>${money(f.purse)}</b><span>Purse bank</span></div><div class="mini"><b>${f.energy??100}%</b><span>Energy</span></div><div class="mini"><b>${f.reputation||0}</b><span>Rep heat · ${esc(repTier(f).name)}</span></div><div class="mini"><b>${f.fans||0}</b><span>Fans · peak ${f.peakFans||f.fans||0}</span></div></div>
    <div class="chips">${chip(phaseOf(f),'gold')}${celebrationBadgesHtml(f)}${f.founding?chip('Founding Class','red'):''}${chip(esc(f.division))}${chip(esc(f.style))}</div>
    <div class="quick-actions"><a class="btn" href="#training">🏋️ Train (${trainLeft} free left${trainLeft<=0&&f.credits>0?' + '+f.credits+' credit extra':''})</a><a class="btn ghost" href="#gym-sparring">🥊 Spar / practice</a><a class="btn ghost" href="/gyms">${myGym||!gym.local?'🏟️ My Gym':'🏟️ Gyms'}</a><a class="btn ghost" href="/card">🥊 Card</a><a class="btn ghost" href="/callouts">🎤 Callouts</a></div>
-   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#gym-road">🏟️ My Gym</option>${supportActive(user,'matchmaker')?'<option value="#matchmaker">🎩 Matchmaker</option>':''}${myGym?'<option value="#gym-keys-transfer">🔑 Transfer gym keys</option>':''}${myGym?'<option value="#roster-status">🧑‍🏫 Coach roster</option>':''}<option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
+   <label class="dash-jump"><b>Manage</b><select data-dash-jump aria-label="Jump to fighter section"><option value="">Pick a section…</option><option value="#training">🏋️ Train</option><option value="#gym-sparring">🥊 Spar / practice</option><option value="#gym-road">🏟️ My Gym</option>${supportActive(user,'matchmaker')?'<option value="#matchmaker">🎩 Matchmaker</option>':''}${myGym?'<option value="#gym-keys-transfer">🔑 Transfer gym keys</option>':''}${myGym?'<option value="#roster-status">🧑‍🏫 Coach roster</option>':''}<option value="#trophy-case">🏆 Trophy Case</option><option value="#approach">🎯 Approach + promo</option><option value="#fxp-shop">🎲 FXP Shop</option><option value="#attributes">📊 Attributes</option><option value="#history">🥊 History</option><option value="#studio">🎨 Studio</option></select></label>
    ${ovrProgressHtml(f)}
    ${weightHtml(f)}
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Training credits ${f.credits||0} (first 3 sessions/day FREE · 1 credit = 1 extra session past 3 if energy allows · free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
    <div class="card nextfight"><p class="eyebrow">Next official bout</p><h3>🔥 ${esc(leagueScheduleInfo().label)}</h3><p class="muted">Sat Beef bell <b>${esc(fmtCT(nextSaturdayBell()))}</b> · approaches lock <b>6 PM CT</b>. ${f.pro?'Pro card is the meat — check the Card tab.':regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p><p><a class="btn small" href="/card">See the card</a> <a class="btn small ghost" href="#training">🏋️ Train first</a></p></div>
-   <details class="dash-fold"><summary>${f.pro?'⬆️ Pro status':'🥋 Regional journey'}</summary><div class="card gold"><h3>${f.pro?'⬆️ Professional Fighter':'🥋 Regional Journey → Apply Pro'}</h3>
+   ${trophyCaseHtml(f)}
+    <details class="dash-fold"><summary>${f.pro?'⬆️ Pro status':'🥋 Regional journey'}</summary><div class="card gold"><h3>${f.pro?'⬆️ Professional Fighter':'🥋 Regional Journey → Apply Pro'}</h3>
    <p><b>${esc(proStatusLabel(f))}</b> · ${esc(gym.name)}</p>
    ${f.pro?`<p>${ownsGym(f)?'You own your gym. Signed fighters send '+PRO_GYM_CUT+'% of purse to your treasury for equipment, facilities and reputation. Recruit through free agency, renew your signed fighter in the owner-first window, or transfer the keys from My Gym when the time is right.'
      :f.giftedGym&&!f.giftedGymClaimed?'Christmas Card winner — your gym is gifted and a template shell is on standby with the keys ready. Pick a shell below, submit your Name, Logo and Color, and elect your gym specialty yourself — the template forces nothing, the keys are yours: keys hand over on the spot. Use the CLAIM YOUR GYM form below — Step 1 Name, Step 2 Logo, Step 3 Color, Step 4 Specialty — to become an official owner. ⏸️ Auction resets and resumes 12:30 PM CT / 1:30 PM ET — all previous bids wiped and escrow refunded — so claim your keys now; official owners only at resume. One fighter per gym, no free agency.'
