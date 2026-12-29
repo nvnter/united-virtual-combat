@@ -1520,7 +1520,7 @@ function sundayDigestText(now=Date.now()){
  if(open.length)lines.push('**Open mics:** '+open.length+' winner callout'+(open.length===1?'':'s')+' waiting on an answer: /callouts');
  const bugLines=cleanDigestList(bugs.map(b=>(b.status==='resolved'?'✅ ':'🔧 ')+cleanDigestEntry(b.title)));
  if(bugLines.length)lines.push('**Bugs:** '+bugLines.join(' · '));
- lines.push('**This week:** Monday Mania Mondays Weeks 1-3, lock 1:45 PM CT, bell 2:00 PM CT. Wednesday Grind lock 6:00 PM CT, bell 8:00 PM CT. Saturday Beef lock 6:00 PM CT, bell 8:00 PM CT. Showdown 11:30 AM + 6:00 PM CT daily. 2.5x training through Jan 1.'
+ lines.push('**This week:** Monday Mania Mondays Weeks 1-3, lock 1:45 PM CT, bell 2:00 PM CT. Wednesday Grind lock 6:00 PM CT, bell 8:00 PM CT. Saturday Beef lock 6:00 PM CT, bell 8:00 PM CT. Showdown every hour from noon to midnight CT daily. 2.5x training through Jan 1.'
   +((season!==null&&week!==null)?' Season '+season+' Week '+week+'.':''));
  lines.push('Full board: /rankings · Card: /card · Manual: /manual');
  return cleanDigestList(lines).join('\n')
@@ -8844,6 +8844,7 @@ function schedulePageHtml(user){
  <div class="card"><h3>🥊 Wed/Sat card shape</h3><p>Regional undercard opens. <b>Pros are the meat.</b> Lock 6 PM CT · bell 8 PM CT.</p></div>
  <div class="card"><h3>⚙️ Wednesday Grind</h3><p>Draftees grind. <b>Standard contract $10k / $10k.</b> Half bonuses. Burns a contract fight.</p></div>
  <div class="card"><h3>🔥 Saturday Beef</h3><p>Owners beef. <b>Standard contract $10k / $10k.</b> Full bonuses.</p></div>
+ <div class="card"><h3>🎲 Showdown</h3><p>Discord draft. Bet. Earn FXP. <b>Every hour from noon to midnight CT</b> — 13 drafts a day.</p></div>
  <div class="card"><h3>📝 Contracts, plain</h3><p><b>3 fights · 10% gym cut.</b> Only Pro card bouts burn one.</p></div>
  <div class="card"><h3>🚫 No catchweight. Ever.</h3><p>Same gender. Same division.</p></div>
  <div class="card"><h3>🏆 Top 4 = tournament seeds</h3><p>Week 4 semis · Week 5 final. <a href="/titles">Titles →</a></p></div>
@@ -8883,7 +8884,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-matchmaker-madness';
+const SITE_VERSION='2026-12-28-showdown-hourly';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9451,7 +9452,7 @@ function nextShowdownAt(now=Date.now()){
  const parts=new Intl.DateTimeFormat('en-US',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(now));
  const o={};parts.forEach(x=>o[x.type]=x.value);
  for(let d=0;d<2;d++){const base=new Date(Date.UTC(+o.year,+o.month-1,+o.day+d));
-  for(const[hh,mm]of[[11,30],[18,0]]){const at=chicagoWallToUtc(base.getUTCFullYear(),base.getUTCMonth()+1,base.getUTCDate(),hh,mm);
+  for(const[hh,mm]of[[0,0],[12,0],[13,0],[14,0],[15,0],[16,0],[17,0],[18,0],[19,0],[20,0],[21,0],[22,0],[23,0]]){const at=chicagoWallToUtc(base.getUTCFullYear(),base.getUTCMonth()+1,base.getUTCDate(),hh,mm);
    if(at>now)return at;}}
  return now+3600e3;}
 function bookedBoutFor(me){if(!me)return null;
@@ -9589,7 +9590,7 @@ function dailyQuestState(user){
   {icon:spar?'🥊':'🥋',label:spar?`Spar ${Math.min(sparUsedToday(me),SPAR_SESSIONS_PER_DAY)}/${SPAR_SESSIONS_PER_DAY}`:'Practice',href:'/dashboard#gym-sparring',done:sparDone},
   {icon:'🏋️',label:`Train ${Math.min(trainUsed,3)}/3${trainDone&&me.credits>0?' +credit':''}`,href:'/dashboard#training',done:trainDone},
   {icon:'🎤',label:talked?'Mic / press ✓':'Winner mic / press',href:'/callouts',done:talked},
-  {icon:'🎲',label:'Showdown 11:30 · 6',href:'/showdown',done:false}];
+  {icon:'🎲',label:'Showdown hourly 12–12',href:'/showdown',done:false}];
  const core=quests.slice(0,3),doneN=core.filter(q=>q.done).length;
  return {me,quests,doneN,total:core.length,left:core.length-doneN,next:core.find(q=>!q.done)||quests[3]};}
 function questStripHtml(user){
@@ -9734,7 +9735,7 @@ function layout(title,user,body,opts={}){
 <div class="site-head"><header><a class="logo" href="/"><span class="logo-mark">UVC</span><span>United Virtual Combat<small>Free to play · Discord synced</small></span></a>
 <nav class="topnav" aria-label="Primary">${nav}</nav></header>${questStripHtml(user)}</div>
 <div id="update-banner" hidden style="background:#f5c542;color:#111;padding:.7rem;text-align:center;font-weight:700">🔄 UVC updated. <button onclick="location.reload()">Check again / Refresh</button></div>${auctionPaused()?`<div class="auction-paused-banner" role="alert">⏸️ AUCTION PAUSED — resets + resumes 12:30 PM CT / 1:30 PM ET, all previous bids wiped + escrow refunded, then fresh 12 hours. Winners: <a href="/dashboard#claim-gym">claim &amp; customize your gym here</a> (Name · Logo · Color · Specialty). Pending keys: ${auctionPendingOwners().map(o=>esc(o.name)).join(' · ')||'none — all official'}</div>`:''}<main>${body}</main><script>window.UVC_VERSION=''+SITE_VERSION+'';</script>
-<footer><div class="footer-compact"><div><b>United Virtual Combat</b> <span class="muted">One fighter. One Discord. Earn your gym.</span></div><nav aria-label="Footer"><a href="/dashboard#training">🏋️ Train</a><a href="${cardHref}">🔥 ${cardLabel}${maniaNav?' — main card today':''}</a>${maniaNav?'<a href="/card?view=wednesday">⚙️ Wednesday prescheduled</a>':''}<a href="/callouts">🎤 Callouts</a><a href="/hub">🏟️ Hub</a><a href="/manual">📖 Manual</a><a href="/support">💛 Support UVC</a><a href="/welcome">👋 Start Here</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">💬 Discord</a></nav><p class="muted" style="margin:0">Practice 5 AM · Showdown 11:30 AM &amp; 6 PM · Wed/Sat lock 6, bell 8 PM CT</p></div></footer>
+<footer><div class="footer-compact"><div><b>United Virtual Combat</b> <span class="muted">One fighter. One Discord. Earn your gym.</span></div><nav aria-label="Footer"><a href="/dashboard#training">🏋️ Train</a><a href="${cardHref}">🔥 ${cardLabel}${maniaNav?' — main card today':''}</a>${maniaNav?'<a href="/card?view=wednesday">⚙️ Wednesday prescheduled</a>':''}<a href="/callouts">🎤 Callouts</a><a href="/hub">🏟️ Hub</a><a href="/manual">📖 Manual</a><a href="/support">💛 Support UVC</a><a href="/welcome">👋 Start Here</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="${DISCORD_INVITE}" target="_blank" rel="noopener">💬 Discord</a></nav><p class="muted" style="margin:0">Practice 5 AM · Showdown hourly noon–midnight CT · Wed/Sat lock 6, bell 8 PM CT</p></div></footer>
 <nav class="bottomnav" aria-label="Primary">
 <a href="/" data-nav="/"><span>🏟️</span>Home</a><a href="/dashboard" data-nav="/dashboard"><span>🥊</span>Fighter${(()=>{const st=dailyQuestState(user);return st&&st.left?`<b class="nav-badge" aria-label="${st.left} daily quests left">${st.left}</b>`:'';})()}</a><a href="${cardHref}" data-nav="/card"><span>${maniaNav?'🔥':'📺'}</span>${maniaNav?'Mania':'Card'}</a><a href="/hub" data-nav="/hub"><span>🏟️</span>UVC Hub</a><a href="${fifthHref}" data-nav="${fifthHref}"><span>${fifthIcon}</span>${fifthLabel}</a></nav>
 <script>(function(){var p=location.pathname,primary=['/','/dashboard','/card','/hub','${fifthHref}'],target=p==='/monday-mania'?'/card':(primary.indexOf(p)>-1?p:'/hub');document.querySelectorAll('[data-nav="'+target+'"]').forEach(function(a){a.classList.add('active');});
@@ -11632,7 +11633,7 @@ function frontdeskPayload(){
    mondayMania:(()=>{const s=nextMondayManiaSlot();return s?{kind:'monday-mania',label:'Monday Mania',season:s.season,week:s.week,status:db.mondayMania?.overallWeek===s.overall?(db.mondayMania.status||'forming'):'forming',bouts:(db.mondayManiaCard?.bouts||[]).length,bellAt:new Date(s.bellAt).toISOString(),lockAt:new Date(s.lockAt).toISOString(),url:SITE_URL+'/monday-mania',weeks:'1-3'}:{kind:'monday-mania',label:'Monday Mania',weeks:'1-3',bellAt:null,url:SITE_URL+'/monday-mania'};})(),
    saturday:cardBrief(db.card,'saturday','Saturday Beef',nextSaturdayBell()),
    wednesday:cardBrief(db.wednesdayCard,'wednesday','Wednesday Grind',nextWednesdayCardBell()),
-   showdown:'Showdown live draft daily 11:30 AM and 6:00 PM CT in Discord'},
+   showdown:'Showdown live draft every hour from noon to midnight CT in Discord'},
   history:{bouts:seen.size,cardsArchived:(db.cardArchive||[]).length,
    founding:db.fighters.filter(f=>f.founding).length,
    pastChampions:(db.championships||[]).filter(c=>c.status==='crowned').map(c=>({division:c.division,name:c.fighterName,season:c.season,method:c.method,at:c.at})),url:SITE_URL+'/archive'}};
@@ -26495,7 +26496,7 @@ const server=http.createServer(async(req,res)=>{
     <div class="card feature"><h3>🏋️ Train your lane</h3><p>3 sessions a day. Core skills count triple toward OVR. Cut or bulk, spar your gym, stack the grind.</p><a href="/dashboard#training">Train now →</a></div>
     <div class="card feature"><h3>${maniaHome?'🔥 Monday Mania — main card today':'🔥 Mon Mania · ⚙️ Wed Grind · 🔥 Sat Beef'}</h3><p>${maniaHome?'Division tournaments in official 3D, bell 2:00 PM CT. Wednesday Grind prescheduled bouts unchanged underneath.':'Monday Mania Mondays 2 PM CT Weeks 1–3. Wed/Sat Regional undercard opens, Pros are the meat, bell 8 PM CT. No catchweight, ever.'}</p><a href="${maniaHome?'/monday-mania':'/card'}">${maniaHome?'Open Monday Mania →':'See the card →'}</a></div>
     <div class="card feature"><h3>🏆 Gym Wars Final Four</h3><p>Top 4 gyms. Owner + signed both fight. <b>$250,000</b> Championship Gym.</p><a href="/standings">Gym standings →</a></div>
-    <div class="card feature"><h3>🎲 Showdown</h3><p>Draft. Bet. Compete. Earn <b>FXP</b>. 11:30 AM &amp; 6 PM CT in Discord.</p><a href="/showdown">How Showdown works →</a></div>
+    <div class="card feature"><h3>🎲 Showdown</h3><p>Draft. Bet. Compete. Earn <b>FXP</b>. Every hour from noon to midnight CT in Discord.</p><a href="/showdown">How Showdown works →</a></div>
    </section>
    <section class="card reveal"><div class="section-head" style="margin:0"><h2>📣 League Wire</h2><a href="/league">Full league →</a></div>${wireFeed(4)}</section>
    <details class="fold founding-compact" id="founding"><summary>👑 Founding Class · ${slotsLeft} spots open</summary><div class="card"><p class="sub-tight">5 per division. OPEN = claimable.</p>${DIVISIONS.map(foundingRow).join('')}</div></details>`));
@@ -26503,7 +26504,7 @@ const server=http.createServer(async(req,res)=>{
 
   if(p==='/showdown')return send(res,200,layout('Showdown',user,`<div class="card hero-card"><p class="eyebrow">Discord engagement builder</p><h1>🎲 UVC Showdown</h1>
    <p class="lead">Draft. Bet. Compete. Earn FXP.</p>${showdownLiveHtml(user)}
-   <div class="grid"><div class="mini"><b>11:30 AM &amp; 6:00 PM CST</b><span>Live draft daily</span></div>
+   <div class="grid"><div class="mini"><b>Hourly · noon–midnight CT</b><span>13 live drafts daily</span></div>
    <div class="mini"><b>3 fights · 1 vs 1</b><span>Never tag-team</span></div><div class="mini"><b>3 rounds · 10 turns</b><span>Per fighter, per round</span></div>
    <div class="mini"><b>10-9 / 10-8 / 10-7</b><span>3 judges, no 10-10</span></div></div>
    <ul class="rules"><li>Draft 3 fighters. <b>90s a pick</b> — tap 1️⃣-9️⃣ to vote.</li>
@@ -27112,7 +27113,7 @@ const server=http.createServer(async(req,res)=>{
      ['🔍 Gym Scouting','/gyms#scouting','Gym-only weakness peek']])}
    ${group('🎲 Play &amp; Earn',[
      ['🏋️ Training','/dashboard#training','3 sessions a day · core skills x3 OVR'],
-     ['🎲 Showdown','/showdown','Draft. Bet. Earn FXP.'],
+     ['🎲 Showdown','/showdown','Draft. Bet. Earn FXP. Hourly noon–midnight CT.'],
      ['🌟 Fighter Lifestyle Arcade','/lifestyle','One home for every mini-game training: Padwork Pro · Heavybag Heaven · Recovery Room · Mic Check · Autograph Table · Judge the Judges'],
      ['🎲 FXP Shop','/dashboard#fxp-shop','Own/sign to spend FXP'],
      ['⭐ Rep Tiers','/callouts#rep-tiers','Star power, star draw boost, title edge'],
@@ -27149,8 +27150,8 @@ const server=http.createServer(async(req,res)=>{
    ${step(6,'Win and call somebody out','Win your fight, you get the mic. Post a callout for <b>+2 Rep</b>. They accept, the fight books. They duck a fair callout, they lose 1 Rep. Booked? Every booked human pair gets a press conference before the fight: one Rep stake each, +1 hype per Rep (cap +10 each). Both stake and the winner takes both press stakes.')}
    ${step(7,'Join or own a gym','Gyms hold <b>2 fighters</b>: owner plus one signed. Signed fighters give the gym <b>10%</b> of purse. Gym specialty makes that training faster. Owners upgrade the gym and see roster energy. Your gym sponsor pays <b>$2,500</b> every time a Pro from your gym fights for purse money, filler fights included, once per card. Three paid appearances is the full sponsor term.')}
    ${step(8,'Climb','Rankings are <b>Ranking Elo</b> — base Pro Elo plus finishes (+6 a finish win, -6 a finish loss, capped +/-24) plus bout time (up to +20 for fast wins). It only moves when you fight another Pro. Beat better Pros, finish them, finish fast, climb faster. <b>Regional Elo</b> is separate and stays on the Regional road. A paid filler fight counts on your Pro record, but Pro Elo holds until you fight a Pro. <b>Top 4</b> in your division enter the Week 4 tournament (semis 1v4, 2v3). Week 5 Championship Week final crowns the champion. Week 6 is Gym Wars.')}
-   ${step(9,'Play Showdown','Discord drafts at <b>11:30 AM and 6:00 PM CT</b>. Vote picks, bet FXP, earn more FXP. Mason helps in Discord: <code>!mason help</code>, <code>!rankings</code>, <code>!gymwars</code>, <code>!callouts</code>.')}
-   <section class="card gold"><h2>👋 Brand new? Your first fight</h2><p>You start <b>Regional at The Local Gym</b> — gyms being full does not block you. Train 3 free sessions, take your <b>one Regional walk-on bout per day</b> (resets 5:00 PM CT), and after <b>3 Regional bouts with 1 win</b> you can apply to turn Pro. Day one action while you climb: <b>Showdown</b> in Discord (11:30 AM + 6:00 PM CT) and the <a href="/lifestyle">Lifestyle Arcade</a>. Full path: <a href="/welcome">Start Here</a>.</p></section>
+   ${step(9,'Play Showdown','Discord drafts <b>every hour from noon to midnight CT</b>. Vote picks, bet FXP, earn more FXP. Mason helps in Discord: <code>!mason help</code>, <code>!rankings</code>, <code>!gymwars</code>, <code>!callouts</code>.')}
+   <section class="card gold"><h2>👋 Brand new? Your first fight</h2><p>You start <b>Regional at The Local Gym</b> — gyms being full does not block you. Train 3 free sessions, take your <b>one Regional walk-on bout per day</b> (resets 5:00 PM CT), and after <b>3 Regional bouts with 1 win</b> you can apply to turn Pro. Day one action while you climb: <b>Showdown</b> in Discord (every hour, noon to midnight CT) and the <a href="/lifestyle">Lifestyle Arcade</a>. Full path: <a href="/welcome">Start Here</a>.</p></section>
    <section class="card gold"><h2>Daily checklist</h2><p>✅ Next Move &nbsp; ✅ Train 3x &nbsp; ✅ Check energy &nbsp; ✅ Showdown &nbsp; ✅ Card picks before 6 PM CT fight night</p><p class="muted">Full numbers: <a href="/manual">Manual</a> · Quick answers: <a href="/faq">FAQ</a></p></section>`));}
 
   if(p==='/welcome'||p==='/start-here'){
@@ -27161,7 +27162,7 @@ const server=http.createServer(async(req,res)=>{
    ${step(1,'Create your fighter','Pick a name, division (Men\'s/Women\'s Flyweight, Lightweight or Heavyweight) and fighting style. Women\'s divisions are wide open — first champions not yet crowned. Make your look in Fighter Studio. About a minute.')}
    ${step(2,'You start Regional — that is the road','Everybody starts independent at <b>The Local Gym</b>. Pro gyms hold 2 fighters (owner + one signed) and being full never blocks you: the Regional road is how you earn a signing. Train your <b>3 free sessions a day</b>, core skills first.')}
    ${step(3,'Your first fight','Take your <b>one Regional walk-on bout per day</b> (resets 5:00 PM CT) from your Fighter dashboard. After <b>3 Regional bouts with at least 1 win</b>, you can apply to turn Pro. Pro cards run <b>Monday Mania</b> (Mondays 2:00 PM CT, Weeks 1-3), <b>Wednesday Grind</b> and <b>Saturday Beef</b> (approach lock 6:00 PM CT, first bell 8:00 PM CT), watched live in 3D with a text broadcast.')}
-   ${step(4,'Day-one action','<b>Showdown</b> in Discord at <b>11:30 AM and 6:00 PM CT</b> — draft, bet in-game FXP, earn more. The <a href="/lifestyle">Lifestyle Arcade</a> (Padwork, Heavybag, Recovery, Mic Check, Autographs, Judge the Judges) is open from day one. Mason at the front desk answers in batches — give him a minute: <code>!help</code> · <code>!join</code> · <code>!rankings</code> · <code>!card</code>.')}
+   ${step(4,'Day-one action','<b>Showdown</b> in Discord <b>every hour from noon to midnight CT</b> — draft, bet in-game FXP, earn more. The <a href="/lifestyle">Lifestyle Arcade</a> (Padwork, Heavybag, Recovery, Mic Check, Autographs, Judge the Judges) is open from day one. Mason at the front desk answers in batches — give him a minute: <code>!help</code> · <code>!join</code> · <code>!rankings</code> · <code>!card</code>.')}
    ${step(5,'Earn your gym','Win Regional, turn Pro, get signed — or bank <b>$75,000 earned</b> and apply for keys to your own gym. Keys, titles and rankings are earned, never bought. Supporter tiers keep the lights on and add perks, not power. Core game is free.')}
    <section class="card"><h2>House rules, short version</h2><p>No slurs or hate terms — auto-deleted, mods included. Ordinary profanity is fine; we are a fight league. No promoting other leagues, no poaching, no bought wins, no alternate accounts to farm the game. Full rules: <a href="/terms">Terms</a> · <a href="/manual">Manual</a> · <a href="/privacy">Privacy</a>.</p><p class="muted">Stuck? Ask in #support in Discord, or check the <a href="/faq">FAQ</a>. New here from Top.gg? Welcome — vote for the server every 12 hours if you are enjoying it, it helps more fighters find us.</p></section>`));}
   if(p==='/privacy'){
@@ -27235,7 +27236,7 @@ const server=http.createServer(async(req,res)=>{
    ${ch('economy','6 · Economy',`<p>A moving economy inside a fighting world. Money in: purse, gate, sponsors, merch. Money out: facilities, upkeep, founding, branding. No printing.</p>
    <p><b>Purse:</b> standard contract for every Pro, $10,000 show / $10,000 win in every paid Pro bout, Wednesday, Saturday and filler alike. Performance bonuses, main/co-main money and your Rep tier star draw boost (up to +30% of the standard contract) are separate lines on top. Signed fighters keep 90% of the total, gym treasury takes 10%. <b>Gate:</b> card views × $100 plus fan draw, split to Pro gyms by fans share. <b>Merch:</b> poster price $500–$1,800 by Rep tier, split 50% fighter / 25% gym / 25% league. <b>Sponsor Wars:</b> seven sponsors, <b>one sponsor per club</b>. Nobody picks by hand and nobody bids money. When partnerships open, a <b>5-minute live market</b> runs at /sponsors: every sponsor carries a probability line per club (tendency, Fans, Rep, stars drive it), the lines sharpen as the clock dies, and at zero the partnerships <b>secure</b> one-to-one for 3-fight terms. The term counts <b>paid Pro appearances</b>: if a Pro from the sponsored gym is set to receive purse money, that appearance counts and pays <b>$2,500 camp support</b> to the treasury. Saturday, Wednesday, Lonely Pro, catch-up and filler fights all count, once per gym per card. Both fighters from the same gym still count once. No paid Pro appearance, no pay and no term burn. Regional unpaid bouts never count. Camp boost for signed fighters. Term ends, market reopens.</p>
    ${fighterShopManualHtml()}<p>The loop: <b>win → Elo + Rep heat + Fans → bigger card spot, purse, merch and sponsor value → gym treasury → upgrades → better training and scouting → win again.</b></p>`)}
-   ${ch('showdown','7 · Showdown & FXP',`<p><b>Showdown is Discord-only.</b> Draft. Bet. Compete. Earn FXP. Daily drafts 11:30 AM and 6:00 PM CT: community drafts 3 active fighters, counter-picks answer, 3 fights of 3 rounds, 10 attribute dice turns per fighter per round. Bet the card winner (win 2 of 3) at 2x, fold between fights for half back. Draft votes get 90 seconds a pick (clear leader closes early at 45s; board is top 9 by OVR, tap the 1️⃣-9️⃣ number reaction on the pick post or use !sd draft &lt;n&gt;, one vote per member, tally at lock), betting 1 minute. Active fighters only, no CPU journeymen. Weekly FXP pays Mondays 5:00 AM CT to positive records. Bot commands: <b>!uvc card</b> for the upcoming card, <b>!website</b> for the game link, <b>!sd help</b> for Showdown.</p>
+   ${ch('showdown','7 · Showdown & FXP',`<p><b>Showdown is Discord-only.</b> Draft. Bet. Compete. Earn FXP. Drafts every hour from noon to midnight CT (12:00 PM, 1:00, …, 11:00 PM, 12:00 AM — 13 drafts a day): community drafts 3 active fighters, counter-picks answer, 3 fights of 3 rounds, 10 attribute dice turns per fighter per round. Bet the card winner (win 2 of 3) at 2x, fold between fights for half back. Draft votes get 90 seconds a pick (clear leader closes early at 45s; board is top 9 by OVR, tap the 1️⃣-9️⃣ number reaction on the pick post or use !sd draft &lt;n&gt;, one vote per member, tally at lock), betting 1 minute. Active fighters only, no CPU journeymen. Weekly FXP pays Mondays 5:00 AM CT to positive records. Bot commands: <b>!uvc card</b> for the upcoming card, <b>!website</b> for the game link, <b>!sd help</b> for Showdown.</p>
    <p><b>FXP is Fighter Exposure</b> — earned in Showdown, fights, practice, PPV viewers and events. The <b>FXP Shop is locked until you own or sign with a gym</b>; FXP banks meanwhile. Prices: Training Credit 6 (+1 credit = one EXTRA session past your free 3 if energy allows; free +1/6h), Training Boost 8 (+1 extra gain on your next session), Deep Scout Report 8 (+1 Film Room level on one target), Merch Drop 10, Gym Upgrade Fund 10 ($1,000 to treasury), Sponsor Spotlight 12 (+25 sponsor score, +15 Fans).</p>`)}
    ${ch('judge-the-judges','7.5 · Judge the Judges Arcade',`<p><b>🧑‍⚖️ Judge the Judges</b> is a pure skill side game and the sixth room of the <a href="/lifestyle">Fighter Lifestyle Arcade</a> — the one home in the UVC Hub for every mini-game training, no separate tabs. Score one stored UVC round at a time against the official engine. Official cards stay sealed until you submit. Pick the round winner and 10-9, 10-8 or 10-7. No 10-10 rounds exist.</p>
    <p><b>Daily ranked set: 3 rounds.</b> Exact score 100 points, right winner with margin off by one 70, off by two 40, wrong winner 0. Optional confidence adds or costs 5 (medium) or 10 (high). Your own fights are excluded from ranked assignments and a ranked round can never repeat. Endless practice is unranked and can include your own fights.</p>
@@ -28126,7 +28127,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    :`<div class="check ${practiced?'done':''}"><span>🥋 Daily practice</span><b>${practiced?'✓ Done':'5 AM reset'}</b></div>`}
    <div class="check ${trainLeft<=0&&!(f.credits>0)?'done':''}"><span>🏋️ <a href="#training">Training sessions — tap to train</a></span><b>${Math.min(trainUsed,3)} / 3 free${trainExtraUsed?' + '+trainExtraUsed+' credit extra':''}${trainLeft<=0&&f.credits>0?' · '+f.credits+' credit extra ready':''}</b></div>
    <div class="check ${f.energy>=100?'done':''}"><span>⚡ Energy ${f.energy??100}%</span><b>${energyText(f)}</b></div>
-   <div class="check"><span>🎲 Showdown drafts</span><b>11:30 AM · 6 PM</b></div><div class="check ${f.pro||regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${f.pro?'Pro — Regional is for newcomers':regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
+   <div class="check"><span>🎲 Showdown drafts</span><b>Hourly noon–midnight CT</b></div><div class="check ${f.pro||regUsed?'done':''}"><span>🥊 Regional walk-on (1/day)</span><b>${f.pro?'Pro — Regional is for newcomers':regUsed?'✓ Used · resets '+regionalResetText():'Available · resets 5 PM CT'}</b></div></div></div>
    ${sparringHtml(f)}</details>
    ${myGym?gymRosterStatusHtml(myGym,f):''}
    ${cornermanHtml(myGym||gym,f)}
@@ -28190,7 +28191,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <section class="grid"><div class="card" id="attributes"><h2>📊 Attributes</h2>
    ${Object.entries(ATTRS).map(([g,list])=>`<details class="dash-fold"><summary>${g} · ${Math.round(attrAvg(f,g))}</summary><div class="card">${list.map(a=>`<div class="slotrow"><span>${a}</span><b>${f.attrs[a]}/${attrCapOf(f)}</b><div class="bar"><i data-w="${f.attrs[a]}"></i></div></div>`).join('')}</div></details>`).join('')}</div>
    <div><details class="dash-fold"><summary>🥊 Fight history</summary><div class="card" id="history"><h2>🥊 Fight History</h2><p class="muted">Every result saved. Relive any fight with its full replay.</p>${fightHistoryHtml(f.id,20)}</div></details>
-   <details class="dash-fold"><summary>🎲 Showdown + invite</summary>${syncPanel(user,f)}<div class="card"><h2>🎲 Showdown</h2><p>Drafts 11:30 AM &amp; 6:00 PM CST in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
+   <details class="dash-fold"><summary>🎲 Showdown + invite</summary>${syncPanel(user,f)}<div class="card"><h2>🎲 Showdown</h2><p>Drafts every hour from noon to midnight CT in Discord. You're in the pool as @${esc(user.discord)}.</p><a class="btn small" href="${DISCORD_INVITE}">Open Discord</a></div>
    <div class="card"><h3>🎟️ Invite 1-3 people</h3><p class="muted">Share your link. Signups through it credit you here and on the League Wire.</p>
    <p><input readonly value="${esc((req.headers['x-forwarded-proto']||'https').split(',')[0]+'://'+req.headers.host+'/?ref='+encodeURIComponent(user.discord||''))}" style="width:100%"></p>
    <p>Invites credited: <b>${user.invites||f.invites||0}</b>${user.referredBy?' · You were invited by @'+esc(user.referredBy):''}</p>
@@ -28260,7 +28261,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(!item)return errPage(res,user,'Pick an FXP shop item: training credit, training boost, scout report, merch drop, gym fund or sponsor spotlight.','/dashboard#fxp-shop');
    const it=FXP_SHOP[item];
    if(!gymScoutAccess(user))return errPage(res,user,'🔒 Lock until Own/Signed: the whole FXP Shop unlocks when you own a gym or sign with one. Your FXP keeps banking — no FXP charged.','/dashboard#fxp-shop');
-   if((f.fxp||0)<it.cost)return errPage(res,user,`Not enough FXP: ${it.name} costs ${it.cost}, you have ${f.fxp||0}. Earn more in Showdown (11:30 AM & 6 PM CST), fights and practice.`,'/dashboard#fxp-shop');
+   if((f.fxp||0)<it.cost)return errPage(res,user,`Not enough FXP: ${it.name} costs ${it.cost}, you have ${f.fxp||0}. Earn more in Showdown (every hour, noon to midnight CT), fights and practice.`,'/dashboard#fxp-shop');
    let detail='';
    if(item==='training-credit'){if((f.credits||0)>=10)return errPage(res,user,'Training credits already full at 10 — train first, then buy. No FXP charged.','/dashboard#fxp-shop');
      f.credits=(f.credits||0)+1;detail='Training credits now '+f.credits+'. Your first 3 sessions today are free — this credit buys one EXTRA attribute-boosting session past those 3, as long as your energy covers it. Go build.';}
