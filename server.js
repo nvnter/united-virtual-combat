@@ -8492,7 +8492,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-pvp-card-show-or-forfeit';
+const SITE_VERSION='2026-12-29-pvp-buttons-admin-fix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -16582,14 +16582,18 @@ function pvpCreate(aToken,bToken,opts={}){
    +'. Both corners tap Ready. League, you are watching live.'});
  return{match:m};}
 function pvpRoleOf(m,token,user){
- if(user&&user.isAdmin)return'admin';
+ /* Corner token FIRST (Jay Dec 29 screenshot): Jay is admin, and the
+    old admin-first check turned his Play Red link into a watch-only
+    admin page with no attack/defense dock. The link you open is the
+    corner you play; admin controls ride along separately. */
+ if(token===m.corners[0].token)return'red';
+ if(token===m.corners[1].token)return'blue';
+ if(token&&token===m.watchToken)return'watch';
  const me=user?fighterOf(user):null;
  if(me){const side=m.corners.findIndex(c=>c.fighterId===me.id);
   if(side===0)return'red';if(side===1)return'blue';}
+ if(user&&user.isAdmin)return'admin';
  if(!token)return m.official?'watch':null;
- if(token===m.corners[0].token)return'red';
- if(token===m.corners[1].token)return'blue';
- if(token===m.watchToken)return'watch';
  return null;}
 function pvpHud(m){return m.corners.map(c=>({health:Math.round(c.hp*10)/10,
  stamina:Math.round(c.stamina*10)/10}));}
@@ -16872,9 +16876,9 @@ function pvpAdminPage(user,focusId){
   <p>🔴 <b>Red corner link</b> — give to ${esc(m.corners[0].name)}<br><input readonly value="${link(m,'red',m.corners[0].token)}" style="width:100%" onclick="this.select()"></p>
   <p>🔵 <b>Blue corner link</b> — give to ${esc(m.corners[1].name)}<br><input readonly value="${link(m,'blue',m.corners[1].token)}" style="width:100%" onclick="this.select()"></p>
   <p>📺 <b>Broadcast link</b> — the league watches here<br><input readonly value="${link(m,'watch',m.watchToken)}" style="width:100%" onclick="this.select()"></p>
-  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="${link(m,'watch',m.watchToken)}">📺 Open broadcast</a>
-  <a class="btn" href="${link(m,'red',m.corners[0].token)}">🔴 Play Red</a>
-  <a class="btn" href="${link(m,'blue',m.corners[1].token)}">🔵 Play Blue</a>
+  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red big" href="${link(m,'red',m.corners[0].token)}">🔴 Play Red — attack + defense buttons</a>
+  <a class="btn big" href="${link(m,'blue',m.corners[1].token)}">🔵 Play Blue</a>
+  <a class="btn ghost" href="${link(m,'watch',m.watchToken)}">📺 Open broadcast (watch-only)</a>
   <form method="post" action="/admin/pvp-beta/end" class="inline"><input type="hidden" name="id" value="${m.id}"><button class="btn ghost">End + delete match</button></form></p>
  </div>`).join(''):'<p class="muted">No PvP beta matches yet. Create one above.</p>'}
  <p><a class="btn ghost" href="/admin">👑 Control Room</a></p></div>`);}
@@ -17185,6 +17189,11 @@ function pvpMatchPage(user,m,role){
    </div>`).join('<div style="text-align:center;padding:.15rem .55rem;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.55);border-radius:12px"><small id="rmHudRound" style="color:#f5c542;font-weight:900;letter-spacing:.08em;display:block;font-size:.68rem">PVP BETA</small><b id="rmHudClock" style="color:#fff;font-size:1.35rem;line-height:1.05;font-variant-numeric:tabular-nums">—</b><small style="color:#cfd6e4;display:block;font-size:.65rem;font-weight:800">🔴 LIVE · UVC</small></div>')}
    </div></div>
   ${pvpDock}
+  ${side<0&&user?.isAdmin?`<div id="pvpAdminPlay" style="position:absolute;left:50%;transform:translateX(-50%);bottom:6.4rem;z-index:12;display:flex;gap:.5rem;align-items:center;background:rgba(5,6,12,.88);border:1px solid rgba(245,197,66,.65);border-radius:16px;padding:.55rem .65rem;max-width:94%">
+   <span style="color:#f5c542;font-weight:900;font-size:.8rem;white-space:nowrap">📺 Broadcast — no buttons here</span>
+   <a class="btn red" href="/pvp-beta/${m.id}?role=red&k=${m.corners[0].token}">🔴 Play Red</a>
+   <a class="btn" href="/pvp-beta/${m.id}?role=blue&k=${m.corners[1].token}">🔵 Play Blue</a>
+  </div>`:''}
  </div>
  <p id="rmCaption" aria-live="polite" style="margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem">🎮 Waiting on the corners.</p>
  <p id="rmMeta" class="muted" style="margin:.2rem 0 .6rem;font-size:.85rem">Real time — no turns. Stamina + cooldowns stop spam.</p>
@@ -17194,7 +17203,7 @@ function pvpMatchPage(user,m,role){
   <span class="chip" id="pvpFair">Fair window —</span>
   <span class="chip" id="pvpViewers">👁️ 0 watching</span>
   ${side<0?'<span class="chip">📺 Watch-only — open your Red/Blue corner link for attack + defense buttons</span>':''}
-  ${role==='admin'?'<button class="btn red" type="button" id="pvpForce">🔔 Force start</button><button class="btn ghost" type="button" id="pvpPause">⏸ Pause</button><button class="btn ghost" type="button" id="pvpEnd">🏁 End + settle on cards</button>':''}
+  ${user?.isAdmin?'<button class="btn red" type="button" id="pvpForce">🔔 Force start</button><button class="btn ghost" type="button" id="pvpPause">⏸ Pause</button><button class="btn ghost" type="button" id="pvpEnd">🏁 End + settle on cards</button>':''}
   <button class="btn gold" type="button" data-rm-fp data-fp-label="full" aria-pressed="false">👁️ First person</button>
    <button class="btn ghost" type="button" id="rmFullscreen">⛶ Fullscreen vertical</button>
  </div>
@@ -30087,7 +30096,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      const out=pvpInput(m,side,String(b.move||''),+b.seq||0);
      return json(res,out.error?400:200,{...out,state:pvpPublic(m)});}
     if(sub==='admin-action'){
-     if(role!=='admin')return json(res,403,{error:'Admin/Founder only.'});
+     if(!user?.isAdmin)return json(res,403,{error:'Admin/Founder only.'});
      const now=Date.now();
      if(b.action==='start'){
       if(m.status==='waiting'||m.status==='finished'){
