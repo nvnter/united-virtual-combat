@@ -8492,7 +8492,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-pvp-attack-defense-2s';
+const SITE_VERSION='2026-12-29-pvp-every-card-rollout';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -17121,7 +17121,7 @@ function interactivePvPPanelHtml(user){
      actions=form('opt-out')+'<button class="btn ghost">Withdraw opt-in</button></form>';
    }
    rows.push(`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(label)} · ${esc(bt.slot||'Bout')}</b><br>${esc(A.name)} vs ${esc(B.name)}<br><span class="muted">${status}</span></span><span>${actions}</span></div>`);}}
- return `<section class="card gold" id="interactive-pvp"><h2 class="card-headline">🎮 Interactive PvP — option on every card</h2><p class="sub-tight">Every PvP round is <b>1:00 real time</b>. Regular bout <b>3 rounds</b>, title bout <b>5 rounds</b>. Both fighters opt in below, then at the bell: <b>both check in = you fight it live</b> and it counts for real · <b>one checks in = the other forfeits and loses 10 Rep</b> · <b>neither checks in = the sim runs it</b>, same as always. Nobody opts in, nothing changes.</p>${rows.length?rows.join(''):'<p class="muted">Your booked bout will show here with the opt-in button. Live interactive bouts show here for the whole league to watch.</p>'}</section>`;}
+ return `<section class="card gold" id="interactive-pvp"><h2 class="card-headline">🚨🎮 Interactive PvP — LIVE on every card</h2><p class="sub-tight"><b>Monday Mania · Wednesday Grind · Saturday Beef.</b> Every PvP round is <b>1:00 real time</b>. Regular bout <b>3 rounds</b>, title bout <b>5 rounds</b>. Both fighters opt in below, then at the bell: <b>both check in = you fight it live</b> and it counts for real · <b>one checks in = the other forfeits and loses 10 Rep</b> · <b>neither checks in = the sim runs it</b>, same as always. Nobody opts in, nothing changes.</p>${rows.length?rows.join(''):'<p class="muted">Your booked bout will show here with the opt-in button. Live interactive bouts show here for the whole league to watch.</p>'}</section>`;}
 
 function pvpMatchPage(user,m,role){
  const names=m.corners.map(c=>c.name);
@@ -28080,7 +28080,7 @@ const server=http.createServer(async(req,res)=>{
    <p>${livePresenceHtml('watch:'+kind,'the '+label+' bell together')}</p></div>`));
   }
   if(p==='/monday-mania'&&req.method==='GET'){
-   const html=mondayManiaPageHtml(user,req);saveDB();
+   const html=interactivePvPPanelHtml(user)+mondayManiaPageHtml(user,req);saveDB();
    return send(res,200,layout('Monday Mania',user,html));}
   if(p==='/card/interactive-pvp'&&req.method==='POST'){
    const me=fighterOf(user);
