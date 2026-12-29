@@ -8899,7 +8899,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-commentary-identical-moves';
+const SITE_VERSION='2026-12-29-engine-approach-skill-base';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -10229,8 +10229,13 @@ function commentaryPlan(ev){
   ((COMMENTARY_MOVES[plan.move]||{}).base||'Striking');
  if(plan.move==='reset')plan.base=null;
  return plan;}
-function canonicalCommentary(names,ev){
- const plan=commentaryPlan(ev);
+function canonicalCommentary(names,ev,forced){
+ const plan=(forced&&COMMENTARY_MOVES[forced.move])
+  ?{actor:(forced.actor===0||forced.actor===1)?forced.actor:ev.side,
+    move:forced.move,react:forced.react||COMMENTARY_MOVES[forced.move].react,
+    base:forced.base||COMMENTARY_MOVES[forced.move].base,
+    fighterBase:forced.fighterBase||null}
+  :commentaryPlan(ev);
  if(plan.actor===null||plan.move==='reset')
   return{...ev,actor:null,move:'reset',react:'reset',base:null,
    text:ev.kind==='reset'?'They separate and reset in fight guard.':ev.text};
@@ -10239,7 +10244,8 @@ function canonicalCommentary(names,ev){
  const call=(COMMENTARY_MOVES[plan.move]||{}).call||'throws the jab';
  const reaction=COMMENTARY_REACTIONS[plan.react]||'shells up behind the block';
  return{...ev,actor:plan.actor,move:plan.move,react:plan.react,
-  base:plan.base,text:`${actorName} ${call}. ${defName} ${reaction}.`};}
+  base:plan.base,fighterBase:plan.fighterBase||null,
+  text:`${actorName} ${call}. ${defName} ${reaction}.`};}
 
 /* Approach strongly bends tendencies, stamina cost and risk. */
 function approachMods(f,corner){
@@ -10253,6 +10259,138 @@ function approachMods(f,corner){
  if(ap.grappling==='Wrestle-heavy'){m.takedown=2.1;m.clinch*=1.25;m.stamina*=1.15;}
  return m;
 }
+
+/* ============================================================
+   ENGINE MOVE LIST = BASE + SKILL SET + APPROACH (Jay Dec 29
+   12:33 AM CT: "Keep our fight engine accurate in this latest
+   beta. Approaches, skill sets, base all matter to the
+   fighters move list.")
+   The sim no longer picks a called sequence uniformly from a
+   style lane plus a generic pool. Every canonical move is
+   weighted by (1) the fighter's base -- Striking / Grappling /
+   Clinch, Hybrid draws all three, off-base signatures are
+   rare and universal basics stay available to every pro;
+   (2) the exact attributes that move runs on, absolute and
+   relative to the fighter's own average, so a trained skill
+   set visibly becomes the move list; (3) style signature
+   tweaks inside the base; and (4) the saved approach (pace /
+   range / grappling, corner adjustments included), so
+   Pressure+Clinch+Wrestle-heavy and Patient+Outside+Avoid
+   versions of the SAME fighter throw different fights.
+   The chosen move + the defender's skill-based reaction are
+   stored on the event (forced canonical plan), so the 3DV14
+   beta animates exactly what the engine decided. */
+const ENGINE_STYLE_BASE={'Striking':'Striking','Kickboxing':'Striking',
+ 'Counter Fighting':'Striking','Wrestling':'Grappling','BJJ':'Grappling',
+ 'Sambo/Grappling':'Grappling','Clinch':'Clinch','Muay Thai':'Clinch',
+ 'Hybrid/Counter':'Hybrid'};
+const engineBaseOf=f=>ENGINE_STYLE_BASE[f&&f.style]||'Hybrid';
+const ENGINE_MOVE_ATTRS={
+ jab:['Punch Technique','Footwork'],cross:['Punch Technique','Punch Power'],
+ combo:['Combinations','Punch Technique'],hook:['Punch Power','Punch Technique'],
+ uppercut:['Punch Power','Combinations'],overhand:['Punch Power','Explosiveness'],
+ elbow:['Clinch Striking','Punch Power'],spinelbow:['Clinch Striking','Counter Timing','Explosiveness'],
+ spinbackfist:['Counter Timing','Explosiveness','Footwork'],
+ legkick:['Kick Technique','Kick Power'],bodykick:['Kick Technique','Kick Power'],
+ headkick:['Kick Technique','Kick Power','Explosiveness'],
+ teep:['Kick Technique','Footwork'],spinwheel:['Kick Technique','Explosiveness','Counter Timing'],
+ pressure:['Footwork','Endurance'],knee:['Clinch Striking','Kick Power'],
+ flyingknee:['Explosiveness','Kick Power','Clinch Striking'],
+ 'clinch-tie':['Clinch Control'],'clinch-pin':['Clinch Control','Endurance'],
+ 'clinch-break':['Clinch Escapes','Footwork'],
+ 'takedown-shot':['Takedowns','Explosiveness'],
+ 'takedown-land':['Takedowns','Top Control'],
+ advance:['Top Control','Ground Escapes'], /* pass vs their escapes, own control leads */
+ 'control-top':['Top Control','Endurance'],
+ groundstrike:['Top Control','Punch Power'],
+ sub:['Submissions','Top Control'],'sub-bottom':['Submissions','Ground Escapes'],
+ escape:['Ground Escapes','Explosiveness'],subfinish:['Submissions'],
+ celebrate:['Punch Power','Kick Power']};
+const ENGINE_UNIVERSAL=new Set(['jab','cross','legkick','pressure',
+ 'takedown-shot','clinch-tie','groundstrike','escape','clinch-break']);
+const ENGINE_SIGNATURE=new Set(['spinwheel','spinelbow','spinbackfist',
+ 'flyingknee','headkick','sub','sub-bottom','subfinish']);
+function engineAttr(f,name){return (f&&f.attrs&&f.attrs[name]!=null?f.attrs[name]:30)
+ +(typeof weightModFor==='function'?weightModFor(f,name):0);}
+function engineMoveScore(f,move){
+ const list=ENGINE_MOVE_ATTRS[move]||['Punch Technique'];
+ return list.reduce((t,a)=>t+engineAttr(f,a),0)/list.length;}
+function engineOverall(f){return ALL_ATTRS.reduce((t,a)=>t+engineAttr(f,a),0)/ALL_ATTRS.length;}
+function engineBaseAffinity(f,move){
+ const base=engineBaseOf(f),moveBase=(COMMENTARY_MOVES[move]||{}).base;
+ if(base==='Hybrid')return 0.85;
+ if(moveBase===base)return 1.15;
+ if(ENGINE_UNIVERSAL.has(move))return 0.5;
+ if(ENGINE_SIGNATURE.has(move))return 0.12;
+ return 0.22;}
+function engineStyleAffinity(f,move){
+ const st=f&&f.style;
+ const kick=['legkick','bodykick','headkick','teep','spinwheel'].includes(move);
+ const punch=['jab','cross','combo','hook','uppercut','overhand'].includes(move);
+ if(st==='Kickboxing')return kick?1.3:punch?0.95:1;
+ if(st==='Counter Fighting')return ['jab','cross','hook','teep','spinbackfist'].includes(move)?1.25:move==='combo'?0.65:1;
+ if(st==='Striking')return punch?1.22:kick?0.75:1;
+ if(st==='Muay Thai')return ['knee','elbow','bodykick','clinch-tie','clinch-pin'].includes(move)?1.3:1;
+ if(st==='Clinch')return ['knee','elbow','hook','uppercut','clinch-tie','clinch-pin','takedown-land'].includes(move)?1.28:kick?0.55:1;
+ if(st==='Wrestling')return ['takedown-shot','takedown-land','advance','control-top','groundstrike','pressure','clinch-pin'].includes(move)?1.3:move==='sub'?0.7:1;
+ if(st==='BJJ')return ['sub','sub-bottom','subfinish','escape','advance'].includes(move)?1.2:move==='groundstrike'?0.6:1;
+ if(st==='Sambo/Grappling')return ['takedown-shot','takedown-land','sub','legkick','clinch-tie'].includes(move)?1.2:1;
+ if(st==='Hybrid/Counter')return ['spinwheel','flyingknee','spinelbow','combo'].includes(move)?1.25:1;
+ return 1;}
+function engineApproachAffinity(move,ap){
+ ap=ap||{};let w=1;
+ const power=['hook','uppercut','overhand','elbow','knee','flyingknee','headkick','spinwheel'].includes(move);
+ const rangeMove=['jab','cross','teep','legkick','bodykick','headkick','spinbackfist'].includes(move);
+ const inside=['knee','elbow','hook','uppercut','clinch-tie','clinch-pin','takedown-land'].includes(move);
+ if(ap.pace==='Pressure')w*=move==='combo'||move==='pressure'?1.55:power?1.3:move==='jab'||move==='teep'?0.75:1;
+ if(ap.pace==='Patient')w*=['jab','cross','teep','spinbackfist','legkick'].includes(move)?1.4:move==='combo'||move==='overhand'||move==='pressure'?0.6:1;
+ if(ap.range==='Outside')w*=rangeMove?1.5:inside?0.45:1;
+ if(ap.range==='Clinch')w*=inside?1.65:rangeMove?0.5:1;
+ if(ap.grappling==='Wrestle-heavy')w*=['takedown-shot','takedown-land','advance','control-top','groundstrike','sub','sub-bottom','clinch-tie'].includes(move)?1.6:rangeMove?0.8:1;
+ if(ap.grappling==='Avoid')w*=['takedown-shot','takedown-land','sub','clinch-tie','clinch-pin'].includes(move)?0.35:rangeMove?1.25:1;
+ /* Breaking the clinch is the outside/avoid fighter's move,
+    not the clinch controller grinding at the fence. */
+ if(move==='clinch-break')w*=(ap.range==='Outside'?1.7:ap.range==='Clinch'?0.32:1)
+  *(ap.pace==='Patient'?1.2:ap.pace==='Pressure'?0.7:1)
+  *(ap.grappling==='Avoid'?1.3:ap.grappling==='Wrestle-heavy'?0.6:1);
+ return w;}
+function engineMoveWeight(f,move,ap){
+ const score=engineMoveScore(f,move),overall=engineOverall(f);
+ const skill=Math.max(0.4,Math.min(2.2,Math.exp((score-42)/38)*Math.exp((score-overall)/60)));
+ return engineBaseAffinity(f,move)*engineStyleAffinity(f,move)
+  *engineApproachAffinity(move,ap)*skill;}
+function chooseEngineMove(f,moves,ap){
+ const pairs=moves.map(m=>[m,engineMoveWeight(f,m,ap)]);
+ return pickW(pairs);}
+/* Lane weight for standing/clinch/ground action choice: the
+   same base + skill + approach math, one level up, so a
+   grappler with no takedown skill and Avoid set stops
+   shooting just because the archetype table said so. */
+function engineLaneWeight(f,lane,ap){
+ const rep={strike:'combo',kick:'bodykick',clinch:'clinch-tie',
+  takedown:'takedown-shot',pressure:'pressure',knees:'knee',
+  dirtyBox:'hook',trip:'takedown-land',break:'clinch-break',
+  advance:'advance',groundStrike:'groundstrike',sub:'sub',
+  hold:'control-top',counter:'hook'}[lane]||'jab';
+ /* sqrt: lane choice already carries archetype + approach
+    mods, so base/skill bend it without double-counting. */
+ return Math.sqrt(engineMoveWeight(f,rep,ap));}
+/* Defender reaction runs on the defender's skill set too:
+   Blocking shells, Head Movement/Footwork slips, kick defense
+   checks, resilience decides whether a landed shot is a
+   block or a hurt/kick reaction. */
+function chooseEngineReaction(def,move,landed,power){
+ const block=engineAttr(def,'Blocking'),head=engineAttr(def,'Head Movement'),
+  foot=engineAttr(def,'Footwork'),counter=engineAttr(def,'Counter Timing');
+ const kick=['legkick','bodykick','teep'].includes(move);
+ if(move==='knee'||move==='flyingknee')return 'kickreact';
+ if(!landed){
+  if(kick)return pickW([['check',0.6+block/45],['slip',0.3+foot/60],['block',0.4+block/70]]);
+  return pickW([['slip',0.35+(head+foot+counter)/110],['block',0.55+block/55],['backup',0.2+foot/90]]);}
+ if(power)return kick?'kickreact':'hurt';
+ if(kick)return pickW([['check',0.5+block/50],['kickreact',0.55],['block',0.35+block/80]]);
+ return pickW([['block',0.7+block/45],['hurt',0.35],['slip',0.15+head/120]]);}
+
 const weightFactor=f=>{const d=f.division||'';return d.includes('Heavyweight')?1.28:d.includes('Flyweight')?0.8:1;};
 const blankCriteria=()=>({striking:0,grappling:0,damage:0,controlSec:0,activeControlSec:0,passiveControlSec:0,
  advances:0,groundStrikes:0,aggression:0,defense:0,kd:0,wobbles:0,
@@ -10593,34 +10731,38 @@ function simBout(me,opp,opts={}){
  /* Broadcast HUD snapshot on every exchange: health (from accumulated
     head/body/leg damage), stamina, knockdown count and live counters,
     so the replay paints bars/lights/counters without guessing. */
- const ev=(round,clock,state,side,text,kind='action')=>{
+ const ev=(round,clock,state,side,text,kind='action',plan=null)=>{
   const hud=rt.map((x,idx)=>{const c=curCrit?curCrit[idx]:null,t=totals[idx];
    const sum=k=>(t[k]||0)+(c?(c[k]||0):0);
    return{health:Math.max(0,Math.min(100,Math.round(100-(x.head*0.55+x.body*0.35+x.leg*0.25)))),
     stamina:Math.round(x.stamina),kd:sum('kd'),sigLand:sum('sigLand'),sigAtt:sum('sigAtt'),
     tdLand:sum('takedowns'),tdAtt:sum('tdAtt'),subAtt:sum('subAtt'),
     controlSec:Math.round(sum('controlSec')),activeControlSec:Math.round(sum('activeControlSec'))};});
-  const canon=canonicalCommentary(F.map(f=>f.name),{state,side,text,kind});
+  const canon=canonicalCommentary(F.map(f=>f.name),{state,side,text,kind},plan);
   if(kind==='finish'&&finish)finish.text=canon.text;
   const e={round,clock:Math.round(clock),clockFmt:clockFmt(clock),state,side,
    text:canon.text,kind,hud,actor:canon.actor,move:canon.move,
-   react:canon.react,base:canon.base};
+   react:canon.react,base:canon.base,fighterBase:canon.fighterBase||null};
   events.push(e);return e;};
  for(let round=1;round<=maxRounds&&!finish;round++){
   const crit=[blankCriteria(),blankCriteria()];curCrit=crit;let ded=[0,0];const dedEvents=[];
   const lines=[];let state='distance',topSide=null,clock=0;
-  const say=(side,text,kind)=>{const e=ev(round,clock,state,side,text,kind);
-   lines.push(`R${round} ${e.clockFmt} — ${text}`);};
+  const say=(side,text,kind,plan)=>{const e=ev(round,clock,state,side,text,kind,plan);
+   lines.push(`R${round} ${e.clockFmt} — ${e.text}`);};
   say(null,`Round ${round}. ${F[0].name} vs ${F[1].name}, they meet in the center.`,'round');
   if(round===1)say(null,`⚡ Energy check — ${F.map((f,i)=>`${f.name} ${f.energy??100}% ${tiers[i].name}${tiers[i].penalty?` (-${tiers[i].penalty}% base attributes)`:''}`).join(' · ')}. Stamina starts full; the tier is locked at the bell.`,'energy');
   const mods=[approachMods(F[0],rt[0].corner),approachMods(F[1],rt[1].corner)];
+  const approachOf=i=>({...(F[i].approach||{}),...(rt[i].corner||{})});
+  const planFor=(att,move,react)=>({actor:att,move,react,
+   base:(COMMENTARY_MOVES[move]||{}).base||engineBaseOf(F[att]),
+   fighterBase:engineBaseOf(F[att])});
   const fatigue=i=>clampN((100-rt[i].stamina)/100,0,1);
   /* Tier cuts the BASE attribute; the weight cut/bulk modifier rides after
      at full value. eff() then layers in-fight stamina fatigue + head damage. */
   const baseEff=(i,name)=>((F[i].attrs?.[name]??30)*(1-tiers[i].penalty/100))+weightModFor(F[i],name);
   const eff=(i,name)=>baseEff(i,name)*(1-0.32*fatigue(i))-(name.includes('Resilience')?0:rt[i].head*0.06);
   function spend(i,amt){rt[i].stamina=clampN(rt[i].stamina-amt*mods[i].stamina*(1.25-(baseEff(i,'Endurance')+baseEff(i,'Energy Efficiency'))/160),4,100);}
-  function hurtCheck(att,def,powerKind){
+  function hurtCheck(att,def,powerKind,move='hook'){
    // Rare knockdown: only on a clean power shot, scaled by division weight,
    // power vs chin, accumulated head damage and fatigue.
    const power=Math.max(eff(att,'Punch Power'),eff(att,'Kick Power'));
@@ -10629,86 +10771,108 @@ function simBout(me,opp,opts={}){
      *(1+rt[def].head/110)*(1+0.7*fatigue(def))*(powerKind==='counter'?1.35:1);
    if(Math.random()<p){
     crit[att].kd++;crit[att].damage+=4.2;crit[att].impact+=4.2;rt[def].head+=16;rt[def].hurt=2;
-    say(att,`💥 ${F[att].name} drops ${F[def].name} — knockdown! ${F[def].name} scrambles back up, legs unsteady.`,'knockdown');
+    say(att,`💥 ${F[att].name} drops ${F[def].name} — knockdown! ${F[def].name} scrambles back up, legs unsteady.`,'knockdown',planFor(att,move,'down'));
     state='pocket';
     const koP=clampN(0.085+rt[def].head/260+(power-chin)/220,0.04,0.42);
     if(Math.random()<koP){finish={winner:att===0?'me':'opp',method:'KO',round,clock:Math.round(clock),
       text:`${F[att].name} follows up and the referee waves it off — KO!`};
-     say(att,finish.text,'finish');}
+     say(att,finish.text,'finish',planFor(att,move,'ko'));}
     return true;
    }
    if(Math.random()<0.05*wf[att]*Math.exp((power-chin)/24)){
     crit[att].wobbles++;crit[att].damage+=2.1;crit[att].impact+=2.1;rt[def].head+=7;rt[def].hurt=Math.max(rt[def].hurt,1);
-    say(att,`${F[att].name} wobbles ${F[def].name} with a clean power shot!`,'wobble');return true;
+    say(att,`${F[att].name} wobbles ${F[def].name} with a clean power shot!`,'wobble',planFor(att,move,'wobble'));return true;
    }
    return false;
   }
   function strikeExchange(att,def,opts2={}){
-   const arch=archOf(F[att]);
-   const kickBias=arch.kick/(arch.strike+arch.kick);
-   const isKick=Math.random()<kickBias*(opts2.clinch?0.25:1);
-   const volume=Math.max(1,Math.round((1+Math.random()*3.2)*mods[att].volume*(opts2.clinch?0.7:1)));
-   const tech=isKick?eff(att,'Kick Technique'):eff(att,'Punch Technique');
+   /* Move first, from THIS fighter's list: base + skill set +
+      approach weight every canonical move in the lane, then
+      technique/power/defense resolve that exact move. */
+   const ap=approachOf(att);
+   const pool=opts2.clinch
+    ?['knee','elbow','hook','uppercut','combo']
+    :opts2.lane==='kick'
+    ?['legkick','bodykick','headkick','teep','spinwheel','flyingknee']
+    :opts2.lane==='strike'
+    ?['jab','cross','combo','hook','uppercut','overhand','elbow','spinelbow','spinbackfist']
+    :['jab','cross','combo','hook','uppercut','overhand','elbow',
+      'legkick','bodykick','headkick','teep','spinbackfist'];
+   const move=chooseEngineMove(F[att],pool,ap);
+   const isKick=['legkick','bodykick','headkick','teep','spinwheel','flyingknee','knee'].includes(move);
+   const volume=move==='combo'
+    ?Math.max(3,Math.round((2.4+Math.random()*1.6)*mods[att].volume))
+    :['jab','legkick','teep'].includes(move)
+    ?Math.max(1,Math.round((1+Math.random()*2.2)*mods[att].volume))
+    :Math.max(1,Math.round((1+Math.random()*1.8)*mods[att].volume*(opts2.clinch?0.8:1)));
+   const tech=move==='knee'||move==='elbow'||move==='spinelbow'
+    ?eff(att,'Clinch Striking')
+    :isKick?eff(att,'Kick Technique')
+    :move==='combo'?(eff(att,'Punch Technique')+eff(att,'Combinations'))/2
+    :eff(att,'Punch Technique');
+   const movePower=move==='knee'?(eff(att,'Kick Power')+eff(att,'Clinch Striking'))/2
+    :move==='elbow'||move==='spinelbow'?(eff(att,'Punch Power')+eff(att,'Clinch Striking'))/2
+    :isKick?eff(att,'Kick Power'):eff(att,'Punch Power');
    const combo=eff(att,'Combinations');
    const defSkill=(eff(def,'Blocking')+eff(def,'Head Movement')+eff(def,'Footwork'))/3;
    const reachEdge=((F[att].reach||70)-(F[def].reach||70))*0.35;
    const rangeEdge=opts2.clinch?0:reachEdge*(mods[att].outside>1?1.4:1);
    let landed=0,powerLanded=0;
-   for(let s=0;s<volume;s++){
+   for(let s2=0;s2<volume;s2++){
     crit[att].sigAtt++;
     const pLand=clampN(logistic((tech+combo*0.4-defSkill*1.15+rangeEdge-6)/13)*(rt[def].hurt?1.25:1),0.08,0.82);
     if(Math.random()<pLand){
      landed++;crit[att].sigLand++;
-     const powerShot=Math.random()<clampN(0.16+ (Math.max(eff(att,'Punch Power'),eff(att,'Kick Power'))-40)/160,0.08,0.4);
+     const powerShot=Math.random()<clampN(0.16+(movePower-40)/160,0.08,0.4);
      if(powerShot){powerLanded++;crit[att].powerLand++;}
-     const target=Math.random();
-     const dmg=(powerShot?1.55:0.62)*(0.75+Math.max(eff(att,'Punch Power'),eff(att,'Kick Power'))/110);
+     const target=move==='legkick'?0.9:move==='bodykick'||move==='knee'?0.72:Math.random();
+     const dmg=(powerShot?1.55:0.62)*(0.75+movePower/110);
      crit[att].impact+=dmg;crit[att].damage+=dmg*0.8;
      if(target<0.62)rt[def].head+=dmg*2.1;else if(target<0.84)rt[def].body+=dmg*2.4;else rt[def].leg+=dmg*2.2;
-     if(powerShot&&hurtCheck(att,def,opts2.counter?'counter':'power'))return{landed,powerLanded,interrupted:true};
+     if(powerShot&&hurtCheck(att,def,opts2.counter?'counter':'power',move))return{landed,powerLanded,interrupted:true,move};
     }else crit[def].defense+=0.35;
    }
    crit[att].striking+=landed*0.55+powerLanded*0.9;
    crit[att].aggression+=mods[att].aggression*(landed?1:0.45);
    spend(att,0.55*volume+(isKick?0.35:0));
-   if(landed>=2||powerLanded>=1){
-    /* V6 fight calling: name the actual sequence, not just
-       "combination" — the replay animates and captions it. */
-    /* Archetype move dictionary: the sequence called is the
-       sequence THIS style throws (Muay Thai knees, Kickboxing
-       switch kicks, Counter Fighting check hooks...). Generic
-       V6 sequences stay in the pool as the shared vocabulary. */
-    const lane=opts2.clinch?'clinch':isKick?'kick':'strike';
-    const generic=opts2.clinch
-      ?['dirty boxing — short uppercut, elbow over the top','Thai clinch knees to the body','collar-tie knee, then an elbow on the break']
-      :isKick?['chopping calf kicks','a thudding body kick','switch kick to the body','jab, cross, leg kick','teep up the middle, then a body kick','question-mark kick over the guard']
-      :powerLanded?['a clean power combination — cross, hook, uppercut','jab, cross, hook to the body','overhand right behind the jab','superman punch off the feint','jab to the body, cross over the top']
-      :['a crisp combination — jab, cross, hook','double jab, cross down the middle','jab, cross, leg kick','lead hook, cross, body kick','jab, uppercut, hook','a lead jab, then out at an angle','a rear cross down the pipe'];
-    const what=pickMove(F[att],lane,generic);
-    say(att,`${F[att].name} lands ${what} (${landed}/${volume} significant).`,powerLanded?'power':'strike');
+   if(landed>=2||powerLanded>=1||landed>=1&&volume<=2){
+    const react=chooseEngineReaction(F[def],move,true,powerLanded>=1);
+    say(att,`${F[att].name} ${COMMENTARY_MOVES[move].call} (${landed}/${volume} significant).`,
+     powerLanded?'power':'strike',planFor(att,move,react));
    }else if(Math.random()<0.3){
-    say(def,`${F[def].name} ${pickMove(F[def],'defense',['slips and blocks','rolls under and pivots out','pulls back, shots whistle past','checks the kick and answers with position','parries and circles off the fence'])} — ${F[att].name}'s shots find air.`,'defense');
+    const react=chooseEngineReaction(F[def],move,false,false);
+    say(def,`${F[att].name} ${COMMENTARY_MOVES[move].call} — shots find air.`,'defense',
+     planFor(att,move,react));
    }
-   // Counter window for counter archetypes / patient approach
-   if(!finish&&landed===0&&Math.random()<0.34*archOf(F[def]).counter*mods[def].counter){
-    say(def,`${F[def].name} ${pickMove(F[def],'counter',['counters over the top — check hook, cross behind it'])}!`,'counter');
+   // Counter window: archetype + approach + Counter Timing skill
+   const counterP=0.34*archOf(F[def]).counter*mods[def].counter
+    *Math.max(0.35,Math.min(2.2,Math.exp((eff(def,'Counter Timing')-42)/30)));
+   if(!finish&&landed===0&&Math.random()<counterP){
     strikeExchangeCounter(def,att);
    }
-   return{landed,powerLanded};
+   return{landed,powerLanded,move};
   }
   function strikeExchangeCounter(att,def){
+   const move=chooseEngineMove(F[att],
+    ['cross','hook','uppercut','overhand','spinbackfist','bodykick','teep'],
+    approachOf(att));
    crit[att].sigAtt++;
-   const pLand=clampN(logistic((eff(att,'Counter Timing')+eff(att,'Punch Technique')*0.5-eff(def,'Head Movement'))/12),0.15,0.8);
+   const pLand=clampN(logistic((eff(att,'Counter Timing')+engineMoveScore(F[att],move)*0.5-eff(def,'Head Movement'))/12),0.15,0.8);
    if(Math.random()<pLand){
     crit[att].sigLand++;crit[att].powerLand++;crit[att].striking+=1.4;
     crit[att].impact+=1.9;crit[att].damage+=1.5;rt[def].head+=4.5;crit[att].aggression+=0.6;
-    hurtCheck(att,def,'counter');
+    if(!hurtCheck(att,def,'counter',move))
+     say(att,`${F[att].name} counters — ${COMMENTARY_MOVES[move].call}.`,'counter',
+      planFor(att,move,chooseEngineReaction(F[def],move,true,true)));
+   }else{
+    say(def,`${F[att].name} counters — ${COMMENTARY_MOVES[move].call}, just short.`,'defense',
+     planFor(att,move,chooseEngineReaction(F[def],move,false,false)));
    }
    spend(att,0.5);
   }
   function takedown(att,def,fromClinch){
    crit[att].tdAtt++;crit[att].aggression+=1.1*mods[att].aggression;
-   const chain=archOf(F[att]).takedown>1.4;
+   const chain=archOf(F[att]).takedown>1.4||engineBaseOf(F[att])==='Grappling'&&eff(att,'Takedowns')>=45;
    let p=clampN(logistic((eff(att,'Takedowns')*1.15+(fromClinch?eff(att,'Clinch Control')*0.4:0)
      -eff(def,'Takedown Defense')*1.2-((F[def].weight||155)-(F[att].weight||155))*0.05-4)/12),0.06,0.86);
    spend(att,2.1);spend(def,1.1);
@@ -10719,16 +10883,16 @@ function simBout(me,opp,opts={}){
       fromClinch?['outside trip from the clinch','body-lock trip','inside trip off the collar tie']
       :['double leg through the hips','single leg, runs the pipe','ankle pick off the jab','blast double against the fence'])
       .replace(/^an? /,'');
-    say(att,`${F[att].name} hits the ${tdName} — ${state==='guard'?'into guard':'settles on top'}.`,'takedown');
+    say(att,`${F[att].name} hits the ${tdName} — ${state==='guard'?'into guard':'settles on top'}.`,'takedown',planFor(att,'takedown-land','bottom'));
     return true;
    }
    crit[def].defense+=1.2;crit[def].grappling+=0.7;
-   say(def,`${F[def].name} sprawls heavy, crossface in — stuffs the ${chain?'first shot, chain wrestling coming':'takedown'}.`,'defense');
    if(chain&&Math.random()<0.45&&clock<285){
-    clock+=6;say(att,`${F[att].name} re-shoots immediately, driving through the hips!`,'takedown');
+    clock+=6;
     if(Math.random()<p*0.85){crit[att].takedowns++;crit[att].grappling+=2.0;topSide=att;state='top';
-     say(att,`Second effort pays — ${F[att].name} puts ${F[def].name} on their back.`,'takedown');return true;}
+     say(att,`Second effort pays — ${F[att].name} puts ${F[def].name} on their back.`,'takedown',planFor(att,'takedown-land','bottom'));return true;}
    }
+   say(def,`${F[def].name} sprawls heavy, crossface in — stuffs the takedown.`,'defense',planFor(att,'takedown-shot','sprawl'));
    state=Math.random()<0.4?'cage':'distance';
    return false;
   }
@@ -10738,9 +10902,12 @@ function simBout(me,opp,opts={}){
    crit[att].controlSec+=dur;
    const active=Math.random()<clampN(0.45+archOf(F[att]).topStrike*0.22+archOf(F[att]).sub*0.1,0.3,0.92);
    spend(att,dur*0.045);spend(def,dur*0.07);
+   const gAp=approachOf(att);
    const action=pickW([
-    ['advance',0.9+archOf(F[att]).sub*0.25],['groundStrike',archOf(F[att]).topStrike],
-    ['sub',archOf(F[att]).sub*0.55],['hold',active?0.35:1.1]]);
+    ['advance',(0.9+archOf(F[att]).sub*0.25)*engineLaneWeight(F[att],'advance',gAp)],
+    ['groundStrike',archOf(F[att]).topStrike*engineLaneWeight(F[att],'groundStrike',gAp)],
+    ['sub',archOf(F[att]).sub*0.55*engineLaneWeight(F[att],'sub',gAp)],
+    ['hold',(active?0.35:1.1)*engineLaneWeight(F[att],'hold',gAp)]]);
    /* Active vs passive control: working (advance/strikes/sub) scores,
       holding barely does. Mount/back time weighs heaviest, guard least. */
    const posMult=state==='mount'||state==='back'?1.3:state==='guard'?0.8:1;
@@ -10750,8 +10917,8 @@ function simBout(me,opp,opts={}){
     const p=clampN(logistic((eff(att,'Top Control')-eff(def,'Ground Escapes'))/11),0.12,0.85);
     if(Math.random()<p){state=state==='guard'?'top':(Math.random()<0.55?'mount':'back');
      crit[att].advances++;crit[att].grappling+=1.25;crit[att].dominanceSec+=5;
-     say(att,`${F[att].name} advances to ${state==='back'?'back mount — hooks in, body triangle hunting':state==='mount'?'full mount':'side control, guard passed'} — heavy pressure, ground control scoring.`,'advance');}
-    else say(def,`${F[def].name} frames and keeps ${F[att].name} from advancing.`,'defense');
+     say(att,`${F[att].name} advances to ${state==='back'?'back mount — hooks in, body triangle hunting':state==='mount'?'full mount':'side control, guard passed'} — heavy pressure, ground control scoring.`,'advance',planFor(att,'advance','frame'));}
+    else say(def,`${F[def].name} frames and keeps ${F[att].name} from advancing.`,'defense',planFor(att,'advance','frame'));
    }else if(action==='groundStrike'){
     const shots=2+Math.floor(Math.random()*4);let landed=0;
     for(let s=0;s<shots;s++){crit[att].sigAtt++;
@@ -10760,62 +10927,69 @@ function simBout(me,opp,opts={}){
       crit[att].impact+=dmg;crit[att].damage+=dmg*0.85;rt[def].head+=dmg*2.3;}}
     crit[att].striking+=landed*0.5;crit[att].aggression+=0.9;crit[att].groundStrikes+=landed;
     if(landed)crit[att].dominanceSec+=landed;
-    if(landed)say(att,`${F[att].name} postures up — ${pickMove(F[att],'ground',['ground and pound — hammerfists from top control','short elbows from full mount'])}, ${landed} heavy ground strikes land.`,'power');
+    if(landed)say(att,`${F[att].name} postures up — ground and pound, ${landed} heavy ground strikes land.`,'power',planFor(att,'groundstrike','bottom'));
     if(rt[def].head>95&&Math.random()<0.16){finish={winner:att===0?'me':'opp',method:'TKO',round,clock:Math.round(clock),
-     text:`Unanswered ground strikes — referee stops it. TKO for ${F[att].name}!`};say(att,finish.text,'finish');}
+     text:`Unanswered ground strikes — referee stops it. TKO for ${F[att].name}!`};say(att,finish.text,'finish',planFor(att,'groundstrike','ko'));}
    }else if(action==='sub'){
     crit[att].subAtt++;crit[att].aggression+=0.8;
     const threat=clampN(logistic((eff(att,'Submissions')*1.2-eff(def,'Submission Defense')*1.15+(state==='back'?9:state==='mount'?5:0)-7)/10),0.03,0.7);
     if(Math.random()<threat*0.30){crit[att].subThreats++;crit[att].grappling+=4.2;crit[att].damage+=2.4;crit[att].impact+=2.2;
      const subName=subNameFor(F[att],state,false);
      finish={winner:att===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
-      text:`${F[att].name} locks in the ${subName} — ${F[def].name} taps out! Submission!`};say(att,finish.text,'finish');}
+      text:`${F[att].name} locks in the ${subName} — ${F[def].name} taps out! Submission!`};say(att,finish.text,'finish',planFor(att,'subfinish','tap'));}
     else if(Math.random()<threat){crit[att].subThreats++;crit[att].grappling+=2.6;crit[att].damage+=1.3;crit[att].impact+=1.2;
-     say(att,`Deep submission threat — ${subNameFor(F[att],state,false)} from ${F[att].name}, ${F[def].name} barely survives!`,'sub');state='scramble';}
-    else say(def,`${F[def].name} defends the submission and improves position.`,'defense');
+     say(att,`Deep submission threat — ${subNameFor(F[att],state,false)} from ${F[att].name}, ${F[def].name} barely survives!`,'sub',planFor(att,'sub','bottom'));state='scramble';}
+    else say(def,`${F[def].name} defends the submission and improves position.`,'defense',planFor(att,'sub','bottom'));
    }else{
     crit[att].grappling+=0.35;
-    say(att,`${F[att].name} rides on top, controlling wrists — crowd wants action.`,'control');
+    say(att,`${F[att].name} rides on top, controlling wrists — crowd wants action.`,'control',planFor(att,'control-top','bottom'));
    }
    if(finish)return;
-   if(!finish&&archOf(F[def]).sub>=1.5&&Math.random()<0.20){
+   const bottomSubP=0.20*engineLaneWeight(F[def],'sub',approachOf(def))
+    *(archOf(F[def]).sub>=1.5?1:0.45);
+   if(!finish&&Math.random()<Math.min(0.55,bottomSubP)){
     crit[def].subAtt++;
     const bt=clampN(logistic((eff(def,'Submissions')*1.15-eff(att,'Submission Defense')*1.1-6)/10),0.03,0.65);
     if(Math.random()<bt*0.18){crit[def].subThreats++;crit[def].grappling+=4;crit[def].damage+=2.2;crit[def].impact+=2;
      finish={winner:def===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
-      text:`${F[def].name} catches the ${subNameFor(F[def],state,true)} from the bottom — tap out! Submission!`};say(def,finish.text,'finish');return;}
+      text:`${F[def].name} catches the ${subNameFor(F[def],state,true)} from the bottom — tap out! Submission!`};say(def,finish.text,'finish',planFor(def,'subfinish','tap'));return;}
     if(Math.random()<bt){crit[def].subThreats++;crit[def].grappling+=2.4;crit[def].impact+=1.1;crit[def].activeControlSec+=10;
-     say(def,`Submission threat from the bottom — ${F[def].name} nearly finishes the ${subNameFor(F[def],state,true)}!`,'sub');state='scramble';topSide=null;return;}
-    say(att,`${F[att].name} stays heavy and shuts down the guard game.`,'control');
+     say(def,`Submission threat from the bottom — ${F[def].name} nearly finishes the ${subNameFor(F[def],state,true)}!`,'sub',planFor(def,'sub-bottom','top-defend'));state='scramble';topSide=null;return;}
+    say(att,`${F[att].name} stays heavy and shuts down the guard game.`,'control',planFor(att,'control-top','bottom'));
    }
    // Bottom escape / standup / scramble
    const escP=clampN(logistic((eff(def,'Ground Escapes')+eff(def,'Explosiveness')*0.35-eff(att,'Top Control')*1.1+(state==='guard'?5:state==='mount'||state==='back'?-7:0))/11),0.05,0.75);
    if(Math.random()<escP){
     crit[def].grappling+=1.1;crit[def].defense+=0.8;spend(def,1.6); /* escape claws back some, never all, of the takedown */
-    if(Math.random()<0.3){state='scramble';say(def,`Scramble! ${F[def].name} ${pickMove(F[def],'escape',['explodes out and they reset in space'])}.`,'escape');state='distance';topSide=null;}
-    else{say(def,`${F[def].name} ${pickMove(F[def],'escape',['works back to their feet'])}.`,'escape');state='clinch';topSide=null;}
+    if(Math.random()<0.3){state='scramble';say(def,`Scramble! ${F[def].name} explodes out and they reset in space.`,'escape',planFor(def,'escape','top-release'));state='distance';topSide=null;}
+    else{say(def,`${F[def].name} works back to their feet.`,'escape',planFor(def,'escape','top-release'));state='clinch';topSide=null;}
    }
   }
   function clinchPhase(){
    const att=Math.random()<0.5?0:1,def=1-att;
    const dur=8+Math.random()*18;clock+=dur;
-   const controlEdge=eff(att,'Clinch Control')-eff(def,'Clinch Control');
+   const controlEdge=(eff(att,'Clinch Control')+(approachOf(att).range==='Clinch'?6:approachOf(att).range==='Outside'?-6:0))
+    -(eff(def,'Clinch Control')+(approachOf(def).range==='Clinch'?6:approachOf(def).range==='Outside'?-6:0));
    const controller=controlEdge+ (Math.random()*16-8)>0?att:def;
    crit[controller].controlSec+=dur*0.8;crit[controller].cageSec+=dur*0.7;
    crit[controller].passiveControlSec+=dur*0.8; /* reclassified active below if offense lands */
    crit[controller].aggression+=0.8*mods[controller].aggression;
    spend(att,dur*0.05);spend(def,dur*0.055);
-   const action=pickW([['knees',archOf(F[controller]).clinch],['trip',archOf(F[controller]).takedown*mods[controller].takedown*0.6],
-    ['break',0.9],['dirtyBox',0.8]]);
+   const cAp=approachOf(controller);
+   const action=pickW([
+    ['knees',archOf(F[controller]).clinch*engineLaneWeight(F[controller],'knees',cAp)],
+    ['trip',archOf(F[controller]).takedown*mods[controller].takedown*0.6*engineLaneWeight(F[controller],'trip',cAp)],
+    ['break',0.9*engineLaneWeight(F[controller],'break',cAp)],
+    ['dirtyBox',0.8*engineLaneWeight(F[controller],'dirtyBox',cAp)]]);
    if(action==='knees'||action==='dirtyBox'){
     state='clinch';
     const before=crit[controller].sigLand;
     strikeExchange(controller,1-controller,{clinch:true});
     if(crit[controller].sigLand>before){crit[controller].dominanceSec+=dur*0.42;
      crit[controller].passiveControlSec-=dur*0.8;crit[controller].activeControlSec+=dur*0.8;}
-    if(!finish&&Math.random()<0.5){state='cage';say(controller,`${F[controller].name} pins ${F[1-controller].name} to the fence, grinding.`,'control');}
+    if(!finish&&Math.random()<0.5){state='cage';say(controller,`${F[controller].name} pins ${F[1-controller].name} to the fence, grinding.`,'control',planFor(controller,'clinch-pin','clinch-defend'));}
    }else if(action==='trip'){takedown(controller,1-controller,true);}
-   else{state='distance';say(null,'They separate from the clinch and reset at range.','reset');}
+   else{state='distance';say(controller,`${F[controller].name} breaks the clinch and pushes away.`,'clinch',planFor(controller,'clinch-break','backup'));}
   }
   while(clock<300&&!finish){
    clock+=5+Math.random()*8;
@@ -10832,35 +11006,36 @@ function simBout(me,opp,opts={}){
    if(['top','guard','mount','back'].includes(state)){groundPhase();continue;}
    if(state==='clinch'||state==='cage'){clinchPhase();continue;}
    // Standing: choose initiator by pressure/volume/archetype
-   const initW=i=>archOf(F[i]).pressure*mods[i].volume*(0.55+eff(i,'Footwork')/90)*(rt[i].hurt?0.55:1);
+   const initW=i=>archOf(F[i]).pressure*mods[i].volume*mods[i].aggression
+    *(0.55+eff(i,'Footwork')/90)*(0.7+eff(i,'Explosiveness')/130)*(rt[i].hurt?0.55:1);
    const att=Math.random()<initW(0)/(initW(0)+initW(1))?0:1,def=1-att;
    const arch=archOf(F[att]);
+   const sAp=approachOf(att);
    const action=pickW([
-    ['strike',arch.strike*mods[att].volume*(state==='pocket'?1.25:1)],
-    ['kick',arch.kick*mods[att].outside],
-    ['clinch',arch.clinch*mods[att].clinch*0.62],
-    ['takedown',arch.takedown*mods[att].takedown*0.52],
-    ['pressure',0.55*mods[att].aggression]]);
+    ['strike',arch.strike*mods[att].volume*(state==='pocket'?1.25:1)*engineLaneWeight(F[att],'strike',sAp)],
+    ['kick',arch.kick*mods[att].outside*engineLaneWeight(F[att],'kick',sAp)],
+    ['clinch',arch.clinch*mods[att].clinch*0.62*engineLaneWeight(F[att],'clinch',sAp)],
+    ['takedown',arch.takedown*mods[att].takedown*0.52*engineLaneWeight(F[att],'takedown',sAp)],
+    ['pressure',0.55*mods[att].aggression*engineLaneWeight(F[att],'pressure',sAp)]]);
    if(action==='strike'||action==='kick'){
     state=Math.random()<0.45?'pocket':'distance';
-    strikeExchange(att,def,{});
+    strikeExchange(att,def,{lane:action});
     if(!finish&&Math.random()<0.22)state='pocket';
    }else if(action==='clinch'){
     state='clinch';crit[att].aggression+=0.7;
-    say(att,`${F[att].name} closes distance and ties up — ${archMovesOf(F[att]).identity.split(' — ')[0].toLowerCase()} clinch work coming.`,'clinch');
+    say(att,`${F[att].name} closes distance and ties up — ${archMovesOf(F[att]).identity.split(' — ')[0].toLowerCase()} clinch work coming.`,'clinch',planFor(att,'clinch-tie','clinch-defend'));
    }else if(action==='takedown'){
-    say(att,`${F[att].name} shoots for the takedown!`,'takedown');
     takedown(att,def,false);
    }else{
     state='cage';crit[att].cageSec+=9;crit[att].aggression+=1.1*mods[att].aggression;
     crit[att].dominanceSec+=3;
-    say(att,`${F[att].name} ${pickMove(F[att],'pressure',['walks '+F[def].name+' down, cutting off the cage'])}.`,'pressure');
+    say(att,`${F[att].name} walks ${F[def].name} down, cutting off the cage.`,'pressure',planFor(att,'pressure','backup'));
     if(Math.random()<0.55)strikeExchange(att,def,{});
    }
    // Doctor / corner stoppage: rare, only with severe accumulated damage
    for(const i of[0,1])if(!finish&&rt[i].head+rt[i].body>150&&Math.random()<0.05){
     finish={winner:i===0?'opp':'me',method:'TKO (doctor stoppage)',round,clock:Math.round(clock),
-     text:`Doctor waves it off — too much damage for ${F[i].name}.`};say(1-i,finish.text,'finish');}
+     text:`Doctor waves it off — too much damage for ${F[i].name}.`};say(1-i,finish.text,'finish',planFor(1-i,'celebrate','ko'));}
   }
   /* Only COMPLETED rounds are scored. A round ended by a finish stays in
      the replay record unscored; the cards carry completed rounds only. */
@@ -16791,7 +16966,7 @@ function remasteredClientJs(){
      commentary called -- play those, never re-guess from prose. */
   if(ev&&ev.move)return{actor:(ev.actor===0||ev.actor===1)?ev.actor:null,
    act:ev.move,react:ev.react||'block',state:ev.state||'distance',
-   kind:ev.kind||'action',base:ev.base||null};
+   kind:ev.kind||'action',base:ev.base||null,fighterBase:ev.fighterBase||null};
   var text=String((ev&&ev.text)||'').toLowerCase();
   var kind=(ev&&ev.kind)||'action',state=(ev&&ev.state)||'distance';
   var side=(ev&&(ev.side===0||ev.side===1))?ev.side:null;
@@ -17471,7 +17646,7 @@ function remasteredClientJs(){
   var plan0=actionFor(ev,evIdx);
   if(meta)meta.textContent='Exchange '+(evIdx+1)+' / '+events.length+
    ' · '+(ev.state||'distance')+' · '+(ev.kind||'action')+
-   (plan0.offense?' · '+plan0.base+' base · '+plan0.act+
+   (plan0.offense?' · '+(plan0.fighterBase||plan0.base)+' base · '+plan0.act+
     ' → defense: '+plan0.react:'')+
    ' · guard idle between exchanges — no warmup';
   if(ev.hud){
@@ -28994,7 +29169,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Ranking Elo formula (finishes + bout time).</b> The number that ranks you and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 9:00 on the broadcast clock for a regular fight, 15:00 for a title fight; a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
    <p><b>Dynamic card order:</b> every forming/scheduled card keeps shifting until <b>approach lock (6:00 PM CT fight day)</b>, then the order freezes for the bell sequence, bets, stacks and archive. Importance score = <b>1,000 × Rep on the line</b> (callout pot + press conference stakes) <b>+ 250</b> for an accepted callout (the mic chance) + combined Ranking Elo edge capped at ±150 + rank points (7 × max(0, 13 − rank) per fighter) + record points (12 per combined relevant win capped 96, up to 60 for win rate, 10 per finish win capped 60) + division points (Heavyweight 30, Lightweight 20, Flyweight 10; gender adds nothing). Regional undercard opens, Pros run above it. Championship finals are protected at the top, tournament semifinals above regular bouts, and Jay can pin one main event in the Control Room before lock. Highest score runs last as the main event. Bets and stacks are keyed to the matchup, so a shift never breaks a pick.</p>
    <p><b>Bonuses (extra money, never base):</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Wednesday pays half bonus money. Your Rep tier adds a <b>star draw boost</b> of 0 to 30% on the standard contract as its own line. It never changes the base purse, which is the same for every Pro. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Monday Mania, Wednesday Grind and Saturday Beef each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view anytime — walkouts, tale of the tape, crowd factor, ceremony — same fight, same bell. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D, 2D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
-   ${ch('moves','3.5 · Commentary, Moves & Reactions',`<p><b>The commentary calls the identical move and reaction you see.</b> Every offense exchange is stored with one move and one defensive reaction. The text call names that exact move, then names that exact reaction — no multi-move sequence is called when one move is animated, and no reaction is animated that the commentary did not call. Offense always has a defensive reaction: block, slip, check, head-punch reaction, waist-fold kick reaction, wobble, back up, sprawl, bottom guard, frame, top defense, top release, clinch pummel/frame, tap, knockdown or KO. Round, reset, foul, corner and energy lines are not offense and carry no move. This changes the call and the animation match only — damage, judging, records and outcomes work exactly as before. New bouts are born canonical; older beta tests are canonicalized when opened in the Remastered beta so their call matches too.</p>
+   ${ch('moves','3.5 · Commentary, Moves & Reactions',`<p><b>The commentary calls the identical move and reaction you see.</b> Every offense exchange is stored with one move and one defensive reaction. The text call names that exact move, then names that exact reaction — no multi-move sequence is called when one move is animated, and no reaction is animated that the commentary did not call. Offense always has a defensive reaction: block, slip, check, head-punch reaction, waist-fold kick reaction, wobble, back up, sprawl, bottom guard, frame, top defense, top release, clinch pummel/frame, tap, knockdown or KO. Round, reset, foul, corner and energy lines are not offense and carry no move. <b>Approach, skill set and base all matter to the move list:</b> the engine weights every move by the fighter's base (off-base signatures are rare, universal basics stay open to every pro), the exact attributes that move runs on — train Kick Technique and the kicks come, train Submissions and the subs come — style signature inside the base, and the saved approach: Pressure / Patient, Outside / Clinch range, Avoid / Wrestle-heavy (corner adjustments included) bend which moves get thrown, and the defender's Blocking, Head Movement, Footwork and Counter Timing bend the reaction. The chosen move's own technique and power resolve the exchange, so gameplan and training show up in the fight you watch. New bouts are born canonical; older beta tests are canonicalized when opened in the Remastered beta so their call matches too.</p>
    <p><b>Three fighter bases.</b> The 9 styles group into <b>🥊 Striking</b> (Striking, Kickboxing, Counter Fighting), <b>🤼 Grappling</b> (Wrestling, BJJ, Sambo/Grappling) and <b>🧲 Clinch</b> (Clinch, Muay Thai). <b>Hybrid/Counter draws from all three.</b> Clinch-context strikes call as Clinch, ground exchanges call as Grappling, everything else calls from its move list below. Knees always answer with the waist-fold kick reaction unless the knee knocks down or finishes.</p>
    ${Object.entries(REMASTERED_BASES).map(([name,b])=>`<p><b>${b.icon} ${name} base — ${b.styles.join(' · ')}.</b> ${b.moves.map(m=>esc(m.label)+' → '+esc(m.reactLabel)).join(' · ')}.</p>`).join('')}
    <p><b>Example:</b> “Jay Spacely throws the body roundhouse kick. Dylan Woods folds at the waist from the kick reaction.” That is the whole exchange: body roundhouse animated, waist-fold reaction animated, nothing extra called. A takedown reads the same way: double-leg shot → sprawl defense, or double-leg lands and settles on top → bottom guard.</p>
