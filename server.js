@@ -8476,7 +8476,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-tattoo-portal';
+const SITE_VERSION='2026-12-29-pvp-first-person';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -16474,6 +16474,570 @@ function tattooPortalPage(user){
    setTimeout(function(){location.reload();},700);})
   .catch(function(){say('Save failed — check connection and retry. Nothing was saved.');});});
  })();</script>`);}
+/* ---------- INTERACTIVE PvP BETA (Jay Dec 29 4:33 AM CT) ----------
+   Real-time, NOT turn-for-turn: both corners tap big mobile
+   buttons whenever they want. Stamina + per-move cooldowns +
+   a short busy lock stop button spam. Every offense opens a
+   reaction window for the defender (block / slip / sprawl /
+   counter) whose length is ping-fair: each corner's round-trip
+   is measured live, and the windup carries the slower phone's
+   ping so both fighters get the same usable reaction time.
+   The server is authoritative; inputs are tiny JSON posts and
+   state rides one SSE stream per viewer. NOTHING here touches
+   db, saveDB or Drive -- matches live in memory only, expire,
+   and can never repeat the bandwidth leak. Quarantined beta:
+   no record/Elo/purse/Rep/FXP/energy, no League Wire/Discord.
+   Jay creates the match in the Control Room and hands out the
+   Red corner / Blue corner / Broadcast links; the league
+   watches the same octagon, HUD, animations and commentary. */
+const PVP_MATCHES=new Map();
+const PVP_MOVES={
+ jab:{label:'Jab',icon:'👊',cost:4,cd:650,wind:520,dmg:1.1,move:'jab',kind:'strike',attrs:['Punch Technique','Combinations'],where:['distance']},
+ combo:{label:'Combo',icon:'🥊',cost:9,cd:1700,wind:760,dmg:2.5,move:'combo',kind:'strike',attrs:['Combinations','Punch Technique'],where:['distance']},
+ power:{label:'Power hook',icon:'💥',cost:12,cd:2500,wind:920,dmg:4.1,move:'hook',kind:'power',attrs:['Punch Power','Punch Technique'],where:['distance']},
+ legkick:{label:'Leg kick',icon:'🦵',cost:7,cd:1500,wind:760,dmg:1.7,move:'legkick',kind:'strike',attrs:['Kick Technique','Kick Power'],where:['distance']},
+ bodykick:{label:'Body kick',icon:'🌀',cost:10,cd:2300,wind:940,dmg:3.0,move:'bodykick',kind:'power',attrs:['Kick Power','Kick Technique'],where:['distance']},
+ clinch:{label:'Clinch',icon:'🧲',cost:8,cd:2100,wind:820,dmg:0.4,move:'clinch-tie',kind:'clinch',attrs:['Clinch Control','Footwork'],where:['distance']},
+ takedown:{label:'Takedown',icon:'🤼',cost:14,cd:3400,wind:1050,dmg:1.2,move:'takedown-land',kind:'takedown',attrs:['Takedowns','Explosiveness'],where:['distance']},
+ knee:{label:'Knee',icon:'🦿',cost:10,cd:1900,wind:820,dmg:3.2,move:'knee',kind:'power',attrs:['Clinch Striking','Kick Power'],where:['clinch']},
+ elbow:{label:'Elbow',icon:'🪓',cost:9,cd:2100,wind:860,dmg:2.8,move:'elbow',kind:'power',attrs:['Clinch Striking','Punch Power'],where:['clinch']},
+ trip:{label:'Trip',icon:'🪤',cost:11,cd:3000,wind:950,dmg:1.0,move:'takedown-land',kind:'takedown',attrs:['Clinch Control','Takedowns'],where:['clinch']},
+ break:{label:'Break',icon:'↩️',cost:5,cd:1600,wind:620,dmg:0,move:'clinch-break',kind:'clinch',attrs:['Footwork','Clinch Control'],where:['clinch','ground']},
+ gnp:{label:'Ground & pound',icon:'🔨',cost:9,cd:1800,wind:840,dmg:2.7,move:'groundstrike',kind:'power',attrs:['Top Control','Punch Power'],where:['ground'],topOnly:true},
+ advance:{label:'Advance',icon:'⬆️',cost:7,cd:2400,wind:900,dmg:0.3,move:'advance',kind:'advance',attrs:['Top Control','Ground Escapes'],where:['ground'],topOnly:true},
+ sub:{label:'Submission',icon:'🐍',cost:14,cd:4200,wind:1150,dmg:0.8,move:'sub',kind:'sub',attrs:['Submissions','Top Control'],where:['ground']},
+ escape:{label:'Escape',icon:'💨',cost:10,cd:2600,wind:880,dmg:0,move:'escape',kind:'escape',attrs:['Ground Escapes','Explosiveness'],where:['ground'],bottomOnly:true}};
+const PVP_REACTIONS={
+ block:{label:'Block',icon:'🛡️',cost:2,cd:800},
+ slip:{label:'Slip',icon:'🌪️',cost:5,cd:1500},
+ sprawl:{label:'Sprawl',icon:'🧱',cost:7,cd:2200},
+ counter:{label:'Counter',icon:'⚡',cost:8,cd:2200}};
+const pvpClamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+const pvpAttr=(f,n)=>{const a=f&&f.attrs?f.attrs[n]:null;return typeof a==='number'?a:30;};
+const pvpAvg=(f,list)=>list.reduce((s,n)=>s+pvpAttr(f,n),0)/list.length;
+function pvpFairWindowMs(m){
+ const rtts=m.corners.map(c=>c.rtt==null?80:c.rtt);
+ return Math.round(pvpClamp(850+Math.max(...rtts),950,1750));}
+function pvpCornerOf(f,token){
+ return{name:f.name,style:f.style||'Hybrid/Counter',division:f.division||'',
+  ovr:f.attrs?ovrOf(effectiveAttrs(f),f.style):(f.ovr||null),
+  fighterId:f.id||null,look:threeDLookOf(f),attrs:{...(f.attrs||{})},
+  hp:100,stamina:100,score:0,ready:false,rtt:null,token,
+  cooldowns:{},busyUntil:0,guardUntil:0,guardType:null,lastSeq:0,lastInputAt:0};}
+function pvpCreate(aToken,bToken,opts={}){
+ const A=betaResolvePick(aToken),B=betaResolvePick(bToken);
+ if(!A||!B)return{error:'Pick two fighters for the PvP beta.'};
+ if(A.fighterId&&A.fighterId===B.fighterId)
+  return{error:'A fighter cannot PvP against themselves. Pick two different fighters.'};
+ if(PVP_MATCHES.size>=20)return{error:'Too many live PvP beta matches. End one first.'};
+ const id=crypto.randomBytes(4).toString('hex');
+ const tok=()=>crypto.randomBytes(18).toString('hex');
+ const m={id,createdAt:Date.now(),expiresAt:Date.now()+2*3600*1000,
+  status:'waiting',round:1,rounds:[1,3,5].includes(+opts.rounds)?+opts.rounds:3,
+  roundSec:[60,120,300].includes(+opts.roundSec)?+opts.roundSec:120,
+  roundEndsAt:0,breakEndsAt:0,position:'distance',controller:null,
+  pending:null,events:[],seq:0,clients:new Set(),winner:null,method:null,
+  cpuSide:opts.cpuBlue?1:-1,cpuNextAt:0,lastBroadcastAt:0,
+  watchToken:tok(),
+  corners:[pvpCornerOf(A.clone,tok()),pvpCornerOf(B.clone,tok())]};
+ if(m.cpuSide===1)m.corners[1].ready=true;
+ PVP_MATCHES.set(id,m);
+ pvpEvent(m,{actor:null,move:'reset',react:'reset',kind:'round',state:'distance',
+  text:'Interactive PvP beta — '+m.corners[0].name+' vs '+m.corners[1].name+
+   '. Both corners tap Ready. League, you are watching live.'});
+ return{match:m};}
+function pvpRoleOf(m,token,user){
+ if(user&&user.isAdmin)return'admin';
+ if(!token)return null;
+ if(token===m.corners[0].token)return'red';
+ if(token===m.corners[1].token)return'blue';
+ if(token===m.watchToken)return'watch';
+ return null;}
+function pvpHud(m){return m.corners.map(c=>({health:Math.round(c.hp*10)/10,
+ stamina:Math.round(c.stamina*10)/10}));}
+function pvpClock(m,now=Date.now()){
+ if(m.status==='live')return pvpClamp((m.roundEndsAt-now)/1000,0,m.roundSec);
+ if(m.status==='break')return 0;
+ return m.roundSec;}
+function pvpEvent(m,ev){
+ const remain=pvpClock(m);
+ const full={seq:++m.seq,round:m.round,roundSec:m.roundSec,
+  clock:Math.round(m.roundSec-remain),
+  clockFmt:Math.floor(remain/60)+':'+String(Math.floor(remain%60)).padStart(2,'0'),
+  state:ev.state||m.position,side:(ev.actor===0||ev.actor===1)?ev.actor:null,
+  actor:(ev.actor===0||ev.actor===1)?ev.actor:null,
+  move:ev.move||null,react:ev.react||null,base:ev.base||null,
+  fighterBase:ev.actor!=null?engineBaseOf(m.corners[ev.actor]):null,
+  kind:ev.kind||'action',text:ev.text||'',hud:pvpHud(m),dur:ev.dur||1.45,
+  at:Date.now()};
+ m.events.push(full);if(m.events.length>240)m.events=m.events.slice(-240);
+ pvpBroadcast(m,{type:'event',event:full,state:pvpPublic(m)});
+ return full;}
+function pvpPublic(m,now=Date.now()){
+ return{id:m.id,status:m.status,round:m.round,rounds:m.rounds,
+  roundSec:m.roundSec,remainingMs:Math.round(pvpClock(m,now)*1000),
+  breakRemainingMs:m.status==='break'?Math.max(0,m.breakEndsAt-now):0,
+  position:m.position,controller:m.controller,winner:m.winner,
+  method:m.method,viewers:m.clients.size,seq:m.seq,
+  fairWindowMs:pvpFairWindowMs(m),cpuSide:m.cpuSide,
+  pending:m.pending?{actor:m.pending.actor,moveKey:m.pending.moveKey,
+   label:PVP_MOVES[m.pending.moveKey].label,
+   resolveInMs:Math.max(0,m.pending.resolveAt-now),
+   windowMs:m.pending.windowMs,
+   reaction:m.pending.reaction}:null,
+  corners:m.corners.map(c=>({name:c.name,style:c.style,division:c.division,
+   ovr:c.ovr,hp:Math.round(c.hp*10)/10,stamina:Math.round(c.stamina*10)/10,
+   score:Math.round(c.score*10)/10,ready:c.ready,
+   pingMs:c.rtt==null?null:Math.round(c.rtt),
+   busyInMs:Math.max(0,c.busyUntil-now),
+   cooldowns:Object.fromEntries(Object.entries(c.cooldowns)
+    .map(([k,v])=>[k,Math.max(0,v-now)]).filter(([,v])=>v>0))})),
+  serverNow:now};}
+function pvpBroadcast(m,payload){
+ const line='data: '+JSON.stringify(payload)+'\n\n';
+ for(const res of[...m.clients]){
+  try{res.write(line);}catch{m.clients.delete(res);}}
+ m.lastBroadcastAt=Date.now();}
+function pvpStart(m){
+ if(m.status==='live')return{error:'Already live.'};
+ m.status='live';m.round=1;m.position='distance';m.controller=null;m.pending=null;
+ m.corners.forEach(c=>{c.hp=100;c.stamina=100;c.score=0;c.cooldowns={};c.busyUntil=0;});
+ m.roundEndsAt=Date.now()+m.roundSec*1000;
+ pvpEvent(m,{actor:null,move:'reset',react:'reset',kind:'round',state:'distance',
+  text:'🔔 Round 1 — '+m.corners[0].name+' vs '+m.corners[1].name+
+   '. Fight! Tap your moves — stamina and cooldowns keep it honest.'});
+ return{ok:true};}
+function pvpFinish(m,winner,method,text){
+ if(m.status==='finished')return;
+ m.status='finished';m.winner=winner;m.method=method;m.pending=null;
+ pvpEvent(m,{actor:winner,move:winner==null?'reset':method==='submission'?'subfinish':'celebrate',
+  react:winner==null?'reset':method==='submission'?'tap':'ko',kind:'finish',state:m.position,dur:3.2,
+  text:text||(winner==null?'That is the final bell — a draw in the PvP beta.':
+   '🏆 '+m.corners[winner].name+' wins the PvP beta by '+method+'!')});
+ pvpBroadcast(m,{type:'state',state:pvpPublic(m)});}
+function pvpInput(m,side,key,seq,internal){
+ const now=Date.now(),me=m.corners[side],opp=m.corners[1-side];
+ if(m.status!=='live')return{error:'The fight is not live yet.'};
+ if(seq&&seq<=me.lastSeq)return{error:'Duplicate tap ignored.'};
+ if(!internal&&now-me.lastInputAt<110)return{error:'Too fast — one tap at a time.'};
+ me.lastInputAt=now;if(seq)me.lastSeq=seq;
+ const react=PVP_REACTIONS[key];
+ if(react){
+  if(now<(me.cooldowns[key]||0))return{error:react.label+' is cooling down.'};
+  if(me.stamina<react.cost)return{error:'Not enough stamina for '+react.label+'.'};
+  me.stamina-=react.cost;me.cooldowns[key]=now+react.cd;
+  me.guardUntil=now+1500;me.guardType=key;
+  if(m.pending&&m.pending.actor!==side&&!m.pending.reaction){
+   const effectiveAt=now-pvpClamp((me.rtt||0)/2,0,350);
+   if(effectiveAt<=m.pending.resolveAt+90){
+    m.pending.reaction=key;m.pending.reactionAt=effectiveAt;
+    me.busyUntil=Math.max(me.busyUntil,now+450);}}
+  pvpBroadcast(m,{type:'state',state:pvpPublic(m,now)});
+  return{ok:true,reaction:key};}
+ const mv=PVP_MOVES[key];
+ if(!mv)return{error:'Unknown move.'};
+ if(m.pending&&m.pending.actor!==side){
+  /* Offense into an incoming attack = counter attempt, live. */
+  return pvpInput(m,side,'counter',0,true);}
+ if(m.pending&&m.pending.actor===side)
+  return{error:'Your '+PVP_MOVES[m.pending.moveKey].label+' is already coming.'};
+ if(now<me.busyUntil)return{error:'Recovering — guard up.'};
+ if(now<(me.cooldowns[key]||0))return{error:mv.label+' is cooling down.'};
+ if(me.stamina<mv.cost)return{error:'Not enough stamina for '+mv.label+'. Breathe.'};
+ if(!mv.where.includes(m.position))
+  return{error:mv.label+' needs '+(mv.where[0]==='ground'?'the ground':
+   mv.where[0]==='clinch'?'the clinch':'open space')+'.'};
+ if(mv.topOnly&&m.controller!==side)return{error:mv.label+' is for the fighter on top.'};
+ if(mv.bottomOnly&&m.controller===side)return{error:'You are on top — advance or strike.'};
+ me.stamina-=mv.cost;me.cooldowns[key]=now+mv.cd;
+ const pingComp=pvpClamp(Math.max(me.rtt||80,opp.rtt||80),0,700);
+ const tired=me.stamina<25?1.25:1;
+ const windowMs=Math.round((mv.wind+pingComp)*tired);
+ m.pending={actor:side,moveKey:key,startedAt:now,
+  resolveAt:now+windowMs,windowMs,reaction:null};
+ me.busyUntil=now+windowMs+260;
+ pvpBroadcast(m,{type:'state',state:pvpPublic(m,now)});
+ return{ok:true,pending:key,windowMs};}
+function pvpResolve(m,now=Date.now()){
+ const p=m.pending;if(!p||now<p.resolveAt)return false;
+ m.pending=null;
+ const att=m.corners[p.actor],def=m.corners[1-p.actor],mv=PVP_MOVES[p.moveKey];
+ const reaction=p.reaction||(def.guardUntil>=p.startedAt?def.guardType:null);
+ const skill=pvpAvg(att,mv.attrs);
+ const defSkill=pvpAvg(def,reaction==='slip'?['Head Movement','Footwork']:
+  reaction==='sprawl'?['Takedowns','Clinch Control']:
+  reaction==='counter'?['Counter Timing','Head Movement']:
+  ['Blocking','Head Movement']);
+ let chance=0.62+(skill-defSkill)/160+(att.stamina-def.stamina)/900;
+ if(reaction==='block')chance-=0.20;
+ if(reaction==='slip')chance-=0.30;
+ if(reaction==='sprawl'&&(p.moveKey==='takedown'||p.moveKey==='trip'||p.moveKey==='clinch'))chance-=0.38;
+ if(reaction==='counter')chance-=0.12;
+ chance=pvpClamp(chance,0.08,0.93);
+ const landed=Math.random()<chance;
+ const base=engineBaseOf(att);
+ let dmg=0,react='block',kind=mv.kind,state=m.position,text='';
+ if(reaction==='counter'&&Math.random()<pvpClamp(0.42+
+    (pvpAttr(def,'Counter Timing')-skill)/120,0.15,0.75)){
+  dmg=2.2+Math.random()*1.6;att.hp-=dmg;def.score+=dmg+1.2;
+  pvpEvent(m,{actor:1-p.actor,move:'hook',react:'hurt',kind:'counter',
+   state:m.position,base:engineBaseOf(def),
+   text:'⚡ '+def.name+' counters over the top — check hook, cross behind it! '+
+    att.name+' pays for the '+mv.label.toLowerCase()+'.'});
+ }else if(!landed){
+  react=reaction==='slip'?'slip':reaction==='sprawl'?'sprawl':
+   p.moveKey==='takedown'||p.moveKey==='trip'?'sprawl':
+   p.moveKey==='clinch'?'clinch-defend':
+   p.moveKey==='sub'?'frame':p.moveKey==='escape'?'top-release':'block';
+  def.score+=0.7;
+  text=reaction==='slip'?def.name+' slips the '+mv.label.toLowerCase()+' — '+att.name+' finds air.':
+   reaction==='sprawl'?def.name+' sprawls heavy — stuffs the '+mv.label.toLowerCase()+'.':
+   def.name+' blocks the '+mv.label.toLowerCase()+' on the guard.';
+  if(p.moveKey==='escape')text=def.name+' rides heavy — '+att.name+' cannot escape yet.';
+  if(p.moveKey==='sub')text=def.name+' defends the submission and keeps posture.';
+  pvpEvent(m,{actor:p.actor,move:p.moveKey==='takedown'||p.moveKey==='trip'?'takedown-shot':mv.move,
+   react,kind:p.moveKey==='takedown'||p.moveKey==='trip'?'takedown':'defense',
+   state:m.position,base,text});
+ }else{
+  dmg=mv.dmg*(0.75+Math.random()*0.6)*(reaction==='block'?0.35:1)*
+   (0.8+skill/160);
+  if(p.moveKey==='clinch'){m.position='clinch';m.controller=p.actor;react='clinch-defend';state='clinch';
+   text=att.name+' closes distance and ties up — clinch work coming.';att.score+=1;}
+  else if(p.moveKey==='takedown'||p.moveKey==='trip'){
+   m.position='ground';m.controller=p.actor;react='bottom';state='top';
+   text=att.name+' hits the double leg through the hips — settles on top.';att.score+=2.2;}
+  else if(p.moveKey==='break'){m.position='distance';m.controller=null;react='backup';state='distance';
+   text=att.name+' breaks free and resets at range.';att.score+=0.6;}
+  else if(p.moveKey==='escape'){m.position='distance';m.controller=null;react='top-release';state='scramble';
+   text='Scramble! '+att.name+' explodes out and they reset in space.';att.score+=1.4;}
+  else if(p.moveKey==='advance'){react='frame';state='mount';
+   text=att.name+' advances position — heavy pressure, ground control scoring.';att.score+=1.6;}
+  else if(p.moveKey==='sub'){
+   const finishChance=pvpClamp(0.16+(skill-pvpAttr(def,'Submission Defense'))/140+
+    (100-def.hp)/500,0.05,0.55);
+   react='bottom';state=m.controller===p.actor?'top':'guard';
+   if(Math.random()<finishChance){
+    def.hp=Math.max(0,def.hp-dmg);att.score+=6;
+    att.score+=0; /* finish event below carries the tap */
+    pvpFinish(m,p.actor,'submission',
+     '🐍 '+att.name+' locks it in — '+def.name+' taps! 🏆 '+att.name+' wins the PvP beta by submission!');
+    return true;}
+   text='Submission threat — '+att.name+' nearly finishes it, '+def.name+' survives.';
+   att.score+=2;}
+  else{
+   react=p.moveKey==='knee'?'kickreact':mv.dmg>=2.7?'hurt':'block';
+   state=m.position==='ground'?'top':m.position;
+   text=att.name+' lands the '+mv.label.toLowerCase()+
+    (reaction==='block'?' through the guard.':' clean!');
+   att.score+=dmg;}
+  def.hp-=dmg;
+  if(def.hp<=18&&def.hp>0&&mv.dmg>=2.5&&Math.random()<0.35){
+   react='down';kind='knockdown';att.score+=3;
+   text='💥 '+att.name+' drops '+def.name+' — knockdown! '+def.name+' scrambles back up, legs unsteady.';
+   if(m.position==='ground'){m.position='distance';m.controller=null;}}
+  pvpEvent(m,{actor:p.actor,move:mv.move,react,kind,state,base,text});
+ }
+ att.hp=pvpClamp(att.hp,0,100);def.hp=pvpClamp(def.hp,0,100);
+ if(def.hp<=0){pvpFinish(m,p.actor,'KO');return true;}
+ if(att.hp<=0){pvpFinish(m,1-p.actor,'KO');return true;}
+ return true;}
+function pvpCpu(m,now){
+ if(m.cpuSide!==1||m.status!=='live'||now<m.cpuNextAt)return;
+ const side=1,me=m.corners[side];
+ if(m.pending&&m.pending.actor===0&&!m.pending.reaction){
+  if(Math.random()<0.72){
+   const key=m.pending.moveKey==='takedown'?'sprawl':
+    Math.random()<0.45?'slip':Math.random()<0.25?'counter':'block';
+   pvpInput(m,side,key,0);}
+  m.cpuNextAt=now+500;return;}
+ if(m.pending)return;
+ const pool=m.position==='distance'?['jab','combo','legkick','bodykick','clinch','takedown','power']:
+  m.position==='clinch'?['knee','elbow','trip','break']:
+  m.controller===side?['gnp','advance','sub']:['escape','sub'];
+ const key=pool[Math.floor(Math.random()*pool.length)];
+ if(me.stamina>=PVP_MOVES[key].cost)pvpInput(m,side,key,0);
+ m.cpuNextAt=now+900+Math.random()*1300;}
+setInterval(()=>{
+ const now=Date.now();
+ for(const m of[...PVP_MATCHES.values()]){
+  if(now>m.expiresAt){for(const r of m.clients)try{r.end();}catch{}
+   PVP_MATCHES.delete(m.id);continue;}
+  if(m.status==='live'){
+   m.corners.forEach(c=>{
+    const regen=2.1*(0.75+pvpAttr(c,'Endurance')/90);
+    c.stamina=pvpClamp(c.stamina+regen*0.1,0,100);});
+   pvpResolve(m,now);pvpCpu(m,now);
+   if(m.status==='live'&&now>=m.roundEndsAt){
+    m.pending=null;
+    if(m.round>=m.rounds){
+     const w=m.corners[0].score===m.corners[1].score?null:
+      m.corners[0].score>m.corners[1].score?0:1;
+     pvpFinish(m,w,'decision',w==null?
+      'Final bell — dead even on the beta cards. A draw.':
+      'Final bell — '+m.corners[w].name+' takes the PvP beta on the cards, '+
+      Math.round(m.corners[w].score)+' to '+Math.round(m.corners[1-w].score)+'.');
+    }else{
+     const done=m.round;m.round++;m.status='break';
+     m.breakEndsAt=now+20000;m.position='distance';m.controller=null;
+     m.corners.forEach(c=>{c.stamina=pvpClamp(c.stamina+22,0,100);
+      c.hp=pvpClamp(c.hp+4,0,100);});
+     pvpEvent(m,{actor:null,move:'reset',react:'reset',kind:'round',
+      state:'distance',dur:2.2,
+      text:'End of round '+done+'. Corners — breathe. Round '+m.round+' next.'});}}
+  }else if(m.status==='break'&&now>=m.breakEndsAt){
+   m.status='live';m.roundEndsAt=now+m.roundSec*1000;
+   pvpEvent(m,{actor:null,move:'reset',react:'reset',kind:'round',
+    state:'distance',text:'🔔 Round '+m.round+' — fight!'});}
+  if(m.clients.size&&now-m.lastBroadcastAt>=300)
+   pvpBroadcast(m,{type:'state',state:pvpPublic(m,now)});
+ }},100).unref?.();
+function pvpAdminPage(user,focusId){
+ const list=[...PVP_MATCHES.values()].sort((a,b)=>b.createdAt-a.createdAt);
+ const link=(m,role,token)=>CANONICAL_BASE_URL+'/pvp-beta/'+m.id+'?role='+role+'&k='+token;
+ return layout('Interactive PvP Beta — Control Room',user,`<div class="card hero-card">
+ <p class="eyebrow">🎮 INTERACTIVE PvP BETA · CONTROL ROOM ONLY</p>
+ <h1>Live PvP — real time, not turns</h1>
+ <p class="muted">Pick the corners, create the match, hand each fighter their corner link and drop the Broadcast link for the league. Both fighters tap big mobile buttons whenever they want — stamina, cooldowns and a ping-fair reaction window keep it honest. Same synced 3D fighters, our octagon, HUD, animations and commentary. Corners can tap 👁️ First person and fight through their fighter's eyes (opponent in front, below them on takedowns); broadcast can cycle Red/Blue POV. Beta only: no record, purse, Rep or FXP moves, and nothing writes to Drive.</p>
+ <form method="post" action="/admin/pvp-beta/create" class="form">
+  <label>🔴 Red corner<select name="a">${betaPickOptions()}</select></label>
+  <label>🔵 Blue corner<select name="b">${betaPickOptions()}</select></label>
+  <label>Rounds<select name="rounds"><option value="1">1 round — quick test</option><option value="3" selected>3 rounds</option><option value="5">5 rounds — title length</option></select></label>
+  <label>Round length<select name="roundSec"><option value="60">1:00 — quick test</option><option value="120" selected>2:00 — beta pace</option><option value="300">5:00 — true timer</option></select></label>
+  <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" name="cpuBlue" value="1"> CPU controls Blue (solo test)</label>
+  <button class="btn red big" style="width:100%">🎮 Create PvP beta match</button>
+ </form>
+ ${list.length?list.map(m=>`<div class="card" style="${m.id===focusId?'border:2px solid #f5c542':''}">
+  <h3>${esc(m.corners[0].name)} vs ${esc(m.corners[1].name)} <span class="muted">· ${esc(m.status)} · R${m.round}/${m.rounds} · ${m.roundSec/60}:00 rounds${m.cpuSide===1?' · CPU Blue':''}</span></h3>
+  <p>🔴 <b>Red corner link</b> — give to ${esc(m.corners[0].name)}<br><input readonly value="${link(m,'red',m.corners[0].token)}" style="width:100%" onclick="this.select()"></p>
+  <p>🔵 <b>Blue corner link</b> — give to ${esc(m.corners[1].name)}<br><input readonly value="${link(m,'blue',m.corners[1].token)}" style="width:100%" onclick="this.select()"></p>
+  <p>📺 <b>Broadcast link</b> — the league watches here<br><input readonly value="${link(m,'watch',m.watchToken)}" style="width:100%" onclick="this.select()"></p>
+  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="${link(m,'watch',m.watchToken)}">📺 Open broadcast</a>
+  <a class="btn" href="${link(m,'red',m.corners[0].token)}">🔴 Play Red</a>
+  <a class="btn" href="${link(m,'blue',m.corners[1].token)}">🔵 Play Blue</a>
+  <form method="post" action="/admin/pvp-beta/end" class="inline"><input type="hidden" name="id" value="${m.id}"><button class="btn ghost">End + delete match</button></form></p>
+ </div>`).join(''):'<p class="muted">No PvP beta matches yet. Create one above.</p>'}
+ <p><a class="btn ghost" href="/admin">👑 Control Room</a></p></div>`);}
+function pvpMatchPage(user,m,role){
+ const names=m.corners.map(c=>c.name);
+ const side=role==='red'?0:role==='blue'?1:-1;
+ const assetQ='?k='+encodeURIComponent(side>=0?m.corners[side].token:
+  role==='watch'?m.watchToken:m.watchToken);
+ const cfg={mode:'fight',venue:'octagon',livePvP:true,pvpSide:side,pvpRole:role,names,
+  looks:m.corners.map(c=>c.look),
+  format:{rounds:m.rounds,roundSec:m.roundSec,title:m.rounds===5},
+  modelUrl:'/pvp-beta/'+m.id+'/base-fighter.glb'+assetQ,
+  venueUrl:'/pvp-beta/'+m.id+'/octagon.glb'+assetQ,
+  events:[{round:1,clock:0,clockFmt:Math.floor(m.roundSec/60)+':00',
+   state:'distance',side:null,actor:null,kind:'round',move:'reset',
+   react:'reset',hud:pvpHud(m),dur:2,
+   text:'🎮 Interactive PvP beta — '+names[0]+' vs '+names[1]+
+    '. Waiting on the corners.'}]};
+ const tape=m.corners.map(c=>({name:c.name,style:c.style,division:c.division,ovr:c.ovr}));
+ return layout('Interactive PvP Beta — '+names[0]+' vs '+names[1],user,`<div class="card hero-card">
+ <p class="eyebrow">🎮 INTERACTIVE PvP BETA · LIVE BROADCAST · ${role==='watch'?'WATCHING':role==='admin'?'CONTROL ROOM':role.toUpperCase()+' CORNER'}</p>
+ <h1>${esc(names[0])} vs ${esc(names[1])}</h1>
+ <style>
+ .rm-stage{position:relative;background:radial-gradient(ellipse at 50% 24%,#2a2138,#05060c 72%);border:1px solid rgba(245,197,66,.5);border-radius:20px;overflow:hidden}
+ .rm-stage canvas{display:block;width:100%;aspect-ratio:16/10;min-height:340px;touch-action:none;cursor:grab}
+ .rm-stage:fullscreen,.rm-stage.rm-theater{width:100dvw;height:100dvh;border:0;border-radius:0;background:#05060c}
+ .rm-stage.rm-theater{position:fixed;inset:0;z-index:9999}
+ .rm-stage:fullscreen canvas,.rm-stage.rm-theater canvas{width:100%;height:100%;aspect-ratio:auto;min-height:0}
+ .rm-screen-controls{position:absolute;right:.7rem;bottom:.7rem;z-index:8;display:flex;gap:.55rem}
+ .rm-screen-controls button{width:52px;height:52px;border-radius:50%;border:1px solid rgba(245,197,66,.75);background:rgba(0,0,0,.68);color:#fff;font-size:1.3rem;cursor:pointer;touch-action:manipulation}
+ #rmCaptionFs{display:none}
+ .rm-stage:fullscreen #rmCaptionFs,.rm-stage.rm-theater #rmCaptionFs{display:block;position:absolute;left:.7rem;right:8.2rem;bottom:.7rem;z-index:7;margin:0;background:rgba(0,0,0,.66);border:1px solid rgba(245,197,66,.45);border-radius:12px;padding:.55rem .75rem;color:#fff}
+ @media (orientation:portrait){.rm-stage canvas{aspect-ratio:4/5;min-height:420px}.rm-stage:fullscreen canvas,.rm-stage.rm-theater canvas{aspect-ratio:auto}}
+ .pvp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;margin:.6rem 0}
+ .pvp-btn{min-height:64px;border-radius:16px;border:1px solid rgba(245,197,66,.55);background:linear-gradient(180deg,#232946,#12162b);color:#fff;font-weight:900;font-size:1rem;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer;padding:.45rem .2rem}
+ .pvp-btn small{display:block;color:#aeb8cc;font-weight:700;font-size:.72rem;margin-top:.15rem}
+ .pvp-btn:active{transform:scale(.97);background:#c8102e}
+ .pvp-btn:disabled{opacity:.38;cursor:default}
+ .pvp-btn.react{border-color:#57c8ff;background:linear-gradient(180deg,#123a5e,#0b1c30)}
+ .pvp-btn.hot{animation:pvpPulse .45s infinite alternate;border-color:#ff2e3e}
+ @keyframes pvpPulse{from{box-shadow:0 0 0 rgba(255,46,62,0)}to{box-shadow:0 0 18px rgba(255,46,62,.85)}}
+ #pvpIncoming{display:none;background:#c8102e;color:#fff;font-weight:900;text-align:center;border-radius:14px;padding:.65rem;margin:.6rem 0}
+ </style>
+ <div class="rm-stage" id="rmStage">
+  <canvas id="rmCanvas" role="img" aria-label="Interactive PvP beta octagon"></canvas>
+  <div id="rmStatus" style="position:absolute;left:.7rem;bottom:.7rem;background:rgba(0,0,0,.62);color:#f5c542;padding:.3rem .7rem;border-radius:999px;font-size:.82rem">Loading fighters + octagon…</div>
+  <p id="rmCaptionFs" aria-live="polite">🎮 PvP beta.</p>
+  <div class="rm-screen-controls"><button type="button" data-rm-fp data-fp-label="icon" aria-label="First person camera" aria-pressed="false">👁️</button><button type="button" id="rmFsScreen" aria-label="Fullscreen vertical">⛶</button></div>
+  <div style="position:absolute;top:0;left:0;right:0;padding:.55rem .65rem .8rem;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.72),rgba(0,0,0,.28) 70%,transparent);z-index:4">
+   <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.65rem;align-items:start">
+   ${tape.map((c,s)=>`<div style="min-width:0;text-align:${s?'right':'left'}">
+    <b style="color:${s?'#8ab8ff':'#ff8a8a'};display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</b>
+    <small style="color:#cfd6e4;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.style)} · ${esc(c.division)} · OVR ${esc(String(c.ovr??'—'))}</small>
+    <div style="display:flex;align-items:center;gap:.35rem;margin-top:.25rem;${s?'flex-direction:row-reverse;':''}"><small style="color:#ff9a9a;font-weight:800">HP</small><div style="flex:1;height:9px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden"><div id="rmHudHp${s}" style="height:100%;width:100%;background:linear-gradient(90deg,#ff2e3e,#ff7a5c)"></div></div><small id="rmHudHpTxt${s}" style="color:#fff;font-weight:800">100</small></div>
+    <div style="display:flex;align-items:center;gap:.35rem;margin-top:.2rem;${s?'flex-direction:row-reverse;':''}"><small style="color:#8ab8ff;font-weight:800">ST</small><div style="flex:1;height:7px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden"><div id="rmHudSt${s}" style="height:100%;width:100%;background:linear-gradient(90deg,#2f7fe0,#57c8ff)"></div></div><small id="rmHudStTxt${s}" style="color:#fff;font-weight:800">100</small></div>
+   </div>`).join('<div style="text-align:center;padding:.15rem .55rem;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.55);border-radius:12px"><small id="rmHudRound" style="color:#f5c542;font-weight:900;letter-spacing:.08em;display:block;font-size:.68rem">PVP BETA</small><b id="rmHudClock" style="color:#fff;font-size:1.35rem;line-height:1.05;font-variant-numeric:tabular-nums">—</b><small style="color:#cfd6e4;display:block;font-size:.65rem;font-weight:800">🔴 LIVE · UVC</small></div>')}
+   </div></div>
+ </div>
+ <p id="rmCaption" aria-live="polite" style="margin:.7rem 0;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.6rem .8rem">🎮 Waiting on the corners.</p>
+ <p id="rmMeta" class="muted" style="margin:.2rem 0 .6rem;font-size:.85rem">Real time — no turns. Stamina + cooldowns stop spam.</p>
+ <div id="pvpIncoming" role="alert"></div>
+ <div id="pvpBar" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0">
+  <span class="chip" id="pvpStatus">Connecting…</span>
+  <span class="chip" id="pvpPing">Ping —</span>
+  <span class="chip" id="pvpFair">Fair window —</span>
+  <span class="chip" id="pvpViewers">👁️ 0 watching</span>
+  ${side>=0?'<button class="btn gold" type="button" id="pvpReady">✅ I\'m ready</button>':''}
+  ${role==='admin'?'<button class="btn red" type="button" id="pvpForce">🔔 Force start</button><button class="btn ghost" type="button" id="pvpPause">⏸ Pause</button>':''}
+  <button class="btn gold" type="button" data-rm-fp data-fp-label="full" aria-pressed="false">👁️ First person</button>
+   <button class="btn ghost" type="button" id="rmFullscreen">⛶ Fullscreen vertical</button>
+ </div>
+ ${side>=0?`<div id="pvpMoves" class="pvp-grid" aria-label="Your moves"></div>
+ <div id="pvpReactions" class="pvp-grid" style="grid-template-columns:repeat(4,1fr)" aria-label="Reactions"></div>
+ <p class="muted" style="font-size:.88rem">Tap anytime — this is not turn-for-turn. Offense costs stamina and cools down. When the red banner flashes, Block / Slip / Sprawl / Counter before it lands. Your ping is measured live and the slower phone sets the fair reaction window for both. Tap 👁️ First person to fight through your fighter's eyes — opponent right in front of you, below you when you take them down; drag to look around, tap again for broadcast.</p>`
+ :'<p class="muted">📺 Broadcast view — same octagon, HUD, animations and commentary the corners see, live as it happens. Tap 👁️ First person to cycle Red POV → Blue POV → broadcast.</p>'}
+ <div id="pvpFeed" style="margin:.7rem 0"></div>
+ <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn ghost" href="/admin/pvp-beta">🎮 PvP beta room</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
+ </div>
+ <script>window.__remastered=${JSON.stringify(cfg).replace(/</g,'\\u003c')};</script>
+ ${remasteredClientJs()}
+ <script>(function(){
+  var MATCH=${JSON.stringify(m.id)},ROLE=${JSON.stringify(role)},SIDE=${side};
+  var TOKEN=new URLSearchParams(location.search).get('k')||'';
+  var MOVES=${JSON.stringify(Object.fromEntries(Object.entries(PVP_MOVES).map(([k,v])=>[k,{label:v.label,icon:v.icon,cost:v.cost,where:v.where,topOnly:!!v.topOnly,bottomOnly:!!v.bottomOnly}]))).replace(/</g,'\\u003c')};
+  var REACT=${JSON.stringify(PVP_REACTIONS).replace(/</g,'\\u003c')};
+  var state=null,seq=0,lastEventSeq=0,myPing=null;
+  function el(id){return document.getElementById(id);}
+  function escT(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function post(path,body){
+   return fetch('/pvp-beta/'+MATCH+path,{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(Object.assign({k:TOKEN,role:ROLE},body||{}))})
+    .then(function(r){return r.json();});}
+  function paintBars(){
+   if(!state)return;
+   state.corners.forEach(function(c,s){
+    [['rmHudHp',c.hp],['rmHudSt',c.stamina]].forEach(function(pair){
+     var bar=el(pair[0]+s);if(bar)bar.style.width=Math.max(0,Math.min(100,pair[1]))+'%';});
+    var hp=el('rmHudHpTxt'+s),st=el('rmHudStTxt'+s);
+    if(hp)hp.textContent=Math.round(c.hp);
+    if(st)st.textContent=Math.round(c.stamina);});
+   var remain=Math.ceil(state.remainingMs/1000);
+   window.__pvpViewState={position:state.position,controller:state.controller,status:state.status};
+   window.__pvpHud={round:state.round,remaining:remain,status:state.status,
+    breakRemaining:Math.ceil((state.breakRemainingMs||0)/1000)};
+   var roundEl=el('rmHudRound'),clockEl=el('rmHudClock');
+   if(roundEl)roundEl.textContent=state.status==='break'?'ROUND '+state.round+' BREAK':
+    state.status==='finished'?'FINAL':'ROUND '+state.round+' / '+state.rounds;
+   if(clockEl)clockEl.textContent=state.status==='break'?
+    '0:'+String(window.__pvpHud.breakRemaining).padStart(2,'0'):
+    Math.floor(remain/60)+':'+String(remain%60).padStart(2,'0');}
+  function paintButtons(){
+   if(SIDE<0||!state)return;
+   var me=state.corners[SIDE],live=state.status==='live';
+   var incoming=state.pending&&state.pending.actor!==SIDE;
+   var movesEl=el('pvpMoves'),reactEl=el('pvpReactions');
+   if(movesEl){
+    movesEl.innerHTML=Object.keys(MOVES).filter(function(k){
+     var mv=MOVES[k];
+     if(mv.where.indexOf(state.position)<0)return false;
+     if(mv.topOnly&&state.controller!==SIDE)return false;
+     if(mv.bottomOnly&&state.controller===SIDE)return false;
+     return true;}).map(function(k){
+      var mv=MOVES[k],cd=me.cooldowns[k]||0;
+      var dis=!live||cd>0||me.stamina<mv.cost||me.busyInMs>0;
+      return '<button type="button" class="pvp-btn" data-move="'+k+'" '+(dis?'disabled':'')+'>'+
+       mv.icon+' '+escT(mv.label)+'<small>'+mv.cost+' stamina'+
+       (cd>0?' · '+(cd/1000).toFixed(1)+'s':'')+'</small></button>';}).join('');
+    movesEl.querySelectorAll('[data-move]').forEach(function(b){
+     b.addEventListener('click',function(){send(b.getAttribute('data-move'));});});}
+   if(reactEl){
+    reactEl.innerHTML=Object.keys(REACT).map(function(k){
+     var r=REACT[k],cd=me.cooldowns[k]||0;
+     var dis=!live||cd>0||me.stamina<r.cost;
+     return '<button type="button" class="pvp-btn react'+(incoming?' hot':'')+
+      '" data-react="'+k+'" '+(dis?'disabled':'')+'>'+r.icon+' '+escT(r.label)+
+      '<small>'+r.cost+' stamina'+(cd>0?' · '+(cd/1000).toFixed(1)+'s':'')+'</small></button>';}).join('');
+    reactEl.querySelectorAll('[data-react]').forEach(function(b){
+     b.addEventListener('click',function(){send(b.getAttribute('data-react'));});});}
+   var banner=el('pvpIncoming');
+   if(banner){
+    if(incoming&&live){banner.style.display='block';
+     banner.textContent='⚠️ INCOMING: '+state.pending.label.toUpperCase()+
+      ' — react now! ('+Math.max(0,state.pending.resolveInMs)+'ms)';}
+    else banner.style.display='none';}}
+  function paint(){
+   if(!state)return;
+   paintBars();paintButtons();
+   var st=el('pvpStatus');
+   if(st)st.textContent=state.status==='waiting'?
+    'Waiting — Red '+(state.corners[0].ready?'✅':'…')+' · Blue '+(state.corners[1].ready?'✅':'…'):
+    state.status==='live'?'🔴 LIVE · '+state.position+(state.controller!=null?' · '+state.corners[state.controller].name+' controls':''):
+    state.status==='break'?'⏸ Corner break':
+    state.status==='paused'?'⏸ Paused by Jay':
+    '🏁 Finished'+(state.winner!=null?' — '+state.corners[state.winner].name+' by '+state.method:' — draw');
+   var ping=el('pvpPing');
+   if(ping)ping.textContent='Ping 🔴 '+(state.corners[0].pingMs==null?'—':state.corners[0].pingMs+'ms')+
+    ' · 🔵 '+(state.corners[1].pingMs==null?'—':state.corners[1].pingMs+'ms')+
+    (myPing!=null?' · you '+Math.round(myPing)+'ms':'');
+   var fair=el('pvpFair');
+   if(fair)fair.textContent='⚖️ Fair reaction window '+state.fairWindowMs+'ms';
+   var viewers=el('pvpViewers');
+   if(viewers)viewers.textContent='👁️ '+state.viewers+' watching';
+   var ready=el('pvpReady');
+   if(ready&&SIDE>=0)ready.textContent=state.corners[SIDE].ready?'✅ Ready — waiting on the bell':'✅ I\\'m ready';}
+  function feed(ev){
+   var box=el('pvpFeed');if(!box)return;
+   var row=document.createElement('p');
+   row.style.cssText='margin:.25rem 0;line-height:1.45';
+   row.innerHTML='<b>R'+ev.round+' '+escT(ev.clockFmt)+' — </b>'+escT(ev.text);
+   box.prepend(row);
+   while(box.children.length>24)box.removeChild(box.lastChild);}
+  function onEvent(ev){
+   if(!ev||ev.seq<=lastEventSeq)return;
+   lastEventSeq=ev.seq;feed(ev);
+   if(window.__uvcLivePush)window.__uvcLivePush(ev);}
+  function send(key){
+   seq++;
+   post('/input',{move:key,seq:seq}).then(function(j){
+    if(j.error){var st=el('pvpStatus');if(st)st.textContent='⚠️ '+j.error;}
+    if(j.state){state=j.state;paint();}}).catch(function(){});}
+  var readyBtn=el('pvpReady');
+  if(readyBtn)readyBtn.addEventListener('click',function(){
+   post('/ready',{}).then(function(j){if(j.state){state=j.state;paint();}});});
+  var forceBtn=el('pvpForce');
+  if(forceBtn)forceBtn.addEventListener('click',function(){
+   post('/admin-action',{action:'start'}).then(function(j){if(j.state){state=j.state;paint();}});});
+  var pauseBtn=el('pvpPause');
+  if(pauseBtn)pauseBtn.addEventListener('click',function(){
+   post('/admin-action',{action:state&&state.status==='paused'?'resume':'pause'})
+    .then(function(j){if(j.state){state=j.state;paint();}});});
+  function ping(){
+   var t0=performance.now();
+   fetch('/pvp-beta/'+MATCH+'/ping?k='+encodeURIComponent(TOKEN)+'&role='+ROLE,
+    {cache:'no-store'}).then(function(r){return r.json();}).then(function(){
+     myPing=performance.now()-t0;
+     if(SIDE>=0)post('/ping-report',{rtt:myPing}).then(function(j){
+      if(j.state){state=j.state;paint();}}).catch(function(){});
+     else paint();}).catch(function(){});}
+  ping();setInterval(ping,2000);
+  var es=new EventSource('/pvp-beta/'+MATCH+'/stream?k='+
+   encodeURIComponent(TOKEN)+'&role='+ROLE);
+  es.onmessage=function(e){
+   var msg;try{msg=JSON.parse(e.data);}catch{return;}
+   if(msg.state){state=msg.state;paint();}
+   if(msg.events)msg.events.forEach(onEvent);
+   if(msg.event)onEvent(msg.event);};
+  es.onerror=function(){
+   var st=el('pvpStatus');
+   if(st&&(!state||state.status!=='finished'))
+    st.textContent='Reconnecting to the broadcast…';};
+  setInterval(function(){
+   if(!state)return;
+   if(state.status==='live')state.remainingMs=Math.max(0,state.remainingMs-250);
+   if(state.status==='break')state.breakRemainingMs=Math.max(0,(state.breakRemainingMs||0)-250);
+   if(state.pending)state.pending.resolveInMs=Math.max(0,state.pending.resolveInMs-250);
+   state.corners.forEach(function(c){
+    c.busyInMs=Math.max(0,(c.busyInMs||0)-250);
+    Object.keys(c.cooldowns||{}).forEach(function(k){
+     c.cooldowns[k]=Math.max(0,c.cooldowns[k]-250);});});
+   paint();},250);
+ })();</script>`);}
+
+
 function betaTestCardHtml(){
  const list=db.betaTests||[];
  return `<div class="card gold"><h3>${BETA_TEST_LABEL} — fight preview</h3>
@@ -16825,6 +17389,7 @@ function remasteredClientJs(){
     escape:2,control:2.6,clinch:2.4,round:1.9,reset:1.9,power:1.85,
     counter:1.75,strike:1.65,defense:1.7}[ev.kind]||1.9;
    return base/2;}
+  if(cfg.livePvP)return ev.dur||1.45;
   if(ev.kind==='finish')return 4;
   var list=(typeof events!=='undefined'&&events)||[];
   var i=(typeof idx==='number')?idx:list.indexOf(ev);
@@ -16987,8 +17552,8 @@ function remasteredClientJs(){
   down:{clip:'Knock_Down_1',start:0.1,end:3.1,rootFwd:-0.35,hold:true},
   ko:{clip:'dying_backwards',start:0.05,end:2.15,rootFwd:-0.4,hold:true}};
  function clipForAction(act){return CLIP_SEG[act]||null;}
- window.__remasteredInternals={actionFor:actionFor,exchangeDur:exchangeDur,evClock:evClock,isBreakEv:isBreakEv,ROUND_SEC:ROUND_SEC,ROUND_BREAK:ROUND_BREAK,CLOCK_SPEED:CLOCK_SPEED,ENGAGE_SPEED:ENGAGE_SPEED,ENGAGE_CYCLE:ENGAGE_CYCLE,clipForAction:clipForAction,introAt:introAt,clockSec:clockSec,BASES:BASES,DEFENSIVE:DEFENSIVE};
- var introActive=isV14&&cfg.mode==='fight';
+ window.__remasteredInternals={actionFor:actionFor,exchangeDur:exchangeDur,evClock:evClock,isBreakEv:isBreakEv,ROUND_SEC:ROUND_SEC,ROUND_BREAK:ROUND_BREAK,CLOCK_SPEED:CLOCK_SPEED,ENGAGE_SPEED:ENGAGE_SPEED,ENGAGE_CYCLE:ENGAGE_CYCLE,clipForAction:clipForAction,firstPersonEyeTarget:firstPersonEyeTarget,introAt:introAt,clockSec:clockSec,BASES:BASES,DEFENSIVE:DEFENSIVE};
+ var introActive=isV14&&cfg.mode==='fight'&&!cfg.livePvP;
  var introT=0,introPhase=-1;
  var INTRO=[{k:'tape',dur:3.6},{k:'face',dur:1.5}]; /* walkouts cancelled (Jay Dec 29) */
  var INTRO_TOTAL=INTRO.reduce(function(a,x){return a+x.dur;},0);
@@ -17029,6 +17594,116 @@ function remasteredClientJs(){
  function viewMat(yaw,pitch,dist,ty){var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);var eye=[dist*cp*sy,ty+dist*sp,dist*cp*cy];var fwd=[-eye[0],ty-eye[1],-eye[2]];var fl=Math.hypot(fwd[0],fwd[1],fwd[2]);fwd=fwd.map(function(v){return v/fl;});var right=[-fwd[2],0,fwd[0]];/* cross(fwd,worldUp); the flipped sign inverted up and rendered every example upside down */var rl=Math.hypot(right[0],right[2])||1;right=[right[0]/rl,0,right[2]/rl];var up=[right[1]*fwd[2]-right[2]*fwd[1],right[2]*fwd[0]-right[0]*fwd[2],right[0]*fwd[1]-right[1]*fwd[0]];var o=ident();o[0]=right[0];o[4]=right[1];o[8]=right[2];o[1]=up[0];o[5]=up[1];o[9]=up[2];o[2]=-fwd[0];o[6]=-fwd[1];o[10]=-fwd[2];o[12]=-(right[0]*eye[0]+right[1]*eye[1]+right[2]*eye[2]);o[13]=-(up[0]*eye[0]+up[1]*eye[1]+up[2]*eye[2]);o[14]=(fwd[0]*eye[0]+fwd[1]*eye[1]+fwd[2]*eye[2]);return o;}
  var model=null,tex=null,vao=null,indexCount=0,indexType=gl.UNSIGNED_INT,nodeByName={};
  var yaw=0.35,pitch=cfg.mode==='fight'?(isV14?0.52:isV13?0.34:0.28):0.14,dist=cfg.mode==='fight'?(isV14?10.2:isV13?9.6:7.8):(cfg.hero?3.0:cfg.compact?3.4:3.5),autoRotate=false,wire=false,inPlace=true,speed=1,showWalkout=true;
+ /* FIRST PERSON PvP CAMERA (Jay Dec 29 4:38 AM CT): fight
+    through your fighter's eyes -- opponent right in front of
+    you standing/clinching, BELOW you when your takedown lands
+    and you ride on top, looming over you when you are the one
+    taken down. Eye sits just ahead of your head so your own
+    gloves/arms punch into frame; drag looks around. Broadcast
+    stays the default for the league; corners toggle their own
+    POV, watch/admin cycle Red POV -> Blue POV -> broadcast. */
+ var fpSide=-1,fpEye=null,fpTarget=null,fpLookYaw=0,fpLookPitch=0;
+ function lookAtMat(eye,target){
+  var fwd=[target[0]-eye[0],target[1]-eye[1],target[2]-eye[2]];
+  var fl=Math.hypot(fwd[0],fwd[1],fwd[2])||1;
+  fwd=fwd.map(function(v){return v/fl;});
+  var right=[-fwd[2],0,fwd[0]];
+  var rl=Math.hypot(right[0],right[2])||1;
+  right=[right[0]/rl,0,right[2]/rl];
+  var up=[right[1]*fwd[2]-right[2]*fwd[1],
+   right[2]*fwd[0]-right[0]*fwd[2],
+   right[0]*fwd[1]-right[1]*fwd[0]];
+  var o=ident();
+  o[0]=right[0];o[4]=right[1];o[8]=right[2];
+  o[1]=up[0];o[5]=up[1];o[9]=up[2];
+  o[2]=-fwd[0];o[6]=-fwd[1];o[10]=-fwd[2];
+  o[12]=-(right[0]*eye[0]+right[1]*eye[1]+right[2]*eye[2]);
+  o[13]=-(up[0]*eye[0]+up[1]*eye[1]+up[2]*eye[2]);
+  o[14]=fwd[0]*eye[0]+fwd[1]*eye[1]+fwd[2]*eye[2];
+  return o;}
+ function firstPersonEyeTarget(self,opp,ctx){
+  ctx=ctx||{};
+  var dx=opp.pos[0]-self.pos[0],dz=opp.pos[2]-self.pos[2];
+  var dl=Math.hypot(dx,dz)||1;dx/=dl;dz/=dl;
+  var prog=clamp(ctx.prog==null?0.5:ctx.prog,0,1);
+  var bob=Math.sin((ctx.clock||0)*2.6)*0.018;
+  var eye,target,mode;
+  var ground=ctx.position==='ground'||
+   ['top','mount','back','guard','scramble'].indexOf(ctx.state)>=0;
+  var clinch=ctx.position==='clinch'||ctx.state==='clinch'||
+   ctx.state==='cage';
+  var tdSelf=ctx.actor===ctx.side&&
+   (ctx.act==='takedown-shot'||ctx.act==='takedown-land');
+  var tdOpp=ctx.actor!=null&&ctx.actor!==ctx.side&&
+   (ctx.act==='takedown-shot'||ctx.act==='takedown-land');
+  if(ctx.act==='down'||ctx.act==='ko'){
+   if(ctx.actor===ctx.side){mode='down-opp';
+    eye=[self.pos[0]+dx*0.2,1.52,self.pos[2]+dz*0.2];
+    target=[opp.pos[0],0.22,opp.pos[2]];}
+   else{mode='down-self';
+    eye=[self.pos[0],0.34,self.pos[2]];
+    target=[opp.pos[0],1.22,opp.pos[2]];}}
+  else if(tdSelf){mode='takedown-self';
+   var d=smooth(prog);
+   eye=[self.pos[0]+dx*lerp(0.24,0.55,d),lerp(1.58,1.12,d),
+    self.pos[2]+dz*lerp(0.24,0.55,d)];
+   target=[opp.pos[0],lerp(1.25,0.32,d),opp.pos[2]];}
+  else if(tdOpp){mode='takedown-opp';
+   var d2=smooth(prog);
+   eye=[self.pos[0]+dx*0.16,lerp(1.58,0.72,d2),
+    self.pos[2]+dz*0.16];
+   target=[opp.pos[0],lerp(1.35,1.05,d2),opp.pos[2]];}
+  else if(ground&&ctx.controller===ctx.side){mode='top';
+   eye=[opp.pos[0]-dx*0.62,1.18,opp.pos[2]-dz*0.62];
+   target=[opp.pos[0],0.22,opp.pos[2]];}
+  else if(ground&&ctx.controller!=null){mode='bottom';
+   eye=[self.pos[0]-dx*0.08,0.42,self.pos[2]-dz*0.08];
+   target=[opp.pos[0],1.05,opp.pos[2]];}
+  else if(ground){mode='scramble';
+   eye=[self.pos[0]+dx*0.15,0.92,self.pos[2]+dz*0.15];
+   target=[opp.pos[0],0.72,opp.pos[2]];}
+  else if(clinch){mode='clinch';
+   eye=[self.pos[0]+dx*0.18,1.56+bob,self.pos[2]+dz*0.18];
+   target=[opp.pos[0],1.42,opp.pos[2]];}
+  else{mode='standing';
+   eye=[self.pos[0]+dx*0.24,1.58+bob+self.pos[1]*0.4,
+    self.pos[2]+dz*0.24];
+   target=[opp.pos[0],1.32,opp.pos[2]];}
+  return{eye:eye,target:target,mode:mode};}
+ function fpCameraMatrix(dt,poses,ev,prog){
+  var plan=ev?actionFor(ev,evIdx):{actor:null,act:'reset',state:'distance'};
+  var vs=window.__pvpViewState||{};
+  var want=firstPersonEyeTarget(poses[fpSide],poses[1-fpSide],
+   {side:fpSide,actor:plan.actor,act:plan.act,state:plan.state,
+    position:vs.position,controller:vs.controller,
+    prog:prog,clock:clock});
+  var dir=[want.target[0]-want.eye[0],want.target[1]-want.eye[1],
+   want.target[2]-want.eye[2]];
+  if(fpLookYaw||fpLookPitch){
+   var cy=Math.cos(fpLookYaw),sy=Math.sin(fpLookYaw);
+   var rx=dir[0]*cy+dir[2]*sy,rz=-dir[0]*sy+dir[2]*cy;
+   dir=[rx,dir[1]+Math.tan(fpLookPitch)*
+    Math.hypot(dir[0],dir[2]),rz];
+   want.target=[want.eye[0]+dir[0],want.eye[1]+dir[1],
+    want.eye[2]+dir[2]];}
+  if(!fpEye){fpEye=want.eye.slice();fpTarget=want.target.slice();}
+  else{var a=1-Math.exp(-Math.max(dt,0.001)*7.5);
+   for(var i=0;i<3;i++){
+    fpEye[i]=lerp(fpEye[i],want.eye[i],a);
+    fpTarget[i]=lerp(fpTarget[i],want.target[i],a);}}
+  return lookAtMat(fpEye,fpTarget);}
+ function fpButtonLabel(icon){
+  if(fpSide<0)return icon?'👁️':'👁️ First person';
+  var who=(cfg.pvpSide===0||cfg.pvpSide===1)?'Your eyes':
+   (fpSide===0?'🔴 Red POV':'🔵 Blue POV');
+  return icon?'📺':'📺 Broadcast · '+who+' on';}
+ function setFpSide(s){
+  fpSide=s;fpEye=null;fpTarget=null;fpLookYaw=0;fpLookPitch=0;
+  qa('[data-rm-fp]').forEach(function(b){
+   b.textContent=fpButtonLabel(b.getAttribute('data-fp-label')==='icon');
+   b.setAttribute('aria-pressed',fpSide>=0?'true':'false');
+   b.setAttribute('aria-label',fpSide>=0?
+    'Back to broadcast camera':'First person camera');});}
  var fighters=cfg.mode==='fight'?
   [{clip:'__guard',time:0,tint:[1.1,0.84,0.84],look:(cfg.looks&&cfg.looks[0])||null},
    {clip:'__guard',time:0,tint:[0.84,0.9,1.14],look:(cfg.looks&&cfg.looks[1])||null}]:
@@ -17726,6 +18401,10 @@ function remasteredClientJs(){
    (plan0.offense?' · '+(plan0.fighterBase||plan0.base)+' base · '+
     plan0.act+' → defense: '+plan0.react:'')+
    ' · official UVC 3D character · text broadcast below is the primary call';
+  else if(meta&&cfg.livePvP)meta.textContent='🎮 LIVE PvP beta · '+(ev.state||'distance')+
+   ' · '+(ev.kind||'action')+(plan0.offense?' · '+(plan0.fighterBase||plan0.base)+
+   ' base · '+plan0.act+' → defense: '+plan0.react:'')+
+   ' · real time, stamina + cooldowns, ping-fair reactions';
   else if(meta)meta.textContent='Exchange '+(evIdx+1)+' / '+events.length+
    ' · '+(ev.state||'distance')+' · '+(ev.kind||'action')+
    (plan0.offense?' · '+(plan0.fighterBase||plan0.base)+' base · '+plan0.act+
@@ -17772,6 +18451,13 @@ function remasteredClientJs(){
   return m?(+m[1])*60+(+m[2]):null;}
  function updateFightHud(prog){
   var ev=events[evIdx];if(!ev)return;
+  if(cfg.livePvP&&window.__pvpHud){
+   var lh=window.__pvpHud;
+   if(lh.status==='break')setHudClock('ROUND '+lh.round+' BREAK',
+    '0:'+String(lh.breakRemaining||0).padStart(2,'0'));
+   else setHudClock('ROUND '+lh.round+(FMT.title?' · TITLE':''),
+    Math.floor(lh.remaining/60)+':'+String(lh.remaining%60).padStart(2,'0'));
+   return;}
   if(isOfficial){
    var next=events[evIdx+1];
    var elapsed=evClock(ev);
@@ -17938,7 +18624,7 @@ function remasteredClientJs(){
         indexType:pr.indexType,alpha:pr.alpha,sector:pr.sector,tex:t,mat:mat});});});});}
  if(isV13){
   var venueLoads=[loadStatic('arena',
-   (isV14?'/admin/3dv14/octagon.glb':'/admin/3dv13/arena.glb')+'?v=${SITE_VERSION}',
+   (cfg.venueUrl||(isV14?'/admin/3dv14/octagon.glb':'/admin/3dv13/arena.glb'))+(cfg.venueUrl?'&v=':'?v=')+'${SITE_VERSION}',
    isV14?compose([0,0.57,0],[0,0,0,1],[4.93,5.69,4.93])
         :compose([0,0.497,0],[0,0,0,1],[7.1,7.1,7.1]))];
   if(!isV14)venueLoads.push(loadStatic('walkout',
@@ -17957,7 +18643,7 @@ function remasteredClientJs(){
    if(part.name==='walkout'&&!showWalkout)return;
    var isFence=part.alpha!=null&&part.alpha<1;
    if(fencePass?!isFence:isFence)return;
-   if(isFence&&part.sector!=null){
+   if(isFence&&part.sector!=null&&fpSide<0){
     /* Hide the fence panels between camera and fighters:
        sector centers match the GLB panel split; eye direction
        in model space follows the orbit yaw. */
@@ -17993,7 +18679,10 @@ function remasteredClientJs(){
      evTime+=dt*speed*(isOfficial?1:CLOCK_SPEED);
      engageTime+=dt*speed;
      var guard=0;
+     if(cfg.livePvP&&evIdx>=events.length-1){
+      evTime=Math.min(evTime,exchangeDur(events[evIdx],evIdx));}
      while(evTime>=exchangeDur(events[evIdx],evIdx)&&guard++<8){
+      if(cfg.livePvP&&evIdx>=events.length-1)break;
       if(isOfficial&&evIdx>=events.length-1){
        evTime=exchangeDur(events[evIdx],evIdx);
        updateOfficialFeed();setPlaying(false);break;}
@@ -18011,7 +18700,14 @@ function remasteredClientJs(){
      the exchange stay in frame -- venue sides crop, fighters
      stay big. Landscape/desktop framing unchanged. */
   var frameDist=dist*(asp>=1?1:Math.min(1.35,Math.pow(1/asp,0.45)));
-  var mvp=mul(persp(0.72,asp,0.1,isV13?90:60),viewMat(yaw,pitch,frameDist,cfg.mode==='fight'?0.95:0.92));
+  var fightPoses=null,fightProg=0;
+  if(cfg.mode==='fight'&&!introActive&&events.length){
+   fightProg=clamp(evTime/exchangeDur(events[evIdx]),0,1);
+   fightPoses=[fightPose(0,fightProg),fightPose(1,fightProg)];}
+  var mvp=(fpSide>=0&&fightPoses)?
+   mul(persp(0.98,asp,0.05,isV13?90:60),
+    fpCameraMatrix(dt,fightPoses,events[evIdx],fightProg)):
+   mul(persp(0.72,asp,0.1,isV13?90:60),viewMat(yaw,pitch,frameDist,cfg.mode==='fight'?0.95:0.92));
   if(isV13&&venueReady)drawVenue(mvp,false);
   else drawGeo(mvp,octBufs.opaque,octCounts.opaque,gl.TRIANGLES);
   gl.useProgram(skinProg);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(skinProg,'uTex'),0);gl.uniform1f(gl.getUniformLocation(skinProg,'uWire'),wire?1:0);
@@ -18025,9 +18721,7 @@ function remasteredClientJs(){
     modelM=mul(trans(ip.pos[0],ip.pos[1],ip.pos[2]),
      mul(rotY(ip.yaw),mul(rotX(pose.root.pitch),rotZ(pose.root.roll))));
    }else if(cfg.mode==='fight'){
-    var ev=events[evIdx];
-    var prog=ev?clamp(evTime/exchangeDur(ev),0,1):0;
-    var fp=fightPose(side,prog);
+    var fp=fightPoses?fightPoses[side]:fightPose(side,0);
     pose=fp.pose;
     modelM=mul(trans(fp.pos[0],fp.pos[1],fp.pos[2]),
      mul(rotY(fp.yaw),mul(rotX(pose.root.pitch),rotZ(pose.root.roll))));
@@ -18165,15 +18859,16 @@ function remasteredClientJs(){
    syncStudioLook();}}
  var drag=null;
  canvas.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
- canvas.addEventListener('pointermove',function(e){if(!drag)return;yaw+=(e.clientX-drag.x)*0.008;pitch=Math.max(-0.25,Math.min(1.1,pitch+(e.clientY-drag.y)*0.006));drag={x:e.clientX,y:e.clientY};});
+ canvas.addEventListener('pointermove',function(e){if(!drag)return;if(fpSide>=0){fpLookYaw=clamp(fpLookYaw+(e.clientX-drag.x)*0.005,-0.9,0.9);fpLookPitch=clamp(fpLookPitch-(e.clientY-drag.y)*0.004,-0.6,0.6);}else{yaw+=(e.clientX-drag.x)*0.008;pitch=Math.max(-0.25,Math.min(1.1,pitch+(e.clientY-drag.y)*0.006));}drag={x:e.clientX,y:e.clientY};});
  canvas.addEventListener('pointerup',function(){drag=null;});
- canvas.addEventListener('wheel',function(e){e.preventDefault();dist=Math.max(2.2,Math.min(isV13?24:13,dist+e.deltaY*0.005));var z=qa('[data-rm-zoom]')[0];if(z)z.value=dist;},{passive:false});
+ canvas.addEventListener('wheel',function(e){e.preventDefault();if(fpSide>=0)return;dist=Math.max(2.2,Math.min(isV13?24:13,dist+e.deltaY*0.005));var z=qa('[data-rm-zoom]')[0];if(z)z.value=dist;},{passive:false});
  qa('[data-rm-zoom]').forEach(function(z){z.addEventListener('input',function(){dist=parseFloat(z.value)||3.5;});});
  canvas.addEventListener('keydown',function(e){
   if(e.key==='ArrowLeft'){yaw-=0.25;e.preventDefault();}
   else if(e.key==='ArrowRight'){yaw+=0.25;e.preventDefault();}});
  qa('[data-rm-anim]').forEach(function(b){b.addEventListener('click',function(){fighters[0].clip=b.getAttribute('data-rm-anim');fighters[0].time=0;clock=0;setPlaying(true);if(caption)caption.textContent='🎬 '+b.textContent.trim();});});
- qa('[data-rm-view]').forEach(function(b){b.addEventListener('click',function(){var v=b.getAttribute('data-rm-view');if(v==='front')yaw=0;if(v==='side')yaw=Math.PI/2;if(v==='rear')yaw=Math.PI;if(v==='threequarter')yaw=0.6;if(v==='broadcast'){yaw=0.35;pitch=isV14?0.52:isV13?0.34:0.28;dist=isV14?10.2:isV13?9.6:7.8;}if(v==='close'){yaw=0.2;pitch=isV14?0.38:0.16;dist=isV14?6.4:5.0;}if(v==='wide'){yaw=0;pitch=isV14?0.55:0.38;dist=isV13?14:10.8;}if(v==='venue'){yaw=0;pitch=0.44;dist=17;}});});
+ qa('[data-rm-fp]').forEach(function(b){b.addEventListener('click',function(){if(!cfg.livePvP)return;if(cfg.pvpSide===0||cfg.pvpSide===1)setFpSide(fpSide>=0?-1:cfg.pvpSide);else setFpSide(fpSide<0?0:fpSide===0?1:-1);});});
+  qa('[data-rm-view]').forEach(function(b){b.addEventListener('click',function(){setFpSide(-1);var v=b.getAttribute('data-rm-view');if(v==='front')yaw=0;if(v==='side')yaw=Math.PI/2;if(v==='rear')yaw=Math.PI;if(v==='threequarter')yaw=0.6;if(v==='broadcast'){yaw=0.35;pitch=isV14?0.52:isV13?0.34:0.28;dist=isV14?10.2:isV13?9.6:7.8;}if(v==='close'){yaw=0.2;pitch=isV14?0.38:0.16;dist=isV14?6.4:5.0;}if(v==='wide'){yaw=0;pitch=isV14?0.55:0.38;dist=isV13?14:10.8;}if(v==='venue'){yaw=0;pitch=0.44;dist=17;}});});
  var playBtn=q('rmPlay');
  var playScreen=q('rmPlayScreen');
  function setPlaying(v){playing=v;
@@ -18228,6 +18923,25 @@ function remasteredClientJs(){
  if(fsScreen)fsScreen.addEventListener('click',toggleFullscreen);
  document.addEventListener('fullscreenchange',fsLabel);
  document.addEventListener('webkitfullscreenchange',fsLabel);
+ /* Interactive PvP beta: server events append live into the
+    same octagon/HUD/animation engine. Track continues from the
+    last exchange so the pair keeps travelling the cage. */
+ window.__uvcLivePush=function(ev){
+  if(!cfg.livePvP||!ev)return;
+  var prev=TRACK[TRACK.length-1]||{cx:0,cz:0,ang:0.35,gap:1.9};
+  var ground=['top','mount','back','guard','scramble'].indexOf(ev.state)>=0;
+  var ang=prev.ang+((ev.seq||events.length)%2?0.22:-0.18);
+  var cx=prev.cx*0.88,cz=prev.cz*0.88;
+  if(ev.kind==='pressure'||ev.kind==='takedown'){cx+=Math.cos(ang)*0.4;cz+=Math.sin(ang)*0.4;}
+  if(ev.kind==='round'||ev.kind==='reset'||ev.kind==='escape'){cx*=0.3;cz*=0.3;}
+  var rr=Math.hypot(cx,cz);if(rr>2.3){cx*=2.3/rr;cz*=2.3/rr;}
+  TRACK.push({cx:cx,cz:cz,ang:ang,gap:ground?0.85:
+   (ev.state==='clinch'||ev.state==='cage')?0.95:1.9});
+  events.push(ev);
+  if(events.length>260){events.splice(0,events.length-260);
+   TRACK.splice(0,TRACK.length-260);}
+  evTime=0;engageTime=0;
+  setExchange(events.length-1);};
  var restart=q('rmRestart');if(restart)restart.addEventListener('click',function(){clock=0;fighters.forEach(function(f){f.time=0;});if(cfg.mode==='fight'){feedMax=-1;var fd=q('rmFeed');if(fd)fd.innerHTML='';var rs=q('rmResult');if(rs)rs.hidden=true;setExchange(0);if(isV14){introActive=true;introT=0;introPhase=-1;if(skipBtn)skipBtn.style.display='';setIntroPhase(0);}}setPlaying(true);});
  var prevBtn=q('rmPrev');if(prevBtn)prevBtn.addEventListener('click',function(){if(introActive){endIntro();return;}setExchange(evIdx-1);});
  var nextBtn=q('rmNext');if(nextBtn)nextBtn.addEventListener('click',function(){if(introActive){endIntro();return;}setExchange(evIdx+1);});
@@ -27456,7 +28170,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
-   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, Meshy mullet or skullet), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
+   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, Meshy mullet or skullet), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. <b>Interactive PvP beta (Control Room, Dec 29):</b> Jay creates a live match and hands out Red corner, Blue corner and Broadcast links. Both fighters tap big mobile buttons in real time — not turn-for-turn — with stamina, per-move cooldowns and a ping-fair reaction window (each phone's ping is measured live; the slower phone sets the same usable reaction time for both). The league watches the same synced 3D fighters, octagon, HUD, animations and commentary live. 👁️ First person camera: corners fight through their fighter's eyes — opponent right in front standing/clinching, below them on their takedowns and top ride, looming over them from bottom; drag to look around. Broadcast can cycle Red POV → Blue POV → broadcast. Beta only: no record, purse, Rep or FXP moves. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
@@ -28948,6 +29662,90 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
 
   /* admin Control Room */
 
+  /* Interactive PvP beta (Jay Dec 29): Control Room creates,
+     corner/broadcast links play/watch. In-memory only. */
+  if(p==='/admin/pvp-beta'&&req.method==='GET'){
+   if(!user?.isAdmin)return send(res,403,layout('Interactive PvP Beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   return send(res,200,pvpAdminPage(user,url.searchParams.get('match')||''));}
+  if(p==='/admin/pvp-beta/create'&&req.method==='POST'){
+   if(!user?.isAdmin)return send(res,403,layout('Interactive PvP Beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const b=await body(req);
+   const out=pvpCreate(b.a,b.b,{rounds:b.rounds,roundSec:b.roundSec,cpuBlue:b.cpuBlue==='1'});
+   if(out.error)return errPage(res,user,out.error,'/admin/pvp-beta');
+   return redirect(res,'/admin/pvp-beta?match='+out.match.id);}
+  if(p==='/admin/pvp-beta/end'&&req.method==='POST'){
+   if(!user?.isAdmin)return send(res,403,layout('Interactive PvP Beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const b=await body(req);const m=PVP_MATCHES.get(String(b.id||''));
+   if(m){for(const r of m.clients)try{r.end();}catch{}PVP_MATCHES.delete(m.id);}
+   return redirect(res,'/admin/pvp-beta');}
+  const pvpMatchRoute=p.match(/^\/pvp-beta\/([a-f0-9]{8})(?:\/(stream|input|ready|ping|ping-report|admin-action|base-fighter\.glb|octagon\.glb))?$/);
+  if(pvpMatchRoute){
+   const m=PVP_MATCHES.get(pvpMatchRoute[1]);
+   if(!m)return send(res,404,layout('PvP beta',user,'<div class="card narrow"><h1>Match not found</h1><p class="muted">It may have ended or expired. Jay can create a new one in the Control Room.</p></div>'));
+   const sub=pvpMatchRoute[2]||'';
+   if(req.method==='GET'&&!sub){
+    const role=pvpRoleOf(m,url.searchParams.get('k')||'',user);
+    if(!role)return send(res,403,layout('PvP beta',user,'<div class="card narrow"><h1>Corner or broadcast link needed</h1><p class="muted">Use the exact link Jay gave you.</p></div>'));
+    return send(res,200,pvpMatchPage(user,m,role));}
+   if(req.method==='GET'&&(sub==='base-fighter.glb'||sub==='octagon.glb')){
+    const role=pvpRoleOf(m,url.searchParams.get('k')||'',user);
+    if(!role)return send(res,403,'Link needed');
+    return sendPack(req,res,sub==='octagon.glb'?MESHY_OCTAGON_GLB_B64:REMASTERED_GLB_B64,true,'private','model/gltf-binary');}
+   if(req.method==='GET'&&sub==='ping'){
+    const role=pvpRoleOf(m,url.searchParams.get('k')||'',user);
+    if(!role)return json(res,403,{error:'Link needed.'});
+    return json(res,200,{ok:true,serverNow:Date.now()},{'Cache-Control':'no-store'});}
+   if(req.method==='GET'&&sub==='stream'){
+    const role=pvpRoleOf(m,url.searchParams.get('k')||'',user);
+    if(!role)return send(res,403,'Link needed');
+    if(m.clients.size>=200)return send(res,503,'Broadcast full');
+    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform',Connection:'keep-alive','X-Accel-Buffering':'no'});
+    m.clients.add(res);
+    res.write('data: '+JSON.stringify({type:'hello',state:pvpPublic(m),events:m.events.slice(-30)})+'\n\n');
+    const hb=setInterval(()=>{try{res.write(': hb\n\n');}catch{clearInterval(hb);}},15000);
+    req.on('close',()=>{clearInterval(hb);m.clients.delete(res);
+     pvpBroadcast(m,{type:'state',state:pvpPublic(m)});});
+    pvpBroadcast(m,{type:'state',state:pvpPublic(m)});
+    return;}
+   if(req.method==='POST'){
+    const b=await jsonBody(req);
+    const role=pvpRoleOf(m,String(b.k||''),user);
+    if(!role)return json(res,403,{error:'Link needed.'});
+    const side=role==='red'?0:role==='blue'?1:-1;
+    if(sub==='ping-report'){
+     if(side>=0){const rtt=pvpClamp(+b.rtt||0,0,3000);
+      const c=m.corners[side];
+      c.rtt=c.rtt==null?rtt:c.rtt*0.65+rtt*0.35;}
+     return json(res,200,{ok:true,state:pvpPublic(m)});}
+    if(sub==='ready'){
+     if(side<0)return json(res,403,{error:'Corners only.'});
+     m.corners[side].ready=true;
+     if(m.status==='waiting'&&m.corners.every(c=>c.ready))pvpStart(m);
+     else pvpBroadcast(m,{type:'state',state:pvpPublic(m)});
+     return json(res,200,{ok:true,state:pvpPublic(m)});}
+    if(sub==='input'){
+     if(side<0)return json(res,403,{error:'Corners only — broadcast is watch-only.'});
+     if(m.cpuSide===side)return json(res,400,{error:'CPU controls this corner.'});
+     const out=pvpInput(m,side,String(b.move||''),+b.seq||0);
+     return json(res,out.error?400:200,{...out,state:pvpPublic(m)});}
+    if(sub==='admin-action'){
+     if(role!=='admin')return json(res,403,{error:'Admin/Founder only.'});
+     const now=Date.now();
+     if(b.action==='start'){
+      if(m.status==='waiting'||m.status==='finished'){
+       m.corners.forEach(c=>{c.ready=true;});
+       const out=pvpStart(m);
+       if(out.error)return json(res,400,{error:out.error,state:pvpPublic(m)});}}
+     else if(b.action==='pause'&&m.status==='live'){
+      m.pausedFrom='live';m.pauseRemainingMs=Math.max(0,m.roundEndsAt-now);
+      if(m.pending)m.pending.resolveAt+=3600000;
+      m.status='paused';}
+     else if(b.action==='resume'&&m.status==='paused'){
+      m.status='live';m.roundEndsAt=now+(m.pauseRemainingMs||0);
+      if(m.pending)m.pending.resolveAt-=3600000;}
+     pvpBroadcast(m,{type:'state',state:pvpPublic(m)});
+     return json(res,200,{ok:true,state:pvpPublic(m)});}}
+   return send(res,405,'Method not allowed');}
   const tatPngMatch=p.match(/^\/tattoo-assets\/(tat-[a-z0-9-]+)\.png$/);
   if(tatPngMatch&&req.method==='GET'){
    const asset=tattooAssetById(tatPngMatch[1]);
@@ -29074,6 +29872,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${db.auction?.status==='open'&&!db.auction?.bidsPaused?'<form method="post" action="/auction/pause" class="inline" onsubmit="return confirm(\'Pause auction bids? Resume resets all bids and refunds escrow.\')"><button class="btn small ghost">⏸️ Pause auction bids</button></form>':''}
    ${db.auction?.status==='open'?'<form method="post" action="/auction/close" class="inline" onsubmit="return confirm(\'Close the silent auction early and reveal results?\')"><button class="btn small red">🔨 Close auction early</button></form>':''}</div>
        <div class="card gold"><h3>🖋️ Tattoo Portal</h3><p class="muted">Upload your own PNGs, title them, place each on a body location. Members select by name in Fighter Studio. ${tattooAssets().length} in the library.</p><p><a class="btn" href="/admin/tattoo-portal">Open Tattoo Portal</a></p></div>
+    <div class="card gold"><h3>🎮 Interactive PvP Beta</h3><p class="muted">Real-time live PvP — both corners tap big mobile buttons, stamina + cooldowns stop spam, ping-fair reaction windows, league watches the broadcast. Same octagon, HUD, animations and commentary. In-memory beta: nothing writes to Drive.</p><p><a class="btn red" href="/admin/pvp-beta">Open PvP beta room</a></p></div>
     ${betaTestCardHtml()}
    ${revise1010CardHtml()}
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
