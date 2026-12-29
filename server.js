@@ -8512,7 +8512,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-reference-loops';
+const SITE_VERSION='2026-12-29-3dv10-uvc-octagon-fighters';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -18518,7 +18518,7 @@ function betaTestCardHtml(){
  <p><a class="btn red" href="/admin/3dv11">🥊 3DV11 — UVC REMASTERED (Jay only)</a> <span class="muted">Meshy Remastered base fighters in the 3DV10 octagon, animated exchange by exchange from the UVC commentary itself — fight guard idle between exchanges, no warmup fallback. Beta presentation; this base fighter is now the official UVC 3D character.</span></p>
  <p><a class="btn gold" href="/admin/beta-studio-remastered">🧬 REMASTERED BETA STUDIO — base fighter (Jay only)</a> <span class="muted">Inspect our official 3D character: 54-bone Mixamo rig, 27 animations, orbit/wireframe/root-motion. This base fighter now runs Fighter Studio, profiles and official replay.</span></p>
  <p><a class="btn gold" href="/admin/beta-venue">🏟️ MESHY VENUE — octagon arena + walkout ramp/portal (Jay only)</a> <span class="muted">High-poly Meshy arena assembly and walkout ramp/entrance portal, optimized for web (157MB/133MB originals decimated to ~4MB each), plus Meshy fighter reactions (hit, kicked, taken down, knocked out) now in the Remastered Beta Studio and 3DV11 fight reactions. Control Room beta only, official viewing untouched.</span></p>
- <p><a class="btn red" href="/admin/3dv10">🚀 3DV10 BETA — modern fight experience (Jay only)</a> <span class="muted">The whole fight night rebuilt modern: fight-poster header, glass HUD, control dock, broadcast lower-third caption, timeline text call, camera chips. Same proven 3DV2 engine underneath — walkouts, tape, faceoff, real-time rounds, director camera. Control Room beta only, official viewing untouched.</span></p>
+ <p><a class="btn red" href="/admin/3dv10">🚀 3DV10 BETA — modern fight experience (Jay only)</a> <span class="muted">The whole fight night rebuilt modern: fight-poster header, glass HUD, control dock, broadcast lower-third caption, timeline text call, camera chips — walkouts, tape, faceoff, real-time rounds, director camera. Now inside our UVC Meshy octagon with the official Remastered 3D fighters in their saved Studio looks. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY 3DV2 — Polyfighter Beta (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn gold" href="/admin/3d">🧊 Open NEXT V 3D beta (Jay only)</a> <span class="muted">Arena intro, walkups, tale of the tape and faceoff inside the 3D cage. Official opener on every replay; this room previews the next V.</span></p>
  ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}/3dv14">🏟️ 3DV14 Our Octagon</a> <a class="btn small red" href="/admin/beta-test/${t.id}/3dv13">🏟️ 3DV13 Meshy Octagon</a> <a class="btn small red" href="/admin/beta-test/${t.id}/3dv11">🥊 3DV11 Remastered</a> <a class="btn small red" href="/admin/beta-test/${t.id}/3dv10">🚀 3DV10</a> <a class="btn small red" href="/admin/beta-test/${t.id}/3dv2">♾️ 3DV2</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
@@ -18802,6 +18802,7 @@ function remasteredClientJs(){
   return MOVE_BASE[plan.act]||'Striking';}
  var isV14=cfg.venue==='octagon'; /* 3DV14: our octagon, Jay's Meshy UVC Octagon Cage Center Doors (Dec 29 3:08 AM CT, meshy.ai/s/s7Bfib) */
  var isV13=cfg.venue==='meshy'||isV14; /* venue mode: 3DV13 Meshy arena + walkout, or 3DV14 our octagon (walkouts cancelled) */
+ var isV10=!!cfg.v10; /* 3DV10 (Jay Dec 29 3:52 PM CT): V10 presentation majority preserved -- poster/glass HUD/lower-third/sticky dock/feed/camera chips/director, arena+walkouts+tape+faceoff intro, true clock -- only the assets swap to our UVC octagon + Remastered fighters */
  /* ---------- UVC exchange animation layer (Jay Dec 28 9:41 PM CT) ----------
     Fighters NEVER fall back to the pre-fight Boxing_Warmup between
     exchanges. Between called actions they live in a procedural
@@ -19020,18 +19021,23 @@ function remasteredClientJs(){
   ko:{clip:'dying_backwards',start:0.05,end:2.15,rootFwd:-0.4,hold:true}};
  function clipForAction(act){return CLIP_SEG[act]||null;}
  window.__remasteredInternals={actionFor:actionFor,exchangeDur:exchangeDur,evClock:evClock,isBreakEv:isBreakEv,ROUND_SEC:ROUND_SEC,ROUND_BREAK:ROUND_BREAK,CLOCK_SPEED:CLOCK_SPEED,ENGAGE_SPEED:ENGAGE_SPEED,ENGAGE_CYCLE:ENGAGE_CYCLE,clipForAction:clipForAction,firstPersonEyeTarget:firstPersonEyeTarget,introAt:introAt,clockSec:clockSec,BASES:BASES,DEFENSIVE:DEFENSIVE};
- var introActive=isV14&&cfg.mode==='fight'&&!cfg.livePvP;
- var introT=0,introPhase=-1;
- var INTRO=[{k:'tape',dur:3.6},{k:'face',dur:1.5}]; /* walkouts cancelled (Jay Dec 29) */
+ var introActive=(isV14||isV10)&&cfg.mode==='fight'&&!cfg.livePvP;
+ var introT=0,introPhase=-1,introCamOff=false;
+ /* V10 keeps its full intro (arena, equal 11s walkouts, tape,
+    faceoff); the V14 walkout cancellation does not apply here. */
+ var INTRO=isV10?[{k:'arena',dur:3.2},{k:'walk',side:0,dur:11},
+  {k:'walk',side:1,dur:11},{k:'tape',dur:5.4},{k:'faceoff',dur:3.6}]
+  :[{k:'tape',dur:3.6},{k:'face',dur:1.5}]; /* V14 walkouts cancelled (Jay Dec 29) */
  var INTRO_TOTAL=INTRO.reduce(function(a,x){return a+x.dur;},0);
  var tapeEl=q('rmTape');
- var skipBtn=q('rmSkipIntro');
- var canvas=q('rmCanvas'),status=q('rmStatus'),caption=q('rmCaption'),meta=q('rmMeta');
+ var skipBtn=q('rmSkipIntro')||q('d3SkipIntro');
+ var canvas=q('rmCanvas'),status=q('rmStatus')||q('d3Mode'),
+  caption=q('rmCaption')||q('d3Caption'),meta=q('rmMeta');
  var gl=canvas.getContext('webgl2',{antialias:true});
  if(!gl){
   if(isOfficial&&cfg.fallback2dUrl){location.replace(cfg.fallback2dUrl);return;}
   status.textContent=isStudio?'3D preview unavailable here — your saved look still works':
-   'WebGL2 unavailable on this device — '+(isV14?'3DV14':isV13?'3DV13':'3DV11')+' needs it for the 54-bone rig.';return;}
+   'WebGL2 unavailable on this device — '+(isV10?'3DV10':isV14?'3DV14':isV13?'3DV13':'3DV11')+' needs it for the 54-bone rig. The text broadcast below still runs the full call.';return;}
  function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
  function prog(vs,fs){var p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p;}
  var VS='#version 300 es\\nlayout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec2 uv;layout(location=3) in vec4 j;layout(location=4) in vec4 w;layout(location=5) in vec3 col;uniform mat4 uMVP;uniform mat4 uModel;uniform mat4 uBones[54];out vec2 vUv;out vec3 vN;out vec3 vP;out vec3 vCol;void main(){vCol=col;mat4 skin=w.x*uBones[int(j.x)]+w.y*uBones[int(j.y)]+w.z*uBones[int(j.z)]+w.w*uBones[int(j.w)];vec4 wp=uModel*skin*vec4(p,1.0);vN=normalize(mat3(uModel)*mat3(skin)*n);vUv=uv;vP=p;gl_Position=uMVP*wp;}';
@@ -19061,6 +19067,10 @@ function remasteredClientJs(){
  function viewMat(yaw,pitch,dist,ty){var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);var eye=[dist*cp*sy,ty+dist*sp,dist*cp*cy];var fwd=[-eye[0],ty-eye[1],-eye[2]];var fl=Math.hypot(fwd[0],fwd[1],fwd[2]);fwd=fwd.map(function(v){return v/fl;});var right=[-fwd[2],0,fwd[0]];/* cross(fwd,worldUp); the flipped sign inverted up and rendered every example upside down */var rl=Math.hypot(right[0],right[2])||1;right=[right[0]/rl,0,right[2]/rl];var up=[right[1]*fwd[2]-right[2]*fwd[1],right[2]*fwd[0]-right[0]*fwd[2],right[0]*fwd[1]-right[1]*fwd[0]];var o=ident();o[0]=right[0];o[4]=right[1];o[8]=right[2];o[1]=up[0];o[5]=up[1];o[9]=up[2];o[2]=-fwd[0];o[6]=-fwd[1];o[10]=-fwd[2];o[12]=-(right[0]*eye[0]+right[1]*eye[1]+right[2]*eye[2]);o[13]=-(up[0]*eye[0]+up[1]*eye[1]+up[2]*eye[2]);o[14]=(fwd[0]*eye[0]+fwd[1]*eye[1]+fwd[2]*eye[2]);return o;}
  var model=null,tex=null,vao=null,indexCount=0,indexType=gl.UNSIGNED_INT,nodeByName={};
  var yaw=0.35,pitch=cfg.mode==='fight'?(isV14?0.40:isV13?0.34:0.28):0.14,dist=cfg.mode==='fight'?(isV14?7.9:isV13?9.6:7.8):(cfg.hero?3.0:cfg.compact?3.4:3.5),autoRotate=false,wire=false,inPlace=true,speed=1,showWalkout=true;
+ /* V10 camera majority: director default, V10 presets/targets. */
+ var camMode=isV10?'director':'broadcast',camTarget=[0,1,0],camYawS=null,camPitchS=null,camDistS=null,camTargetS=null,dirShot='broadcast',dirShotAt=0,v10ClockMode='realtime',v10PostLoaded=false;
+ if(isV10){yaw=0.62;pitch=0.26;dist=7.1;}
+ var V10_CAM={broadcast:{yaw:0.5,pitch:0.30,dist:7.6},wide:{yaw:0.9,pitch:0.55,dist:17},close:{yaw:0.25,pitch:0.2,dist:5.6},top:{yaw:0.5,pitch:1.25,dist:12},orbit:{yaw:0.5,pitch:0.38,dist:9.5},director:{yaw:0.5,pitch:0.30,dist:7.6},action:{yaw:0.35,pitch:0.24,dist:6.2},front:{yaw:0,pitch:0.22,dist:6.8},side:{yaw:1.57,pitch:0.22,dist:6.8},rear:{yaw:3.14,pitch:0.22,dist:6.8},threequarter:{yaw:0.78,pitch:0.28,dist:6.8},clinchcam:{yaw:0.7,pitch:0.34,dist:6.4},groundcam:{yaw:0.5,pitch:0.62,dist:7.0}};
  /* FIRST PERSON PvP CAMERA (Jay Dec 29 4:38 AM CT): fight
     through your fighter's eyes -- opponent right in front of
     you standing/clinching, BELOW you when your takedown lands
@@ -19176,7 +19186,7 @@ function remasteredClientJs(){
    {clip:'__guard',time:0,tint:[0.84,0.9,1.14],look:(cfg.looks&&cfg.looks[1])||null}]:
   [{clip:'__guard',time:0,tint:[1,1,1],look:cfg.look||null}];
  var events=(cfg.events&&cfg.events.length)?cfg.events:[];
- var playing=!(isOfficial&&!cfg.watch),evIdx=0,evTime=0,engageTime=0,clock=0,feedMax=-1,modelGeo=null,headJoint=0;
+ var playing=isV10?false:!(isOfficial&&!cfg.watch),evIdx=0,evTime=0,engageTime=0,clock=0,feedMax=-1,modelGeo=null,headJoint=0;
  /* 3DV14 pre-fight presentation: tale of the tape, faceoff,
     then the bell (fighter walkouts cancelled, Jay Dec 29
     3:08 AM CT). Modern broadcast HUD (names, health, stamina,
@@ -19188,15 +19198,275 @@ function remasteredClientJs(){
     return{idx:i,k:INTRO[i].k,prog:clamp((t-acc)/INTRO[i].dur,0,1)};
    acc+=INTRO[i].dur;}
   return{idx:INTRO.length-1,k:'face',prog:1};}
- function setHudClock(roundTxt,clockTxt){
+ function setHudClock(roundTxt,clockTxt,locTxt){
   var r=q('rmHudRound');
   var c=q('rmHudClock');
   if(r)r.textContent=roundTxt;
-  if(c)c.textContent=clockTxt;}
+  if(c)c.textContent=clockTxt;
+  if(isV10){
+   var vr=q('v2Round'),vt=q('v2Time'),vl=q('v2Loc'),dc=q('d3Clock');
+   if(vr)vr.textContent=roundTxt;
+   if(vt)vt.textContent=clockTxt;
+   if(vl&&locTxt)vl.textContent=locTxt;
+   if(dc)dc.textContent=roundTxt+' '+clockTxt+(locTxt?' · '+locTxt:'');}}
+ /* ---- 3DV10 presentation helpers (ported from the V10 page;
+    only the stage assets changed) ---- */
+ function escT(x){return String(x==null?'':x).replace(/[&<>"]/g,
+  function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+ var V10_TUN=[[-8.8,4.8],[8.8,-4.8]],V10_GATEOUT=[[-5.35,3.16],[5.35,-3.16]],
+  V10_ENTRY=[[-3.42,2.02],[3.42,-2.02]],V10_CORNER=[[-3.05,1.85],[3.05,-1.85]],
+  V10_MARK=[[-1.3,0],[1.3,0]],V10_FACE=[[-0.55,0],[0.55,0]];
+ function v10WalkPhase(prog){
+  if(prog<0.34)return 'tunnel';if(prog<0.46)return 'gate';
+  if(prog<0.52)return 'close';if(prog<0.74)return 'signature';
+  return 'corner';}
+ function v10WalkCaption(){
+  var at=introAt(introT);
+  if(!isV10||at.k!=='walk')return null;
+  var nm=escT((cfg.names||[])[at.side]||'Fighter'),ph=v10WalkPhase(at.prog);
+  var key=(cfg.walkout&&cfg.walkout.styles[at.side])||'shadowbox';
+  if(ph==='tunnel')return '<b>🚶 '+nm+' walks.</b> Crowd on their feet.';
+  if(ph==='gate')return '<b>🚪 The cage gate opens.</b> '+nm+' steps through.';
+  if(ph==='close')return '<b>🔒 Gate closed.</b> No way out now.';
+  if(ph==='signature'){
+   if(key==='kneel')return '<b>🙏 '+nm+' kneels.</b> Glove to the canvas, head bowed. His moment.';
+   if(key==='hype')return '<b>📣 '+nm+' plays to the crowd.</b> Arms up, arena loud.';
+   if(key==='stare')return '<b>🧊 '+nm+' paces.</b> Cold stare across the cage.';
+   return '<b>🥊 '+nm+' shadowboxes.</b> Loose, bouncing, already fighting.';}
+  return '<b>🧭 '+nm+' to his corner.</b> Glove tap on the post, settle in.';}
+ function v10IntroOverlayHtml(){
+  var at=introAt(introT),T=cfg.intro||[],names=cfg.names||['Fighter A','Fighter B'];
+  if(at.k==='arena')return '<div class="nv-stage-title" style="text-align:center;color:#fff">'
+   +'<div style="font-size:.8rem;letter-spacing:.35em;color:#5ea8ff;font-weight:800">UNITED VIRTUAL COMBAT</div>'
+   +'<div style="font-size:clamp(1.4rem,4.5vw,2.4rem);font-weight:900;text-shadow:0 2px 10px #000">'
+   +escT(names[0])+' <span style="color:#f5c542">vs</span> '+escT(names[1])+'</div>'
+   +'<div style="font-size:.78rem;color:#f5c542;font-weight:700;margin-top:.25rem">'
+   +escT(cfg.classification||'')+'</div></div>';
+  if(at.k==='walk'){var f=T[at.side]||{};
+   var col=at.side===0?'#c8102e':'#2ea6ff';
+   return '<div class="nv-walk" style="color:#fff;border-left:6px solid '+col
+    +';text-shadow:0 2px 8px #000">'
+    +'<div style="font-size:.75rem;letter-spacing:.25em;color:#f5c542;font-weight:800">'
+    +(at.side===0?'🔴 RED CORNER':'🔵 BLUE CORNER')+' · '+escT(f.walkout||'Walkout')+'</div>'
+    +'<div style="font-size:clamp(1.15rem,5vw,1.7rem);font-weight:900;line-height:1.1">'
+    +escT(f.name||names[at.side])+'</div>'
+    +'<div style="font-weight:700;font-size:.92rem">'+escT(f.gym||'')+' · 🎵 '+escT(f.song||'')+'</div>'
+    +(f.walkoutLabel?'<div style="font-size:.82rem;color:#f5c542;font-weight:800">'
+     +escT(f.walkoutLabel)+' walkout</div>':'')
+    +'<div style="opacity:.85;font-size:.88rem">⭐ '+escT(f.rep)+' Rep · 👥 '
+    +escT(f.fans)+' Fans · Pro '+escT(f.pro)+'</div></div>';}
+  if(at.k==='tape'){
+   var A2=T[0]||{},B2=T[1]||{};
+   function edge(x,y){if(x==null||y==null||x===y)return -1;return x>y?0:1;}
+   var ovrEdge=edge(A2.ovrNum,B2.ovrNum);
+   if(ovrEdge<0)ovrEdge=edge(A2.eloNum,B2.eloNum);
+   var rows=[['Record',A2.record,B2.record,-1],['Division',A2.division,B2.division,-1],
+    ['Style',A2.style,B2.style,-1],
+    ['OVR / Elo',(A2.ovr)+' / '+(A2.elo),(B2.ovr)+' / '+(B2.elo),ovrEdge],
+    ['Height',A2.heightFmt,B2.heightFmt,edge(A2.heightIn,B2.heightIn)],
+    ['Reach',A2.reachFmt,B2.reachFmt,edge(A2.reachIn,B2.reachIn)],
+    ['Weight',A2.weight,B2.weight,-1],['Rep / Fans',A2.repFans,B2.repFans,-1]];
+   function cell(v,side,win){
+    return '<div class="nv-tape-cell '+(side===0?'nv-a':'nv-b')+(win?' nv-edge':'')+'">'
+     +(win&&side===1?'<span class="nv-dot">● </span>':'')
+     +escT(v==null?'—':v)+(win&&side===0?' <span class="nv-dot">●</span>':'')+'</div>';}
+   var html='<div class="nv-tape" role="img" aria-label="Tale of the tape">'
+    +'<div class="nv-tape-title">📏 TALE OF THE TAPE</div>'
+    +'<div class="nv-tape-head"><div class="nv-tape-corner red">'
+    +'<div class="nv-corner-tag">🔴 RED CORNER</div><div class="nv-name">'+escT(names[0])+'</div>'
+    +'<div class="nv-gym">'+escT(A2.gym||'')+'</div></div><div class="nv-tape-vs">VS</div>'
+    +'<div class="nv-tape-corner blue"><div class="nv-corner-tag">🔵 BLUE CORNER</div>'
+    +'<div class="nv-name">'+escT(names[1])+'</div><div class="nv-gym">'+escT(B2.gym||'')+'</div></div></div>'
+    +'<div class="nv-tape-rows">';
+   rows.forEach(function(r,i){
+    html+='<div class="nv-tape-row" style="animation-delay:'+(0.12+i*0.07)+'s">'
+     +cell(r[1],0,r[3]===0)+'<div class="nv-tape-cell nv-lab">'+r[0]+'</div>'
+     +cell(r[2],1,r[3]===1)+'</div>';});
+   return html+'</div><div class="nv-tape-foot">'+escT(A2.sponsor||'')
+    +' · ⚔️ · '+escT(B2.sponsor||'')
+    +' · <span style="color:#f5c542">●</span> edge</div></div>';}
+  return '<div class="nv-stage-title" style="text-align:center;color:#fff">'
+   +'<div style="font-size:clamp(1.1rem,5vw,1.8rem);font-weight:900;text-shadow:0 2px 10px #000">'
+   +escT(names[0])+' <span style="color:#c8102e">VS</span> '+escT(names[1])+'</div>'
+   +'<div style="letter-spacing:.3em;color:#f5c542;font-weight:800;font-size:.8rem">FACEOFF</div></div>';}
+ function v10FitTape(){
+  var ov=q('d3IntroOverlay');if(!ov)return;
+  var tape=ov.querySelector('.nv-tape');if(!tape)return;
+  tape.style.transform='';
+  var cs=getComputedStyle(ov);
+  var availW=ov.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+  var availH=ov.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  if(availW<=0||availH<=0||!tape.offsetWidth||!tape.offsetHeight)return;
+  var sc=Math.min(1,availW/tape.offsetWidth,availH/tape.offsetHeight);
+  if(sc<1)tape.style.transform='scale('+sc.toFixed(4)+')';}
+ var v10WalkCapKey='';
+ function v10ShowIntroStage(){
+  var at=introAt(introT),names=cfg.names||['Fighter A','Fighter B'];
+  v10WalkCapKey='';
+  var inset=q('v2WalkInset');
+  if(inset){
+   if(at.k==='walk'){inset.hidden=false;
+    var inN=q('v2WalkInsetName'),inS=q('v2WalkInsetSub');
+    if(inN)inN.textContent=names[at.side];
+    if(inS)inS.textContent=(((cfg.intro||[])[at.side]||{}).gym||'')+' · '
+     +((cfg.walkout&&cfg.walkout.labels[at.side])||'Walkout');
+   }else inset.hidden=true;}
+  var hud=q('v2Hud');if(hud)hud.hidden=true;
+  var ov=q('d3IntroOverlay');
+  if(ov){ov.hidden=false;
+   ov.classList.toggle('nv-tape-stage',at.k==='tape');
+   ov.innerHTML=v10IntroOverlayHtml();
+   if(at.k==='tape')v10FitTape();}
+  var dc=q('d3Clock');
+  if(dc)dc.textContent=at.k==='arena'?'🏟️ ARENA'
+   :at.k==='walk'?'🚶 WALKOUT — '+names[at.side]
+   :at.k==='tape'?'📏 TALE OF THE TAPE':'🥊 FACEOFF';
+  setHudClock(at.k==='arena'?'ARENA':at.k==='walk'?'WALKOUT'
+   :at.k==='tape'?'TALE OF THE TAPE':'FACEOFF',
+   at.k==='walk'?names[at.side]:'—',at.k.toUpperCase());
+  if(caption)caption.innerHTML=at.k==='arena'
+   ?'<b>🏟️ Lights down.</b> Walkouts next.'
+   :at.k==='walk'?(v10WalkCaption()||'<b>🚶 '+escT(names[at.side])+' walks.</b>')
+   :at.k==='tape'?'<b>📏 Tale of the tape.</b> Gold dot is the edge.'
+   :'<b>🥊 Faceoff.</b> Then back to the marks for the bell.';
+  var capFs=q('rmCaptionFs');
+  if(capFs&&caption)capFs.textContent=caption.textContent;
+  /* sealed feed until the bell, exactly like V10 */
+  feedMax=-1;
+  var feed=q('d3Feed');
+  if(feed)feed.innerHTML='<p class="muted" style="margin:.2rem 0">Press ▶ Play — the official call lands here exchange by exchange, in sync with the cage. Nothing ahead of the bell ever shows.</p>';
+  var fs2=q('d3FeedState');
+  if(fs2)fs2.textContent='sealed until the bell — no spoilers';}
+ function v10LocLabel(ev){
+  if(!ev)return 'CENTER';
+  var tr=(typeof TRACK!=='undefined'&&TRACK[evIdx])||{cx:0,cz:0};
+  var r=Math.hypot(tr.cx||0,tr.cz||0);
+  var zone=r>=2.65?'CAGE':r>=1.75?'NEAR FENCE':r>=0.85?'OPEN MAT':'CENTER';
+  var state=ev.state||'distance';
+  if(state==='corner'||ev.kind==='round')return 'CORNER';
+  if(state==='clinch'||state==='cage')return zone+' CLINCH';
+  if(['top','mount','back','guard'].indexOf(state)>=0)
+   return zone+' · '+state.toUpperCase();
+  if(state==='scramble')return zone+' SCRAMBLE';
+  if(state==='pocket')return zone+' POCKET';
+  return zone;}
+ function v10CaptionTags(ev){
+  var tags=[],txt=String((ev&&ev.text)||'').toLowerCase();
+  var names=cfg.names||[];
+  [0,1].forEach(function(sd){
+   var isActor=ev.side===sd,isReact=ev.side!=null&&ev.side!==sd,mv=null;
+   if(['top','mount','back','guard','scramble','clinch'].indexOf(ev.state||'')<0){
+    if(isActor&&/feint|fake|shoulder fake/.test(txt))mv='feint';
+    else if(isReact&&/sidestep|side-step|steps off|step off/.test(txt))mv='sidesteps';
+    else if(isReact&&/backs up|backing up|back up|retreat|gives ground/.test(txt))mv='backs up';
+    else if(/circles|circle out|circling/.test(txt)&&(isActor||isReact))mv='circles';
+    else if(ev.kind==='round'||ev.kind==='reset')mv='circles';
+    else if(isActor&&ev.kind==='counter')mv='feint, counter';
+    else if(isActor&&ev.kind==='escape')mv='circles out';}
+   if(mv)tags.push(names[sd]+': '+mv);});
+  tags.push('📍 '+v10LocLabel(ev));
+  return tags.length?'  ['+tags.join(' · ')+']':'';}
+ function v10CompressedDur(ev){
+  var base=!ev?2:{finish:3.2,knockdown:2.2,wobble:2,sub:2.6,takedown:2.3,
+   escape:2,control:2.6,clinch:2.4,round:1.9,reset:1.9,power:1.85,
+   counter:1.75,strike:1.65,defense:1.7}[ev.kind]||1.9;
+  return base/2;}
+ function segDurOf(ev,idx){
+  return isV10&&v10ClockMode==='compressed'
+   ?v10CompressedDur(ev):exchangeDur(ev,idx);}
+ function v10DirectorTick(ev,ts){
+  if(camMode!=='director'&&camMode!=='action'
+   &&camMode!=='clinchcam'&&camMode!=='groundcam')return;
+  var state=ev?(ev.state||'distance'):'distance';
+  var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
+  var want='broadcast',wantDist=7.6,wantPitch=0.30;
+  if(ev&&(ev.kind==='finish'||ev.kind==='knockdown')){
+   want='close';wantDist=5.6;wantPitch=0.22;}
+  else if(ground||camMode==='groundcam'){
+   want='ground';wantDist=7.0;wantPitch=0.62;}
+  else if(state==='clinch'||state==='cage'||camMode==='clinchcam'){
+   want='clinch';wantDist=6.4;wantPitch=0.34;}
+  else if(ev&&ev.kind==='takedown'){want='low';wantDist=6.2;wantPitch=0.16;}
+  else if(ev&&ev.kind==='sub'){want='orbit-sub';wantDist=6.0;wantPitch=0.5;
+   yaw+=0.0035;}
+  else if(ev&&['strike','power','counter','wobble'].indexOf(ev.kind)>=0){
+   want='action';wantDist=camMode==='action'?5.7:6.3;wantPitch=0.26;}
+  else if(state==='distance'){
+   want='broadcast-side';wantDist=7.1;wantPitch=0.26;}
+  if(want!==dirShot&&(want==='close'||ts-dirShotAt>1200)){
+   dirShot=want;dirShotAt=ts;}
+  if(dirShot===want){dist+=(wantDist-dist)*0.04;
+   pitch+=(wantPitch-pitch)*0.04;}}
+ function v10IntroCam(poses){
+  var at=introAt(introT),e=smooth(at.prog);
+  if(at.k==='arena')return{yaw:0.95-e*0.45,pitch:0.62-e*0.12,
+   dist:19-e*4,target:[0,1.3,0]};
+  if(at.k==='walk'){var fp=poses[at.side];
+   var baseYaw=fp.yaw+0.7,ph=v10WalkPhase(at.prog);
+   if(ph==='tunnel')return{yaw:baseYaw+Math.sin(e*Math.PI)*0.35,
+    pitch:0.3,dist:7.6-e*1.4,target:[fp.pos[0],1.05,fp.pos[2]]};
+   if(ph==='gate')return{yaw:baseYaw+0.3,pitch:0.42,dist:9.2,
+    target:[fp.pos[0]*0.7,1.0,fp.pos[2]*0.7]};
+   if(ph==='close')return{yaw:baseYaw+0.5,pitch:0.3,dist:6.4,
+    target:[fp.pos[0],1.1,fp.pos[2]]};
+   if(ph==='signature'){
+    var qq=clamp((at.prog-0.52)/0.22,0,1);
+    return{yaw:baseYaw+qq*2.1,pitch:0.26,dist:4.6-qq*0.5,
+     target:[fp.pos[0],1.05,fp.pos[2]]};}
+   return{yaw:baseYaw,pitch:0.34,dist:6.2,
+    target:[fp.pos[0],1.05,fp.pos[2]]};}
+  if(at.k==='tape')return{yaw:0.5,pitch:0.42,dist:11.5,target:[0,1.0,0]};
+  return{yaw:0.15,pitch:0.2,dist:at.prog<0.75?6.4-e*0.8:5.6+e*1.6,
+   target:[0,1.05,0]};}
+ function v10PostLoad(){
+  if(!isV10||v10PostLoaded)return;v10PostLoaded=true;
+  var sec=q('v2Post'),body=q('v2PostBody'),hl=q('v2Highlights');
+  if(sec)sec.hidden=false;
+  if(hl){hl.innerHTML='';var marks=[];
+   events.forEach(function(e,i){
+    if(e.kind==='knockdown')marks.push([i,'💥 Knockdown R'+e.round+' '+(e.clockFmt||'')]);
+    else if(e.kind==='finish')marks.push([i,'🏁 Finish R'+e.round+' '+(e.clockFmt||'')]);
+    else if(e.kind==='takedown')marks.push([i,'🤼 Takedown R'+e.round+' '+(e.clockFmt||'')]);
+    else if(e.kind==='sub')marks.push([i,'🥋 Sub threat R'+e.round+' '+(e.clockFmt||'')]);
+    else if(e.kind==='wobble')marks.push([i,'⚡ Wobble R'+e.round+' '+(e.clockFmt||'')]);});
+   marks.slice(0,10).forEach(function(m){
+    var b=document.createElement('button');b.type='button';
+    b.className='btn small ghost';b.textContent=m[1];
+    b.onclick=function(){setPlaying(false);setExchange(m[0]);};
+    hl.appendChild(b);});
+   if(!marks.length)hl.innerHTML='<span class="muted">No knockdown / finish / takedown / sub-threat moments in this bout timeline.</span>';}
+  if(!cfg.resultUrl){if(body)body.textContent='Result package unavailable for this slice source.';return;}
+  fetch(cfg.resultUrl,{credentials:'same-origin'})
+   .then(function(r){return r.json();})
+   .then(function(d){
+    if(!body)return;
+    var refOn=q('v2RefToggle')&&q('v2RefToggle').checked;
+    var fmt=function(sec){sec=Math.max(0,Math.round(sec||0));
+     return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');};
+    var stats=d.stats&&d.stats[0]&&d.stats[1]
+     ?('<br><b>Stats (actual bout data):</b> Sig '+d.stats[0].sigLand+'/'+d.stats[0].sigAtt
+      +' vs '+d.stats[1].sigLand+'/'+d.stats[1].sigAtt
+      +' · TD '+d.stats[0].tdLand+'/'+d.stats[0].tdAtt
+      +' vs '+d.stats[1].tdLand+'/'+d.stats[1].tdAtt
+      +' · Sub att '+d.stats[0].subAtt+' vs '+d.stats[1].subAtt
+      +' · Control '+fmt(d.stats[0].controlSec)+' vs '+fmt(d.stats[1].controlSec)
+      +' (active '+fmt(d.stats[0].activeControlSec)+' vs '+fmt(d.stats[1].activeControlSec)+')'
+      +' · KD '+d.stats[0].kd+' vs '+d.stats[1].kd):'';
+    body.innerHTML='<b style="color:#fff">'+escT(d.summary||'Result in')+'</b>'
+     +(d.methodLine?'<br>'+escT(d.methodLine):'')
+     +(d.scorecards&&d.scorecards.length?'<br><b>Scorecards:</b> '
+      +escT(d.scorecards.join(', ')):'')
+     +stats+'<br>'+(refOn
+      ?'🧑‍⚖️ Referee raises the winner hand (presentation layer, beta toggle ON).'
+      :'🏆 Winner celebration in cage; no referee body (Jay rule, toggle OFF).')
+     +'<br><span class="muted">Source: '+escT(cfg.source||'stored bout')
+     +'. Replay any highlight above; Restart replays the full broadcast.</span>';})
+   .catch(function(){if(body)body.textContent='Result package failed to load. The ending above is still the sim result.';});}
  function setIntroPhase(idx){
   if(idx===introPhase)return;
   introPhase=idx;
   var ph=INTRO[idx];if(!ph)return;
+  if(isV10){v10ShowIntroStage();return;}
   var names=cfg.names||['Fighter A','Fighter B'];
   if(ph.k==='tape'){
    if(tapeEl)tapeEl.style.display='flex';
@@ -19216,12 +19486,76 @@ function remasteredClientJs(){
   if(!introActive)return;
   introActive=false;introPhase=-1;
   if(tapeEl)tapeEl.style.display='none';
+  var ov=q('d3IntroOverlay');if(ov)ov.hidden=true;
+  var inset=q('v2WalkInset');if(inset)inset.hidden=true;
   if(skipBtn)skipBtn.style.display='none';
-  yaw=0.35;pitch=0.40;dist=7.9;
+  if(isV10){ /* V10: never carry walkout yaw into the fight */
+   yaw=0.5;pitch=0.30;dist=7.6;camMode='director';
+   camYawS=null;camPitchS=null;camDistS=null;camTargetS=null;
+   var hud=q('v2Hud');if(hud)hud.hidden=false;}
+  else{yaw=0.35;pitch=0.40;dist=7.9;}
   setExchange(0);}
  function cornerPos(side){return[side?1.75:-1.75,0,-1.15];}
+ function v10WalkPose(side,from,to,prog){
+  var e=smooth(prog);
+  var x=lerp(from[0],to[0],e),z=lerp(from[1],to[1],e);
+  var pose=guardPose(clock,side,1.15);
+  var ph=prog*24+side*1.7;
+  addDelta(pose.over,'mixamorig:LeftUpLeg',[1,0,0],Math.sin(ph)*0.42);
+  addDelta(pose.over,'mixamorig:RightUpLeg',[1,0,0],-Math.sin(ph)*0.42);
+  addDelta(pose.over,'mixamorig:LeftLeg',[1,0,0],-Math.max(0,-Math.sin(ph))*0.5);
+  addDelta(pose.over,'mixamorig:RightLeg',[1,0,0],-Math.max(0,Math.sin(ph))*0.5);
+  addDelta(pose.over,'mixamorig:LeftArm',[1,0,0],-Math.sin(ph)*0.3);
+  addDelta(pose.over,'mixamorig:RightArm',[1,0,0],Math.sin(ph)*0.3);
+  pose.root.y=Math.abs(Math.cos(ph))*0.03;
+  var dx=to[0]-from[0],dz=to[1]-from[1];
+  return{pose:pose,pos:[x,0,z],yaw:Math.atan2(dx,dz)};}
+ function v10Stance(side,pos,energy){
+  return{pose:guardPose(clock,side,energy||1.1),pos:[pos[0],0,pos[1]],
+   yaw:Math.atan2(-pos[0],-pos[1])};}
  function introPose(side){
   var at=introAt(introT);
+  if(isV10){
+   if(at.k==='arena')return v10Stance(side,V10_TUN[side],0.8);
+   if(at.k==='tape')return v10Stance(side,V10_CORNER[side],1.15);
+   if(at.k==='faceoff'){
+    if(at.prog<0.45)return v10WalkPose(side,V10_CORNER[side],
+     V10_FACE[side],at.prog/0.45);
+    if(at.prog<0.75){var fp=v10Stance(side,V10_FACE[side],1.3);
+     fp.yaw=side?-Math.PI/2:Math.PI/2;return fp;}
+    return v10WalkPose(side,V10_FACE[side],V10_MARK[side],
+     (at.prog-0.75)/0.25);}
+   /* walk stage: equal 11s clock, V10 path + signature moment */
+   if(side!==at.side)
+    return introPhase<=1?v10Stance(side,V10_TUN[side],0.8)
+     :v10Stance(side,V10_CORNER[side],1.15);
+   var ph=v10WalkPhase(at.prog);
+   if(ph==='tunnel')return v10WalkPose(side,V10_TUN[side],
+    V10_GATEOUT[side],at.prog/0.34);
+   if(ph==='gate')return v10WalkPose(side,V10_GATEOUT[side],
+    V10_ENTRY[side],(at.prog-0.34)/0.12);
+   if(ph==='close'){var cp=v10Stance(side,V10_ENTRY[side],1.1);
+    cp.yaw+=Math.sin(clamp((at.prog-0.46)/0.06,0,1)*Math.PI)*0.55;
+    return cp;}
+   if(ph==='signature'){
+    var key=(cfg.walkout&&cfg.walkout.styles[side])||'shadowbox';
+    var amt=smooth(clamp((at.prog-0.52)/0.22,0,1)/0.3)
+     *(1-smooth(clamp(((at.prog-0.52)/0.22-0.72)/0.28,0,1)));
+    var sp=v10Stance(side,V10_ENTRY[side],1.25);
+    if(key==='kneel'){sp.pose.root.y=-0.44*amt;sp.pose.root.pitch=0.34*amt;
+     addDelta(sp.pose.over,'mixamorig:RightUpLeg',[1,0,0],0.9*amt);
+     addDelta(sp.pose.over,'mixamorig:RightLeg',[1,0,0],-1.5*amt);
+     addDelta(sp.pose.over,'mixamorig:RightArm',[1,0,0],0.8*amt);}
+    else if(key==='hype'){sp.pose=actionPose('celebrate',0.5,clock,side);
+     sp.yaw+=Math.sin(clamp((at.prog-0.52)/0.22,0,1)*Math.PI*2)*0.85*amt;}
+    else if(key==='stare'){sp.pose.root.pitch=0.08*amt;
+     sp.pos[0]+=Math.sin(clock*1.15+side*2)*0.1*amt;}
+    else{var cyc=(clock*1.7+side*0.5)%1;
+     sp.pose=blendPose(sp.pose,clipPose('jab',
+      cyc<0.32?Math.sin(cyc/0.32*Math.PI):0,clock,side),0.55*amt);}
+    return sp;}
+   return v10WalkPose(side,V10_ENTRY[side],V10_CORNER[side],
+    clamp((at.prog-0.74)/0.26/0.72,0,1));}
   var corner=cornerPos(side);
   if(at.k==='tape'){
    return{pose:guardPose(clock,side,1.1),pos:corner,
@@ -19940,7 +20274,13 @@ function remasteredClientJs(){
   cyl([dm[0],1.8,dm[2]],[dn[0],1.8,dn[2]],0.035,[0.3,0.3,0.38],6);
   return{opaque:new Float32Array(opaque),glass:new Float32Array(glass),lines:new Float32Array(lines)};}
  var octBufs=null,octCounts=null;
- function resize(){var r=canvas.getBoundingClientRect();var dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.max(320,Math.round(r.width*dpr));canvas.height=Math.max(240,Math.round(r.height*dpr));gl.viewport(0,0,canvas.width,canvas.height);}
+ function resize(){var r=canvas.getBoundingClientRect();
+  var qEl=isV10?q('d3Quality'):null;
+  var dprCap=qEl?(qEl.value==='low'?1:qEl.value==='high'?2.5:2):2;
+  var dpr=Math.min(dprCap,window.devicePixelRatio||1);
+  canvas.width=Math.max(320,Math.round(r.width*dpr));
+  canvas.height=Math.max(240,Math.round(r.height*dpr));
+  gl.viewport(0,0,canvas.width,canvas.height);}
  function drawGeo(mvp,buf,count,mode){if(!count)return;gl.useProgram(flatProg);gl.uniformMatrix4fv(gl.getUniformLocation(flatProg,'uMVP'),false,mvp);gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);gl.drawArrays(mode,0,count);gl.disableVertexAttribArray(0);gl.disableVertexAttribArray(1);}
  function setExchange(i,keepTime){
   evIdx=events.length?(isOfficial?clamp(i,0,events.length-1):
@@ -19951,12 +20291,14 @@ function remasteredClientJs(){
   if(!keepTime){evTime=0;engageTime=0;}
   var ev=events[evIdx];
   if(!ev)return;
-  if(caption)caption.textContent=isOfficial?ev.text:
-   '🥊 R'+(ev.round||1)+' '+(ev.clockFmt||'')+' — '+ev.text;
+  if(caption)caption.textContent=isOfficial?ev.text:isV10
+   ?(ev.text||'')+v10CaptionTags(ev)
+   :'🥊 R'+(ev.round||1)+' '+(ev.clockFmt||'')+' — '+ev.text;
   var capFs=q('rmCaptionFs');
   if(capFs)capFs.textContent=caption?caption.textContent:ev.text;
   var plan0=actionFor(ev,evIdx);
-  if(isOfficial)updateOfficialFeed();
+  if(isOfficial||isV10)updateOfficialFeed();
+  if(isV10&&evIdx>=events.length-1)v10PostLoad();
   if(meta&&isOfficial)meta.textContent=
    'R'+(ev.round||1)+' · '+(ev.clockFmt||'')+' · '+
    (ev.state||'distance')+' · '+(ev.kind||'action')+
@@ -19988,24 +20330,44 @@ function remasteredClientJs(){
     if(hHud)hHud.style.width=hpv+'%';
     if(sHud)sHud.style.width=stv+'%';
     if(hTxt)hTxt.textContent=Math.round(hpv);
-    if(sTxt)sTxt.textContent=Math.round(stv);});}
+    if(sTxt)sTxt.textContent=Math.round(stv);
+    var vHp=q('v2Hp'+s),vSt=q('v2St'+s);
+    if(vHp)vHp.style.width=hpv+'%';
+    if(vSt)vSt.style.width=stv+'%';});
+   if(isV10&&ev.hud[0]&&ev.hud[1]){
+    var bal=q('v2Bal');
+    if(bal){var edge=((ev.hud[0].health||0)-(ev.hud[1].health||0))/100;
+     bal.style.left=(50+Math.max(-1,Math.min(1,edge))*46)+'%';}}}
   updateFightHud(0);}
  function updateOfficialFeed(){
-  var feed=q('rmFeed');if(!feed)return;
+  var feed=q('rmFeed')||q('d3Feed');if(!feed)return;
   if(evIdx<feedMax){ /* rewound: rebuild sealed to here */
    feed.innerHTML='';feedMax=-1;}
   for(var i=feedMax+1;i<=evIdx&&i<events.length;i++){
-   var e=events[i],row=document.createElement('p');
-   row.style.cssText='margin:.2rem 0;line-height:1.45';
+   var e=events[i],row=document.createElement(isV10?'div':'p');
+   row.style.cssText=isV10
+    ?'border:1px solid '+(i===evIdx?'rgba(245,197,66,.8)':'rgba(255,255,255,.1)')
+     +';background:'+(i===evIdx?'rgba(245,197,66,.1)':'rgba(255,255,255,.03)')
+     +';border-radius:10px;padding:.45rem .6rem;line-height:1.4'
+    :'margin:.2rem 0;line-height:1.45';
    var head=document.createElement('b');
+   if(isV10)head.style.color='#f5c542';
    head.textContent='R'+(e.round||1)+' '+(e.clockFmt||'')+' — ';
    row.appendChild(head);
+   if(isV10){var loc=document.createElement('span');
+    loc.className='muted';
+    var keepIdx=evIdx;evIdx=i;loc.textContent=v10LocLabel(e);evIdx=keepIdx;
+    row.appendChild(loc);row.appendChild(document.createElement('br'));}
    row.appendChild(document.createTextNode(e.text||''));
    feed.appendChild(row);}
   if(evIdx>feedMax)feedMax=evIdx;
-  var st=q('rmFeedState');
-  if(st)st.textContent=evIdx>=events.length-1?
-   'final bell — full call shown':'sealed ahead of the bell — no spoilers';
+  var st=q('rmFeedState')||q('d3FeedState');
+  if(st)st.textContent=evIdx>=events.length-1
+   ?(isV10?'final — result in':'final bell — full call shown')
+   :(isV10?'live call · no spoilers':'sealed ahead of the bell — no spoilers');
+  var progBar=q('d3Progress');
+  if(progBar)progBar.style.width=(events.length
+   ?Math.max(0,(evIdx+1)/events.length*100):0)+'%';
   var res=q('rmResult');
   if(res&&evIdx>=events.length-1)res.hidden=false;}
  function clockSec(txt){
@@ -20036,23 +20398,28 @@ function remasteredClientJs(){
      Clamp to the next call's clock in the same round so the HUD
      never runs ahead of the commentary, and freeze on a finish
      so the clock stops at the stoppage, like a real bell. */
+  if(isV10&&v10ClockMode==='compressed'){
+   setHudClock('ROUND '+(ev.round||1)+(FMT.title?' · TITLE':''),
+    ev.clockFmt||'5:00',v10LocLabel(ev));return;}
   var elapsed=evClock(ev)+evTime;
   var nxt=events[evIdx+1];
   if(ev.kind==='finish')elapsed=evClock(ev);
   else if(nxt&&nxt.round===ev.round&&!isBreakEv(ev))
    elapsed=Math.min(elapsed,evClock(nxt));
   if(isBreakEv(ev)||elapsed>ROUND_SEC){
-   var breakLeft=Math.max(0,exchangeDur(ev,evIdx)-evTime);
+   var breakLeft=Math.max(0,segDurOf(ev,evIdx)-evTime);
    if(!isBreakEv(ev)&&events[evIdx+1]&&events[evIdx+1].round!==ev.round)
     breakLeft=Math.max(0,elapsed-ROUND_SEC>0?
      ROUND_BREAK-(elapsed-ROUND_SEC):ROUND_BREAK);
    var bSec=Math.ceil(breakLeft);
    setHudClock('ROUND '+(ev.round||1)+' BREAK',
-    Math.floor(bSec/60)+':'+String(bSec%60).padStart(2,'0'));
+    Math.floor(bSec/60)+':'+String(bSec%60).padStart(2,'0'),
+    isV10?'CORNER BREAK':null);
    return;}
   var sec=Math.max(0,Math.ceil(ROUND_SEC-elapsed));
   setHudClock('ROUND '+(ev.round||1)+(FMT.title?' · TITLE':''),
-   Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'));}
+   Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'),
+   isV10?v10LocLabel(ev):null);}
  function fightPose(side,prog){
   var ev=events[evIdx];
   if(!ev)return{pose:guardPose(clock,side),pos:[side?0.95:-0.95,0,0],yaw:side?-Math.PI/2:Math.PI/2};
@@ -20147,9 +20514,9 @@ function remasteredClientJs(){
  function venueStatus(){
   if(!isV13||!fighterReady)return;
   status.textContent=venueReady?
-   (isV14?'✅ 3DV14 — new octagon loaded':'✅ 3DV13 — official Meshy octagon + walkout loaded')+' · Remastered fighters · '+Object.keys(model.anims).length+' animations incl. reactions':
-   venueFailed?'⚠️ Meshy venue failed to load — showing the 3DV10 octagon fallback':
-   '⏳ Remastered fighters loaded — loading '+(isV14?'new octagon…':'official Meshy octagon + walkout…');}
+   (isV10?'✅ 3DV10 — UVC octagon loaded':isV14?'✅ 3DV14 — new octagon loaded':'✅ 3DV13 — official Meshy octagon + walkout loaded')+' · Remastered fighters · '+Object.keys(model.anims).length+' animations incl. reactions':
+   venueFailed?'⚠️ UVC octagon failed to load — showing the procedural octagon fallback':
+   '⏳ Remastered fighters loaded — loading '+(isV10?'UVC octagon…':isV14?'new octagon…':'official Meshy octagon + walkout…');}
  function loadStatic(name,url,mat){
   return fetch(url,{credentials:'same-origin',cache:'no-cache'})
    .then(function(r){if(!r.ok)throw new Error(name+' HTTP '+r.status);return r.arrayBuffer();})
@@ -20220,6 +20587,11 @@ function remasteredClientJs(){
    gl.drawElements(wire?gl.LINES:gl.TRIANGLES,part.count,part.indexType,0);
    gl.depthMask(true);});
   gl.bindVertexArray(null);}
+ function viewMatT(yaw,pitch,dist,target){
+  var eye=[target[0]+Math.sin(yaw)*Math.cos(pitch)*dist,
+   target[1]+Math.sin(pitch)*dist,
+   target[2]+Math.cos(yaw)*Math.cos(pitch)*dist];
+  return lookAtMat(eye,target);}
  var last=performance.now();
  function frame(now){requestAnimationFrame(frame);if(!model)return;
   var dt=Math.min(0.05,(now-last)/1000);last=now;resize();
@@ -20232,7 +20604,14 @@ function remasteredClientJs(){
     if(introActive){
      introT+=dt*speed;
      if(introT>=INTRO_TOTAL)endIntro();
-     else setIntroPhase(introAt(introT).idx);
+     else{setIntroPhase(introAt(introT).idx);
+      if(isV10){var wc=v10WalkCaption();
+       var wk=introAt(introT).k==='walk'
+        ?v10WalkPhase(introAt(introT).prog)+':'+introAt(introT).side:'';
+       if(wc&&wk!==v10WalkCapKey){v10WalkCapKey=wk;
+        if(caption)caption.innerHTML=wc;
+        var capFs2=q('rmCaptionFs');
+        if(capFs2)capFs2.textContent=caption?caption.textContent:'';}}}
     }else{
      /* Clock/commentary boundaries at original 1x; the called
         move/reaction cycle at 1.3x wall speed. Advance in a
@@ -20242,18 +20621,21 @@ function remasteredClientJs(){
      engageTime+=dt*speed;
      var guard=0;
      if(cfg.livePvP&&evIdx>=events.length-1){
-      evTime=Math.min(evTime,exchangeDur(events[evIdx],evIdx));}
-     while(evTime>=exchangeDur(events[evIdx],evIdx)&&guard++<8){
+      evTime=Math.min(evTime,segDurOf(events[evIdx],evIdx));}
+     while(evTime>=segDurOf(events[evIdx],evIdx)&&guard++<8){
       if(cfg.livePvP&&evIdx>=events.length-1)break;
-      if(isOfficial&&evIdx>=events.length-1){
-       evTime=exchangeDur(events[evIdx],evIdx);
+      if((isOfficial||isV10)&&evIdx>=events.length-1){
+       evTime=segDurOf(events[evIdx],evIdx);
        updateOfficialFeed();setPlaying(false);break;}
-      evTime-=exchangeDur(events[evIdx],evIdx);
+      evTime-=segDurOf(events[evIdx],evIdx);
       engageTime=0;
       setExchange(evIdx+1,true);}
      updateFightHud(clamp(
-      evTime/exchangeDur(events[evIdx],evIdx),0,1));}}}
-  if(autoRotate)yaw+=dt*0.5;
+      evTime/segDurOf(events[evIdx],evIdx),0,1));}}}
+  if(autoRotate&&!isV10)yaw+=dt*0.5;
+  if(isV10&&playing){
+   if(camMode==='orbit')yaw+=dt*0.25;
+   v10DirectorTick(introActive?null:events[evIdx],now);}
   gl.clearColor(0.02,0.03,0.07,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   if(skipBtn&&!introActive&&skipBtn.style.display!=='none')skipBtn.style.display='none';
   var asp=canvas.width/canvas.height;
@@ -20264,12 +20646,54 @@ function remasteredClientJs(){
   var frameDist=dist*(asp>=1?1:Math.min(1.14,Math.pow(1/asp,0.30)));
   var fightPoses=null,fightProg=0;
   if(cfg.mode==='fight'&&!introActive&&events.length){
-   fightProg=clamp(evTime/exchangeDur(events[evIdx]),0,1);
+   fightProg=clamp(evTime/segDurOf(events[evIdx],evIdx),0,1);
    fightPoses=[fightPose(0,fightProg),fightPose(1,fightProg)];}
-  var mvp=(fpSide>=0&&fightPoses)?
-   mul(persp(0.98,asp,0.05,isV13?90:60),
-    fpCameraMatrix(dt,fightPoses,events[evIdx],fightProg)):
-   mul(persp(asp>=1?0.72:0.98,asp,0.1,isV13?90:60),viewMat(yaw,pitch,frameDist,cfg.mode==='fight'?1.02:0.92));
+  var mvp;
+  if(isV10){
+   var v10Poses=introActive?[introPose(0),introPose(1)]:fightPoses;
+   var evNow=introActive?null:events[evIdx];
+   var groundNow=evNow&&['top','mount','back','guard','scramble']
+    .indexOf(evNow.state||'')>=0;
+   var midX=v10Poses?(v10Poses[0].pos[0]+v10Poses[1].pos[0])/2:0;
+   var midZ=v10Poses?(v10Poses[0].pos[2]+v10Poses[1].pos[2])/2:0;
+   var follow=(camMode==='wide'||camMode==='top')?0:1;
+   var wantT=[midX*follow,groundNow?0.55:1.0,midZ*follow];
+   if(introActive&&!introCamOff&&v10Poses){
+    var ic=v10IntroCam(v10Poses);
+    yaw=ic.yaw;pitch=ic.pitch;dist=ic.dist;wantT=ic.target;}
+   var impact=0;
+   if(evNow&&['strike','power','counter','knockdown','wobble','finish']
+     .indexOf(evNow.kind)>=0){
+    var ip2=clamp(engageTime/ENGAGE_CYCLE,0,1);
+    impact=Math.sin(ip2*Math.PI);}
+   var push=(['broadcast','close','director','action'].indexOf(camMode)>=0)
+    ?impact*0.9:0;
+   var widen=(['broadcast','director'].indexOf(camMode)>=0)
+    ?clamp(Math.hypot(midX,midZ)*0.24,0,0.95):0;
+   var wantPitch=groundNow&&['broadcast','director','groundcam']
+    .indexOf(camMode)>=0?Math.max(pitch,0.52):pitch;
+   if(camYawS===null){camYawS=yaw;camPitchS=pitch;camDistS=dist;
+    camTargetS=wantT.slice();}
+   var kk=1-Math.exp(-dt*7),dyaw=yaw-camYawS;
+   while(dyaw>Math.PI)dyaw-=Math.PI*2;
+   while(dyaw<-Math.PI)dyaw+=Math.PI*2;
+   camYawS+=dyaw*kk;camPitchS+=(wantPitch-camPitchS)*kk;
+   camDistS+=((dist-push+widen)-camDistS)*(1-Math.exp(-dt*9));
+   var tk=1-Math.exp(-dt*4.5);
+   camTargetS[0]+=(wantT[0]-camTargetS[0])*tk;
+   camTargetS[1]+=(wantT[1]-camTargetS[1])*tk;
+   camTargetS[2]+=(wantT[2]-camTargetS[2])*tk;
+   var shake=impact*impact*0.035;
+   var camT=[camTargetS[0]+Math.sin(now*0.047)*shake,
+    camTargetS[1]+Math.cos(now*0.053)*shake*0.7,camTargetS[2]];
+   var v10Dist=camDistS*(asp>=1?1:Math.min(1.14,Math.pow(1/asp,0.30)));
+   mvp=mul(persp(asp>=1?0.82:0.98,asp,0.1,90),
+    viewMatT(camYawS,camPitchS,v10Dist,camT));
+  }else{
+   mvp=(fpSide>=0&&fightPoses)?
+    mul(persp(0.98,asp,0.05,isV13?90:60),
+     fpCameraMatrix(dt,fightPoses,events[evIdx],fightProg)):
+    mul(persp(asp>=1?0.72:0.98,asp,0.1,isV13?90:60),viewMat(yaw,pitch,frameDist,cfg.mode==='fight'?1.02:0.92));}
   if(isV13&&venueReady)drawVenue(mvp,false);
   else drawGeo(mvp,octBufs.opaque,octCounts.opaque,gl.TRIANGLES);
   gl.useProgram(skinProg);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(skinProg,'uTex'),0);gl.uniform1f(gl.getUniformLocation(skinProg,'uWire'),wire?1:0);
@@ -20280,7 +20704,7 @@ function remasteredClientJs(){
     var ip=introPose(side);
     if(ip.visible===false)return;
     pose=ip.pose;
-    modelM=mul(trans(ip.pos[0],ip.pos[1],ip.pos[2]),
+    modelM=mul(trans(ip.pos[0],ip.pos[1]+(pose.root.y||0),ip.pos[2]),
      mul(rotY(ip.yaw),mul(rotX(pose.root.pitch),rotZ(pose.root.roll))));
    }else if(cfg.mode==='fight'){
     var fp=fightPoses?fightPoses[side]:fightPose(side,0);
@@ -20348,6 +20772,7 @@ function remasteredClientJs(){
     /* Plain replay waits for Play: feed stays sealed, cage
        holds guard idle, caption keeps the press-play line. */
     updateFightHud(0);}
+   else if(isV10){introPhase=-1;setIntroPhase(0);}
    else{setExchange(0);
     if(introActive)setIntroPhase(0);
     initWatch();}}
@@ -20427,9 +20852,22 @@ function remasteredClientJs(){
    syncStudioLook();}}
  var drag=null;
  canvas.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
- canvas.addEventListener('pointermove',function(e){if(!drag)return;if(fpSide>=0){fpLookYaw=clamp(fpLookYaw+(e.clientX-drag.x)*0.005,-0.9,0.9);fpLookPitch=clamp(fpLookPitch-(e.clientY-drag.y)*0.004,-0.6,0.6);}else{yaw+=(e.clientX-drag.x)*0.008;pitch=Math.max(-0.25,Math.min(1.1,pitch+(e.clientY-drag.y)*0.006));}drag={x:e.clientX,y:e.clientY};});
+ canvas.addEventListener('pointermove',function(e){if(!drag)return;
+  if(fpSide>=0){fpLookYaw=clamp(fpLookYaw+(e.clientX-drag.x)*0.005,-0.9,0.9);
+   fpLookPitch=clamp(fpLookPitch-(e.clientY-drag.y)*0.004,-0.6,0.6);}
+  else if(isV10){if(introActive)introCamOff=true;
+   yaw-=(e.clientX-drag.x)*0.008;
+   pitch=clamp(pitch+(e.clientY-drag.y)*0.006,0.08,1.35);
+   if(['orbit','director','action','clinchcam','groundcam'].indexOf(camMode)>=0)
+    camMode='broadcast';}
+  else{yaw+=(e.clientX-drag.x)*0.008;
+   pitch=Math.max(-0.25,Math.min(1.1,pitch+(e.clientY-drag.y)*0.006));}
+  drag={x:e.clientX,y:e.clientY};});
  canvas.addEventListener('pointerup',function(){drag=null;});
- canvas.addEventListener('wheel',function(e){e.preventDefault();if(fpSide>=0)return;dist=Math.max(2.2,Math.min(isV13?24:13,dist+e.deltaY*0.005));var z=qa('[data-rm-zoom]')[0];if(z)z.value=dist;},{passive:false});
+ canvas.addEventListener('wheel',function(e){e.preventDefault();if(fpSide>=0)return;
+  dist=isV10?clamp(dist*(e.deltaY>0?1.09:0.92),5,22)
+   :Math.max(2.2,Math.min(isV13?24:13,dist+e.deltaY*0.005));
+  var z=qa('[data-rm-zoom]')[0];if(z)z.value=dist;},{passive:false});
  qa('[data-rm-zoom]').forEach(function(z){z.addEventListener('input',function(){dist=parseFloat(z.value)||3.5;});});
  canvas.addEventListener('keydown',function(e){
   if(e.key==='ArrowLeft'){yaw-=0.25;e.preventDefault();}
@@ -20437,7 +20875,16 @@ function remasteredClientJs(){
  qa('[data-rm-anim]').forEach(function(b){b.addEventListener('click',function(){fighters[0].clip=b.getAttribute('data-rm-anim');fighters[0].time=0;clock=0;setPlaying(true);if(caption)caption.textContent='🎬 '+b.textContent.trim();});});
  qa('[data-rm-fp]').forEach(function(b){b.addEventListener('click',function(){if(!cfg.livePvP)return;if(cfg.pvpSide===0||cfg.pvpSide===1)setFpSide(fpSide>=0?-1:cfg.pvpSide);else setFpSide(fpSide<0?0:fpSide===0?1:-1);});});
   qa('[data-rm-view]').forEach(function(b){b.addEventListener('click',function(){setFpSide(-1);var v=b.getAttribute('data-rm-view');if(v==='front')yaw=0;if(v==='side')yaw=Math.PI/2;if(v==='rear')yaw=Math.PI;if(v==='threequarter')yaw=0.6;if(v==='broadcast'){yaw=0.35;pitch=isV14?0.40:isV13?0.34:0.28;dist=isV14?7.9:isV13?9.6:7.8;}if(v==='close'){yaw=0.2;pitch=isV14?0.32:0.16;dist=isV14?5.6:5.0;}if(v==='wide'){yaw=0;pitch=isV14?0.55:0.38;dist=isV13?14:10.8;}if(v==='venue'){yaw=0;pitch=0.44;dist=17;}});});
- var playBtn=q('rmPlay');
+ qa('[data-cam]').forEach(function(b){
+  b.addEventListener('click',function(){
+   if(!isV10)return;
+   if(introActive)introCamOff=true;
+   camMode=b.getAttribute('data-cam');
+   var pr=V10_CAM[camMode];if(!pr)return;
+   yaw=pr.yaw;pitch=pr.pitch;dist=pr.dist;
+   qa('[data-cam]').forEach(function(x){
+    x.className='btn small '+(x===b?'gold':'ghost');});});});
+ var playBtn=q('rmPlay')||q('d3Play');
  var playScreen=q('rmPlayScreen');
  function setPlaying(v){playing=v;
   if(v&&isOfficial&&cfg.mode==='fight'&&feedMax<0&&events.length)
@@ -20445,21 +20892,32 @@ function remasteredClientJs(){
   [playBtn,playScreen].forEach(function(b){if(!b)return;
    b.textContent=playing?(b===playScreen?'⏸':'⏸ Pause'):(b===playScreen?'▶':'▶ Play');
    b.setAttribute('aria-label',playing?'Pause fight':'Play fight');});}
- if(playBtn)playBtn.addEventListener('click',function(){setPlaying(!playing);});
- if(playScreen)playScreen.addEventListener('click',function(){setPlaying(!playing);});
+ function togglePlayV10(){
+  if(!isV10){setPlaying(!playing);return;}
+  if(playing){setPlaying(false);return;}
+  if(introActive){setPlaying(true);return;}
+  if(evIdx>=events.length-1&&evTime>=segDurOf(events[evIdx],evIdx)-0.01){
+   /* V10: Play at the ending replays the full broadcast */
+   introActive=true;introT=0;introPhase=-1;introCamOff=false;
+   v10PostLoaded=false;var sec=q('v2Post');if(sec)sec.hidden=true;
+   if(skipBtn)skipBtn.style.display='';
+   setIntroPhase(0);setPlaying(true);return;}
+  setPlaying(true);}
+ if(playBtn)playBtn.addEventListener('click',togglePlayV10);
+ if(playScreen)playScreen.addEventListener('click',togglePlayV10);
  /* Fullscreen vertical (Jay Dec 29 12:49 AM CT): real
     fullscreen where the phone allows it, portrait lock
     attempted; iPhone Safari has no element fullscreen, so
     fall back to a fixed 100dvh vertical theater that fills
     the screen the same way. Play/pause stays on screen. */
  var stageEl=q('rmStage');
- var fsBtn=q('rmFullscreen');
+ var fsBtn=q('rmFullscreen')||q('d3Full');
  var fsScreen=q('rmFsScreen');
  function fsActive(){return !!(document.fullscreenElement||
   document.webkitFullscreenElement||
   (stageEl&&stageEl.classList.contains('rm-theater')));}
  function fsLabel(){var on=fsActive();
-  if(fsBtn)fsBtn.textContent=on?'⛶ Exit fullscreen':'⛶ Fullscreen vertical';
+  if(fsBtn)fsBtn.textContent=on?'⛶ Exit fullscreen':(isV10?'⛶ Full screen':'⛶ Fullscreen vertical');
   if(fsScreen){fsScreen.textContent=on?'✕':'⛶';
    fsScreen.setAttribute('aria-label',on?'Exit fullscreen':'Fullscreen vertical');}
   resize();}
@@ -20510,16 +20968,61 @@ function remasteredClientJs(){
    TRACK.splice(0,TRACK.length-260);}
   evTime=0;engageTime=0;
   setExchange(events.length-1);};
- var restart=q('rmRestart');if(restart)restart.addEventListener('click',function(){clock=0;fighters.forEach(function(f){f.time=0;});if(cfg.mode==='fight'){feedMax=-1;var fd=q('rmFeed');if(fd)fd.innerHTML='';var rs=q('rmResult');if(rs)rs.hidden=true;setExchange(0);if(isV14){introActive=true;introT=0;introPhase=-1;if(skipBtn)skipBtn.style.display='';setIntroPhase(0);}}setPlaying(true);});
- var prevBtn=q('rmPrev');if(prevBtn)prevBtn.addEventListener('click',function(){if(introActive){endIntro();return;}setExchange(evIdx-1);});
- var nextBtn=q('rmNext');if(nextBtn)nextBtn.addEventListener('click',function(){if(introActive){endIntro();return;}setExchange(evIdx+1);});
- if(skipBtn)skipBtn.addEventListener('click',function(){endIntro();});
+ var restart=q('rmRestart')||q('d3Restart');
+ if(restart)restart.addEventListener('click',function(){
+  clock=0;fighters.forEach(function(f){f.time=0;});
+  if(cfg.mode==='fight'){feedMax=-1;
+   var fd=q('rmFeed')||q('d3Feed');if(fd)fd.innerHTML='';
+   var rs=q('rmResult');if(rs)rs.hidden=true;
+   if(isV10){introActive=true;introT=0;introPhase=-1;introCamOff=false;
+    v10PostLoaded=false;var sec=q('v2Post');if(sec)sec.hidden=true;
+    if(skipBtn)skipBtn.style.display='';setIntroPhase(0);}
+   else{setExchange(0);
+    if(isV14){introActive=true;introT=0;introPhase=-1;
+     if(skipBtn)skipBtn.style.display='';setIntroPhase(0);}}}
+  setPlaying(true);});
+ var prevBtn=q('rmPrev')||q('d3Prev');
+ if(prevBtn)prevBtn.addEventListener('click',function(){
+  if(isV10){setPlaying(false);
+   if(introActive){var at=introAt(introT);
+    if(at.idx>0){introT=INTRO.slice(0,at.idx-1)
+      .reduce(function(a,x){return a+x.dur;},0);
+     introPhase=-1;setIntroPhase(at.idx-1);}
+    return;}
+   setExchange(evIdx-1);return;}
+  if(introActive){endIntro();return;}setExchange(evIdx-1);});
+ var nextBtn=q('rmNext')||q('d3Next');
+ if(nextBtn)nextBtn.addEventListener('click',function(){
+  if(isV10){if(introActive){
+    var at=introAt(introT);
+    if(at.idx>=INTRO.length-1){endIntro();setPlaying(true);}
+    else{introT=INTRO.slice(0,at.idx+1)
+      .reduce(function(a,x){return a+x.dur;},0);
+     introPhase=-1;setIntroPhase(at.idx+1);}
+    return;}
+   setPlaying(false);setExchange(evIdx+1);return;}
+  if(introActive){endIntro();return;}setExchange(evIdx+1);});
+ if(skipBtn)skipBtn.addEventListener('click',function(){
+  endIntro();if(isV10)setPlaying(true);});
  if(skipBtn&&!introActive)skipBtn.style.display='none';
- var wireBox=q('rmWire');if(wireBox)wireBox.addEventListener('change',function(){wire=wireBox.checked;});
+ var wireBox=q('rmWire')||q('v2WireToggle');
+ if(wireBox)wireBox.addEventListener('change',function(){wire=wireBox.checked;});
+ var refBox=q('v2RefToggle');
+ if(refBox)refBox.addEventListener('change',function(){
+  if(v10PostLoaded){v10PostLoaded=false;v10PostLoad();}});
+ var clockSel=q('v2ClockMode');
+ if(clockSel)clockSel.addEventListener('change',function(){
+  v10ClockMode=clockSel.value==='compressed'?'compressed':'realtime';
+  evTime=0;engageTime=0;updateFightHud(0);});
+ window.addEventListener('resize',function(){
+  if(isV10&&introActive&&introAt(introT).k==='tape')v10FitTape();});
+ document.addEventListener('fullscreenchange',function(){
+  setTimeout(function(){
+   if(isV10&&introActive&&introAt(introT).k==='tape')v10FitTape();},60);});
  var spinBox=q('rmSpin');if(spinBox)spinBox.addEventListener('change',function(){autoRotate=spinBox.checked;});
  var rootBox=q('rmRoot');if(rootBox)rootBox.addEventListener('change',function(){inPlace=!rootBox.checked;});
  var walkBox=q('rmWalkout');if(walkBox)walkBox.addEventListener('change',function(){showWalkout=walkBox.checked;});
- var speedSel=q('rmSpeed');if(speedSel)speedSel.addEventListener('change',function(){speed=parseFloat(speedSel.value)||1;});
+ var speedSel=q('rmSpeed')||q('d3Speed');if(speedSel)speedSel.addEventListener('change',function(){speed=parseFloat(speedSel.value)||1;});
 })();</script>`;
 }
 /* Meshy venue beta (Jay Dec 28 9:57 PM CT): high-poly octagon arena
@@ -21290,6 +21793,172 @@ function betaFighterStudioPage(user){
   setInterval(function(){if(document.getElementById('bsSpin').checked&&ready){yaw+=0.02;draw();}},50);
   window.addEventListener('resize',draw);
  })();</script>`);
+}
+
+/* ---------- 3DV10 (Jay Dec 29 3:52 PM CT) ----------
+   Jay loves the 3DV10 majority, so the presentation stays V10:
+   fight poster, glass HUD, broadcast lower-third caption, sticky
+   control dock, timeline text call, camera chips + director,
+   arena -> equal walkouts -> tale of the tape -> faceoff -> bell,
+   true 5:00 clock (compressed option kept), sealed feed, post
+   package. ONLY the assets swap: our UVC Meshy octagon (s7Bfib,
+   public /3d/octagon.glb) and the official Remastered fighters
+   (public /studio/base-fighter.glb) in each fighter's saved
+   Studio look -- skin, hair style+color, Tattoo Portal tattoos,
+   Meshy shorts/gloves gear -- via the shared Remastered renderer
+   in cfg.v10 mode. Control Room beta only; official cards,
+   Wednesday Grind, PvP, exhibitions and loops untouched. */
+function threeDV10Page(user,t,opts={}){
+ const active=db.fighters.filter(f=>!f.retired);
+ const jay=active.find(f=>/jay spacely/i.test(f.name||''))||active[0]||{name:'Fighter A'};
+ const other=active.find(f=>f!==jay)||{name:'Fighter B'};
+ const A=t?t.aSnapshot||{name:t.aName}:jay;
+ const B=t?t.bSnapshot||{name:t.bName}:other;
+ const aName=t?t.aName:A.name,bName=t?t.bName:B.name;
+ /* Saved look wins over the stored snapshot, like 3DV14. */
+ const saved=(id,snap,fb)=>(id?db.fighters.find(f=>f.id===id):null)||snap||fb;
+ const lookA=t?saved(t.aId,t.aSnapshot,jay):jay;
+ const lookB=t?saved(t.bId,t.bSnapshot,other):other;
+ const corners=[threeDCornerOf(A),threeDCornerOf(B)];
+ const tapeOf=(f,c)=>({name:f.name||'Fighter',gym:c.gym,sponsor:c.sponsor,
+  song:f.walkoutSong||'House walkout — no song picked yet',
+  walkout:repTier(f).walkout,rep:f.reputation||0,fans:f.fans||0,
+  walkoutStyle:walkoutStyleOf(f),
+  walkoutLabel:WALKOUT_STYLES[walkoutStyleOf(f)],
+  division:f.division||'Open weight',style:f.style||'—',
+  ovr:f.ovr??'—',elo:f.elo||1000,
+  pro:typeof f.wins==='number'?proRecordOf(f):'walk-on',
+  record:typeof f.wins==='number'?proRecordOf(f)+' Pro · '+amateurRecordOf(f)+' Reg':'walk-on',
+  repFans:(f.reputation||0)+' Rep · '+(f.fans||0)+' Fans',
+  ovrNum:typeof f.ovr==='number'?f.ovr:null,
+  eloNum:f.elo||1000,heightIn:f.height||null,reachIn:f.reach||null,
+  heightFmt:f.height?`${Math.floor(f.height/12)}'${f.height%12}"`:'—',
+  reachFmt:f.reach?f.reach+'"':'—',
+  weight:f.weight?f.weight+' lb':'—'});
+ const fightFormat=t?(t.format||boutFormat({
+   title:!!opts.title5||!!t.titleFight||t.roundsScheduled===5}))
+  :boutFormat({title:!!opts.title5});
+ if(t&&!t.format&&t.roundSec)fightFormat.roundSec=t.roundSec;
+ const fightEvents=(t&&Array.isArray(t.events)?t.events:[])
+  .map(e=>canonicalCommentary([aName,bName],e))
+  .map(e=>{
+   const clock=typeof e.clock==='number'?Math.round(e.clock):null;
+   return{round:e.round||1,clock,
+    clockFmt:clock!==null?clockFmt(clock,e.roundSec||fightFormat.roundSec)
+     :(e.clockFmt||''),
+    roundSec:e.roundSec||fightFormat.roundSec,
+    roundsScheduled:fightFormat.rounds,titleFight:fightFormat.title,
+    state:e.state||'distance',
+    side:(e.side===0||e.side===1)?e.side:null,kind:e.kind||'action',
+    actor:(e.actor===0||e.actor===1)?e.actor:null,move:e.move||null,
+    react:e.react||null,base:e.base||null,fighterBase:e.fighterBase||null,
+    text:String(e.text||''),hud:e.hud||null};});
+ const cfg={mode:'fight',v10:true,venue:'octagon',
+  modelUrl:'/studio/base-fighter.glb',venueUrl:'/3d/octagon.glb',
+  names:[aName,bName],
+  looks:[threeDLookOf(lookA),threeDLookOf(lookB)],
+  format:fightFormat,events:fightEvents,
+  intro:[tapeOf(A,corners[0]),tapeOf(B,corners[1])],
+  walkout:{styles:[walkoutStyleOf(A),walkoutStyleOf(B)],
+   labels:[WALKOUT_STYLES[walkoutStyleOf(A)],WALKOUT_STYLES[walkoutStyleOf(B)]]},
+  classification:opts.classification||'3DV10 Beta · beta sim bout',
+  source:opts.source||'stored bout',
+  resultUrl:opts.resultUrl||null,hideCount:true};
+ const camBtn=(id,label,gold)=>`<button class="btn small ${gold?'gold':'ghost'}" type="button" data-cam="${id}">${label}</button>`;
+ return layout('3DV10 BETA — modern fight experience — Control Room beta',user,`<div class="card hero-card v10">
+ <p class="eyebrow">🚀 3DV10 BETA · MODERN FIGHT EXPERIENCE · CONTROL ROOM ONLY · OFFICIAL VIEWING UNTOUCHED</p>
+ <h1>${esc(aName)} vs ${esc(bName)}</h1>
+ <p class="v10-pill" style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">🚀 3DV10 — poster header · glass HUD · control dock · broadcast lower-third · our UVC octagon · Remastered fighters · Jay only · result sealed until the ending</b></p>
+ <p class="v10-intro-copy" style="text-align:center" class="muted">Press <b>▶ Play</b> — arena lights, equal walkouts, tale of the tape, faceoff, then the bell. <b>⏩ Skip intro</b> jumps straight to exchange 1; Restart replays the intro. This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves. Drag to orbit · scroll/pinch to zoom. Same 3DV10 fight night, now inside <b>our UVC octagon</b> with the <b>official Remastered fighters</b> wearing each fighter's saved Studio look.</p>
+ <style>
+ .v10{--v10gold:#f5c542}
+ .v10 .eyebrow{letter-spacing:.32em}
+ .v10 h1{font-size:clamp(1.7rem,6vw,3rem);text-transform:uppercase;letter-spacing:.02em}
+ .v10-poster{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;gap:0;margin:.8rem 0;border-radius:20px;overflow:hidden;border:1px solid rgba(245,197,66,.5);box-shadow:0 16px 44px rgba(0,0,0,.5)}
+ .v10-corner{padding:.9rem 1rem;color:#fff;min-width:0}
+ .v10-corner.red{background:linear-gradient(120deg,#7a0d1d,#c8102e 70%,#e33)}
+ .v10-corner.blue{background:linear-gradient(240deg,#0a2a5e,#1450b4 70%,#2ea6ff);text-align:right}
+ .v10-corner b{display:block;font-size:clamp(1rem,4.4vw,1.6rem);text-transform:uppercase;line-height:1.05;overflow-wrap:anywhere}
+ .v10-corner span{font-size:.78rem;font-weight:800;letter-spacing:.14em;opacity:.92}
+ .v10-vs{display:flex;align-items:center;justify-content:center;background:#05060c;color:var(--v10gold);font-weight:1000;font-size:clamp(1.1rem,5vw,1.9rem);padding:0 .7rem;clip-path:polygon(18% 0,100% 0,82% 100%,0 100%)}
+ .v10 .rm-stage{border-radius:24px;border:1px solid rgba(245,197,66,.45);background:radial-gradient(ellipse at 50% 24%,#2a2138,#05060c 72%);position:relative;overflow:hidden}
+ .v10 .rm-stage canvas{display:block;width:100%;aspect-ratio:16/10;min-height:340px;touch-action:none;cursor:grab}
+ .v10 .rm-stage:fullscreen,.v10 .rm-stage:-webkit-full-screen{width:100dvw;height:100dvh;border:0;border-radius:0;background:#05060c}
+ .v10 .rm-stage.rm-theater{position:fixed;inset:0;width:100dvw;height:100dvh;z-index:9999;border:0;border-radius:0;background:#05060c}
+ .v10 .rm-stage:fullscreen canvas,.v10 .rm-stage:-webkit-full-screen canvas,.v10 .rm-stage.rm-theater canvas{width:100%;height:100%;aspect-ratio:auto;min-height:0}
+ .v10 .v2-hud{background:rgba(8,10,20,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:18px;border-color:rgba(255,255,255,.22)}
+ .v10 .v2-bar{height:11px;border-radius:99px}
+ .v10 #d3Caption{background:linear-gradient(90deg,rgba(200,16,46,.28),rgba(5,6,12,.85) 38%,rgba(20,80,180,.28));border:1px solid rgba(245,197,66,.55);border-left:6px solid var(--v10gold);border-radius:16px;font-size:1.12rem;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+ .v10 .replay-controls{position:sticky;bottom:calc(5.4rem + env(safe-area-inset-bottom,0px));z-index:60;background:rgba(8,10,20,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(245,197,66,.45);border-radius:18px;padding:.55rem .65rem;box-shadow:0 16px 40px rgba(0,0,0,.55)}
+ @media(min-width:900px){.v10 .replay-controls{bottom:.8rem}}
+ .v10 .replay-controls .btn{border-radius:999px;padding:.55rem 1rem}
+ .v10 .replay-controls select{border-radius:999px;padding:.45rem .7rem}
+ .v10 #d3Feed{gap:.55rem}
+ .v10 [data-cam]{border-radius:999px}
+ .v10 details{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:.6rem .8rem}
+ .v10 #rmCaptionFs{display:none}
+ .v10 .rm-stage:fullscreen #rmCaptionFs,.v10 .rm-stage.rm-theater #rmCaptionFs{display:block;position:absolute;left:.7rem;right:8.2rem;bottom:calc(.7rem + env(safe-area-inset-bottom,0px));z-index:7;margin:0;background:rgba(0,0,0,.66);border:1px solid rgba(245,197,66,.45);border-radius:12px;padding:.55rem .75rem;color:#fff;font-size:.95rem;pointer-events:none}
+ .v10 .rm-screen-controls{position:absolute;right:.7rem;bottom:calc(.7rem + env(safe-area-inset-bottom,0px));z-index:8;display:flex;gap:.55rem}
+ .v10 .rm-screen-controls button{width:52px;height:52px;border-radius:50%;border:1px solid rgba(245,197,66,.75);background:rgba(0,0,0,.68);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;touch-action:manipulation}
+ @media(orientation:portrait){
+  .v10{padding:.35rem .35rem .6rem}
+  .v10>.eyebrow,.v10>h1,.v10>.v10-pill,.v10>.v10-intro-copy,.v10>.v10-poster{display:none}
+  .v10 .rm-stage canvas{height:calc(100dvh - 300px);min-height:420px;aspect-ratio:auto}
+  .v10 .rm-stage:fullscreen canvas,.v10 .rm-stage.rm-theater canvas{height:100%;min-height:0}
+  .v10 #d3Caption{font-size:.95rem;max-height:4.6em;overflow:hidden}
+  .v10 .nv-tape{font-size:.82rem}
+ }
+ </style>
+ <div class="v10-poster" aria-label="Fight poster"><div class="v10-corner red"><span>🔴 RED CORNER</span><b>${esc(aName)}</b></div><div class="v10-vs">VS</div><div class="v10-corner blue"><span>BLUE CORNER 🔵</span><b>${esc(bName)}</b></div></div>
+ <div id="rmStage" class="rm-stage v2-stage">
+  <canvas id="rmCanvas" role="img" aria-label="3DV10 UVC octagon with Remastered fighters"></canvas>
+  <span id="rmStatus" style="position:absolute;left:.6rem;bottom:.55rem;color:#f5c542;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.12rem .55rem;font-size:.78rem;font-weight:700;pointer-events:none;z-index:6">🧊 Loading 3DV10 — UVC octagon + Remastered fighters…</span>
+  <div id="v2WalkInset" hidden style="position:absolute;top:.6rem;right:.6rem;z-index:25;pointer-events:none;background:rgba(5,6,12,.82);border:1px solid rgba(245,197,66,.65);border-radius:12px;padding:.45rem .65rem;color:#fff;text-align:right;max-width:62%"><div style="font-size:.66rem;letter-spacing:.28em;color:#ff5a5a;font-weight:900">🔴 LIVE WALKOUT</div><div id="v2WalkInsetName" style="font-weight:900;line-height:1.15"></div><div id="v2WalkInsetSub" style="font-size:.74rem;color:#f5c542;font-weight:700"></div></div>
+  <div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem .6rem;pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent);z-index:5"></div>
+  <div id="v2Hud" class="v2-hud" hidden role="status" aria-label="Fight HUD"><div class="v2-bars"><div class="v2-side"><div class="v2-name red" id="v2Name0" title="${esc(aName)}">${esc(aName)}</div><div class="v2-bar hp"><i id="v2Hp0" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St0" style="width:100%"></i></div></div><div class="v2-clock"><div id="v2Round" class="v2-round">ROUND 1</div><div id="v2Time" class="v2-time">5:00</div><div id="v2Loc" class="v2-loc">CENTER</div><div class="v2-balance"><i id="v2Bal"></i></div></div><div class="v2-side flip"><div class="v2-name blue" id="v2Name1" title="${esc(bName)}">${esc(bName)}</div><div class="v2-bar hp"><i id="v2Hp1" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St1" style="width:100%"></i></div></div></div></div>
+  <p id="rmCaptionFs" aria-live="polite">🥊 Inside the UVC octagon.</p>
+  <div class="rm-screen-controls">
+   <button type="button" id="rmPlayScreen" aria-label="Play fight">▶</button>
+   <button type="button" id="rmFsScreen" aria-label="Fullscreen vertical">⛶</button>
+  </div>
+ </div>
+ <p id="d3Clock" class="muted" style="text-align:center;margin:.45rem 0 0;font-weight:800;color:#f5c542">FACEOFF</p>
+ <p id="d3Caption" aria-live="polite" style="min-height:2.9em;line-height:1.45;overflow-wrap:anywhere;margin:.7rem 0;padding:.6rem .8rem"><b>🥊 Inside the UVC octagon.</b> Press ▶ Play — lights down, walkouts first, then tale of the tape, faceoff and the bell.</p>
+ <div class="replay-controls" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
+  <button class="btn small ghost" id="d3Prev" type="button">⏮ Prev</button>
+  <button class="btn small red" id="d3Play" type="button">▶ Play</button>
+  <button class="btn small ghost" id="d3Next" type="button">Next ⏭</button>
+  <button class="btn small ghost" id="d3Restart" type="button">↻ Restart</button>
+  <button class="btn small gold" id="d3SkipIntro" type="button">⏩ Skip intro</button>
+  <button class="btn small gold" id="d3Full" type="button">⛶ Full screen</button>
+  <label>Speed <select id="d3Speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+  <label>Quality <select id="d3Quality"><option value="auto" selected>Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
+  <label>Clock <select id="v2ClockMode"><option value="realtime" selected>⏱️ Real-time 5:00 rounds</option><option value="compressed">⏩ Compressed (old pace)</option></select></label>
+  <span role="group" aria-label="Beta fight length"><a class="btn small ${opts.title5?'ghost':'gold'}" href="/admin/3dv10">🥊 Regular · 3 rounds</a> <a class="btn small ${opts.title5?'gold':'ghost'}" href="/admin/3dv10?rounds=5">👑 Title · 5 rounds</a></span>
+ </div>
+ <section aria-label="Text broadcast" style="margin-top:.6rem;background:rgba(255,255,255,.04);border:1px solid rgba(245,197,66,.45);border-radius:14px;padding:.6rem .7rem">
+  <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><b>📋 TEXT BROADCAST</b><span class="muted" id="d3FeedState">sealed until the bell — no spoilers</span></div>
+  <div id="d3Feed" style="margin-top:.45rem;display:flex;flex-direction:column;gap:.4rem">
+   <p class="muted" style="margin:.2rem 0">Press ▶ Play — the official call lands here exchange by exchange, in sync with the cage. Nothing ahead of the bell ever shows.</p>
+  </div>
+ </section>
+ <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-start;margin-top:.5rem">
+ <details style="flex:1 1 260px"><summary><b>🎥 Camera angles</b> <span class="muted">(Director is the default)</span></summary>
+ <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem" role="group" aria-label="Camera">
+  ${camBtn('broadcast','🎥 Broadcast')}${camBtn('wide','🏟️ Wide arena')}${camBtn('close','🔍 Close-up')}${camBtn('top','🦅 Top')}${camBtn('orbit','🌀 Auto-orbit')}${camBtn('front','🧍 Front')}${camBtn('side','🧍 Side')}${camBtn('rear','🧍 Rear')}${camBtn('threequarter','🧍 Three-quarter')}${camBtn('director','🎬 Director (auto)',true)}${camBtn('action','⚡ Action')}${camBtn('clinchcam','🤼 Clinch / cage')}${camBtn('groundcam','🥋 Ground')}
+ </div></details>
+ <label style="display:flex;gap:.45rem;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.55rem .7rem"><input type="checkbox" id="v2WireToggle"> <span><b>Wireframe inspection</b> <span class="muted">(developer toggle, beta only)</span></span></label>
+ <label style="display:flex;gap:.45rem;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(245,197,66,.4);border-radius:12px;padding:.55rem .7rem"><input type="checkbox" id="v2RefToggle"> <span><b>Referee presentation</b> <span class="muted">(beta option, default OFF)</span></span></label>
+ <section id="v2Post" hidden style="flex:1 1 100%;background:linear-gradient(180deg,rgba(245,197,66,.16),rgba(245,197,66,.05));border:1px solid rgba(245,197,66,.6);border-radius:14px;padding:.8rem 1rem">
+  <h3 style="margin:.1rem 0">🏁 Post-fight package</h3><div id="v2PostBody" class="muted">Sealed until the ending.</div>
+  <div id="v2Highlights" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem"></div>
+ </section>
+ </div>
+ <p class="muted" style="font-size:.82rem">🚀 3DV10 presentation, new assets: our UVC Meshy octagon and the official Remastered fighters in their saved Studio looks — skin, hair, Tattoo Portal tattoos, Meshy shorts and gloves. Walkouts, tape, faceoff, true timer 3x5:00 (title 5x5:00, original clock speed), nonstop action with guard breaks, health + stamina bars and a balance meter on the glass HUD. Admin-only beta, official 3D untouched.</p>
+ <p style="margin-top:1rem">${t&&t.id&&String(t.id).indexOf('infinity')!==0?`<a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> `:''}<a class="btn ghost" href="/admin/3dv14">🏟️ 3DV14 Our Octagon</a> <a class="btn ghost" href="/admin/3dv11">🥊 3DV11 Remastered</a> <a class="btn ghost" href="/admin">👑 Control Room</a></p>
+ </div>
+ <script>window.__remastered=${JSON.stringify(cfg).replace(/</g,'\\u003c')};</script>
+ ${remasteredClientJs()}`);
 }
 
 function threeDBetaPage(user,t,opts={}){
@@ -29788,7 +30457,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
-   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, or Meshy mullet, skullet, buzz cut, medium wavy or afro), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. <b>Interactive PvP (Dec 29):</b> both fighters tap big mobile buttons in real time — not turn-for-turn — with two big sequence buttons: tap 🥊 ATTACK, pick a move, and the defender gets a full 2-second window — 🛡️ DEFENSE opens by itself with a countdown — to Block, Slip, Sprawl or Counter before it lands or misses (locked defense resolves in a beat); then a short reset and whoever just defended answers first, so nobody gets stuck defending and nobody can mash attacks through. <b>PvP stamina is drained by actions input:</b> every accepted attack/defense tap pays its printed cost (Jab −2 up to Takedown/Submission −8; Block −1, Slip −2, Sprawl −3, Counter −4), no passive refill while exchanging and no free stamina for defending. Recovery is breathing — 2 seconds with no inputs, then stamina ticks back at a rate bent by Endurance/Recovery — plus a partial corner restore between rounds (never a full refill unless you paced yourself). Below 35 stamina a fighter is gassed and throws/defends weaker; Jab, Block, Break and Escape always fire even at 0 so nobody soft-locks. Per-move cooldowns apply, and ping compensation rides on top of the 2 seconds so the slower phone still gets its whole window. The league watches the same synced 3D fighters, octagon, HUD, animations and commentary live. 👁️ First person camera: corners fight through their fighter's eyes — opponent right in front standing/clinching, below them on their takedowns and top ride, looming over them from bottom; drag to look around. Broadcast can cycle Red POV → Blue POV → broadcast. <b>Every PvP round is 1:00 real time; round count comes from match type — exhibition 1 round, regular 3 rounds, title 5 rounds.</b> Jay can run beta matches from the Control Room (no record, purse, Rep or FXP moves). <b>Public exhibitions (Dec 29):</b> Jay books exhibition bouts in the Control Room and tosses them to the public at /exhibitions (UVC Hub → Exhibitions) as a beta test everybody can watch — sim exhibitions (3 or 5 rounds x 5:00, public 3D + text replay) or interactive PvP exhibitions (1/3/5 rounds x 1:00, corners tap live, league watches the broadcast; a signed-in booked fighter gets their corner buttons). Booked-for-later exhibitions list as upcoming until Jay opens/runs them, and a League Wire headline posts when one opens. Exhibitions pay <b>no purse</b> and move <b>no record</b>, Elo, Rep, Fans, FXP, energy or contracts. <b>Reference loops (Dec 29):</b> sim exhibitions can roll a reference loop — original fight choreography built from the language of fight videos (pressure wrestler vs counter striker, backyard slugfest, fairground haymakers, leg-kick attrition, clinch knee war, guard submission trap, comeback counter, championship pace), never scraped or copied from any real fight or fighter. The loop is drawn at random behind the scenes and the two corners are cast into its roles at random, so whoever falls on the card becomes that role and whatever happens happens; the loop and roles reveal after the fight. Jay can also pick a specific loop in the Control Room to test it. Reference loops are exhibition beta only — official cards keep the attribute sim until Jay launches them there. <b>Interactive is also an option on every official card:</b> both booked fighters opt in on the Card tab and it locks. At the bell a 90-second check-in window opens — <b>both check in and the live PvP settles the bout for real</b> (record, Elo, purse, press stakes, FXP bets, all of it); <b>one checks in and the other is a no-show forfeit: loss on the record, no purse, -10 Rep</b> (Rep floors at 0), winner takes show + win money; <b>neither checks in and the sim runs it</b> exactly as always. Nobody opts in, nothing changes — booked cards stand. Bot and walk-on corners cannot opt in. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
+   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, or Meshy mullet, skullet, buzz cut, medium wavy or afro), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. <b>3DV10 (Dec 29):</b> Jay's favorite presentation stays 3DV10 — poster, glass HUD, lower-third caption, sticky dock, camera director, arena/walkouts/tape/faceoff intro and true clock — now inside our UVC Meshy octagon with the official Remastered fighters in their saved Studio looks (skin, hair, tattoos, Meshy shorts/gloves). Control Room beta only. Finishes by KO, TKO, submission or doctor stoppage. <b>Interactive PvP (Dec 29):</b> both fighters tap big mobile buttons in real time — not turn-for-turn — with two big sequence buttons: tap 🥊 ATTACK, pick a move, and the defender gets a full 2-second window — 🛡️ DEFENSE opens by itself with a countdown — to Block, Slip, Sprawl or Counter before it lands or misses (locked defense resolves in a beat); then a short reset and whoever just defended answers first, so nobody gets stuck defending and nobody can mash attacks through. <b>PvP stamina is drained by actions input:</b> every accepted attack/defense tap pays its printed cost (Jab −2 up to Takedown/Submission −8; Block −1, Slip −2, Sprawl −3, Counter −4), no passive refill while exchanging and no free stamina for defending. Recovery is breathing — 2 seconds with no inputs, then stamina ticks back at a rate bent by Endurance/Recovery — plus a partial corner restore between rounds (never a full refill unless you paced yourself). Below 35 stamina a fighter is gassed and throws/defends weaker; Jab, Block, Break and Escape always fire even at 0 so nobody soft-locks. Per-move cooldowns apply, and ping compensation rides on top of the 2 seconds so the slower phone still gets its whole window. The league watches the same synced 3D fighters, octagon, HUD, animations and commentary live. 👁️ First person camera: corners fight through their fighter's eyes — opponent right in front standing/clinching, below them on their takedowns and top ride, looming over them from bottom; drag to look around. Broadcast can cycle Red POV → Blue POV → broadcast. <b>Every PvP round is 1:00 real time; round count comes from match type — exhibition 1 round, regular 3 rounds, title 5 rounds.</b> Jay can run beta matches from the Control Room (no record, purse, Rep or FXP moves). <b>Public exhibitions (Dec 29):</b> Jay books exhibition bouts in the Control Room and tosses them to the public at /exhibitions (UVC Hub → Exhibitions) as a beta test everybody can watch — sim exhibitions (3 or 5 rounds x 5:00, public 3D + text replay) or interactive PvP exhibitions (1/3/5 rounds x 1:00, corners tap live, league watches the broadcast; a signed-in booked fighter gets their corner buttons). Booked-for-later exhibitions list as upcoming until Jay opens/runs them, and a League Wire headline posts when one opens. Exhibitions pay <b>no purse</b> and move <b>no record</b>, Elo, Rep, Fans, FXP, energy or contracts. <b>Reference loops (Dec 29):</b> sim exhibitions can roll a reference loop — original fight choreography built from the language of fight videos (pressure wrestler vs counter striker, backyard slugfest, fairground haymakers, leg-kick attrition, clinch knee war, guard submission trap, comeback counter, championship pace), never scraped or copied from any real fight or fighter. The loop is drawn at random behind the scenes and the two corners are cast into its roles at random, so whoever falls on the card becomes that role and whatever happens happens; the loop and roles reveal after the fight. Jay can also pick a specific loop in the Control Room to test it. Reference loops are exhibition beta only — official cards keep the attribute sim until Jay launches them there. <b>Interactive is also an option on every official card:</b> both booked fighters opt in on the Card tab and it locks. At the bell a 90-second check-in window opens — <b>both check in and the live PvP settles the bout for real</b> (record, Elo, purse, press stakes, FXP bets, all of it); <b>one checks in and the other is a no-show forfeit: loss on the record, no purse, -10 Rep</b> (Rep floors at 0), winner takes show + win money; <b>neither checks in and the sim runs it</b> exactly as always. Nobody opts in, nothing changes — booked cards stand. Bot and walk-on corners cannot opt in. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
@@ -30146,7 +30815,7 @@ const server=http.createServer(async(req,res)=>{
    const title5=url.searchParams.get('rounds')==='5';
    const slice=infinitySlice(title5?5:3);
    if(!slice.t)return errPage(res,user,'No bout available for the 3DV10 slice yet. Run a private beta test first.','/admin');
-   return send(res,200,threeDBetaPage(user,slice.t,{v10:true,title5,
+   return send(res,200,threeDV10Page(user,slice.t,{title5,
     classification:slice.classification,source:slice.source,
     resultUrl:'/admin/3dv2/result?key='+encodeURIComponent(slice.key)}));}
   if(p==='/admin/3d'&&req.method==='GET'){
@@ -30159,7 +30828,7 @@ const server=http.createServer(async(req,res)=>{
    if(p.split('/')[4]==='3dv14')return send(res,200,remasteredFightPage(user,t,{v14:true}));
    if(p.split('/')[4]==='3dv13')return send(res,200,remasteredFightPage(user,t,{v13:true}));
    if(p.split('/')[4]==='3dv11')return send(res,200,remasteredFightPage(user,t));
-   if(p.split('/')[4]==='3dv10')return send(res,200,threeDBetaPage(user,t,{v10:true,
+   if(p.split('/')[4]==='3dv10')return send(res,200,threeDV10Page(user,t,{
      classification:'3DV10 Beta · beta sim bout',source:'quarantined beta test #'+t.id,
      resultUrl:'/admin/3dv2/result?key='+encodeURIComponent('beta:'+t.id)}));
    if(p.split('/')[4]==='3dv2')return send(res,200,threeDBetaPage(user,t,{v2:true,
