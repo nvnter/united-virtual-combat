@@ -8899,7 +8899,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-first-week-survey';
+const SITE_VERSION='2026-12-28-3dv10-beta';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -16301,9 +16301,10 @@ function betaTestCardHtml(){
  <label>Fighter B post-fight callout if they win (optional)<input name="calloutB" maxlength="60" placeholder="e.g. Tee Bonez — run it"></label>
  <p class="muted">🎤 <b>Post-fight callout staking (beta preview):</b> stakes are set before the match. Winner gets the octagon interview promo moment and <b>gains their stake in Rep</b>; loser gets no promo and <b>loses their stake</b>; a draw refunds both. In this private beta the settlement is simulated in the ceremony — on official cards it is REAL Rep.</p>
  <button class="btn red">🧪 Run private beta test</button></form>
+ <p><a class="btn red" href="/admin/3dv10">🚀 3DV10 BETA — modern fight experience (Jay only)</a> <span class="muted">The whole fight night rebuilt modern: fight-poster header, glass HUD, control dock, broadcast lower-third caption, timeline text call, camera chips. Same proven 3DV2 engine underneath — walkouts, tape, faceoff, real-time rounds, director camera. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn red" href="/admin/3dv2">♾️ PROJECT INFINITY 3DV2 — Polyfighter Beta (Jay only)</a> <span class="muted">One complete fight through the full pipeline: arena, full walkouts (tunnel, entourage, LED ribbons, cage gate, signature cage-entry moment, corner pace), tape, faceoff, bell, every exchange synced to the sim, camera director, HUD, ending, stats, highlights. Control Room beta only, official viewing untouched.</span></p>
  <p><a class="btn gold" href="/admin/3d">🧊 Open NEXT V 3D beta (Jay only)</a> <span class="muted">Arena intro, walkups, tale of the tape and faceoff inside the 3D cage. Official opener on every replay; this room previews the next V.</span></p>
- ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}/3dv2">♾️ 3DV2</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
+ ${list.length?list.map(t=>`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(t.aName)} vs ${esc(t.bName)}</b> <span class="muted">${esc(String(t.at||'').slice(0,16).replace('T',' '))} · ${BETA_TEST_LABEL}</span><br><span class="muted">${esc(t.summary||'')}</span></span><span><a class="btn small red" href="/admin/beta-test/${t.id}/3dv10">🚀 3DV10</a> <a class="btn small red" href="/admin/beta-test/${t.id}/3dv2">♾️ 3DV2</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/3d">🧊 Next V 3D beta</a> <a class="btn small gold" href="/admin/beta-test/${t.id}/action">🎬 Action beta V8</a> <a class="btn small red" href="/admin/beta-test/${t.id}">▶ Watch private replay</a> <form method="post" action="/admin/beta-test-delete" class="inline" onsubmit="return confirm('Delete this beta test? It was never public and nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn small ghost">🗑️ Delete</button></form></span></div>`).join('')
  :'<p class="muted">No beta tests yet. Run one above — it stays in this room.</p>'}
  ${list.length?`<form method="post" action="/admin/beta-test-clear" onsubmit="return confirm('Delete ALL beta tests? They were never public.')"><button class="btn small ghost">🗑️ Delete all beta tests (${list.length})</button></form>`:''}
  </div>`;}
@@ -16778,7 +16779,8 @@ function threeDBetaPage(user,t,opts={}){
     faceoff INSIDE the 3D cage. Control Room beta only -- the
     official 3D opener and tonight's card are untouched until
     Jay approves the next V. */
- const v2=!!opts.v2&&!official;
+ const v10=!!opts.v10&&!official;
+ const v2=(!!opts.v2||v10)&&!official;
  const nextV=(!!opts.nextV||v2)&&!official;
  const standalone=!t;
  const active=db.fighters.filter(f=>!f.retired);
@@ -16857,24 +16859,51 @@ function threeDBetaPage(user,t,opts={}){
   v2:v2?{classification:opts.classification||'Project Infinity vertical slice',
    source:opts.source||'stored bout',
    roundsScheduled:opts.title5?5:3,title5:!!opts.title5,
-   resultUrl:opts.resultUrl||null,revamp:'3DV2 Polyfighter Beta',modelAudit:'Official Mint CC0 fighter (19,650 tris) · Polyfighter-inspired beta: animation blending, circling/pivot footwork, impact recoil/sweat, broadcast camera, stylized cel materials · Studio customization · walkouts, tape, real-time 3:00 rounds · no purchased or license-risk assets'}:null,
+   resultUrl:opts.resultUrl||null,revamp:v10?'3DV10 Beta — modern fight experience':'3DV2 Polyfighter Beta',modelAudit:'Official Mint CC0 fighter (19,650 tris) · Polyfighter-inspired beta: animation blending, circling/pivot footwork, impact recoil/sweat, broadcast camera, stylized cel materials · Studio customization · walkouts, tape, real-time 3:00 rounds · no purchased or license-risk assets'}:null,
   standalone,officialPace:official||v2,
   packUrl:official?'/studio/fighter-pack':'/admin/3d/fighter-pack',
   hideCount:!!opts.hideExchangeCount||v2,
   watch:opts.watchMode?{mode:opts.watchMode,card:opts.watchCard||null,
    startsAt:opts.liveStartsAt?Date.parse(opts.liveStartsAt):null,
    windowMs:LIVE_WINDOW_MS}:null}).replace(/</g,'\\u003c');
- return layout(official?'UVC 3D — official replay':v2?'PROJECT INFINITY 3DV2 — Polyfighter Beta — Control Room beta':nextV?'UVC NEXT V 3D beta — Control Room only':'UVC 3D beta — Control Room only',user,`<div class="card hero-card">
- <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':v2?'♾️ PROJECT INFINITY · 3DV2 · POLYFIGHTER-INSPIRED · OFFICIAL MODEL · FIGHTERS FIRST · CONTROL ROOM BETA ONLY · OFFICIAL VIEWING UNTOUCHED':nextV?'🧊 NEXT V 3D — ARENA INTRO BETA · CONTROL ROOM ONLY · UNPUBLISHED':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
+ return layout(official?'UVC 3D — official replay':v10?'3DV10 BETA — modern fight experience — Control Room beta':v2?'PROJECT INFINITY 3DV2 — Polyfighter Beta — Control Room beta':nextV?'UVC NEXT V 3D beta — Control Room only':'UVC 3D beta — Control Room only',user,`<div class="card hero-card">
+ <p class="eyebrow">${official?'🧊 UVC 3D — OFFICIAL VIEWING EXPERIENCE · 📋 TEXT BROADCAST BELOW IS THE PRIMARY CALL':v10?'🚀 3DV10 BETA · MODERN FIGHT EXPERIENCE · CONTROL ROOM ONLY · OFFICIAL VIEWING UNTOUCHED':v2?'♾️ PROJECT INFINITY · 3DV2 · POLYFIGHTER-INSPIRED · OFFICIAL MODEL · FIGHTERS FIRST · CONTROL ROOM BETA ONLY · OFFICIAL VIEWING UNTOUCHED':nextV?'🧊 NEXT V 3D — ARENA INTRO BETA · CONTROL ROOM ONLY · UNPUBLISHED':'🧊 PROJECT UVC 3D EVOLUTION · CONTROL ROOM BETA'}</p>
  <h1>${aName} vs ${bName}</h1>
  ${official?replayViewSwitchHtml(t,opts,'3d')
- :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':v2?'♾️ 3DV2 — official fighter, Polyfighter action · health/stamina/balance HUD · walkouts, tape, real-time 3:00 rounds · Jay only · result sealed until the ending':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
+ :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':v10?'🚀 3DV10 — poster header · glass HUD · control dock · broadcast lower-third · Jay only · result sealed until the ending':v2?'♾️ 3DV2 — official fighter, Polyfighter action · health/stamina/balance HUD · walkouts, tape, real-time 3:00 rounds · Jay only · result sealed until the ending':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
  ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span><a class="btn ghost" href="/admin/live-beta?view=2d">🎬 2D live</a></p>`:''}`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center;margin:.6rem 0"><b style="display:block;box-sizing:border-box;max-width:100%;overflow-wrap:break-word;background:#f5c542;color:#111;padding:.55rem .8rem;border-radius:16px;line-height:1.35">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
  <p style="text-align:center" class="muted">Drag to orbit · pinch to zoom. Fighters travel the whole cage — pressure to the fence, circling out, escapes back to center. Exchanges run at the <b>new official pace — twice as fast</b> as the old broadcast (0.5x if you want the old pace). The official text broadcast runs under the cage, exchange by exchange, sealed ahead of the bell. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[0,0])[0]} Rep · ${bName} ${(t.promoStake||[0,0])[1]} Rep</b> — winner took the mic and gained their stake, loser dropped theirs.</p>
  ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}`
  :`<p style="text-align:center" class="muted">${nextV?'Press <b>▶ Play</b> — arena lights, equal walkups, tale of the tape, faceoff, then the bell. <b>⏩ Skip intro</b> jumps straight to exchange 1; Restart replays the intro. ':''}${standalone?'Standalone octagon proof: press <b>▶ Play</b> for a demo exhibition between these two. Run a private beta test in the Control Room, then open its <b>3D beta</b> to watch that exact sim in the cage.':'This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves.'} Drag to orbit · scroll/pinch to zoom. <b>Full-octagon movement beta:</b> the pair travels the whole cage — fence pressure, circling along the fence, escapes to center, sidesteps, backing up, feints — now with adaptive sharpness, smoother range of motion and continuous cage travel. Unpublished until Jay approves.</p>`}
+
+ ${v10?`<style>
+ .v10{--v10gold:#f5c542}
+ .v10 .eyebrow{letter-spacing:.32em}
+ .v10 h1{font-size:clamp(1.7rem,6vw,3rem);text-transform:uppercase;letter-spacing:.02em}
+ .v10-poster{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;gap:0;margin:.8rem 0;border-radius:20px;overflow:hidden;border:1px solid rgba(245,197,66,.5);box-shadow:0 16px 44px rgba(0,0,0,.5)}
+ .v10-corner{padding:.9rem 1rem;color:#fff;min-width:0}
+ .v10-corner.red{background:linear-gradient(120deg,#7a0d1d,#c8102e 70%,#e33)}
+ .v10-corner.blue{background:linear-gradient(240deg,#0a2a5e,#1450b4 70%,#2ea6ff);text-align:right}
+ .v10-corner b{display:block;font-size:clamp(1rem,4.4vw,1.6rem);text-transform:uppercase;line-height:1.05;overflow-wrap:anywhere}
+ .v10-corner span{font-size:.78rem;font-weight:800;letter-spacing:.14em;opacity:.92}
+ .v10-vs{display:flex;align-items:center;justify-content:center;background:#05060c;color:var(--v10gold);font-weight:1000;font-size:clamp(1.1rem,5vw,1.9rem);padding:0 .7rem;clip-path:polygon(18% 0,100% 0,82% 100%,0 100%)}
+ .v10 #d3Stage{border-radius:24px!important;border:1px solid rgba(245,197,66,.45)}
+ .v10 .v2-hud{background:rgba(8,10,20,.62)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:18px!important;border-color:rgba(255,255,255,.22)!important}
+ .v10 .v2-bar{height:11px;border-radius:99px}
+ .v10 #d3Caption{background:linear-gradient(90deg,rgba(200,16,46,.28),rgba(5,6,12,.85) 38%,rgba(20,80,180,.28))!important;border:1px solid rgba(245,197,66,.55)!important;border-left:6px solid var(--v10gold)!important;border-radius:16px!important;font-size:1.12rem!important;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+ .v10 .replay-controls{position:sticky!important;bottom:calc(5.4rem + env(safe-area-inset-bottom,0px));z-index:60;background:rgba(8,10,20,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(245,197,66,.45);border-radius:18px;padding:.55rem .65rem;box-shadow:0 16px 40px rgba(0,0,0,.55)}
+ @media(min-width:900px){.v10 .replay-controls{bottom:.8rem}}
+ .v10 .replay-controls .btn{border-radius:999px;padding:.55rem 1rem}
+ .v10 .replay-controls select{border-radius:999px;padding:.45rem .7rem}
+ .v10 #d3Feed{gap:.55rem!important}
+ .v10 #d3Feed>*{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-left:4px solid var(--v10gold);border-radius:14px;padding:.55rem .75rem;margin:0}
+ .v10 [data-cam]{border-radius:999px!important}
+ .v10 details{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:.6rem .8rem}
+ </style>
+ <div class="v10-poster" aria-label="Fight poster"><div class="v10-corner red"><span>🔴 RED CORNER</span><b>${aName}</b></div><div class="v10-vs">VS</div><div class="v10-corner blue"><span>BLUE CORNER 🔵</span><b>${bName}</b></div></div>
+ <script>document.currentScript.closest('.card').classList.add('v10');</script>`:''}
  <div id="d3Stage" class="${v2?'v2-stage':''}" style="position:relative;border-radius:16px;overflow:hidden;background:#05060c;box-shadow:0 18px 50px rgba(0,0,0,.55)">
   <canvas id="uvc3d" style="width:100%;aspect-ratio:16/10;display:block;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters"></canvas>
   <canvas id="uvc3dSoft" hidden style="width:100%;aspect-ratio:16/10;display:none;touch-action:none" role="img" aria-label="3D UVC octagon with two fighters (software renderer)"></canvas>
@@ -16904,7 +16933,7 @@ function threeDBetaPage(user,t,opts={}){
   <label>Speed <select id="d3Speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
   <label>Quality <select id="d3Quality"><option value="auto" selected>Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
   ${v2?`<label>Clock <select id="v2ClockMode"><option value="realtime" selected>⏱️ Real-time 3:00 rounds</option><option value="compressed">⏩ Compressed (old pace)</option></select></label>
-  <span role="group" aria-label="Beta fight length"><a class="btn small ${opts.title5?'ghost':'gold'}" href="/admin/3dv2">🥊 Regular · 3 rounds</a> <a class="btn small ${opts.title5?'gold':'ghost'}" href="/admin/3dv2?rounds=5">👑 Title · 5 rounds</a></span>`:''}
+  <span role="group" aria-label="Beta fight length"><a class="btn small ${opts.title5?'ghost':'gold'}" href="${v10?'/admin/3dv10':'/admin/3dv2'}">🥊 Regular · 3 rounds</a> <a class="btn small ${opts.title5?'gold':'ghost'}" href="${v10?'/admin/3dv10?rounds=5':'/admin/3dv2?rounds=5'}">👑 Title · 5 rounds</a></span>`:''}
  </div>
  <section aria-label="Official text broadcast" style="margin-top:.6rem;background:rgba(255,255,255,.04);border:1px solid rgba(245,197,66,.45);border-radius:14px;padding:.6rem .7rem">
   <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><b>📋 ${official?'OFFICIAL TEXT BROADCAST — PRIMARY SOURCE':standalone?'DEMO TEXT BROADCAST':'TEXT BROADCAST'}</b><span class="muted" id="d3FeedState">sealed until the bell — no spoilers</span></div>
@@ -27680,6 +27709,14 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,threeDBetaPage(user,slice.t,{v2:true,title5,
     classification:slice.classification,source:slice.source,
     resultUrl:'/admin/3dv2/result?key='+encodeURIComponent(slice.key)}));}
+  if(p==='/admin/3dv10'&&req.method==='GET'){
+   if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3DV10 Beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The 3DV10 beta stays in the Control Room and is never shared public.</p></div>'));
+   const title5=url.searchParams.get('rounds')==='5';
+   const slice=infinitySlice(title5?5:3);
+   if(!slice.t)return errPage(res,user,'No bout available for the 3DV10 slice yet. Run a private beta test first.','/admin');
+   return send(res,200,threeDBetaPage(user,slice.t,{v10:true,title5,
+    classification:slice.classification,source:slice.source,
+    resultUrl:'/admin/3dv2/result?key='+encodeURIComponent(slice.key)}));}
   if(p==='/admin/3d'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3D beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The standalone 3D proof stays in the Control Room. Official 3D replays open from any fight.</p></div>'));
    return send(res,200,threeDBetaPage(user,null,{nextV:true}));}
@@ -27687,6 +27724,9 @@ const server=http.createServer(async(req,res)=>{
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Beta test',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">Beta fight tests are private to the Control Room and are never shared public.</p></div>'));
    const t=(db.betaTests||[]).find(x=>x.id===+p.split('/')[3]);
    if(!t)return errPage(res,user,'That beta test was not found. It may have been deleted.','/admin');
+   if(p.split('/')[4]==='3dv10')return send(res,200,threeDBetaPage(user,t,{v10:true,
+     classification:'3DV10 Beta · beta sim bout',source:'quarantined beta test #'+t.id,
+     resultUrl:'/admin/3dv2/result?key='+encodeURIComponent('beta:'+t.id)}));
    if(p.split('/')[4]==='3dv2')return send(res,200,threeDBetaPage(user,t,{v2:true,
      classification:'Project Infinity · beta sim bout',source:'quarantined beta test #'+t.id,
      resultUrl:'/admin/3dv2/result?key='+encodeURIComponent('beta:'+t.id)}));
