@@ -8899,7 +8899,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-meshy-venue-reactions';
+const SITE_VERSION='2026-12-28-reactions-cachefix';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -17129,7 +17129,7 @@ function remasteredClientJs(){
   drawGeo(mvp,octBufs.glass,octCounts.glass,gl.TRIANGLES);
   drawGeo(mvp,octBufs.lines,octCounts.lines,gl.LINES);
   gl.depthMask(true);}
- fetch('/admin/3dv11/base-fighter.glb',{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){
+ fetch('/admin/3dv11/base-fighter.glb?v=${SITE_VERSION}',{credentials:'same-origin',cache:'no-cache'}).then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){
   var parsed=parseGLB(buf);var j=parsed.j,bin=parsed.bin;
   var prim=j.meshes[0].primitives[0];
   var ibmRaw=accessorData(j,bin,j.skins[0].inverseBindMatrices);var ibm=[];for(var i=0;i<j.skins[0].joints.length;i++)ibm.push(ibmRaw.slice(i*16,i*16+16));
@@ -17144,7 +17144,7 @@ function remasteredClientJs(){
   var imgBv=j.bufferViews[j.images[0].bufferView];var imgBytes=new Uint8Array(bin,imgBv.byteOffset||0,imgBv.byteLength);
   return createImageBitmap(new Blob([imgBytes],{type:j.images[0].mimeType||'image/jpeg'}));
  }).then(function(bitmap){tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  status.textContent='✅ UVC Remastered base fighter loaded — Meshy rig · 54 bones · fight guard + exchange animations';
+  status.textContent='✅ UVC Remastered base fighter loaded — Meshy rig · 54 bones · '+Object.keys(model.anims).length+' animations incl. reactions';
   if(cfg.mode==='fight')setExchange(0);
   requestAnimationFrame(frame);
  }).catch(function(e){status.textContent='⚠️ Remastered model failed to load: '+e.message;});
@@ -17227,7 +17227,7 @@ function meshyVenuePage(user){
   return{vao:vao,count:m.idx.length,tex:tex};}
  var parts={},view='both',yaw=0.6,pitch=0.42,dist=16,spin=false,wire=false;
  function load(name,url){return fetch(url,{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error(name+' HTTP '+r.status);return r.arrayBuffer();}).then(function(b){parts[name]=upload(parseGlb(b));});}
- Promise.all([load('arena','/admin/3dv11/arena.glb'),load('walkout','/admin/3dv11/walkout.glb')])
+ Promise.all([load('arena','/admin/3dv11/arena.glb?v=${SITE_VERSION}'),load('walkout','/admin/3dv11/walkout.glb?v=${SITE_VERSION}')])
  .then(function(){status.textContent='✅ Meshy venue loaded — arena + walkout (optimized)';requestAnimationFrame(draw);})
  .catch(function(e){status.textContent='⚠️ '+e.message;});
  function draw(){
