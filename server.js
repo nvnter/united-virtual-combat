@@ -326,7 +326,7 @@ function studioTattooSlot(look,i){
 function studioLookControls(look){
  const L=normalizeLook(look),assets=tattooAssets();
  return `<h4>🧊 3D assets only</h4>
- <p class="muted">Your fighter is the official UVC 3D character. Swap-in assets are real 3D hair meshes — <b>Mullet</b>, <b>Skullet</b>, <b>Buzz cut</b>, <b>Medium wavy</b> and <b>Afro</b> — on the clean bald base, plus Jay's tattoo library below. <b>Standard UVC trunks + standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on trunks or gloves.</p>
+ <p class="muted">Your fighter is the official UVC 3D character. Swap-in assets are real 3D hair meshes — <b>Mullet</b>, <b>Skullet</b>, <b>Buzz cut</b>, <b>Medium wavy</b> and <b>Afro</b> — on the clean bald base, plus Jay's tattoo library below. <b>Standard UVC trunks + standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on trunks or gloves. Maximum-quality textures: 4096 octagon mat/logo, 2048 trunks, gloves and fighter.</p>
  <label>Hair style<select name="hairStyle" data-studio-field>${['bald','mullet','skullet','buzz','wavy','afro'].map(v=>`<option value="${v}" ${L.hairStyle===v?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
  <label>Tattoo<select name="tattooAssetId" data-studio-field>
  <option value="" ${!L.tattooAssetId?'selected':''}>None</option>
@@ -8617,7 +8617,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-standard-trunks-gloves';
+const SITE_VERSION='2026-12-29-maximum-quality-textures';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -19222,7 +19222,7 @@ function remasteredClientJs(){
     the Meshy texture keeps the shading detail; Meshy tattoos
     paint into a UV layer on the same body. Beta pages without
     a look keep the red/blue corner tints. */
- var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;in vec3 vCol;uniform sampler2D uTex;uniform sampler2D uTat;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;uniform float uGearOn;uniform float uShortsOn;uniform float uGlovesOn;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uFlat>2.5){base=vCol;}else if(uFlat>1.5){float strand=0.70+0.30*sin(vP.x*270.0+vP.y*95.0+vP.z*190.0);float strand2=0.84+0.16*sin(vP.y*430.0+vP.x*150.0);base=uTint*strand*strand2;}else if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.42,0.38,1.45);base=uSkin*detail;bool shorts=vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){if(uShortsOn>0.5){base=tex;}else{float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){if(uGlovesOn>0.5){base=tex;}else{base=uGloves*clamp(lum/0.30,0.35,1.40);}}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.55,0.35,-0.45))),0.0);float rim=pow(1.0-abs(nn.z),3.0)*0.16;vec3 col=uFlat>2.5?base*(0.74+0.36*dif+0.12*fill):base*(0.54+0.66*dif+0.24*fill)+vec3(0.06,0.05,0.03)+rim*vec3(0.35,0.42,0.55);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
+ var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;in vec3 vCol;uniform sampler2D uTex;uniform sampler2D uTat;uniform sampler2D uGearTex;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;uniform float uGearOn;uniform float uShortsOn;uniform float uGlovesOn;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uFlat>3.5){base=texture(uGearTex,vUv).rgb;}else if(uFlat>2.5){base=vCol;}else if(uFlat>1.5){float strand=0.70+0.30*sin(vP.x*270.0+vP.y*95.0+vP.z*190.0);float strand2=0.84+0.16*sin(vP.y*430.0+vP.x*150.0);base=uTint*strand*strand2;}else if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.42,0.38,1.45);base=uSkin*detail;bool shorts=vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){if(uShortsOn>0.5){base=tex;}else{float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){if(uGlovesOn>0.5){base=tex;}else{base=uGloves*clamp(lum/0.30,0.35,1.40);}}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.55,0.35,-0.45))),0.0);float rim=pow(1.0-abs(nn.z),3.0)*0.16;vec3 col=uFlat>2.5?base*(0.74+0.36*dif+0.12*fill):base*(0.54+0.66*dif+0.24*fill)+vec3(0.06,0.05,0.03)+rim*vec3(0.35,0.42,0.55);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
  var FVS='#version 300 es\\nlayout(location=0) in vec3 p;layout(location=1) in vec4 c;uniform mat4 uMVP;out vec4 vC;void main(){vC=c;gl_Position=uMVP*vec4(p,1.0);}';
  var FFS='#version 300 es\\nprecision mediump float;in vec4 vC;out vec4 o;void main(){o=vC;}';
  var skinProg=prog(VS,FS),flatProg=prog(FVS,FFS);
@@ -20322,20 +20322,24 @@ function remasteredClientJs(){
    var dv=new DataView(buf),hlen=dv.getUint32(0,true);
    var head=JSON.parse(new TextDecoder().decode(
     new Uint8Array(buf,4,hlen)));
-   var off=4+hlen,nv=head.nv,ni=head.ni;
+   var off=4+hlen,nv=head.nv,ni=head.ni,v2=head.gear>=2;
    var qp=new Int16Array(buf.slice(off,off+nv*6));off+=nv*6;
    var qn=new Int8Array(buf.slice(off,off+nv*3));off+=nv*3;
-   var qc=new Uint8Array(buf.slice(off,off+nv*3));off+=nv*3;
+   var qc=v2?null:new Uint8Array(buf.slice(off,off+nv*3));off+=v2?0:nv*3;
+   var quv=v2?new Uint16Array(buf.slice(off,off+nv*4)):null;off+=v2?nv*4:0;
    var qj=new Uint8Array(buf.slice(off,off+nv*4));off+=nv*4;
    var qw=new Uint8Array(buf.slice(off,off+nv*4));off+=nv*4;
-   var idx=new Uint16Array(buf.slice(off,off+ni*2));
+   var idx=v2?new Uint32Array(buf.slice(off,off+ni*4))
+             :new Uint16Array(buf.slice(off,off+ni*2));off+=v2?ni*4:ni*2;
+   var texBytes=v2&&head.texLen?new Uint8Array(buf.slice(off,off+head.texLen)):null;
    var pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),
        col=new Float32Array(nv*3),uv=new Float32Array(nv*2),
        joints=new Float32Array(nv*4),weights=new Float32Array(nv*4);
    for(var i=0;i<nv;i++){
     for(var a=0;a<3;a++){
      pos[i*3+a]=head.min[a]+(qp[i*3+a]+32767)/65534*(head.max[a]-head.min[a]);
-     nor[i*3+a]=qn[i*3+a]/127;col[i*3+a]=qc[i*3+a]/255;}
+     nor[i*3+a]=qn[i*3+a]/127;col[i*3+a]=qc?qc[i*3+a]/255:1;}
+    if(quv){uv[i*2]=quv[i*2]/65535;uv[i*2+1]=quv[i*2+1]/65535;}
     for(var b=0;b<4;b++){joints[i*4+b]=qj[i*4+b];
      weights[i*4+b]=qw[i*4+b]/255;}}
    var vao2=gl.createVertexArray();gl.bindVertexArray(vao2);
@@ -20345,8 +20349,23 @@ function remasteredClientJs(){
      gl.vertexAttribPointer(spec[1],spec[2],gl.FLOAT,false,0,0);});
    makeBuffer(idx,gl.ELEMENT_ARRAY_BUFFER);
    gl.bindVertexArray(null);
-   gearMeshCache[name]={vao:vao2,count:idx.length,
-    indexType:gl.UNSIGNED_SHORT};
+   var mesh={vao:vao2,count:idx.length,tex:null,
+    indexType:v2?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};
+   gearMeshCache[name]=mesh;
+   if(texBytes)createImageBitmap(new Blob([texBytes],{type:'image/jpeg'}))
+    .then(function(bitmap){
+     var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);
+     gl.generateMipmap(gl.TEXTURE_2D);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+     var aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+     if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(16,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+     mesh.tex=t;}).catch(function(){});
   }).catch(function(){gearMeshLoading[name]=0;});}
  function drawGear(f){
   if(!f.look)return;
@@ -20364,7 +20383,12 @@ function remasteredClientJs(){
   gl.uniform3fv(gl.getUniformLocation(skinProg,'uSkin'),[1,1,1]);
   ['shorts','gloves'].forEach(function(name){
    var mesh=gearMeshCache[name];if(!mesh)return;
-   gl.bindVertexArray(mesh.vao);
+    gl.uniform1f(gl.getUniformLocation(skinProg,'uFlat'),mesh.tex?4:3);
+    if(mesh.tex){gl.activeTexture(gl.TEXTURE2);
+     gl.bindTexture(gl.TEXTURE_2D,mesh.tex);
+     gl.uniform1i(gl.getUniformLocation(skinProg,'uGearTex'),2);
+     gl.activeTexture(gl.TEXTURE0);}
+    gl.bindVertexArray(mesh.vao);
    gl.drawElements(wire?gl.LINES:gl.TRIANGLES,mesh.count,
     mesh.indexType,0);});
   gl.bindVertexArray(vao);}
@@ -20741,7 +20765,7 @@ function remasteredClientJs(){
    venueFailed?'⚠️ UVC octagon failed to load ('+venueError+') — showing the procedural octagon fallback':
    '⏳ Remastered fighters loaded — loading '+(isV10?'UVC octagon…':isV14?'new octagon…':'official Meshy octagon + walkout…');}
  function loadStatic(name,url,mat){
-  return fetch(url,{credentials:'same-origin',cache:'no-cache'})
+  return fetch(url,{credentials:'same-origin',cache:'default'})
    .then(function(r){if(!r.ok)throw new Error(name+' HTTP '+r.status);return r.arrayBuffer();})
    .then(function(buf){
     var parsed=parseGLB(buf),j=parsed.j,bin=parsed.bin;
@@ -20771,6 +20795,9 @@ function remasteredClientJs(){
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      var aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+      if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+       Math.min(16,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
       prims.forEach(function(pr){
        venueParts.push({name:name,vao:pr.vao,count:pr.count,
         indexType:pr.indexType,alpha:pr.alpha,sector:pr.sector,tex:t,mat:mat});});});});}
@@ -20986,7 +21013,7 @@ function remasteredClientJs(){
      GLB, so members got GLB HTTP 403 and an empty cage. The
      public studio GLB is the same Remastered fighter — always
      fall back to it before giving up. */
-  function tryModel(i){return fetch(modelUrls[i]+(modelUrls[i].indexOf('?')>=0?'&v=':'?v=')+'${SITE_VERSION}',{credentials:'same-origin',cache:(isOfficial||isStudio)?'default':'no-cache'}).then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);return r.arrayBuffer();}).catch(function(e){if(i+1<modelUrls.length&&modelUrls[i+1]!==modelUrls[i])return tryModel(i+1);throw e;});}
+  function tryModel(i){return fetch(modelUrls[i]+(modelUrls[i].indexOf('?')>=0?'&v=':'?v=')+'${SITE_VERSION}',{credentials:'same-origin',cache:'default'}).then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);return r.arrayBuffer();}).catch(function(e){if(i+1<modelUrls.length&&modelUrls[i+1]!==modelUrls[i])return tryModel(i+1);throw e;});}
   return tryModel(0);})().then(function(buf){
   var parsed=parseGLB(buf);var j=parsed.j,bin=parsed.bin;
   var prim=j.meshes[0].primitives[0];
@@ -21007,7 +21034,7 @@ function remasteredClientJs(){
   var geo=octagonGeo();octBufs={opaque:makeBuffer(geo.opaque),glass:makeBuffer(geo.glass),lines:makeBuffer(geo.lines)};octCounts={opaque:geo.opaque.length/7,glass:geo.glass.length/7,lines:geo.lines.length/7};
   var imgBv=j.bufferViews[j.images[0].bufferView];var imgBytes=new Uint8Array(bin,imgBv.byteOffset||0,imgBv.byteLength);
   return createImageBitmap(new Blob([imgBytes],{type:j.images[0].mimeType||'image/jpeg'}));
- }).then(function(bitmap){tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ }).then(function(bitmap){tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);var anisoF=gl.getExtension('EXT_texture_filter_anisotropic');if(anisoF)gl.texParameterf(gl.TEXTURE_2D,anisoF.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(16,gl.getParameter(anisoF.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   fighterReady=true;
   if(isV13)venueStatus();
   else if(isOfficial)status.textContent='✅ Official UVC 3D character loaded';
@@ -22181,7 +22208,7 @@ function threeDV10Page(user,t,opts={}){
   <button class="btn small gold" id="d3SkipIntro" type="button">⏩ Skip intro</button>
   <button class="btn small gold" id="d3Full" type="button">⛶ Full screen</button>
   <label>Speed <select id="d3Speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
-  <label>Quality <select id="d3Quality"><option value="auto" selected>Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
+  <label>Quality <select id="d3Quality"><option value="auto">Auto</option><option value="high" selected>High</option><option value="low">Low</option></select></label>
   <label>Clock <select id="v2ClockMode"><option value="realtime" selected>⏱️ Real-time 5:00 rounds</option><option value="compressed">⏩ Compressed (old pace)</option></select></label>
   <span role="group" aria-label="Beta fight length"><a class="btn small ${opts.title5?'ghost':'gold'}" href="/admin/3dv10">🥊 Regular · 3 rounds</a> <a class="btn small ${opts.title5?'gold':'ghost'}" href="/admin/3dv10?rounds=5">👑 Title · 5 rounds</a></span>
  </div>
@@ -28619,6 +28646,29 @@ function sendPack(req,res,b64,gzipped,scope,contentType='application/octet-strea
   res.writeHead(304,{ETag:etag,'Cache-Control':cc});return res.end();}
  res.writeHead(200,{'Content-Type':contentType,'Cache-Control':cc,ETag:etag,'Content-Length':buf.length});
  return res.end(buf);}
+/* Maximum-quality packs live as files beside server.js (Jay Dec 29:
+   maximum quality; server.js is at the GitHub 25MB ceiling so big
+   packs cannot embed). Gzip + ETag + immutable year cache on
+   versioned URLs: first load pays, repeat loads ~free egress.
+   Missing file falls back to the embedded pack, never breaks. */
+function sendFilePack(req,res,file,fallbackB64,scope,contentType='application/octet-stream'){
+ try{
+  if(!global.__filePacks)global.__filePacks={};
+  let ent=global.__filePacks[file];
+  if(!ent){const raw=fs.readFileSync(path.join(__dirname,file));
+   ent=global.__filePacks[file]={raw,gz:require('zlib').gzipSync(raw,{level:9}),
+    etag:'"'+require('crypto').createHash('sha256').update(raw).digest('hex').slice(0,32)+'"'};}
+  const cc=scope+', max-age=31536000, immutable';
+  if((req.headers['if-none-match']||'')===ent.etag){
+   res.writeHead(304,{ETag:ent.etag,'Cache-Control':cc});return res.end();}
+  if(/gzip/.test(req.headers['accept-encoding']||'')){
+   res.writeHead(200,{'Content-Type':contentType,'Content-Encoding':'gzip',
+    'Cache-Control':cc,ETag:ent.etag,'Content-Length':ent.gz.length});
+   return res.end(ent.gz);}
+  res.writeHead(200,{'Content-Type':contentType,'Cache-Control':cc,
+   ETag:ent.etag,'Content-Length':ent.raw.length});
+  return res.end(ent.raw);
+ }catch(e){return sendPack(req,res,fallbackB64,true,scope,contentType);}}
 
 /* ---------- Freemium tiers (Jay, Dec 28) ----------
    Supporter $1.49/mo · All-Access $2.99/mo · Founding $12.99 one-time
@@ -30889,9 +30939,9 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/studio/hair-afro'&&req.method==='GET')
     return sendPack(req,res,HAIR_AFRO_PACK_B64,true,'public');
    if(p==='/studio/gear-shorts'&&req.method==='GET')
-    return sendPack(req,res,GEAR_SHORTS_PACK_B64,true,'public');
+    return sendFilePack(req,res,'gear-shorts-hifi.pack',GEAR_SHORTS_PACK_B64,'public');
    if(p==='/studio/gear-gloves'&&req.method==='GET')
-    return sendPack(req,res,GEAR_GLOVES_PACK_B64,true,'public');
+    return sendFilePack(req,res,'gear-gloves-hifi.pack',GEAR_GLOVES_PACK_B64,'public');
   if(p==='/admin/market-value'&&req.method==='GET'){
    if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Market Value',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    return send(res,200,layout('Fighter Market Value',user,marketValueAdminHtml()));}
@@ -31014,12 +31064,12 @@ const server=http.createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
     return res.end(JSON.stringify(d));}
    if((p==='/studio/base-fighter.glb'||p==='/3d/base-fighter.glb')&&req.method==='GET'){
-     return sendPack(req,res,REMASTERED_GLB_B64,true,'public','model/gltf-binary');}
+     return sendFilePack(req,res,'remastered-base-fighter-hifi.glb',REMASTERED_GLB_B64,'public','model/gltf-binary');}
    if(p==='/3d/octagon.glb'&&req.method==='GET'){
      /* Public exhibitions watch in our octagon (Jay Dec 29):
         the cage GLB must load for members/guests, not just
         admin. Same pack as /admin/3dv14/octagon.glb. */
-     return sendPack(req,res,MESHY_OCTAGON_GLB_B64,true,'public','model/gltf-binary');}
+     return sendFilePack(req,res,'meshy-octagon-hifi.glb',MESHY_OCTAGON_GLB_B64,'public','model/gltf-binary');}
    if(p==='/admin/base-family/base-fighter.glb'&&req.method==='GET'){
      if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
      try{
@@ -31027,10 +31077,10 @@ const server=http.createServer(async(req,res)=>{
        global.__baseFamilyGz=require('zlib').gzipSync(raw,{level:9});}
       const buf=global.__baseFamilyGz;
       if(/gzip/.test(req.headers['accept-encoding']||'')){
-       res.writeHead(200,{'Content-Type':'model/gltf-binary','Content-Encoding':'gzip','Cache-Control':'private, max-age=86400, must-revalidate','Content-Length':buf.length});
+       res.writeHead(200,{'Content-Type':'model/gltf-binary','Content-Encoding':'gzip','Cache-Control':'private, max-age=31536000, immutable','Content-Length':buf.length});
        return res.end(buf);}
       const raw=require('zlib').gunzipSync(buf);
-      res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=86400, must-revalidate','Content-Length':raw.length});
+      res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=31536000, immutable','Content-Length':raw.length});
       return res.end(raw);
      }catch(e){return sendPack(req,res,REMASTERED_GLB_B64,true,'private','model/gltf-binary');}}
    if((p==='/admin/3dv11/base-fighter.glb'||p==='/admin/3dv13/base-fighter.glb'||p==='/admin/3dv14/base-fighter.glb')&&req.method==='GET'){
@@ -31041,7 +31091,7 @@ const server=http.createServer(async(req,res)=>{
      return sendPack(req,res,MESHY_ARENA_GLB_B64,true,'private','model/gltf-binary');}
    if(p==='/admin/3dv14/octagon.glb'&&req.method==='GET'){
      if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
-     return sendPack(req,res,MESHY_OCTAGON_GLB_B64,true,'private','model/gltf-binary');}
+     return sendFilePack(req,res,'meshy-octagon-hifi.glb',MESHY_OCTAGON_GLB_B64,'private','model/gltf-binary');}
    if((p==='/admin/3dv11/walkout.glb'||p==='/admin/3dv13/walkout.glb')&&req.method==='GET'){
      if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
      return sendPack(req,res,MESHY_WALKOUT_GLB_B64,true,'private','model/gltf-binary');}
@@ -32321,7 +32371,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(req.method==='GET'&&(sub==='base-fighter.glb'||sub==='octagon.glb')){
     const role=pvpRoleOf(m,url.searchParams.get('k')||'',user);
     if(!role)return send(res,403,'Link needed');
-    return sendPack(req,res,sub==='octagon.glb'?MESHY_OCTAGON_GLB_B64:REMASTERED_GLB_B64,true,'private','model/gltf-binary');}
+    return sub==='octagon.glb'?sendFilePack(req,res,'meshy-octagon-hifi.glb',MESHY_OCTAGON_GLB_B64,'private','model/gltf-binary'):sendFilePack(req,res,'remastered-base-fighter-hifi.glb',REMASTERED_GLB_B64,'private','model/gltf-binary');}
    if(req.method==='GET'&&sub==='ping'){
     const role=pvpRoleOf(m,url.searchParams.get('k')||'',user);
     if(!role)return json(res,403,{error:'Link needed.'});
