@@ -1179,7 +1179,7 @@ function wireClass(t){
  if(/CARD LABELS|order shifts|card order|tally/i.test(s))return 'silent';
  if(/NEXT UP|NEXT FIGHT IN|REGIONAL UNDERCARD —|LONELY PRO —|CATCH-UP —/i.test(s))return 'silent';
  if(/UPKEEP|ARREARS|GATE —|SPONSOR — .*paid|MERCH —|OWNER INVESTMENT|STYLE RESET|free style reset|DIVISION CHANGE|logo is IN|GYM STANDINGS —|PROMO STAKE|CALLOUT STAKES|FXP BETS —|FXP SETTLED|REP SETTLED|VIEWER FXP|REPLAY VIEWERS|TRAINING CREDITS|FREE UPGRADE —|direction change|FREE AGENCY — .*offered|INVITE —/i.test(s))return 'digest';
- if(/RESULT|COMPLETE —|WRAPPED —|RIVALRY ACCEPTED|WINNER'S CALLOUT|PRESS CONFERENCE|CHAMPION|GYM WARS (FINAL|CHAMPIONSHIP)|FINAL FOUR SET|TOURNAMENT|BRACKET|ALMOOOOST TIME|approaches locked|SUBMITTED \+ SCHEDULED|BOOKED —|SPONSOR TERM ENDED|SPONSOR — .*secures|GYM UPGRADE —|built .*Lv[3-5]|ELITE|ICONIC|retired at|promoted to pro|PRO APPLICATION|GIFTED GYM|AUCTION (CLOSED|OPEN)|INSTANT CLAIM|WEIGHT MISS|BOUT CANCELLED|HAND-SET|card built|BOT PLACEHOLDER REMOVED|HEAVYBAG MILESTONE/i.test(s))return 'headline';
+ if(/PPV BONUS PAID|RESULT|COMPLETE —|WRAPPED —|RIVALRY ACCEPTED|WINNER'S CALLOUT|PRESS CONFERENCE|CHAMPION|GYM WARS (FINAL|CHAMPIONSHIP)|FINAL FOUR SET|TOURNAMENT|BRACKET|ALMOOOOST TIME|approaches locked|SUBMITTED \+ SCHEDULED|BOOKED —|SPONSOR TERM ENDED|SPONSOR — .*secures|GYM UPGRADE —|built .*Lv[3-5]|ELITE|ICONIC|retired at|promoted to pro|PRO APPLICATION|GIFTED GYM|AUCTION (CLOSED|OPEN)|INSTANT CLAIM|WEIGHT MISS|BOUT CANCELLED|HAND-SET|card built|BOT PLACEHOLDER REMOVED|HEAVYBAG MILESTONE/i.test(s))return 'headline';
  if(/@Fighter/.test(s)&&/(LIVE|IS IN|NEW RULES|LOCKED|OFFICIAL|ARE LIVE|IS REAL|MOVED UP|SURPRISE|STANDARD CONTRACTS|NO CATCHWEIGHT|REMATCHES)/i.test(s))return 'headline';
  if(/CALLOUT|called out|declined .*callout/i.test(s))return 'headline';
  return 'digest';}
@@ -6845,10 +6845,7 @@ function maybeRunBlazeLonelyProFiller(){
  bt.promoStake=bt.promo.stake;bt.promoCallout=bt.promo.callout;
  bt.result=announceFightResult(A,W,r,'filler',{level:'pro',recordClass:'pro',proRegional:true});
  bt.energyCost={A:boutEnergyCost(r.endStamina?.[0])};spendEnergy(A,bt.energyCost.A);
- {const vr=awardViewerFxp({cardKey:'lonely-pro-filler-'+fightKey,
-   boutKey:bt.slot+'-'+bt.aId+'-w'+wi,label:'Lonely Pro Filler Fight',
-   A,B:W,fighters:[A],views:0});
-  if(vr){bt.viewers=0;bt.ppvBonus=vr.bonus;}}
+ bt.viewers=0;bt.ppvBonus=null; /* pays once when archived below */
  {const gate=Math.min(10000,(A.fans||0)*5),g=gymOf(A);
   if(g&&!g.local&&gate){g.treasury=(g.treasury||0)+gate;
    wire(`🎟️ GATE — ${g.name} +${money(gate)} gate share (${A.name} ${A.fans||0} Fans draw, Lonely Pro Filler Fight).`);}}
@@ -6862,6 +6859,7 @@ function maybeRunBlazeLonelyProFiller(){
   label:'🧭 Lonely Pro Filler Fight',season:info.season,week:info.week,
   overallWeek:info.overall,status:'complete',scheduledAt:null,
   completedAt:bt.at,bouts:[bt]},'filler');
+ if(bt.rewards)bt.rewards.viewerFxp=bt.ppvBonus||null;
  db.settings.blazeLonelyProFillerAt=bt.at;
  db.settings.blazeLonelyProFiller={fighterId:A.id,walkon:W.name,walkonIndex:wi,
   division:A.division,boutId:bt.boutId,result:bt.result,at:bt.at};
@@ -7445,8 +7443,17 @@ function awardViewerFxp(o){
  return{...t,delta};}
 function settleCardViewerFxp(card,kind,label){
  if(!card)return null;
+ /* Jay, Dec 29: PPV/viewer FXP is a ONE-TIME card-end payout.
+    It deploys only when the card ends/archives, from that card's
+    final unique viewers and tier, then viewership resets for the
+    next card. No per-bout pay, no top-ups as viewers arrive, and
+    replay views after the archive never pay again. This stamp is
+    the guard: a second settle/archive/sweep pays zero. */
+ if(card.viewerFxpSettledAt)return{views:card.viewershipArchive?.views||0,
+  paid:0,fighters:0,cardKey:card.viewerCardKey||card.cardInstanceId||null,
+  alreadySettled:true};
  const counts=viewershipCounts(card),views=counts.unique,cardKey=cardViewerKey(card,kind);
- let paid=0,fighters=0;
+ let paid=0,fighters=0;const lines=[];
  for(const bt of card.bouts||[]){
   if(!bt.result||!bt.aId)continue;
   const A=db.fighters.find(f=>f.id===bt.aId),B=bt.bId?db.fighters.find(f=>f.id===bt.bId):null;
@@ -7454,7 +7461,11 @@ function settleCardViewerFxp(card,kind,label){
   const r=awardViewerFxp({cardKey,boutKey:bt.slot+'-'+bt.aId+'-'+(bt.bId||('w'+bt.bWalkon)),
    label:label||cardKey,A,B:B||{name:bt.bName,fans:0},
    fighters:bt.proWalkon?[A]:undefined,views,announce:false});
-  if(r){bt.viewers=views;bt.ppvBonus=r.bonus;paid+=r.delta;fighters+=bt.proWalkon?1:2;}}
+  if(r){bt.viewers=views;bt.ppvBonus=r.bonus;paid+=r.delta;fighters+=bt.proWalkon?1:2;
+   if(bt.rewards)bt.rewards.viewerFxp=r.bonus;
+   const each=r.delta/(bt.proWalkon?1:2);
+   lines.push(bt.proWalkon?`${A.name} +${each} FXP`
+    :`${A.name} +${each} FXP · ${B.name} +${each} FXP`);}}
  const engagement=cardEngagementCounts(card);
  card.viewershipArchive={cardKey,views,uniqueViewers:views,
   pageViews:counts.pageViews,surfaces:counts.surfaces,engagement,
@@ -7467,31 +7478,15 @@ function settleCardViewerFxp(card,kind,label){
  pruneCardEngagement(card.cardInstanceId);
  resetViewership(card);card.viewerFxpSettledAt=card.viewershipArchive.settledAt;
  card.engagementResetAt=new Date().toISOString();
- audit('system',`viewer FXP settled ${label||cardKey}: ${views} unique viewers (${surfaceBreakdownText(counts)}), +${paid} FXP top-up across ${fighters} fighter slots, viewership reset for upcoming card`);
+ audit('system',`viewer FXP settled once at card end ${label||cardKey}: ${views} unique viewers (${surfaceBreakdownText(counts)}), +${paid} FXP one-time payout across ${fighters} fighter slots, viewership reset for upcoming card`);
+ if(fighters)wire(`👀 PPV BONUS PAID — ${label||kind||'Card'} archived: ${views} unique viewers, +${paid} FXP paid once to every fighter by tier (${lines.join(' · ')}). Viewership resets.`);
  return{views,paid,fighters,cardKey};}
-/* Rewards automatic at fight end (Jay, Dec 26 live check): purse,
-   bonuses, promo Rep, FXP bets/stacks, gate and viewer FXP already
-   settle inside runNextCardFight the moment the bout wraps. The
-   gap was viewer FXP tier growth AFTER a bout wrapped but before
-   the card completed — early bouts waited for card-end settle.
-   Now every new unique viewer immediately tops up every completed
-   bout on that card through the ledger (delta only, never double),
-   so the reward lands when the audience grows, not at card end. */
-function topUpCompletedBoutViewerFxp(card,kind,label){
- if(!card||!(card.bouts||[]).length)return 0;
- const views=viewershipCounts(card).unique;let paid=0;
- for(const bt of card.bouts||[]){
-  if(!bt.result||bt.cancelled||!bt.aId)continue;
-  const A=db.fighters.find(f=>f.id===bt.aId);
-  const B=bt.bId?db.fighters.find(f=>f.id===bt.bId):null;
-  if(!A||(!B&&!bt.proWalkon))continue;
-  const r=awardViewerFxp({cardKey:cardViewerKey(card,kind),
-   boutKey:bt.slot+'-'+bt.aId+'-'+(bt.bId||('w'+bt.bWalkon)),
-   label:label||kind,A,B:B||{name:bt.bName,fans:0},
-   fighters:bt.proWalkon?[A]:undefined,views});
-  if(r&&r.delta>0){bt.viewers=views;bt.ppvBonus=r.bonus;paid+=r.delta;
-   if(bt.rewards)bt.rewards.viewerFxp=r.bonus;}}
- return paid;}
+/* PPV/viewer FXP timing (Jay, Dec 29): viewers still count while
+   the card is open, but nothing pays per-bout and nothing tops up
+   as new viewers arrive. The whole bonus deploys once, at card
+   end/archive, from the final unique-viewer tier, then resets.
+   Kept as a no-op so every old call site is harmless. */
+function topUpCompletedBoutViewerFxp(card,kind,label){return 0;}
 /* Final FXP distribution sweep (Jay, Dec 26 after Saturday Beef):
    distribute stack winnings, fighter viewer bonuses, and deduct
    every losing prediction stake to the League — guaranteed at
@@ -7800,8 +7795,7 @@ function christmasTopupBasis(br,matches){
 function settleChristmasViewerFxp(){
  const br=db.bracket;
  if(!br||br.status!=='complete')return false;
- if(db.settings.christmasViewerFxpSettledAt)
-  return topUpChristmasViewerFxp();
+ if(db.settings.christmasViewerFxpSettledAt)return false;
  const matches=bracketMatches(br).filter(m=>m.result&&m.aId&&m.bId);
  if(!matches.length)return false;
  db.card=db.card||{status:'forming',bouts:[]};
@@ -7828,50 +7822,26 @@ function settleChristmasViewerFxp(){
  const evd=db.discordEvents[db.discordEvents.length-1];
  if(evd){evd.pingRole='Fighter';evd.ping=true;evd.mention='@Fighter';evd.announcement='christmas-viewer-fxp';}
  saveDB();return true;}
-function topUpChristmasViewerFxp(){
- const br=db.bracket;
- if(!br||br.status!=='complete'||!db.settings.christmasViewerFxpSettledAt)
-  return false;
- const matches=bracketMatches(br).filter(m=>m.result&&m.aId&&m.bId);
- if(!matches.length)return false;
- const hadBase=br.viewerFxp?.topupBaseViews!=null;
- const{views,evidence,tracked}=christmasTopupBasis(br,matches);
- let paid=0;const lines=[];
- for(const m of matches){
-  const A=db.fighters.find(f=>f.id===m.aId),B=db.fighters.find(f=>f.id===m.bId);
-  if(!A||!B)continue;
-  const before=[A,B].map(F=>(db.viewerFxpLedger||[])
-   .find(x=>x.key==='christmas-2026|'+m.slot+'-'+m.aId+'-'+m.bId+'|'+F.id)?.amount||0);
-  const r=awardViewerFxp({cardKey:'christmas-2026',
-   boutKey:m.slot+'-'+m.aId+'-'+m.bId,label:'Christmas Card',A,B,views,announce:false});
-  if(r&&r.delta>0){m.viewers=views;m.ppvBonus=r.bonus;paid+=r.delta;
-   lines.push(`${A.name} +${r.bonus-before[0]} · ${B.name} +${r.bonus-before[1]}`);}}
- br.viewerFxp.views=Math.max(br.viewerFxp.views||0,views);
- br.viewerFxp.evidenceViewers=evidence.total;
- br.viewerFxp.trackedViewers=tracked;
- br.viewerFxp.totalPaid=(br.viewerFxp.totalPaid||0)+paid;
- if(paid>0){
-  br.viewerFxp.toppedUpAt=new Date().toISOString();
-  audit('system',`Christmas viewer FXP top-up: basis ${views} unique viewers (${evidence.total} reaction/prediction evidence + ${tracked} tracked Bracket/Replay unique), +${paid} FXP delta only`);
-  wire(`👀 CHRISTMAS REPLAY VIEWERS COUNTED — bracket and replay watchers were missing from the first payout, so they are credited now: ${views} unique viewers on the Christmas Card. Top-up paid, win or lose: ${lines.join(' · ')}. Every Bracket and Replay view keeps counting toward the fighters — nobody who watched gets skipped.`);
-  const evd=db.discordEvents[db.discordEvents.length-1];
-  if(evd){evd.pingRole='Fighter';evd.ping=true;evd.mention='@Fighter';evd.announcement='christmas-viewer-fxp-topup';}}
- if(paid>0||!hadBase)saveDB();return paid>0;}
+function topUpChristmasViewerFxp(){return false;}
 function recordReplayView(b,vk){
  if(!b||!vk)return null;
  b.replayViewers=b.replayViewers||{};b.replayViewers[vk]=Date.now();
  b.replayViews=(b.replayViews||0)+1;
  const unique=Object.keys(b.replayViewers).length;
  if(b.kind==='bracket'&&db.bracket){
-  recordSurfaceView(db.bracket,'replay',vk);
-  try{topUpChristmasViewerFxp();}catch(e){console.error('christmas viewer topup',e.message);}
+  /* Christmas PPV FXP also pays once at card end only. Replay
+     views before that count; after settle they pay nothing. */
+  if(!db.settings.christmasViewerFxpSettledAt)
+   recordSurfaceView(db.bracket,'replay',vk);
   return{unique,bucket:'christmas'};}
- /* Saturday/midweek bout: count toward its card; if that card
-    already settled, replay uniques top that bout up past the
-    archived audience through the ledger (delta only). */
+ /* Replay views count toward THIS card's final unique viewers
+    only while the card is still open. Once the card ends/archives
+    and PPV FXP has deployed once, replay views never top it up
+    and never inflate the next card. */
  for(const[card,kind,label]of[[db.card,'saturday','Saturday Beef'],
    [db.wednesdayCard,'wednesday','Wednesday Grind'],
-   [db.midweekCard,'callout','Midweek Smoke']]){
+   [db.midweekCard,'callout','Midweek Smoke'],
+   [db.mondayManiaCard,'monday-mania','Monday Mania']]){
   if(!card||!(card.bouts||[]).length)continue;
   const bt=(card.bouts||[]).find(x=>{
    if(!x.boutId)return false;
@@ -7879,23 +7849,10 @@ function recordReplayView(b,vk){
    const main=(db.bouts||[]).find(y=>y.id===x.boutId);
    return main&&b.fightKey&&main.fightKey===b.fightKey;});
   if(!bt)continue;
-  recordSurfaceView(card,'replay',vk);
   bt.replayViewers=bt.replayViewers||{};bt.replayViewers[vk]=Date.now();
-  if(bt.result&&!bt.cancelled&&card.viewerFxpSettledAt){
-   const A=db.fighters.find(f=>f.id===bt.aId),B=bt.bId?db.fighters.find(f=>f.id===bt.bId):null;
-   if(A&&(B||bt.proWalkon)){
-    const views=(card.viewershipArchive?.views||0)
-     +Object.keys(bt.replayViewers).length;
-    const r=awardViewerFxp({cardKey:cardViewerKey(card,kind),
-     boutKey:bt.slot+'-'+bt.aId+'-'+(bt.bId||('w'+bt.bWalkon)),label,A,
-     B:B||{name:bt.bName,fans:0},fighters:bt.proWalkon?[A]:undefined,views});
-    if(r&&r.delta>0){bt.viewers=views;bt.ppvBonus=r.bonus;}}}
-  else if(bt.result&&!bt.cancelled)
-   topUpCompletedBoutViewerFxp(card,kind,label);
+  if(!card.viewerFxpSettledAt&&card.status!=='complete')
+   recordSurfaceView(card,'replay',vk);
   return{unique,bucket:kind};}
- /* Regional / older replay: its own card already settled (or it
-    was never a card bout) — watching it does NOT inflate the
-    upcoming card. Every card's viewers are its own. */
  return{unique,bucket:'archive'};}
 
 /* ---------- Card runner: submit = final approve, then auto-run ----------
@@ -8061,12 +8018,8 @@ function runNextCardFightInner(card,opts={}){
   bt.result=announceFightResult(A,W,r,kind,{level:'pro',recordClass:'pro',proRegional:true});
   wire(`🧭 CATCH-UP — ${A.name} vs ${W.name}. Pro purse ${money(Math.max(0,purse))}.`);
   bt.energyCost={A:boutEnergyCost(r.endStamina?.[0])};spendEnergy(A,bt.energyCost.A);
-  {const views=viewershipCounts(card).unique;
-   const vr=awardViewerFxp({cardKey:cardViewerKey(card,kind),
-    boutKey:bt.slot+'-'+bt.aId+'-w'+bt.bWalkon,
-    label:kind==='wednesday'?'Wednesday Grind':'Saturday Beef',
-    A,B:W,fighters:[A],views});
-   if(vr){bt.viewers=views;bt.ppvBonus=vr.bonus;}}
+  bt.viewers=viewershipCounts(card).unique;bt.ppvBonus=null;
+  /* PPV FXP deploys once at card end/archive, not per-bout. */
   {const views=viewershipCounts(card).unique,totalFansRaw=(A.fans||0);
    const gate=views*100+Math.min(10000,totalFansRaw*5);
    settleGatePool(card,bt,gate,[{f:A,weight:Math.max(1,A.fans||0)}],totalFansRaw);
@@ -8185,11 +8138,8 @@ function runNextCardFightInner(card,opts={}){
      Pros already Pro get free-agent bookkeeping here. */
   if((kind==='saturday'||kind==='wednesday'||kind==='monday-mania')&&!regional&&F.pro){
    if(!ownsGym(F)&&!hasActiveContract(F)&&!(F.giftedGym&&!F.giftedGymClaimed))F.freeAgent=true;}}
- {const views=viewershipCounts(card).unique;
-  const vr=awardViewerFxp({cardKey:cardViewerKey(card,kind),
-   boutKey:bt.slot+'-'+bt.aId+'-'+bt.bId,
-   label:kind==='callout'?'Midweek Smoke':kind==='wednesday'?'Wednesday Grind':kind==='monday-mania'?'Monday Mania':'Saturday Beef',A,B,views});
-  if(vr){bt.viewers=views;bt.ppvBonus=vr.bonus;}}
+ bt.viewers=viewershipCounts(card).unique;bt.ppvBonus=null;
+ /* PPV FXP deploys once at card end/archive, not per-bout. */
  if(kind==='saturday'||kind==='wednesday'||kind==='monday-mania'){
   const views=viewershipCounts(card).unique,totalFansRaw=(A.fans||0)+(B.fans||0);
   const gate=views*100+Math.min(10000,totalFansRaw*5);
@@ -8492,7 +8442,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-meshy-shorts-gloves';
+const SITE_VERSION='2026-12-29-ppv-fxp-card-end-once';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -11331,10 +11281,8 @@ function runBracketMatch(br,m){
  /* FXP + extra Rep (recordBout already paid base Rep/Fans with purse) */
  const fxpA=advancer===A?rw.fxpW:rw.fxpL,fxpB=advancer===B?rw.fxpW:rw.fxpL;
  A.fxp=(A.fxp||0)+fxpA;B.fxp=(B.fxp||0)+fxpB;m.fxp={[A.id]:fxpA,[B.id]:fxpB};
- {const views=unionUniqueViewers([db.card,db.bracket]);
-  const vr=awardViewerFxp({cardKey:'christmas-2026',
-   boutKey:m.slot+'-'+m.aId+'-'+m.bId,label:'Christmas Card',A,B,views});
-  if(vr){m.viewers=views;m.ppvBonus=vr.bonus;}}
+ m.viewers=unionUniqueViewers([db.card,db.bracket]);m.ppvBonus=null;
+ /* Christmas PPV FXP deploys once when the card completes. */
  const repA=(advancer===A?3:1)+(advancer===A?rw.repW:rw.repL),
        repB=(advancer===B?3:1)+(advancer===B?rw.repW:rw.repL);
  addRep(A,advancer===A?rw.repW:rw.repL);
@@ -15793,6 +15741,14 @@ function archiveCompletedCard(card,kind){
  db.cardArchive=db.cardArchive||[];
  const day=kind||card.kind||card.day||'saturday';
  const label=card.label||(day==='wednesday'?'Wednesday Grind':day==='callout'?'Midweek Smoke':day==='monday-mania'?'Monday Mania':day==='filler'?'Lonely Pro Filler Fight':'Saturday Beef');
+ /* Archived = over (Jay, Dec 29): deploy this card's PPV/viewer
+    FXP once, from its final unique viewers/tier, before the
+    snapshot, then viewership resets. Guarded by
+    viewerFxpSettledAt, so re-archiving never pays twice. Only a
+    finished card settles here; a partial snapshot never pays. */
+ if(!card.viewerFxpSettledAt&&(card.bouts||[]).every(bt=>bt.result))
+  try{settleCardViewerFxp(card,day,label);}
+  catch(e){console.error('ppv fxp archive settle',e.message);}
  const bouts=card.bouts.map(bt=>{const a=db.fighters.find(f=>f.id===bt.aId),b=db.fighters.find(f=>f.id===bt.bId);
   return{slot:bt.slot||'Bout',order:bt.orderPosition||null,orderKey:boutOrderKey(bt),orderScore:bt.orderScore??null,repOnLine:boutRepOnLine(bt).total,aId:bt.aId,bId:bt.bId,
    aName:a?.name||bt.aName||'TBA',bName:b?.name||bt.bName||'TBA',
@@ -16129,7 +16085,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  speedEl.addEventListener('change',function(){if(timer){clearTimeout(timer);timer=setTimeout(step,paceMs/parseFloat(speedEl.value));}});
  paintHud();
  })();</script>`:'<p class="muted" style="text-align:center">Replay was not recorded for this older bout — result summary and scorecards below.</p>'}
- ${(opts.beta||opts.spar)?'':(opts.replayViewers?`<p class="muted">👀 ${opts.replayViewers} unique replay viewer${opts.replayViewers===1?'':'s'} — replay views count toward both fighters' viewer FXP, win or lose.</p>`:'')+reactHtml('replay:'+(r.boutId||'live'),user,r.boutId?'/replay/'+r.boutId:'/card')+nextFightHtml()}
+ ${(opts.beta||opts.spar)?'':(opts.replayViewers?`<p class="muted">👀 ${opts.replayViewers} unique replay viewer${opts.replayViewers===1?'':'s'} — replay views before the card ends count toward both fighters' one-time PPV FXP at card end, win or lose.</p>`:'')+reactHtml('replay:'+(r.boutId||'live'),user,r.boutId?'/replay/'+r.boutId:'/card')+nextFightHtml()}
  <details id="rpSpoiler"><summary><b>🏁 Result, scorecards &amp; stats (spoiler — opens when replay finishes)</b></summary>
  <p><b>${esc(summary)}</b></p>
  ${Array.isArray(r.scorecards)&&r.scorecards.length===3?`<h2>🧑‍⚖️ Official scorecards</h2>
@@ -29298,7 +29254,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
    <p><b>Ranking Elo formula (finishes + bout time).</b> The number that ranks you and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 15:00 for a regular fight (3 x 5:00), 25:00 for a title fight (5 x 5:00); a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
    <p><b>Dynamic card order:</b> every forming/scheduled card keeps shifting until <b>approach lock (6:00 PM CT fight day)</b>, then the order freezes for the bell sequence, bets, stacks and archive. Importance score = <b>1,000 × Rep on the line</b> (callout pot + press conference stakes) <b>+ 250</b> for an accepted callout (the mic chance) + combined Ranking Elo edge capped at ±150 + rank points (7 × max(0, 13 − rank) per fighter) + record points (12 per combined relevant win capped 96, up to 60 for win rate, 10 per finish win capped 60) + division points (Heavyweight 30, Lightweight 20, Flyweight 10; gender adds nothing). Regional undercard opens, Pros run above it. Championship finals are protected at the top, tournament semifinals above regular bouts, and Jay can pin one main event in the Control Room before lock. Highest score runs last as the main event. Bets and stacks are keyed to the matchup, so a shift never breaks a pick.</p>
-   <p><b>Bonuses (extra money, never base):</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Wednesday pays half bonus money. Your Rep tier adds a <b>star draw boost</b> of 0 to 30% on the standard contract as its own line. It never changes the base purse, which is the same for every Pro. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Monday Mania, Wednesday Grind and Saturday Beef each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Full UVC 3D only — no 2D pixel version. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
+   <p><b>Bonuses (extra money, never base):</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Wednesday pays half bonus money. Your Rep tier adds a <b>star draw boost</b> of 0 to 30% on the standard contract as its own line. It never changes the base purse, which is the same for every Pro. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card archives pay nothing extra. <b>Every card is its own individual card</b> — Monday Mania, Wednesday Grind and Saturday Beef each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, PPV/viewer FXP deploys once only, when THAT card ends and archives, from its final unique viewers and tier (under 25 effective views pays 1 FXP, 25+ pays 5, 100+ pays 10, effective views = unique viewers + combined Fans/50), to both fighters win or lose, then viewership resets for the next card; no per-bout pay and no top-ups from later replay views — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Full UVC 3D only — no 2D pixel version. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
    ${ch('moves','3.5 · Commentary, Moves & Reactions',`<p><b>The commentary calls the identical move and reaction you see.</b> Every offense exchange is stored with one move and one defensive reaction. The text call names that exact move, then names that exact reaction — no multi-move sequence is called when one move is animated, and no reaction is animated that the commentary did not call. Offense always has a defensive reaction: block, slip, check, head-punch reaction, waist-fold kick reaction, wobble, back up, sprawl, bottom guard, frame, top defense, top release, clinch pummel/frame, tap, knockdown or KO. Round, reset, foul, corner and energy lines are not offense and carry no move. <b>Approach, skill set and base all matter to the move list:</b> the engine weights every move by the fighter's base (off-base signatures are rare, universal basics stay open to every pro), the exact attributes that move runs on — train Kick Technique and the kicks come, train Submissions and the subs come — style signature inside the base, and the saved approach: Pressure / Patient, Outside / Clinch range, Avoid / Wrestle-heavy (corner adjustments included) bend which moves get thrown, and the defender's Blocking, Head Movement, Footwork and Counter Timing bend the reaction. The chosen move's own technique and power resolve the exchange, so gameplan and training show up in the fight you watch. New bouts are born canonical; older beta tests are canonicalized when opened in the Remastered beta so their call matches too.</p>
    <p><b>Three fighter bases.</b> The 9 styles group into <b>🥊 Striking</b> (Striking, Kickboxing, Counter Fighting), <b>🤼 Grappling</b> (Wrestling, BJJ, Sambo/Grappling) and <b>🧲 Clinch</b> (Clinch, Muay Thai). <b>Hybrid/Counter draws from all three.</b> Clinch-context strikes call as Clinch, ground exchanges call as Grappling, everything else calls from its move list below. Knees always answer with the waist-fold kick reaction unless the knee knocks down or finishes.</p>
    ${Object.entries(REMASTERED_BASES).map(([name,b])=>`<p><b>${b.icon} ${name} base — ${b.styles.join(' · ')}.</b> ${b.moves.map(m=>esc(m.label)+' → '+esc(m.reactLabel)).join(' · ')}.</p>`).join('')}
