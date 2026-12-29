@@ -8617,7 +8617,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-schedule-dst-central';
+const SITE_VERSION='2026-12-29-defense-reaction-beat';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -18968,6 +18968,49 @@ function remasteredClientJs(){
  var CLOCK_SPEED=1; /* round clock / real time: original speed */
  var ENGAGE_SPEED=1.3; /* fight animations + commentary action */
  var ENGAGE_CYCLE=1.7/ENGAGE_SPEED; /* wall seconds per action cycle */
+ /* DEFENSIVE REACTION BEAT (Jay Dec 29 4:53-4:54 PM CT, visual
+    only): defense no longer starts matched to the offense.
+    A block/slip is a successful read -- saw it coming, fast
+    hands. Ducking under, weaving out, sprawling or struggling
+    free is a bigger body movement, slower to start. A clean
+    hit is slowest: contact lands, the body absorbs it, then
+    it reacts. Live PvP is excluded entirely -- player input,
+    the 2s defense window and server timing never wait on
+    presentation. Tune the tiers here. */
+ var DEFENSE_REACTION_TIERS={
+  read:{delayMs:175,contactMs:340,peakMs:340},
+  evade:{delayMs:350,contactMs:540,peakMs:540},
+  hit:{delayMs:460,contactMs:390,peakMs:650}};
+ var DEFENSE_REACTION_TIER_OF={
+  block:'read',slip:'read',check:'read','clinch-defend':'read',
+  frame:'read','top-defend':'evade',backup:'evade',sprawl:'evade',
+  'top-release':'evade',hurt:'hit',kickreact:'hit',wobble:'hit',
+  bottom:'hit',tap:'hit',down:'hit',ko:'hit'};
+ var defenseBeatEnabled=!cfg.livePvP;
+ function reactionTier(react,kind){
+  /* Counter follows its block/slip: the counter shot itself is
+     the answer, so the man eating it reacts on the evade beat,
+     never the slow clean-hit beat. */
+  var name=kind==='counter'?'evade':
+   (DEFENSE_REACTION_TIER_OF[react]||'evade');
+  var t=DEFENSE_REACTION_TIERS[name];
+  return{name:name,delay:t.delayMs/1000,contact:t.contactMs/1000,
+   peak:t.peakMs/1000};}
+ function offenseProg(elapsed,cycle,tier){
+  var contact=Math.min(tier.contact,cycle*0.72);
+  var done=Math.max(contact+0.08,cycle*0.88);
+  if(elapsed<=contact)return 0.5*clamp(elapsed/contact,0,1);
+  return 0.5+0.5*clamp((elapsed-contact)/(done-contact),0,1);}
+ function defenseBeat(elapsed,cycle,tier){
+  if(!defenseBeatEnabled)
+   return{holding:false,aProg:offenseProg(elapsed,cycle,tier)};
+  if(elapsed<tier.delay)return{holding:true,aProg:0};
+  var peak=Math.min(tier.peak,cycle*0.80);
+  var done=Math.max(peak+0.08,cycle*0.92);
+  var aProg=elapsed<=peak?
+   0.5*clamp((elapsed-tier.delay)/Math.max(0.03,peak-tier.delay),0,1):
+   0.5+0.5*clamp((elapsed-peak)/(done-peak),0,1);
+  return{holding:false,aProg:clamp(aProg,0,1)};}
  var FMT=(cfg&&cfg.format)||{rounds:3,roundSec:300,title:false};
  var ROUND_SEC=FMT.roundSec||300,ROUND_BREAK=20;
  function evClock(ev){
@@ -19152,7 +19195,7 @@ function remasteredClientJs(){
   down:{clip:'Knock_Down_1',start:0.1,end:3.1,rootFwd:-0.35,hold:true},
   ko:{clip:'dying_backwards',start:0.05,end:2.15,rootFwd:-0.4,hold:true}};
  function clipForAction(act){return CLIP_SEG[act]||null;}
- window.__remasteredInternals={actionFor:actionFor,exchangeDur:exchangeDur,evClock:evClock,isBreakEv:isBreakEv,ROUND_SEC:ROUND_SEC,ROUND_BREAK:ROUND_BREAK,CLOCK_SPEED:CLOCK_SPEED,ENGAGE_SPEED:ENGAGE_SPEED,ENGAGE_CYCLE:ENGAGE_CYCLE,clipForAction:clipForAction,firstPersonEyeTarget:firstPersonEyeTarget,introAt:introAt,clockSec:clockSec,BASES:BASES,DEFENSIVE:DEFENSIVE};
+ window.__remasteredInternals={actionFor:actionFor,exchangeDur:exchangeDur,evClock:evClock,isBreakEv:isBreakEv,ROUND_SEC:ROUND_SEC,ROUND_BREAK:ROUND_BREAK,CLOCK_SPEED:CLOCK_SPEED,ENGAGE_SPEED:ENGAGE_SPEED,ENGAGE_CYCLE:ENGAGE_CYCLE,clipForAction:clipForAction,DEFENSE_REACTION_TIERS:DEFENSE_REACTION_TIERS,DEFENSE_REACTION_TIER_OF:DEFENSE_REACTION_TIER_OF,defenseBeatEnabled:defenseBeatEnabled,reactionTier:reactionTier,offenseProg:offenseProg,defenseBeat:defenseBeat,firstPersonEyeTarget:firstPersonEyeTarget,introAt:introAt,clockSec:clockSec,BASES:BASES,DEFENSIVE:DEFENSIVE};
  var introActive=(isV14||isV10)&&cfg.mode==='fight'&&!cfg.livePvP;
  var introT=0,introPhase=-1,introCamOff=false;
  /* V10 keeps its full intro (arena, equal 11s walkouts, tape,
@@ -20574,7 +20617,41 @@ function remasteredClientJs(){
    act==='celebrate'||act==='subfinish'||ev.kind==='finish';
   var cyc=isOfficial?prog:holdOnce?clamp(engageTime/(2.6/ENGAGE_SPEED),0,1):(engageTime%ENGAGE_CYCLE)/ENGAGE_CYCLE;
   if(!holdOnce&&!sustained)prog=cyc;
-  if(prog<0.16&&!sustained){
+  /* Reaction beat: offense starts at t=0 and reaches contact
+     on its tier clock; the defender holds a live guard (never
+     frozen, never T-pose) until his tier delay, then reacts
+     into the contact/peak. Elapsed derives from engageTime /
+     segment progress, so pause holds the beat, the Speed
+     selector scales it, and prev/next/restart/seek recompute
+     it with no timers to double-fire or stick. Live PvP never
+     enters this branch. */
+  var beatTier=reactionTier(plan.react,ev.kind);
+  var beatElapsed=isOfficial?prog*segDur:(engageTime%ENGAGE_CYCLE);
+  var beatCycle=isOfficial?segDur:ENGAGE_CYCLE;
+  if(defenseBeatEnabled&&plan.offense&&!sustained){
+   if(isActor)
+    pose=actionPose(act,offenseProg(beatElapsed,beatCycle,beatTier),
+     clock,side);
+   else{
+    var beat=defenseBeat(beatElapsed,beatCycle,beatTier);
+    pose=beat.holding?guardPose(clock,side,1.1)
+     :actionPose(act,beat.aProg,clock,side);}
+   if(prog>0.88){
+    var recB=smooth((prog-0.88)/0.12);
+    var idleB=guardPose(clock,side,1.1);
+    var mvB=hash(evIdx*3+side*7);
+    if(mvB<0.4){idleB.root.lat+=(side?-1:1)*0.26*recB;idleB.root.yaw+=0.20*recB;}
+    else if(mvB<0.7){idleB.root.fwd-=0.22*recB;}
+    else{var probeB=clipPose('jab',recB*0.8,clock,side);
+     idleB=blendPose(idleB,probeB,0.55);}
+    pose=blendPose(pose,idleB,recB);}
+  }else if(defenseBeatEnabled&&plan.offense&&sustained&&!isActor&&
+    (isOfficial?prog*segDur:engageTime)<beatTier.delay){
+   /* Ground/clinch/down defender holds his position pose --
+      bottom guard, clinch frame, standing guard before the
+      fall -- until the reaction beat lands. */
+   pose=actionPose(act,0,clock,side);
+  }else if(prog<0.16&&!sustained){
    /* windup: guard footwork, actor feints -- never warmup */
    pose=guardPose(clock,side,1.1);
    if(!isActor&&plan.actor!==null&&plan.offense){
@@ -20587,6 +20664,8 @@ function remasteredClientJs(){
    var aProg=clamp((prog-0.16)/0.52,0,1);
    if(!isActor&&plan.actor!==null)aProg=clamp((prog-0.22)/0.50,0,1);
    if(sustained)aProg=clamp(prog/0.85,0,1);
+   if(sustained&&defenseBeatEnabled&&plan.offense&&!isActor)
+    aProg=clamp((prog-beatTier.delay/Math.max(segDur,0.5))/0.85,0,1);
    if(!isOfficial&&(act==='knee'||act==='groundstrike')&&prog>0.16)
     aProg=((engageTime*ENGAGE_SPEED)/0.578)%1;
    if(!isOfficial&&act==='kickreact'&&prog>0.22)
@@ -20642,12 +20721,12 @@ function remasteredClientJs(){
     with its floor on the arena floor and ramp reaching the
     apron behind the cage. Procedural cage stays as the loading
     fallback until the Meshy part is in. */
- var venueParts=[],venueReady=false,venueFailed=false,fighterReady=false;
+ var venueParts=[],venueReady=false,venueFailed=false,venueError='',fighterReady=false;
  function venueStatus(){
   if(!isV13||!fighterReady)return;
   status.textContent=venueReady?
    (isV10?'✅ 3DV10 — UVC octagon loaded':isV14?'✅ 3DV14 — new octagon loaded':'✅ 3DV13 — official Meshy octagon + walkout loaded')+' · Remastered fighters · '+Object.keys(model.anims).length+' animations incl. reactions':
-   venueFailed?'⚠️ UVC octagon failed to load — showing the procedural octagon fallback':
+   venueFailed?'⚠️ UVC octagon failed to load ('+venueError+') — showing the procedural octagon fallback':
    '⏳ Remastered fighters loaded — loading '+(isV10?'UVC octagon…':isV14?'new octagon…':'official Meshy octagon + walkout…');}
  function loadStatic(name,url,mat){
   return fetch(url,{credentials:'same-origin',cache:'no-cache'})
@@ -20684,16 +20763,36 @@ function remasteredClientJs(){
        venueParts.push({name:name,vao:pr.vao,count:pr.count,
         indexType:pr.indexType,alpha:pr.alpha,sector:pr.sector,tex:t,mat:mat});});});});}
  if(isV13){
-  var venueLoads=[loadStatic('arena',
-   (cfg.venueUrl||(isV14?'/3d/octagon.glb':'/admin/3dv13/arena.glb'))+(cfg.venueUrl?'&v=':'?v=')+'${SITE_VERSION}',
-   isV14?compose([0,0.57,0],[0,0,0,1],[4.93,5.69,4.93])
-        :compose([0,0.497,0],[0,0,0,1],[7.1,7.1,7.1]))];
-  if(!isV14)venueLoads.push(loadStatic('walkout',
-   '/admin/3dv13/walkout.glb?v=${SITE_VERSION}',
-   compose([0,1.25,-8.6],[0,0,0,1],[4,4,4])));
-  Promise.all(venueLoads)
+  /* V10 octagon root cause (Jay Dec 29 4:54 PM CT): the cache
+     buster was appended with '&v=' whenever cfg.venueUrl was
+     set, but V10/exhibition venueUrl has no query string, so
+     the browser fetched '/3d/octagon.glb&v=...' -- a path that
+     does not exist -- and the cage silently fell back to
+     procedural. PvP survived only because its venueUrl already
+     carries '?k='. Build the separator from the URL itself. */
+  var venueMat=isV14?compose([0,0.57,0],[0,0,0,1],[4.93,5.69,4.93])
+        :compose([0,0.497,0],[0,0,0,1],[7.1,7.1,7.1]);
+  var venuePrimary=cfg.venueUrl||(isV14?'/3d/octagon.glb':'/admin/3dv13/arena.glb');
+  var venueAttempts=[venuePrimary];
+  if(isV14&&venuePrimary!=='/3d/octagon.glb')
+   venueAttempts.push('/3d/octagon.glb');
+  venueAttempts.push(venueAttempts[venueAttempts.length-1]);
+  function tryVenue(i){
+   var u=venueAttempts[i];
+   var url=i===venueAttempts.length-1&&i>0?u:
+    u+(u.indexOf('?')>=0?'&v=':'?v=')+'${SITE_VERSION}';
+   return loadStatic('arena',url,venueMat).catch(function(e){
+    venueParts=venueParts.filter(function(part){return part.name!=='arena';});
+    if(i+1<venueAttempts.length)return tryVenue(i+1);
+    throw e;});}
+  tryVenue(0)
   .then(function(){venueReady=true;venueStatus();})
-  .catch(function(e){venueFailed=true;venueStatus();});}
+  .catch(function(e){venueFailed=true;
+   venueError=(e&&e.message)||'load error';venueStatus();});
+  if(!isV14)loadStatic('walkout',
+   '/admin/3dv13/walkout.glb?v=${SITE_VERSION}',
+   compose([0,1.25,-8.6],[0,0,0,1],[4,4,4]))
+   .catch(function(){});}
  function drawVenue(mvp,fencePass){
   gl.useProgram(staticProg);
   gl.uniformMatrix4fv(gl.getUniformLocation(staticProg,'uMVP'),false,mvp);
@@ -20796,7 +20895,10 @@ function remasteredClientJs(){
    var impact=0;
    if(evNow&&['strike','power','counter','knockdown','wobble','finish']
      .indexOf(evNow.kind)>=0){
-    var ip2=clamp(engageTime/ENGAGE_CYCLE,0,1);
+    var contactAt=defenseBeatEnabled?
+     reactionTier(actionFor(evNow,evIdx).react,evNow.kind).contact
+     :ENGAGE_CYCLE/2;
+    var ip2=clamp(engageTime/(contactAt*2),0,1);
     impact=Math.sin(ip2*Math.PI);}
    var push=(['broadcast','close','director','action'].indexOf(camMode)>=0)
     ?impact*0.9:0;
@@ -30591,7 +30693,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
-   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, or Meshy mullet, skullet, buzz cut, medium wavy or afro), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. <b>3DV10 (Dec 29):</b> Jay's favorite presentation stays 3DV10 — poster, glass HUD, lower-third caption, sticky dock, camera director, arena/walkouts/tape/faceoff intro and true clock — now inside our UVC Meshy octagon with the official Remastered fighters in their saved Studio looks (skin, hair, tattoos, Meshy shorts/gloves). Control Room beta only. Finishes by KO, TKO, submission or doctor stoppage. <b>Interactive PvP (Dec 29):</b> both fighters tap big mobile buttons in real time — not turn-for-turn — with two big sequence buttons: tap 🥊 ATTACK, pick a move, and the defender gets a full 2-second window — 🛡️ DEFENSE opens by itself with a countdown — to Block, Slip, Sprawl or Counter before it lands or misses (locked defense resolves in a beat); then a short reset and whoever just defended answers first, so nobody gets stuck defending and nobody can mash attacks through. <b>PvP stamina is drained by actions input:</b> every accepted attack/defense tap pays its printed cost (Jab −2 up to Takedown/Submission −8; Block −1, Slip −2, Sprawl −3, Counter −4), no passive refill while exchanging and no free stamina for defending. Recovery is breathing — 2 seconds with no inputs, then stamina ticks back at a rate bent by Endurance/Recovery — plus a partial corner restore between rounds (never a full refill unless you paced yourself). Below 35 stamina a fighter is gassed and throws/defends weaker; Jab, Block, Break and Escape always fire even at 0 so nobody soft-locks. Per-move cooldowns apply, and ping compensation rides on top of the 2 seconds so the slower phone still gets its whole window. The league watches the same synced 3D fighters, octagon, HUD, animations and commentary live. 👁️ First person camera: corners fight through their fighter's eyes — opponent right in front standing/clinching, below them on their takedowns and top ride, looming over them from bottom; drag to look around. Broadcast can cycle Red POV → Blue POV → broadcast. <b>Every PvP round is 1:00 real time; round count comes from match type — exhibition 1 round, regular 3 rounds, title 5 rounds.</b> Jay can run beta matches from the Control Room (no record, purse, Rep or FXP moves). <b>Public exhibitions (Dec 29):</b> Jay books exhibition bouts in the Control Room and tosses them to the public at /exhibitions (UVC Hub → Exhibitions) as a beta test everybody can watch — sim exhibitions (3 or 5 rounds x 5:00, public 3D + text replay) or interactive PvP exhibitions (1/3/5 rounds x 1:00, corners tap live, league watches the broadcast; a signed-in booked fighter gets their corner buttons). Booked-for-later exhibitions list as upcoming until Jay opens/runs them, and a League Wire headline posts when one opens. Exhibitions pay <b>no purse</b> and move <b>no record</b>, Elo, Rep, Fans, FXP, energy or contracts. <b>Reference loops (Dec 29):</b> sim exhibitions can roll a reference loop — original fight choreography built from the language of fight videos (pressure wrestler vs counter striker, backyard slugfest, fairground haymakers, leg-kick attrition, clinch knee war, guard submission trap, comeback counter, championship pace), never scraped or copied from any real fight or fighter. The loop is drawn at random behind the scenes and the two corners are cast into its roles at random, so whoever falls on the card becomes that role and whatever happens happens; the loop and roles reveal after the fight. Jay can also pick a specific loop in the Control Room to test it. Reference loops are exhibition beta only — official cards keep the attribute sim until Jay launches them there. <b>Interactive is also an option on every official card:</b> both booked fighters opt in on the Card tab and it locks. At the bell a 90-second check-in window opens — <b>both check in and the live PvP settles the bout for real</b> (record, Elo, purse, press stakes, FXP bets, all of it); <b>one checks in and the other is a no-show forfeit: loss on the record, no purse, -10 Rep</b> (Rep floors at 0), winner takes show + win money; <b>neither checks in and the sim runs it</b> exactly as always. Nobody opts in, nothing changes — booked cards stand. Bot and walk-on corners cannot opt in. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
+   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, or Meshy mullet, skullet, buzz cut, medium wavy or afro), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. <b>3DV10 (Dec 29):</b> Jay's favorite presentation stays 3DV10 — poster, glass HUD, lower-third caption, sticky dock, camera director, arena/walkouts/tape/faceoff intro and true clock — now inside our UVC Meshy octagon with the official Remastered fighters in their saved Studio looks (skin, hair, tattoos, Meshy shorts/gloves). Control Room beta only. Finishes by KO. Defensive reactions land on a natural beat, not matched to the offense: a block or slip reads fast (about 0.18s), ducking under, weaving out or sprawling starts slower (about 0.35s), and a clean hit absorbs before the body reacts (about 0.46s). Visual only; live PvP input and its 2-second defense window are unchanged. Finishes by KO, TKO, submission or doctor stoppage. <b>Interactive PvP (Dec 29):</b> both fighters tap big mobile buttons in real time — not turn-for-turn — with two big sequence buttons: tap 🥊 ATTACK, pick a move, and the defender gets a full 2-second window — 🛡️ DEFENSE opens by itself with a countdown — to Block, Slip, Sprawl or Counter before it lands or misses (locked defense resolves in a beat); then a short reset and whoever just defended answers first, so nobody gets stuck defending and nobody can mash attacks through. <b>PvP stamina is drained by actions input:</b> every accepted attack/defense tap pays its printed cost (Jab −2 up to Takedown/Submission −8; Block −1, Slip −2, Sprawl −3, Counter −4), no passive refill while exchanging and no free stamina for defending. Recovery is breathing — 2 seconds with no inputs, then stamina ticks back at a rate bent by Endurance/Recovery — plus a partial corner restore between rounds (never a full refill unless you paced yourself). Below 35 stamina a fighter is gassed and throws/defends weaker; Jab, Block, Break and Escape always fire even at 0 so nobody soft-locks. Per-move cooldowns apply, and ping compensation rides on top of the 2 seconds so the slower phone still gets its whole window. The league watches the same synced 3D fighters, octagon, HUD, animations and commentary live. 👁️ First person camera: corners fight through their fighter's eyes — opponent right in front standing/clinching, below them on their takedowns and top ride, looming over them from bottom; drag to look around. Broadcast can cycle Red POV → Blue POV → broadcast. <b>Every PvP round is 1:00 real time; round count comes from match type — exhibition 1 round, regular 3 rounds, title 5 rounds.</b> Jay can run beta matches from the Control Room (no record, purse, Rep or FXP moves). <b>Public exhibitions (Dec 29):</b> Jay books exhibition bouts in the Control Room and tosses them to the public at /exhibitions (UVC Hub → Exhibitions) as a beta test everybody can watch — sim exhibitions (3 or 5 rounds x 5:00, public 3D + text replay) or interactive PvP exhibitions (1/3/5 rounds x 1:00, corners tap live, league watches the broadcast; a signed-in booked fighter gets their corner buttons). Booked-for-later exhibitions list as upcoming until Jay opens/runs them, and a League Wire headline posts when one opens. Exhibitions pay <b>no purse</b> and move <b>no record</b>, Elo, Rep, Fans, FXP, energy or contracts. <b>Reference loops (Dec 29):</b> sim exhibitions can roll a reference loop — original fight choreography built from the language of fight videos (pressure wrestler vs counter striker, backyard slugfest, fairground haymakers, leg-kick attrition, clinch knee war, guard submission trap, comeback counter, championship pace), never scraped or copied from any real fight or fighter. The loop is drawn at random behind the scenes and the two corners are cast into its roles at random, so whoever falls on the card becomes that role and whatever happens happens; the loop and roles reveal after the fight. Jay can also pick a specific loop in the Control Room to test it. Reference loops are exhibition beta only — official cards keep the attribute sim until Jay launches them there. <b>Interactive is also an option on every official card:</b> both booked fighters opt in on the Card tab and it locks. At the bell a 90-second check-in window opens — <b>both check in and the live PvP settles the bout for real</b> (record, Elo, purse, press stakes, FXP bets, all of it); <b>one checks in and the other is a no-show forfeit: loss on the record, no purse, -10 Rep</b> (Rep floors at 0), winner takes show + win money; <b>neither checks in and the sim runs it</b> exactly as always. Nobody opts in, nothing changes — booked cards stand. Bot and walk-on corners cannot opt in. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
