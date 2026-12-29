@@ -278,7 +278,7 @@ function normalizeLook(raw){
   hairStyle:LOOK.hairStyle.includes(L.hairStyle)?L.hairStyle:'short',
   hairColor:LOOK.hairColor.includes(L.hairColor)?L.hairColor:LOOK.hairColor[0],
   facialHair:FACIAL_HAIR[L.facialHair]?L.facialHair:'clean',
-  kit:LOOK.kit.includes(L.kit)?L.kit:LOOK.kit[0],
+  kit:LOOK.kit[0], /* Jay Dec 29: customized fight kits removed — standard UVC kit for everyone, saved kit colors no longer display */
   gloves:LOOK.gloves.includes(L.gloves)?L.gloves:LOOK.gloves[0],
   tattoo:tattoos[0]?tattoos[0].design:'none',tattoos,
   walkoutStyle:WALKOUT_STYLES[L.walkoutStyle]?L.walkoutStyle:''};}
@@ -312,12 +312,11 @@ function studioLookControls(look){
  <li><b>Hairstyles</b> — 19 styles swap on the head, Mullet + Skullet are Meshy meshes, every style recolors with the hair-color swatches. Bald is the clean base.</li>
  <li><b>Facial hair</b> — 6 options swap on the face, same hair color.</li>
  <li><b>Meshy tattoos</b> — 6 detailed pieces (dragon &amp; dagger, skull/rose/wings, tribal wolf, koi &amp; waves, geometric lion, I ❤️ UVC logo) paint onto the body, up to 4 at once, any placement. Linework recolors by your ink color; the I ❤️ UVC logo stays full-color chrome and red.</li></ol>
- <p class="muted">Skin tone, kit and gloves are recolors of the base, not swap-in assets.</p>
+ <p class="muted">Skin tone and gloves are recolors of the base, not swap-in assets. Everyone wears the standard UVC fight kit — customized kits are gone, full 3D now.</p>
  <label>Hair style<select name="hairStyle" data-studio-field>${LOOK.hairStyle.map(v=>`<option value="${v}" ${L.hairStyle===v?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
  <label>Hair color</label>${lookSwatches('hairColor',L.hairColor)}
  <label>Facial hair<select name="facialHair" data-studio-field>${Object.entries(FACIAL_HAIR).map(([v,n])=>`<option value="${v}" ${L.facialHair===v?'selected':''}>${n}</option>`).join('')}</select></label>
  <label>Skin tone</label>${lookSwatches('skin',L.skin)}
- <label>Kit scheme</label>${lookSwatches('kit',L.kit)}
  <label>Gloves</label>${lookSwatches('gloves',L.gloves)}
  <h4>🖋️ Meshy tattoos</h4><p class="muted">Up to four at once. Pick a design and placement for each slot — the linework shades into your skin and takes your ink color. The I ❤️ UVC logo piece keeps its chrome-and-red colors.</p>
  ${[1,2,3,4].map(i=>studioTattooSlot(L,i)).join('')}`;}
@@ -519,7 +518,7 @@ function studioPreviewHtml(division,opts){
  <button class="btn small" type="button" data-studio-apply>Apply preview</button>
  <button class="btn small ghost" type="button" data-studio-cancel>Cancel changes</button>
  <button class="btn small ghost" type="button" data-studio-reset>Reset appearance</button></div>
- <p class="muted" style="font-size:.82rem">Drag to rotate. Changes preview instantly and save only when you press Save look / Sign fighter. This is our official UVC 3D character — the Remastered base fighter from Beta Studio, in a live fight guard. Skin, hair, facial hair, kit, gloves and Meshy tattoos layer on the same rig you fight with. Mullet + Skullet are Meshy hair meshes — every hair-color swatch recolors them live.</p>`}
+ <p class="muted" style="font-size:.82rem">Drag to rotate. Changes preview instantly and save only when you press Save look / Sign fighter. This is our official UVC 3D character — the Remastered base fighter from Beta Studio, in a live fight guard. Skin, hair, facial hair, gloves and Meshy tattoos layer on the same rig you fight with, in the standard UVC fight kit. Mullet + Skullet are Meshy hair meshes — every hair-color swatch recolors them live.</p>`}
  <script>window.__remastered=${JSON.stringify(cfg).replace(/</g,'\\u003c')};</script>
  ${remasteredClientJs()}
  ${compact?'':`<script>(function(){
@@ -3979,7 +3978,7 @@ function ceremonyPage(user,f,c){
  <section class="ceremony" style="--gym:${esc(c.gymColor)}">
  <div class="confetti" aria-hidden="true">${confetti}</div>
  <p class="eyebrow">${keys?'🔑 Keys Handover Ceremony':'✍️ Professional Contract Ceremony'} · ${date}</p>
- <div class="ceremony-fighter">${pixelSVG(f,260)}${ovrRing(f)}</div>
+ <div class="ceremony-fighter">${fighter3DHtml(f)}${ovrRing(f)}</div>
  <h1 class="ceremony-title">🎉 Congratulations,<br>${esc(f.name)}!</h1>
  ${keys?`<p class="ceremony-lead">The keys to <b>${esc(c.gymLogo)} ${esc(c.gymName)}</b> are officially in your hand.</p>
  <p class="ceremony-sub">Not a template. Not a loan. <b>Your gym.</b> Owner-elected <b>${esc(c.specialty)}</b> specialty, <b>$50,000 founding treasury</b>, your name on the door. Every fighter who walks in now walks into your house.</p>`
@@ -6145,158 +6144,18 @@ function foundingRow(div){const{taken,open}=foundingSpots(div);
  return `<div class="founding-row"><div class="founding-head"><span class="founding-div">${esc(div)}</span><b class="founding-count">${taken} taken · <span class="${open?'founding-open':'founding-full'}">${open===5?'ALL 5 SPOTS OPEN':open?open+' OPEN':'FULL · 0 open'}</span></b></div><div class="bar founding-bar" role="progressbar" aria-label="${esc(div)} founding spots taken" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${taken}"><i style="width:${taken*20}%" data-w="${taken*20}"></i></div><p class="founding-note">${note}</p></div>`;}
 const chip=(t,c='')=>`<span class="chip ${c}">${t}</span>`;
 const ovrRing=f=>`<div class="ovr-ring" style="--p:${f.ovr||43}"><div><b>${f.ovr||43}</b><br><span>OVR</span></div></div>`;
-/* Fighter card renders (Jay Dec 26): 2D pixel + 3D GLB side by side,
-   same saved Studio look on both. 3D drags to rotate. */
+/* Fighter renders (Jay Dec 29): FULL UVC 3D. The 2D pixel
+   versions are scrubbed everywhere — the only fighter anyone
+   sees is the synced 3D character wearing the look saved in
+   their Fighter Studio (home VS is Spacely vs CPU Crusher). */
+function fighter3DHtml(f){
+ return `<div class="fighter-3d" aria-label="${esc((f&&f.name)||'Fighter')} 3D fighter">${studioPreviewHtml((f&&f.division)||'',{compact:true,look:f&&f.look,build:f&&f.build,height:f&&f.height})}</div>`;}
 function fighterRendersHtml(f){
- return `<div class="fighter-renders" aria-label="${esc(f.name||'Fighter')} 2D and 3D renders">
-  <figure class="render-panel"><figcaption>2D PIXEL</figcaption><div class="render-2d">${pixelSVG(f,220)}</div></figure>
-  <figure class="render-panel"><figcaption>3D FIGHTER</figcaption>${studioPreviewHtml(f.division,{compact:true,look:f.look,build:f.build,height:f.height})}</figure>
+ return `<div class="fighter-renders" aria-label="${esc(f.name||'Fighter')} 3D render">
+  <figure class="render-panel"><figcaption>3D FIGHTER</figcaption>${fighter3DHtml(f)}</figure>
  </div>`;}
 const empty=(icon,title,sub,cta='')=>`<div class="empty"><div class="bigicon">${icon}</div><h3>${title}</h3><p class="muted">${sub}</p>${cta}</div>`;
 const wireFeed=(n=6,cat=null)=>db.wire.filter(w=>!cat||wireCat(w.text)[0]===cat).slice(0,n).map(w=>{const[c,cls]=wireCat(w.text);return `<p class="wire" data-wire-at="${esc(w.at||'')}"><span class="wire-cat ${cls}">${c}</span><span>${typeof wireColorize==='function'?wireColorize(w.text):esc(w.text)}</span><time>${wireAgo(w.at)}</time></p>`;}).join('')||empty('📣','Nothing here yet','The League Wire lights up when it happens.');
-
-/* pixel fighter SVG (server cards) — REVAMP Dec 26 (Jay screenshot:
-   blocky Minecraft man, square head, tube arms/legs, no stance).
-   Human proportions on one skeleton: head ~1/7 height with jaw,
-   neck + traps, tapered torso tucked into shorts, arms bent in a
-   real guard (lead glove cheek, rear glove chin, elbows to ribs),
-   bladed stance — lead foot forward, rear foot back, knees bent.
-   Slim / Athletic / Chunky are real body types (mass in shoulders,
-   chest, waist, hips, thighs, calves, arms, neck), scaled by
-   division and gender (women: narrower shoulders, wider hips, kit
-   top). MMA gloves: compact, fingerless, gold UVC strap. Chest
-   tattoo sits on the FRONT of the chest. */
-function pixelSVG(f,size=150){
- const L=f.look||{skin:LOOK.skin[1],hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'};
- const build=normalizeBuild(f.build);
- const women=String(f.division||'').startsWith('Women');
- const P={Slim:{sh:15,chest:13,waist:9,hip:11,thigh:6.5,calf:4.6,arm:4.2,neck:4,belly:0},
-  Athletic:{sh:18,chest:16,waist:11,hip:13,thigh:8,calf:5.6,arm:5.2,neck:5,belly:0},
-  Chunky:{sh:21,chest:19,waist:15,hip:16,thigh:9.5,calf:6.6,arm:6.2,neck:6,belly:4}}[build];
- if(women){P.sh-=2;P.hip+=2;P.waist-=1;}
- const divScale=/Heavyweight/.test(f.division||'')?1.05:/Flyweight/.test(f.division||'')?0.93:1;
- const cx=40,skin=L.skin,hc=L.hairColor,ink='#22242e',out='#101016';
- const r=n=>Math.round(n); /* integer pixel grid: no soft half-pixel edges */
- const poly=(pts,c,extra='')=>`<polygon points="${pts.map(q=>r(q[0])+','+r(q[1])).join(' ')}" fill="${c}" stroke="${out}" stroke-width="0.7" stroke-linejoin="miter" ${extra}/>`;
- const limb=(x1,y1,x2,y2,w,c)=>{const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy)||1,px=-dy/len*w/2,py=dx/len*w/2;
-  return poly([[x1+px,y1+py],[x2+px*0.78,y2+py*0.78],[x2-px*0.78,y2-py*0.78],[x1-px,y1-py]],c);};
- const rect=(x,y,w,h,c)=>`<rect x="${r(x)}" y="${r(y)}" width="${Math.max(1,r(w))}" height="${Math.max(1,r(h))}" fill="${c}"/>`;
- /* legs first (behind shorts): bladed stance, knees bent */
- const leadHip=[cx-P.hip*0.55,63],leadKnee=[cx-12,78],leadAnk=[cx-14,93];
- const rearHip=[cx+P.hip*0.55,63],rearKnee=[cx+12,77],rearAnk=[cx+16,91];
- let legs=limb(...rearHip,...rearKnee,P.thigh,skin)+limb(...rearKnee,...rearAnk,P.calf,skin)
-  +limb(...leadHip,...leadKnee,P.thigh,skin)+limb(...leadKnee,...leadAnk,P.calf,skin)
-  +`<circle cx="${leadKnee[0]}" cy="${leadKnee[1]}" r="${r(P.calf*0.52)}" fill="${skin}" stroke="${out}"/>`
-  +`<circle cx="${rearKnee[0]}" cy="${rearKnee[1]}" r="${r(P.calf*0.52)}" fill="${skin}" stroke="${out}"/>`
-  /* bare feet, toes pointing out of the stance */
-  +poly([[leadAnk[0]-3,92],[leadAnk[0]+3,92],[leadAnk[0]+2,96],[leadAnk[0]-7,96],[leadAnk[0]-8,94]],skin)
-  +poly([[rearAnk[0]-3,90],[rearAnk[0]+3,90],[rearAnk[0]+8,94],[rearAnk[0]+7,96],[rearAnk[0]-2,96]],skin)
-  +rect(leadAnk[0]-3,89,6,3,L.kit)+rect(rearAnk[0]-3,87,6,3,L.kit)+rect(leadAnk[0]-3,89,6,1,(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542')+rect(rearAnk[0]-3,87,6,1,(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542');
- /* torso: shoulders -> chest -> waist, tucked under waistband */
- const torso=poly([[cx-P.sh,27],[cx+P.sh,27],[cx+P.chest,37],[cx+P.waist+P.belly*0.5,47],[cx+P.waist,54],[cx-P.waist,54],[cx-P.waist-P.belly*0.5,47],[cx-P.chest,37]],skin)
-  +poly([[cx+2,28],[cx+P.sh,27],[cx+P.chest,37],[cx+P.waist,54],[cx+2,54]],'rgba(0,0,0,.16)','stroke="none"')
-  +(women?poly([[cx-P.chest+1,31],[cx+P.chest-1,31],[cx+P.waist+2,43],[cx-P.waist-2,43]],L.kit)+rect(cx-P.waist-2,41.4,(P.waist+2)*2,1.7,(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542')+rect(cx-0.7,31,1.4,10.4,'rgba(0,0,0,.3)')
-    :`<path d="M${cx-P.chest+3} 36 Q${cx} 40 ${cx+P.chest-3} 36" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>`
-     +rect(cx-0.6,36,1.2,14,'rgba(0,0,0,.28)')
-     +(P.belly?`<ellipse cx="${cx}" cy="47" rx="${P.waist-1}" ry="5" fill="rgba(0,0,0,.10)"/>`
-       :rect(cx-P.waist+3,43,(P.waist-3)*2,1.1,'rgba(0,0,0,.25)')+rect(cx-P.waist+3,47,(P.waist-3)*2,1.1,'rgba(0,0,0,.25)')));
- /* Tattoos at their real placements, in their saved color:
-    chest/neck/shoulders/arms/forearms on this front view; back
-    ink stays on the back (3D render), never pasted on the chest.
-    Sleeve inks the chosen arm in the arms pass below. */
- const acc=(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542';
- const tatAt=(design,inkC,x,y,sc,mirror)=>{
-  /* Meshy linework on the card: white drops out via multiply
-     blend, ink reads on skin at any placement. */
-  const aspect={'dragon-dagger':0.57,'skull-roses':1.492,'tribal-wolf':0.873,
-   'koi-waves':0.711,'geometric-lion':0.773,'i-heart-uvc':2.0}[design]||0.8;
-  const h=21*sc,w=Math.min(31*sc,h*aspect);
-  return `<image href="/studio/tattoo-${design}.jpg" x="${(x-w/2).toFixed(1)}" y="${(y-2*sc).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" preserveAspectRatio="xMidYMid meet" opacity="0.94" style="mix-blend-mode:multiply" transform="translate(${x} ${y}) scale(${mirror?-1:1} 1) translate(${-x} ${-y})"/>`;};
-  let tatBody='',tatArms='',tatNeck='';const sleeveInk={};
- const leadSh0=[cx-P.sh+2,29],leadEl0=[cx-P.sh-2,45],rearSh0=[cx+P.sh-2,29],rearEl0=[cx+P.sh+2,45];
- const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
- normalizeLook(L).tattoos.forEach(t=>{
-  const col=t.color||ink,sc=t.scale||1;
-  /* legacy sleeve migrated to a tribal-wolf arm piece in normalize */
-  if(t.placement==='chest')tatBody+=tatAt(t.design,col,cx,women?27.5:30.5,sc,t.mirror);
-  else if(t.placement==='neck')tatNeck+=tatAt(t.design,col,cx,23.5,0.36*sc,t.mirror);
-  else if(t.placement==='leftShoulder')tatArms+=tatAt(t.design,col,leadSh0[0],leadSh0[1],0.42*sc,t.mirror);
-  else if(t.placement==='rightShoulder')tatArms+=tatAt(t.design,col,rearSh0[0],rearSh0[1],0.42*sc,t.mirror);
-  else if(t.placement==='leftArm'){const m=mid(leadSh0,leadEl0);tatArms+=tatAt(t.design,col,m[0],m[1]-4,0.4*sc,t.mirror);}
-  else if(t.placement==='rightArm'){const m=mid(rearSh0,rearEl0);tatArms+=tatAt(t.design,col,m[0],m[1]-4,0.4*sc,t.mirror);}
-  else if(t.placement==='leftForearm'){const m=mid(leadEl0,[cx-13,29]);tatArms+=tatAt(t.design,col,m[0],m[1]-3,0.36*sc,t.mirror);}
-  else if(t.placement==='rightForearm'){const m=mid(rearEl0,[cx+13,31]);tatArms+=tatAt(t.design,col,m[0],m[1]-3,0.36*sc,t.mirror);}
-  /* back: not visible from the front — shown on the 3D render */});
- /* shorts OVER the lower torso — kit SCHEME: base + accent side
-    panels, diagonal slash, hem trim, dark waistband, gold UVC */
- const shorts=poly([[cx-P.hip,50],[cx+P.hip,50],[cx+P.hip+1,66],[cx+3,66],[cx,60],[cx-3,66],[cx-P.hip-1,66]],L.kit)
-  +poly([[cx-P.hip,50],[cx-P.hip+4.6,50],[cx-P.hip+3.6,66],[cx-P.hip-1,66]],acc)
-  +poly([[cx+P.hip,50],[cx+P.hip-4.6,50],[cx+P.hip-3.6,66],[cx+P.hip+1,66]],acc)
-  +poly([[cx-2,54.6],[cx+P.hip-4,54.6],[cx+3,66],[cx-1,66]],'rgba(0,0,0,.28)','stroke="none"')
-  +poly([[cx-P.hip+4.6,57],[cx-2,54.6],[cx-1,66],[cx-P.hip+3.6,66]],'rgba(255,255,255,.14)','stroke="none"')
-  +rect(cx-P.hip-0.6,64.6,P.hip-2.4,1.7,acc)+rect(cx+3,64.6,P.hip-2.4,1.7,acc)
-  +rect(cx-P.hip,50,P.hip*2,4.6,'#14141c')+rect(cx-P.hip,50,P.hip*2,1.1,acc)
-  +`<text x="${cx}" y="54.1" font-size="3.6" font-weight="900" text-anchor="middle" fill="#f5c542">UVC</text>`
-  +rect(cx-2.6,54.6,1,3,'#e8e8f0')+rect(cx+1.6,54.6,1,3,'#e8e8f0');
- /* arms in guard: elbows tucked to ribs, gloves at cheek/chin */
- const glove=(gx,gy,flip)=>poly([[gx-4.6,gy-3.6],[gx+4.6,gy-3.6],[gx+5.4,gy+1.6],[gx+2.8,gy+4.6],[gx-2.8,gy+4.6],[gx-5.4,gy+1.6]],L.gloves)
-  +poly([[gx-4.6,gy-3.6],[gx+4.6,gy-3.6],[gx+5,gy-0.6],[gx-5,gy-0.6]],'rgba(255,255,255,.30)','stroke="none"')
-  +[-2.6,0,2.6].map(o=>rect(gx+o-0.4,gy-3.4,0.8,4.6,'rgba(0,0,0,.4)')).join('')
-  +[-3.2,-1.1,1.1,3.2].map(o=>rect(gx+o-0.85,gy-5.8,1.7,2.6,skin)).join('')
-  +rect(gx-4.8,gy+2.8,9.6,2.8,'#14141c')+rect(gx-4.8,gy+2.8,9.6,0.8,acc)
-  +`<text x="${gx}" y="${gy+5}" font-size="2.9" font-weight="900" text-anchor="middle" fill="#f5c542">UVC</text>`;
- const leadSh=[cx-P.sh+2,29],leadEl=[cx-P.sh-2,45],leadGl=[cx-13,25];
- const rearSh=[cx+P.sh-2,29],rearEl=[cx+P.sh+2,45],rearGl=[cx+13,27];
- const arms=limb(...rearSh,...rearEl,P.arm,skin)+limb(...rearEl,rearGl[0],rearGl[1]+4,P.arm*0.85,skin)
-  +limb(...leadSh,...leadEl,P.arm,skin)+limb(...leadEl,leadGl[0],leadGl[1]+4,P.arm*0.85,skin)
-  +`<circle cx="${leadSh[0]}" cy="${leadSh[1]}" r="${r(P.arm*0.72)}" fill="${skin}" stroke="${out}"/>`
-  +`<circle cx="${rearSh[0]}" cy="${rearSh[1]}" r="${r(P.arm*0.72)}" fill="${skin}" stroke="${out}"/>`
-  +(sleeveInk.left?limb(...leadSh,...leadEl,P.arm+0.6,sleeveInk.left)+limb(...leadEl,leadGl[0],leadGl[1]+4,P.arm*0.85+0.4,sleeveInk.left)
-    +[0.25,0.55,0.85].map(t=>rect(leadSh[0]+(leadEl[0]-leadSh[0])*t-P.arm*0.55,leadSh[1]+(leadEl[1]-leadSh[1])*t-0.7,P.arm*1.1,1.4,acc)).join(''):'')
-  +(sleeveInk.right?limb(...rearSh,...rearEl,P.arm+0.6,sleeveInk.right)+limb(...rearEl,rearGl[0],rearGl[1]+4,P.arm*0.85+0.4,sleeveInk.right)
-    +[0.25,0.55,0.85].map(t=>rect(rearSh[0]+(rearEl[0]-rearSh[0])*t-P.arm*0.55,rearSh[1]+(rearEl[1]-rearSh[1])*t-0.7,P.arm*1.1,1.4,acc)).join(''):'');
- /* head: jaw, ears, brow, nose, mouthguard — not a square */
- const head=rect(cx-P.neck,20,P.neck*2,7,skin)
-  +poly([[cx-P.sh+3,28],[cx-P.neck,21],[cx+P.neck,21],[cx+P.sh-3,28]],skin)
-  +rect(cx-8.6,13,2.4,4.5,skin)+rect(cx+6.2,13,2.4,4.5,skin)
-  +poly([[cx-7,7],[cx+7,7],[cx+7,16],[cx+4.5,21.5],[cx-4.5,21.5],[cx-7,16]],skin)
-  +poly([[cx+1,8],[cx+7,7],[cx+7,16],[cx+4.5,21.5],[cx+1,21.5]],'rgba(0,0,0,.13)','stroke="none"')
-  +rect(cx-5.6,12.6,4,1.3,out)+rect(cx+1.6,12.6,4,1.3,out)
-  +rect(cx-5,14.4,2.6,2.2,out)+rect(cx+2.4,14.4,2.6,2.2,out)
-  +poly([[cx,14.8],[cx+1.6,17.6],[cx-1.2,17.6]],'rgba(0,0,0,.30)','stroke="none"')
-  +rect(cx-2.8,19,5.6,2,'#fff')+rect(cx-2.8,19,5.6,0.8,'#c8102e');
- let hair='';const hcD='rgba(0,0,0,.35)',hcL='rgba(255,255,255,.28)';
- const cap=poly([[cx-7.2,9.6],[cx-6.8,4.2],[cx+6.8,4.2],[cx+7.2,9.6],[cx+4,7],[cx-4,7]],hc);
- if(L.hairStyle==='afro'){hair=[[-7,6],[-5,2.6],[0,1.2],[5,2.6],[7,6],[-8.4,8.6],[8.4,8.6]].map(q=>`<circle cx="${cx+q[0]}" cy="${q[1]+2}" r="4.4" fill="${hc}" stroke="${out}"/>`).join('')
-  +[[-4,3.4],[1,2.2],[5.4,4.6]].map(q=>`<circle cx="${cx+q[0]}" cy="${q[1]+1}" r="1.7" fill="${hcL}"/>`).join('');}
- else if(L.hairStyle==='mohawk'){hair=poly([[cx-6.8,9],[cx-6.4,5.4],[cx+6.4,5.4],[cx+6.8,9],[cx+4,7.4],[cx-4,7.4]],hcD)
-  +[[-2.2,7.6,-3.4,-2.4],[-0.8,7.4,-1.2,-4.4],[0.8,7.4,1.2,-4.4],[2.2,7.6,3.4,-2.4]].map(q=>poly([[cx+q[0]-1.1,q[1]],[cx+q[2],q[3]],[cx+q[0]+1.1,q[1]]],hc)).join('')
-  +poly([[cx-1,7.2],[cx, -4.8],[cx+1,7.2]],hcL,'stroke="none"');}
- else if(L.hairStyle==='ponytail')hair=cap+poly([[cx+5.6,4.6],[cx+10.4,7],[cx+9.2,25],[cx+5.8,20]],hc)+rect(cx+5.2,4.2,4.4,2.2,acc)+rect(cx-6.8,6.4,13.6,1.4,hcL);
- else if(L.hairStyle==='dreads'){hair=cap+[-8.6,-5.6,4.6,7.6].map((x,i)=>rect(cx+x,7,2.7,15+(i%2)*3,hc)+rect(cx+x,10+(i%2)*3,2.7,1.1,hcL)+`<circle cx="${cx+x+1.35}" cy="${23+(i%2)*3}" r="1.15" fill="${acc}"/>`).join('');}
- else if(L.hairStyle==='cornrows'){hair=cap+[-4.8,-2.4,0,2.4,4.8].map(o=>`<path d="M${cx+o} 4.4 Q${cx+o*1.25} 7 ${cx+o*1.35} 9.8" fill="none" stroke="${hcD}" stroke-width="1.3"/>`).join('')
-  +[-8,6.2].map(x=>rect(cx+x,7,2.2,11,hc)).join('');}
- else if(L.hairStyle==='braid'){hair=cap;for(let i=0;i<6;i++)hair+=poly([[cx+5.6-(i%2)*1.2,6+i*3.4],[cx+9.6-(i%2)*1.2,7.4+i*3.4],[cx+8.4-(i%2)*1.2,10.4+i*3.4],[cx+5-(i%2)*1.2,9+i*3.4]],i%2?hc:hcD);
-  hair+=rect(cx+5.4,26.4,4,2,acc);}
- else if(L.hairStyle==='slick')hair=poly([[cx-7.2,9.4],[cx-6.6,4.4],[cx+7.4,4.4],[cx+7.2,8.4],[cx-3.6,6.6]],hc)
-  +[-3.6,-0.6,2.4].map(o=>`<path d="M${cx+o-2.6} 6.8 Q${cx+o+1} 4.8 ${cx+o+3.6} 5.6" fill="none" stroke="${hcL}" stroke-width="1.1"/>`).join('');
- else if(L.hairStyle==='fade')hair=poly([[cx-7,9.8],[cx-6.6,4.4],[cx+6.6,4.4],[cx+7,9.8],[cx+4,7.2],[cx-4,7.2]],hc)
-  +rect(cx-7,8.2,2.6,3.4,hcD)+rect(cx+4.4,8.2,2.6,3.4,hcD)+rect(cx-6.6,4.4,13.2,1.3,hcL);
- else if(L.hairStyle==='buzz')hair=poly([[cx-6.8,9.2],[cx-6.2,5],[cx+6.2,5],[cx+6.8,9.2],[cx+4,7.4],[cx-4,7.4]],hcD)+rect(cx-6.2,5,12.4,1,hc);
- else if(L.hairStyle==='spiky'){hair=cap+[-5.4,-3.2,-1,1.2,3.4,5.4].map((o,i)=>poly([[cx+o-1.5,6],[cx+o+(i%2?1:-0.6),0.6-(i%3)],[cx+o+1.5,6]],hc)).join('');}
- else if(L.hairStyle==='curly'){hair=cap+[[-6,5],[-3,2],[0,1],[3,2],[6,5],[-7,8],[7,8]].map(q=>`<circle cx="${cx+q[0]}" cy="${q[1]+2}" r="3" fill="${hc}" stroke="${out}"/>`).join('');}
- else if(L.hairStyle==='mullet')hair=cap+rect(cx-8,6,3,15,hc)+rect(cx+5,6,3,15,hc)+rect(cx-8,19,16,3,hcD);
- else if(L.hairStyle==='skullet')hair=rect(cx-8.6,7,3,14,hc)+rect(cx+5.6,7,3,14,hc)+rect(cx-8.6,18,17.2,3,hcD)+rect(cx-8.6,7,17.2,1.6,hcL);
- else if(L.hairStyle==='topknot')hair=poly([[cx-7,9],[cx-6,5],[cx+6,5],[cx+7,9],[cx+4,7],[cx-4,7]],hcD)+`<circle cx="${cx}" cy="1" r="4" fill="${hc}" stroke="${out}"/>`+rect(cx-3,4,6,2,acc);
- else if(L.hairStyle==='long')hair=cap+rect(cx-9,6,4,24,hc)+rect(cx+5,6,4,24,hc)+rect(cx-9,27,4,3,hcD)+rect(cx+5,27,4,3,hcD);
- else if(L.hairStyle==='undercut')hair=poly([[cx-6,8],[cx-5,1],[cx+7,2],[cx+7,8],[cx-2,6]],hc)+rect(cx-7,8,3,4,hcD)+rect(cx+4,8,3,4,hcD);
- else if(L.hairStyle==='waves'){hair=cap+[-4,0,4].map(o=>`<path d="M${cx+o-3} 7 Q${cx+o} 4 ${cx+o+3} 7" fill="none" stroke="${hcL}" stroke-width="1.4"/>`).join('');}
- else if(L.hairStyle!=='bald')hair=cap+[-4.6,-1.6,1.6,4.6].map(o=>rect(cx+o-1,3.2,2,2.6,hc)).join('')+rect(cx-6.8,5.2,13.6,1.2,hcL);
- else hair=`<ellipse cx="${cx-2.4}" cy="6.4" rx="3.6" ry="1.7" fill="rgba(255,255,255,.4)"/>`;
- return `<svg viewBox="0 0 160 208" width="${size}" class="pixel" shape-rendering="crispEdges" role="img" aria-label="${esc(f.name||'fighter')} ${build} pixel fighter in fighting stance">
- <ellipse cx="80" cy="198" rx="48" ry="7" fill="rgba(0,0,0,.45)"/>
- <g transform="scale(2) translate(40 52) scale(${divScale} 1) translate(-40 -52)">${legs}${torso}${tatBody}${shorts}${arms}${tatArms}${head}${tatNeck}${hair}${glove(...leadGl,-1)}${glove(...rearGl,1)}</g></svg>`;
-}
 
 function foundingSlotsLeft(){return Math.max(0,30-db.fighters.filter(f=>f.founding).length);}
 const CAMP_FOCI=['Striking','Grappling','Conditioning','Media'];
@@ -8120,14 +7979,6 @@ function maybeQueueDopamineDeclutterAnnouncement(){
  const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
  if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='dopamine-declutter';}
  audit('system','dopamine declutter announcement queued @Fighter');saveDB();return true;}
-function maybeQueuePixelCardAnnouncement(){
- db.settings=db.settings||{};
- if(db.settings.pixelCardRevampAnnouncedAt)return false;
- db.settings.pixelCardRevampAnnouncedAt=new Date().toISOString();
- wire(`🥊 @Fighter NEW FIGHTER LOOK — the blocky card man is GONE. Your fighter card now stands in a real guard stance with human proportions: Slim, Athletic and Chunky bodies, MMA gloves, chest tattoo up front, body tucked into the shorts. Check yourself out: /dashboard`);
- const ev=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
- if(ev){ev.pingRole='Fighter';ev.ping=true;ev.mention='@Fighter';ev.announcement='pixel-card-revamp';}
- audit('system','pixel card revamp announcement queued @Fighter');saveDB();return true;}
 function maybeQueueSwipeFxpBetsAnnouncement(){
  db.settings=db.settings||{};
  if(db.settings.swipeFxpBetsAnnouncedAt)return false;
@@ -8646,7 +8497,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-3x5-true-timer';
+const SITE_VERSION='2026-12-29-full-3d-no-pixel-no-kits';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -8799,7 +8650,7 @@ main{width:100%;max-width:1180px;margin:0 auto}
 .hero>*,.dash>*,.hub-top>*,.grid>*,.footer-grid>*,.wizard-grid>*{min-width:0;max-width:100%}
 .card{max-width:100%;overflow-wrap:break-word}
 .fighter-hero{display:flex;flex-direction:column;align-items:center;gap:.35rem;text-align:center;max-width:100%}
-.pixel,#pixelCanvas{image-rendering:pixelated;image-rendering:crisp-edges}.pixel{shape-rendering:crispEdges}.fighter-hero .pixel{width:min(220px,68vw);margin:0 auto}
+
 .fighter-hero .ovr-ring{position:relative;flex:none;align-self:center;margin:.35rem auto .15rem}
 /* OVR ring is a fixed badge, never a stretched oval covering the
    fighter: explicit square size + aspect-ratio at every viewport,
@@ -8808,12 +8659,13 @@ main{width:100%;max-width:1180px;margin:0 auto}
 .ovr-ring>div{position:relative;z-index:1;text-align:center;line-height:1.1}
 .fighter-hero{min-width:0;width:100%}
 .fighter-hero>*{min-width:0;max-width:100%}
-.fighter-hero .pixel{height:auto;flex:none}
-.fighter-renders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;width:min(520px,100%);margin:0 auto}
+
+.fighter-renders{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;width:min(300px,100%);margin:0 auto}
+.fighter-3d{width:min(220px,70vw);margin:0 auto}.command-id .fighter-3d{width:min(150px,44vw);margin:0}.vs-card .fighter-3d{width:min(210px,72vw)}.ceremony-fighter .fighter-3d{width:min(260px,76vw)}.replay-fighter .fighter-3d{width:min(170px,60vw)}.ag-art .fighter-3d{width:min(230px,74vw)}
 .render-panel{margin:0;min-width:0}
 .render-panel figcaption{font-size:.68rem;font-weight:800;letter-spacing:.14em;color:#f5c542;text-align:center;margin:0 0 .3rem}
 .render-2d{border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 22%,#2b3358,#07080f 68%);border:1px solid rgba(245,197,66,.35);aspect-ratio:4/5;display:flex;align-items:flex-end;justify-content:center}
-.fighter-hero .render-2d .pixel{width:min(92%,220px);height:auto}
+
 .render-panel [data-studio-preview]{min-width:0}
 /* FXP shop rows: copy column can shrink (min-width:0) and the buy
    form/select/button can never squeeze it into letter stacking or
@@ -8915,7 +8767,7 @@ code{white-space:normal;overflow-wrap:anywhere}
 }
 @media(max-width:380px){
  .statgrid,.hub-actions{grid-template-columns:minmax(0,1fr)}
- .fighter-hero .pixel{width:min(190px,72vw)}
+ 
  .ovr-ring{width:80px!important;height:80px!important;min-width:80px;max-width:80px}
 }
 
@@ -9296,7 +9148,7 @@ function commandCenterHtml(user){const me=fighterOf(user);if(!me)return nextMove
  const maniaCC=mondayManiaToday();
  const bell=maniaCC?maniaCC.bellAt:(booked?.card?.scheduledAt?Date.parse(booked.card.scheduledAt):nextSaturdayBell());
  return `<section class="command" aria-label="Your command center">
-  <div class="command-id">${pixelSVG(me,120)}<div><p class="eyebrow">${esc(info.label)}</p>
+  <div class="command-id">${fighter3DHtml(me)}<div><p class="eyebrow">${esc(info.label)}</p>
   <h2>${esc(me.name)} <span class="ovr-chip">${me.ovr} OVR</span></h2>
   <p class="muted">${esc(me.division)} · #${divisionRank(me)||'—'} · Pro ${proRecordOf(me)} · Regional ${amateurRecordOf(me)}</p>
   <p class="muted">${esc(gym.logo||'🏟️')} ${esc(gym.name)} · ⭐ ${me.reputation||0} Rep (${esc(repTier(me).name)}) · 👥 ${me.fans||0} Fans · 🎲 ${me.fxp||0} FXP · ${money(me.purse)} · ⚡ ${me.energy??100}%</p></div></div>
@@ -9318,7 +9170,7 @@ function rivalryPairs(limit=4){const map=new Map();
   .sort((x,y)=>y.heat-x.heat).slice(0,limit);}
 function rivalriesHtml(){const rows=rivalryPairs(4);if(!rows.length)return'';
  return `<section class="card"><div class="section-head" style="margin:0"><h2>⚔️ Rivalries</h2><a href="/callouts">Presser →</a></div>
- ${rows.map(r=>`<div class="rivalry"><span>${pixelSVG(r.A,44)}<b><a href="/fighter/${r.A.id}">${esc(r.A.name)}</a></b></span><span class="rivalry-mid">⚔️ ${r.fights?r.fights+' fight'+(r.fights===1?'':'s')+' · '+(r.wins[r.A.id]||0)+'–'+(r.wins[r.B.id]||0):'no fight yet'}${r.stakes?' · ⭐ '+r.stakes+' Rep staked':''}</span><span><b><a href="/fighter/${r.B.id}">${esc(r.B.name)}</a></b>${pixelSVG(r.B,44)}</span></div>`).join('')}</section>`;}
+ ${rows.map(r=>`<div class="rivalry"><span><b><a href="/fighter/${r.A.id}">${esc(r.A.name)}</a></b></span><span class="rivalry-mid">⚔️ ${r.fights?r.fights+' fight'+(r.fights===1?'':'s')+' · '+(r.wins[r.A.id]||0)+'–'+(r.wins[r.B.id]||0):'no fight yet'}${r.stakes?' · ⭐ '+r.stakes+' Rep staked':''}</span><span><b><a href="/fighter/${r.B.id}">${esc(r.B.name)}</a></b></span></div>`).join('')}</section>`;}
 function gymIdentityHtml(g){if(!g||g.local)return'';
  const row=gymStandings().find(r=>r.g.id===g.id),owner=db.fighters.find(f=>f.id===g.ownerFighterId);
  const idx=gymStandings().findIndex(r=>r.g.id===g.id);
@@ -9762,7 +9614,7 @@ const archMovesOf=f=>ARCHETYPE_MOVES[f&&f.style]||ARCHETYPE_MOVES['Hybrid/Counte
    untouched — this table only maps each move to (a) its
    archetype category, (b) the play-by-play trigger text the
    engine already calls, and (c) the renderer animation key
-   that plays it on the SAME pixel fighter (saved skin / hair /
+   that plays it on the SAME synced 3D fighter (saved skin / hair /
    kit / gloves / tattoo / build slots ride every animation).
    Universal basics are shared by every style; signature moves
    belong to their category; Hybrid/Well-Rounded mixes across
@@ -11787,7 +11639,7 @@ function frontdeskPayload(){
    showdown:SITE_URL+'/showdown',judge:SITE_URL+'/judge-the-judges',heavybag:SITE_URL+'/heavybag-heaven',lifestyle:SITE_URL+'/lifestyle',dashboard:SITE_URL+'/dashboard',
    league:SITE_URL+'/league'},
   counts:fighterCounts(),fighters,rankings,titles,gyms,standings,callouts,sync,results,badges:badgeFrontdesk(),judgeGame:{url:SITE_URL+'/judge-the-judges',home:SITE_URL+'/lifestyle',dailyCap:JUDGE_DAILY_CAP,rules:'Sixth room of the Fighter Lifestyle Arcade, the one Hub home for mini-game trainings. Pure skill arcade. Daily 3 ranked rounds, endless practice. Exact 100, right winner margin off by one 70, off by two 40, wrong winner 0. Zero crossover: no energy, attributes, XP, rankings, records, Rep, salary, Market Value or FXP.',leaderboards:judgeLeaderboards()},heavybag:{url:SITE_URL+'/heavybag-heaven',home:SITE_URL+'/lifestyle',milestone:HB_MILESTONE,step:HB_STEP,rules:'Room of the Fighter Lifestyle Arcade, the one Hub home for mini-game trainings. Arcade heavy bag. Tap left/right hooks, A/B keys. Zero energy, no training session. First 10,000 lifetime punches unlock one explicit +1 attribute claim; after that every 2,500 lifetime punches unlocks +0.25, same bag-explosion celebration, phase/archetype caps still apply. Daily resets 5:00 AM CT, lifetime never resets. Fair play: auto-clicker timing patterns earn a breather cooldown, counting pauses, no bans.',leaderboards:hbLeaderboards(),fairPlay:{cooldownsToday:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).cooldowns||{})[chicagoDay()]||0),0),totalCooldowns:Object.values(heavybagGame().records).reduce((a,r)=>a+(((r.fairPlay||{}).totalCooldowns)||0),0),policy:'Auto-clicker patterns earn a breather cooldown (2m, then 5m, then 15m cap same day). Counting pauses, no bans, no penalties, no public marks.'}},
-  lifestyle:{url:SITE_URL+'/lifestyle',padwork:SITE_URL+'/lifestyle/padwork',recovery:SITE_URL+'/lifestyle/recovery',micCheck:SITE_URL+'/lifestyle/mic-check',heavybag:SITE_URL+'/heavybag-heaven',autograph:SITE_URL+'/lifestyle/autograph',judge:SITE_URL+'/judge-the-judges',rules:'Fighter Lifestyle Arcade is the ONE home in the UVC Hub for every mini-game training: six rooms (Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table, Judge the Judges). No separate Hub tabs for them. Judge the Judges: pure skill, 3 ranked rounds/day plus endless practice, zero crossover. Autograph Table: fighters sign posters of THEMSELVES for the fans, own official V8 pixel fighter card, drawn signature in the bottom strip, then swipe the poster right (anywhere except the signing strip) to hand it over, each fresh poster gets the next edition number, signed copies collect with dates and ink, re-sign or remove a copy. Every completed fresh poster earns +1 Fan exactly once; every 100 lifetime autographs signed earns +1 Rep exactly once per threshold. Re-signing a copy pays nothing and removing a copy claws nothing back. Heavybag Heaven: zero energy, first 10,000 lifetime punches = +1 attribute, then every 2,500 = +0.25, bag explodes and claim gates the next bag. Padwork Pro: 6 energy rewarded session, 3 rewarded/day, grade fractional attribute max +0.10/session and +0.20/day, practice free after cap. Recovery Room: Breathing 3m +1, Ice Bath 5m +2, Mobility 8m +3, Full 15m +4, daily cap +5, server clock, persists. Mic Check: 5 questions, 6 styles, one rewarded interview/day up to +3 Rep, practice no Rep.'},
+  lifestyle:{url:SITE_URL+'/lifestyle',padwork:SITE_URL+'/lifestyle/padwork',recovery:SITE_URL+'/lifestyle/recovery',micCheck:SITE_URL+'/lifestyle/mic-check',heavybag:SITE_URL+'/heavybag-heaven',autograph:SITE_URL+'/lifestyle/autograph',judge:SITE_URL+'/judge-the-judges',rules:'Fighter Lifestyle Arcade is the ONE home in the UVC Hub for every mini-game training: six rooms (Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table, Judge the Judges). No separate Hub tabs for them. Judge the Judges: pure skill, 3 ranked rounds/day plus endless practice, zero crossover. Autograph Table: fighters sign posters of THEMSELVES for the fans, own official 3D fighter card, drawn signature in the bottom strip, then swipe the poster right (anywhere except the signing strip) to hand it over, each fresh poster gets the next edition number, signed copies collect with dates and ink, re-sign or remove a copy. Every completed fresh poster earns +1 Fan exactly once; every 100 lifetime autographs signed earns +1 Rep exactly once per threshold. Re-signing a copy pays nothing and removing a copy claws nothing back. Heavybag Heaven: zero energy, first 10,000 lifetime punches = +1 attribute, then every 2,500 = +0.25, bag explodes and claim gates the next bag. Padwork Pro: 6 energy rewarded session, 3 rewarded/day, grade fractional attribute max +0.10/session and +0.20/day, practice free after cap. Recovery Room: Breathing 3m +1, Ice Bath 5m +2, Mobility 8m +3, Full 15m +4, daily cap +5, server clock, persists. Mic Check: 5 questions, 6 styles, one rewarded interview/day up to +3 Rep, practice no Rep.'},
   schedule:{label:info.label,season:info.season,week:info.week,
    phase:info.phase,type:info.type,
    mondayMania:(()=>{const s=nextMondayManiaSlot();return s?{kind:'monday-mania',label:'Monday Mania',season:s.season,week:s.week,status:db.mondayMania?.overallWeek===s.overall?(db.mondayMania.status||'forming'):'forming',bouts:(db.mondayManiaCard?.bouts||[]).length,bellAt:new Date(s.bellAt).toISOString(),lockAt:new Date(s.lockAt).toISOString(),url:SITE_URL+'/monday-mania',weeks:'1-3'}:{kind:'monday-mania',label:'Monday Mania',weeks:'1-3',bellAt:null,url:SITE_URL+'/monday-mania'};})(),
@@ -12893,7 +12745,7 @@ function lsGuestCard(){return `<section class="card"><h2>👀 Spectators welcome
 /* ---------- Autograph Table: sign your own posters ----------
    Jay Dec 27 7:42 PM CT correction: fighters sign posters of
    THEMSELVES for the fans, not other fighters. Each fresh poster is
-   the fighter's own official V8 pixel card with the next edition
+   the fighter's own official 3D fighter card with the next edition
    number; the player physically draws the signature in the bottom
    strip; bounded stroke data is saved server-side per user account.
    Legacy roster-set signings of OTHER fighters are archived hidden
@@ -12971,7 +12823,7 @@ function agCardHtml(f,opts={}){const snap=opts.snapshot||agSnapshot(f);
  return `<article class="ag-card${opts.mini?' mini':''}${signed?' is-signed':''}${opts.signing?' ag-signing':''}" data-fighter-id="${f?f.id:opts.fighterId||''}">
   <div class="ag-card-top"><span>UVC</span><b>COLLECTIBLE FIGHTER POSTER</b><span>${esc(snap.division||'')}</span></div>
   ${opts.signing?'<div class="ag-swipe-hint" id="ag-swipe-hint">Sign, then swipe right →</div>':''}
-  <div class="ag-art">${pixelSVG(artF,opts.mini?150:230)}
+  <div class="ag-art">${opts.mini?'':fighter3DHtml(artF)}
    <div class="ag-ovr"><b>${snap.ovr??'—'}</b><small>OVR</small></div>
    ${snap.founding?'<div class="ag-found">👑 FOUNDING CLASS</div>':''}</div>
   <h2 class="ag-name">${esc(snap.name)}</h2>
@@ -16146,7 +15998,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
  ${walkoutHtml(meF,oppF)}${taleTapeHtml(meF,oppF)}
  ${r.events&&r.events.length?`<section class="replay" id="fightReplay">
   <div class="replay-stage">
-   <div class="replay-fighter" id="replayMe">${pixelSVG(meF,170)}<b>${esc(meName)}</b></div>
+   <div class="replay-fighter" id="replayMe">${fighter3DHtml(meF)}<b>${esc(meName)}</b></div>
    <div class="replay-center"><div class="replay-clock" id="rpClock">R1 5:00</div>
    <div class="replay-state" id="rpState">distance</div>
    <p class="muted" style="margin:.3rem 0 0">Momentum</p><div class="momentum"><i id="rpMomentum" style="width:50%"></i></div>
@@ -16159,7 +16011,7 @@ function boutPage(user,title,summary,r,me,opp,opts={}){
     <button class="btn small gold" id="rpFinish" type="button" hidden>🎬 Finish replay (slow-mo)</button>
     <label>Speed <select id="rpSpeed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
    </div></div>
-   <div class="replay-fighter" id="replayOpp">${pixelSVG(oppF,170)}<b>${esc(oppName)}</b></div>
+   <div class="replay-fighter" id="replayOpp">${fighter3DHtml(oppF)}<b>${esc(oppName)}</b></div>
   </div>
 
   <div class="broadcast-hud" aria-label="Broadcast HUD">
@@ -16332,7 +16184,7 @@ function runBetaTest(aToken,bToken,actor,opts={}){
    8:00 PM CT Saturday Beef bell, so Jay can prove the actual
    live experience end to end: waiting room opens itself at
    7:15, 3D initial view synced to the bell, official text
-   broadcast primary under the cage, tap 🎬 2D, 👁️ eye beside
+   broadcast primary under the cage, 👁️ eye beside
    camera angles, NO exchange count. Same quarantine as every
    beta test: clones at full energy, stored only in
    db.betaTests, no record/Elo/purse/Rep/Fans/FXP/energy moves,
@@ -16412,7 +16264,7 @@ function liveBetaPanelHtml(now=Date.now()){
  const sub=live?`<b>${esc(names[0])} vs ${esc(names[1])}</b> is running live right now, synced to the bell. Jump in — 3D first, text call under the cage, no exchange count.`
   :done?`<b>${esc(names[0])} vs ${esc(names[1])}</b> ran live. Watch it back from the beginning, or run it again. Nothing official moved — private beta only.`
   :missed?`The 7:15 window passed without a start, so nothing auto-ran over the card. Run <b>${esc(names[0])} vs ${esc(names[1])}</b> live whenever you tap — private beta only, nothing official moves.`
-  :`<b>${esc(names[0])} vs ${esc(names[1])}</b> — private live test before the 8:00 PM CT card. It starts itself at <b>7:15 PM CT</b>; stay on this page and it opens for you. 3D first, official text call under the cage, tap 🎬 2D anytime, 👁️ eye beside the camera angles, no exchange count. Nothing official moves.`;
+  :`<b>${esc(names[0])} vs ${esc(names[1])}</b> — private live test before the 8:00 PM CT card. It starts itself at <b>7:15 PM CT</b>; stay on this page and it opens for you. 3D first, official text call under the cage, 👁️ eye beside the camera angles, no exchange count. Nothing official moves.`;
  return `<div class="card gold" id="live-beta" style="border:2px solid #c8102e">
  <h2 style="margin:.1rem 0">${head}</h2>
  <p>${sub}</p>
@@ -16420,7 +16272,7 @@ function liveBetaPanelHtml(now=Date.now()){
  ${live?`<p style="font-size:1.2rem;margin:.3rem 0"><b>🔴 Live window closes in <span data-countdown-to="${startsAt+LIVE_WINDOW_MS}">0:00:00</span></b></p>`:''}
  <p style="display:flex;flex-wrap:wrap;gap:.5rem">
  ${live?`<a class="btn red" href="/admin/live-beta">🔴 JOIN LIVE BETA NOW</a>`
-  :done?`<a class="btn red" href="/admin/live-beta">▶ Watch from beginning (3D)</a> <a class="btn gold" href="/admin/live-beta?view=2d">🎬 2D view</a> <a class="btn ghost" href="/admin/beta-test/${t.id}">📋 Text replay</a>`
+  :done?`<a class="btn red" href="/admin/live-beta">▶ Watch from beginning (3D)</a> <a class="btn ghost" href="/admin/beta-test/${t.id}">📋 Text replay</a>`
   :missed?`<a class="btn red" href="/admin/live-beta">🧪 Open live beta room</a>`
   :`<a class="btn red" href="/admin/live-beta">🔴 Enter waiting room — opens itself at 7:15</a>`}
  ${t?`<form method="post" action="/admin/live-beta-start" class="inline" onsubmit="return confirm('Run the live beta again right now? New private sim, nothing official moves.')"><button class="btn ghost">↻ Run live beta again</button></form>`
@@ -16449,7 +16301,7 @@ function liveBetaWaitingPage(user,now=Date.now()){
 function betaTestCardHtml(){
  const list=db.betaTests||[];
  return `<div class="card gold"><h3>${BETA_TEST_LABEL} — fight preview</h3>
- <p class="muted"><b>Future visual builds live here for Jay's approval</b> — 3D is the official replay opener everywhere else, 2D V8 one tap away. Preview the full broadcast fight experience before tomorrow rolls. <b>Next V 3D (unpublished, Jay Dec 26 video):</b> the 3D beta now opens like a fight night — dark arena establishing shot with blue LED tiers, hanging cube and crossing spotlights, equal walkups through lit tunnels to their corners, tale of the tape inside the cage, faceoff at center, then the bell. Official 3D and public V8 unchanged until Jay approves. <b>Full-octagon movement beta (unpublished):</b> fighters travel the whole cage — pressure walks them to the fence, they circle along it, escape back to center, sidestep, back up and feint — in both the 3D beta and the Action beta V8. Pick any two fighters or Regional walk-ons and sim it here. <b>Private:</b> never shared public, no League Wire, no Discord post — only you can open these replays. <b>Quarantined:</b> records, Elo, purse, Rep, Fans, FXP and energy do not move; the sim runs on clones at full energy.</p>
+ <p class="muted"><b>Future visual builds live here for Jay's approval</b> — 3D is the official replay everywhere — the 2D pixel versions are scrubbed. Preview the full broadcast fight experience before tomorrow rolls. <b>Next V 3D (unpublished, Jay Dec 26 video):</b> the 3D beta now opens like a fight night — dark arena establishing shot with blue LED tiers, hanging cube and crossing spotlights, equal walkups through lit tunnels to their corners, tale of the tape inside the cage, faceoff at center, then the bell. Official 3D and public V8 unchanged until Jay approves. <b>Full-octagon movement beta (unpublished):</b> fighters travel the whole cage — pressure walks them to the fence, they circle along it, escape back to center, sidestep, back up and feint — in both the 3D beta and the Action beta V8. Pick any two fighters or Regional walk-ons and sim it here. <b>Private:</b> never shared public, no League Wire, no Discord post — only you can open these replays. <b>Quarantined:</b> records, Elo, purse, Rep, Fans, FXP and energy do not move; the sim runs on clones at full energy.</p>
  <form method="post" action="/admin/beta-test" class="form">
  <label>Fighter A<select name="a">${betaPickOptions()}</select></label>
  <label>Fighter B<select name="b">${betaPickOptions()}</select></label>
@@ -16488,7 +16340,7 @@ function betaTestCardHtml(){
    the called move text, takedown, clinch/cage, top/mount/guard,
    submission, escape, knockdown, finish. The sim stays authority;
    3D only shows it. Official replays open here directly in
-   the 2D V8 layout style (tap 🎬 2D V8 for the 2D page);
+   the one-page layout style;
    standalone proof + beta tests stay
    Admin/Founder only. No League Wire/Discord from viewing. */
 /* GLB fighter pack (Jay Dec 26 uploaded model): Mint "MMA Fighter
@@ -18351,7 +18203,7 @@ function officialRemasteredFightPage(user,t,opts={}){
   looks:[threeDLookOf(A),threeDLookOf(B)],
   format:fightFormat,events:fightEvents,
   hideCount:!!opts.hideExchangeCount,
-  fallback2dUrl:'/replay/'+t.id+'?view=2d'+
+  fallback2dUrl:'/replay/'+t.id+'/text'+
    (opts.watchMode?'&mode='+opts.watchMode:'')+
    (opts.watchCard?'&card='+opts.watchCard:''),
   watch:opts.watchMode?{mode:opts.watchMode,
@@ -18704,9 +18556,8 @@ function betaFighterStudioPage(user){
    <label>Hair style<select name="hairStyle" data-bs-field>${LOOK.hairStyle.map(v=>`<option value="${v}" ${v==='bald'?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
    <label>Facial hair<select name="facialHair" data-bs-field>${Object.entries(FACIAL_HAIR).map(([v,n])=>`<option value="${v}" ${v==='clean'?'selected':''}>${n}</option>`).join('')}</select></label>
    <label>Hair color</label>${lookSwatches('hairColor',moldLook.hairColor)}</div>
-  <div><label>Kit scheme</label><div class="swatches" role="radiogroup" aria-label="kit">${noneRadio('kit','None — mold')}${LOOK.kit.map(v=>`<label class="swatch" title="${LOOK_NAMES.kit[v]||v}"><input type="radio" name="kit" value="${v}"><i style="background:${v}"></i><span>${LOOK_NAMES.kit[v]||v}</span></label>`).join('')}</div>
-   <label>Gloves</label><div class="swatches" role="radiogroup" aria-label="gloves">${noneRadio('gloves','None — mold')}${LOOK.gloves.map(v=>`<label class="swatch" title="${LOOK_NAMES.gloves[v]||v}"><input type="radio" name="gloves" value="${v}"><i style="background:${v}"></i><span>${LOOK_NAMES.gloves[v]||v}</span></label>`).join('')}</div>
-   <p class="muted" style="font-size:.85rem">Women's divisions add the kit top automatically when a kit is picked.</p></div>
+  <div><label>Gloves</label><div class="swatches" role="radiogroup" aria-label="gloves">${noneRadio('gloves','None — mold')}${LOOK.gloves.map(v=>`<label class="swatch" title="${LOOK_NAMES.gloves[v]||v}"><input type="radio" name="gloves" value="${v}"><i style="background:${v}"></i><span>${LOOK_NAMES.gloves[v]||v}</span></label>`).join('')}</div>
+   <p class="muted" style="font-size:.85rem">Standard UVC fight kit for everyone; women's divisions add the kit top automatically.</p></div>
   <div><label>Build<select name="build" data-bs-field>${BUILDS.map(v=>`<option ${v==='Athletic'?'selected':''}>${v}</option>`).join('')}</select></label>
    <label>Division<select name="division" data-bs-field>${DIVISIONS.map(v=>`<option>${esc(v)}</option>`).join('')}</select></label>
    <label>Height <span id="bsHeightOut">5'10"</span><input type="range" name="height" min="58" max="80" step="1" value="70" data-bs-field style="width:100%"></label>
@@ -19085,7 +18936,7 @@ function threeDBetaPage(user,t,opts={}){
  <h1>${aName} vs ${bName}</h1>
  ${official?replayViewSwitchHtml(t,opts,'3d')
  :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':v10?'🚀 3DV10 — poster header · glass HUD · control dock · broadcast lower-third · Jay only · result sealed until the ending':v2?'♾️ 3DV2 — official fighter, Polyfighter action · health/stamina/balance HUD · walkouts, tape, true timer 3x5:00 (title 5x5:00, original clock speed) · Jay only · result sealed until the ending':nextV?'🧊 NEXT V — walkups, tale of the tape, faceoff in 3D · Jay only · unpublished until you approve':BETA_TEST_LABEL+' — 3D preview · Jay only · private beta test, never public'}</b></p>
- ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span><a class="btn ghost" href="/admin/live-beta?view=2d">🎬 2D live</a></p>`:''}`}
+ ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><span class="btn gold" aria-current="page">🧊 3D live</span></p>`:''}`}
  ${opts.watchMode?`<p style="text-align:center"><b id="d3WatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell, no spoilers':'▶ WATCHING FROM THE BEGINNING — no spoilers'}</b></p>`:''}
  ${official?`<p style="text-align:center;margin:.6rem 0"><b style="display:block;box-sizing:border-box;max-width:100%;overflow-wrap:break-word;background:#f5c542;color:#111;padding:.55rem .8rem;border-radius:16px;line-height:1.35">🧊 3D OFFICIAL VIEW — full octagon, camera angles, official text call below</b></p>
  <p style="text-align:center" class="muted">Drag to orbit · pinch to zoom. Fighters travel the whole cage — pressure to the fence, circling out, escapes back to center. Exchanges run at the <b>new official pace — twice as fast</b> as the old broadcast (0.5x if you want the old pace). The official text broadcast runs under the cage, exchange by exchange, sealed ahead of the bell. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[0,0])[0]} Rep · ${bName} ${(t.promoStake||[0,0])[1]} Rep</b> — winner took the mic and gained their stake, loser dropped theirs.</p>
@@ -19132,7 +18983,7 @@ function threeDBetaPage(user,t,opts={}){
   ${v2?'<div id="v2WalkInset" hidden style="position:absolute;top:.6rem;right:.6rem;z-index:25;pointer-events:none;background:rgba(5,6,12,.82);border:1px solid rgba(245,197,66,.65);border-radius:12px;padding:.45rem .65rem;color:#fff;text-align:right;max-width:62%"><div style="font-size:.66rem;letter-spacing:.28em;color:#ff5a5a;font-weight:900">🔴 LIVE WALKOUT</div><div id="v2WalkInsetName" style="font-weight:900;line-height:1.15"></div><div id="v2WalkInsetSub" style="font-size:.74rem;color:#f5c542;font-weight:700"></div></div>':''}
   ${nextV?'<div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem '+(v2?'.6rem':'1.9rem')+';pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent)"></div>':''}
   <div id="d3Fallback" hidden style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;background:#0b0e1a">
-   <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. Tap 🎬 2D V8 above — it works everywhere.</p>
+   <p><b>3D could not start on this device.</b><br>WebGL and the software renderer both failed here. The text broadcast below still runs the full call.</p>
   </div>
  </div>
  ${opts.hideExchangeCount?'':`<div aria-hidden="true" style="height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.45rem 0 0"><i id="d3Progress" style="display:block;height:100%;width:0;background:#f5c542;border-radius:99px;transition:width .4s ease"></i></div>`}
@@ -19184,14 +19035,14 @@ function threeDBetaPage(user,t,opts={}){
  <p class="muted" style="font-size:.82rem">${v2?'♾️ 3DV2 Polyfighter beta: the stable official CC0 fighter with readable stylized action — blended strikes, clinch, takedowns and ground transitions, circling and pivot footwork with weight shift, impact recoil and sweat, broadcast-side camera, cel materials. Arena, walkouts, tale of the tape, faceoff, bell, every exchange synced to the sim, real-time 5:00 rounds (3 regular, 5 for title beta), ending, stats, highlights. Health + stamina bars and a balance meter ride the HUD. Studio skin/hair/facial/kit/gloves recolor each fighter. Free assets only, Admin-only beta, official 3D untouched.':'Fighter model: Mint MMA Fighter Character (CC0 1.0), procedurally skinned to UVC poses and recolored from each fighter\'s Studio look. '+(official?'Official 3D broadcast.':'Private beta only.')}</p>
  ${t&&!v2?`<details style="margin-top:1rem"><summary><b>🏁 Result (spoiler)</b></summary><p><b>${esc(t.summary||'')}</b></p></details>
  ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a> <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
- :`<p style="margin-top:1rem"><a class="btn gold" href="${opts.liveBeta?'/admin/live-beta?view=2d':'/admin/beta-test/'+t.id+'/action'}">${opts.liveBeta?'🎬 2D live':'🎬 Action beta V8'}</a> <a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin${opts.liveBeta?'#live-beta':''}">👑 Back to Control Room</a></p>`}`
+ :`<p style="margin-top:1rem"><a class="btn" href="/admin/beta-test/${t.id}">📋 Text replay</a> <a class="btn ghost" href="/admin${opts.liveBeta?'#live-beta':''}">👑 Back to Control Room</a></p>`}`
  :`<p style="margin-top:1rem"><a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
  </div>
  <script>(function(){var md=document.getElementById('d3Mode');
   if(md)md.textContent='\u{1F9CA} Loading 3D\u2026';
   setTimeout(function(){if(window.__d3Ready)return;
    var cap=document.getElementById('d3Caption');
-   if(cap)cap.innerHTML='<b>3D is taking long on this device.</b> Tap \u25B6 Play to reload 3D, or tap \uD83C\uDFAC 2D V8 above.';
+   if(cap)cap.innerHTML='<b>3D is taking long on this device.</b> Tap \u25B6 Play to reload 3D, or read the text broadcast below.';
    if(md)md.textContent='\u{1F9CA} 3D loading\u2026 tap Play to retry';
    var pb=document.getElementById('d3Play');
    if(pb)pb.onclick=function(){location.reload();};},7000);})();</script>
@@ -19757,7 +19608,7 @@ function threeDBetaPage(user,t,opts={}){
  function buildFighter(look,pose,sideIdx){
   /* Studio-true sculpted model (Jay Dec 26, video quality target):
      every Fighter Studio choice renders on the 3D body — skin tone,
-     19 hair styles + color, kit scheme base+accent, glove color,
+     19 hair styles + color, standard UVC kit, glove color,
      17 tattoos, Slim/Athletic/Chunky build, height, division.
      Procedural anatomy (pecs/abs/lats/delts/quads/calves, face,
      fingered MMA gloves, compression shorts) — no scanned model,
@@ -23085,7 +22936,7 @@ function threeDBetaPage(user,t,opts={}){
  var md=document.getElementById('d3Mode');
  if(md)md.textContent='\u{1F9CA} 3D unavailable';
  var cap=document.getElementById('d3Caption');
- if(cap)cap.innerHTML='<b>3D could not start here.</b> Tap \uD83C\uDFAC 2D V8 above \u2014 it still works.';
+ if(cap)cap.innerHTML='<b>3D could not start here.</b> The text broadcast below still runs the full call.';
  var pb=document.getElementById('d3Play');
  if(pb)pb.onclick=function(){location.reload();};}})();</script>`);
 }
@@ -23155,2198 +23006,7 @@ function replayViewSwitchHtml(t,opts={},current='3d'){
  const btn=(view,label)=>current===view
   ?`<span class="btn gold" aria-current="page">${label}</span>`
   :`<a class="btn ghost" href="/replay/${t.id}?view=${view}${qs}">${label}</a>`;
- return `<p style="display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:.35rem 0" aria-label="Viewing experience">${btn('3d','🧊 3D official')}${btn('2d','🎬 2D V8')}</p>`;}
-
-/* ---------- Premium 2D ACTION replay V2 — Control Room beta ----------
-   Jay Dec 26 (PDogg79 feedback: people are visual, want actual
-   action, not text; Jay liked V1, asked truthfully how to improve,
-   then: premium pixel + crowd factor, people loved the Crowd
-   Meter): V2 = bigger segmented pixel fighters (muscle shading,
-   faces, distinct tattoos, jointed limbs) drawn from their saved
-   look, poses interpolated exchange to exchange, strike windup/
-   snap/retract, head snap, broadcast camera push-in, impact
-   shake/hitstop/rings/particles/confetti, referee wave-off, and
-   the CROWD FACTOR: heat meter + lean + chants precomputed from
-   exchange kinds, animated crowd rows with arms up, placards,
-   phone flashes, chant banner, optional sports crowd cheers
-   (off until tapped). Reduced-motion honored. PRIVATE:
-   Admin/Founder route only, same quarantine as beta tests —
-   nothing official moves, no wire, no Discord.
-   Stall fix Dec 26: Jay reported it froze after the first
-   exchange on mobile. Root cause: impact particles decayed
-   past life 0 and drew ctx.arc with a negative radius, which
-   throws in Chrome; rAF was queued at the END of frame(), so
-   one throw killed playback for good. Radius clamped, next
-   frame queued first, draw wrapped in try/catch, wall-clock
-   watchdog advances exchanges if rAF is throttled, and the
-   controls no longer stick over the caption on mobile. */
-function actionLookOf(f){const L=(f&&f.look)||{};
- return{skin:L.skin||'#c98d64',hairStyle:L.hairStyle||'short',
-  hairColor:L.hairColor||'#14141c',kit:L.kit||'#c8102e',
-  gloves:L.gloves||'#111318',tattoo:L.tattoo||'none',tattoos:normalizeLook(L).tattoos,
-  build:normalizeBuild(f&&f.build),division:(f&&f.division)||'',style:(f&&f.style)||'',
-  height:(f&&f.height)||null,weight:(f&&f.weight)||null,
-  name:(f&&f.name)||'Fighter'};}
-function actionReplayBetaPage(user,t,opts={}){
- const official=!!opts.official;
- /* Jay Dec 26: V8 quality pass previews in the Control Room beta
-    FIRST. Public official replay (incl. Watch Live) keeps the old
-    V8 exactly — fixed 1920x1200 pixelated stage, no LED ribbon /
-    chain-link / sheen / vignette — until Jay approves promotion.
-    qualityBeta is true only on /admin/beta-test/:id/action, which
-    is Admin/Founder-gated at the route. */
- const qualityBeta=!official;
- const events=JSON.stringify(t.events||[]).replace(/</g,'\\u003c');
- const looks=JSON.stringify([actionLookOf(t.aSnapshot),actionLookOf(t.bSnapshot)]).replace(/</g,'\\u003c');
- const loadouts=JSON.stringify([loadoutPayload((t.aSnapshot||{}).style),loadoutPayload((t.bSnapshot||{}).style)]).replace(/</g,'\\u003c');
- const aName=esc(t.aName),bName=esc(t.bName);
- const A=t.aSnapshot||{name:t.aName},B=t.bSnapshot||{name:t.bName};
- const tapeRow=(label,fn)=>[label,String(fn(A)??'—'),String(fn(B)??'—')];
- /* V4 corner banners: each fighter's gym banner + that gym's
-    Sponsor Wars sponsor hang on their corner side of the octagon.
-    Resolved live from the snapshot (owner or signed), so a secured
-    sponsor shows up; independents/walk-ons get an honest banner. */
- const cornerOf=f=>{
-  const g=db.gyms.find(x=>!x.local&&((f.id&&x.ownerFighterId===f.id)||
-   (f.gymId&&x.id===f.gymId)))||null;
-  const sp=g&&g.sponsor?SPONSORS.find(x=>x.name===g.sponsor):null;
-  return{gym:g?g.name:((f.walkon||f.division==='Regional walk-on')?'Regional Circuit':'Independent'),
-   logo:g?(g.logo||'🏟️'):((f.walkon||f.division==='Regional walk-on')?'🥊':'🔥'),
-   logoUrl:g?(g.logoUrl||null):null,color:g?(g.color||'#f5c542'):'#f5c542',
-   sponsor:sp?sp.name:(g?'Sponsor Wars — open':'No sponsor yet'),
-   sponsorIcon:sp?sp.icon:'⚔️',sponsorColor:sp?sp.color:'#8a93b8'};};
- const meta=JSON.stringify({
-  winner:t.winner==='me'?0:t.winner==='opp'?1:null,
-  summary:t.summary||'',
-  methodLine:t.finish?`${t.finish.method} · Round ${t.finish.round} · ${clockFmt(t.finish.clock,t.roundSec||t.finish.roundSec||300)}`:'Goes to the judges — three cards, no even rounds',
-  scorecards:(t.scorecards||[]).map(c=>[c.judge,c.total[0]+'-'+c.total[1]]),
-  stake:Array.isArray(t.promoStake)?t.promoStake:[2,2],
-  callout:Array.isArray(t.promoCallout)?t.promoCallout:['',''],
-  song:[A.walkoutSong||'House walkout — no song picked yet',B.walkoutSong||'House walkout — no song picked yet'],
-  walkoutTier:[repTier(A).walkout,repTier(B).walkout],
-  division:[A.division||'Open weight',B.division||'Open weight'],
-  corners:[cornerOf(A),cornerOf(B)],
-  hideCount:!!opts.hideExchangeCount,officialPace:official,
-  watch:opts.watchMode?{mode:opts.watchMode,card:opts.watchCard||null,
-   startsAt:opts.liveStartsAt?Date.parse(opts.liveStartsAt):null,windowMs:LIVE_WINDOW_MS}:null,
-  tape:[tapeRow('Pro record',f=>typeof f.wins==='number'?proRecordOf(f):'walk-on'),
-   tapeRow('Regional record',f=>typeof f.wins==='number'?amateurRecordOf(f):'walk-on'),
-   tapeRow('Division',f=>f.division||'Open weight'),
-   tapeRow('Style',f=>f.style||'—'),
-   tapeRow('OVR / Elo',f=>(f.ovr??'—')+' / '+(f.elo??'—')),
-   tapeRow('Rep',f=>f.reputation!=null?f.reputation+' · '+repTier(f).name:'—'),
-   tapeRow('Height / reach',f=>f.height?Math.floor(f.height/12)+"'"+(f.height%12)+'" / '+(f.reach||'—')+'" reach':'—'),
-   tapeRow('Weight',f=>f.weight?f.weight+' lb':'—'),
-   tapeRow('Gym',f=>f.gymId?gymOf(f).name:'Independent')]
- }).replace(/</g,'\\u003c');
- return layout(official?'Action replay V8 — 2D view':'Action replay beta V8 — Control Room preview',user,`<div class="card hero-card">
- <p class="eyebrow">${official?'🎬 ACTION REPLAY V8 — 2D VIEW · TAP 🧊 3D OFFICIAL TO GO BACK':'🎬 ACTION REPLAY — BETA V8 · CONTROL ROOM PREVIEW'}</p>
- <h1>${aName} vs ${bName}</h1>
- ${official?replayViewSwitchHtml(t,opts,'2d'):''}
- ${opts.watchMode?`<p style="text-align:center"><b id="aWatchBadge" style="background:${opts.watchMode==='live'?'#c8102e':'#f5c542'};color:${opts.watchMode==='live'?'#fff':'#111'};padding:.35rem .8rem;border-radius:999px">${opts.watchMode==='live'?'🔴 WATCHING LIVE — synced to the bell':'▶ WATCHING FROM BEGINNING — no spoilers'}</b></p>`:''}
- ${official?`<p style="text-align:center;margin:.6rem 0"><b style="display:block;box-sizing:border-box;max-width:100%;overflow-wrap:break-word;background:#f5c542;color:#111;padding:.55rem .8rem;border-radius:16px;line-height:1.35">🎬 2D V8 VIEW — walkouts, tale of the tape, crowd factor, ceremony, octagon interview</b></p>`
- :`<p style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">${opts.liveBeta?'🔴 LIVE BETA — 7:15 PM CT · Jay only · private, nothing official moves':BETA_TEST_LABEL+' — future visual build preview · never shared public until Jay approves · no record, purse, Rep, wire or Discord'}</b></p>
- ${opts.liveBeta?`<p style="text-align:center;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center"><a class="btn ghost" href="/admin/live-beta">🧊 3D live</a><span class="btn gold" aria-current="page">🎬 2D live</span></p>`:''}`}
- ${official?`<p style="text-align:center" class="muted">Premium pixel fighters, archetype move loadouts called exchange by exchange, equal walkouts under gym + sponsor banners, crowd factor and sports cheers (boos only under a 10% meter). Exchanges run at the <b>new official pace — twice as fast</b> as the old broadcast (0.5x for the old pace); walkouts, tape and ceremony keep their clocks. 🎤 Promo stakes were set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — winner took the mic and gained, loser got no promo and dropped. Result stays hidden until the ceremony or the spoiler. <a href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a></p>`
- :`<p style="text-align:center" class="muted">Control Room preview build — V8 quality beta (native-resolution stage, LED ribbon, chain-link fence, broadcast finish) plus full-octagon movement beta (the pair travels the whole cage: fence pressure, circling, escapes to center, sidesteps, backing up, feints, no referee in the cage) lives here only; the public replay stays on the old V8 until Jay approves promotion. 🎤 Promo stakes set BEFORE the match: <b>${aName} ${(t.promoStake||[2,2])[0]} Rep · ${bName} ${(t.promoStake||[2,2])[1]} Rep</b> — simulated here, real on official cards. Result stays hidden until the ceremony or the spoiler.</p>`}
- ${walkoutHtml(A,B)}${taleTapeHtml(A,B)}
- <div class="broadcast-hud" aria-label="Action HUD">
-  <div class="hud-side"><b>${aName}<br><small style="color:#f5c542">${esc(A.style||'')}</small></b> <span class="kd-lights" id="akd0">○○○</span>
-   <label>Health <span id="ahp0Txt">100</span></label><div class="hudbar hp"><i id="ahp0" style="width:100%"></i></div>
-   <label>Stamina <span id="ast0Txt">100</span></label><div class="hudbar st"><i id="ast0" style="width:100%"></i></div></div>
-  <div class="hud-mid"><div class="replay-clock" id="aClock">R1 5:00</div>
-   <div class="replay-state" id="aState">distance</div>
-   <p class="muted" id="aProgress">${opts.hideExchangeCount?'🔴 Live card — exchange count hidden, no spoilers':'Exchange 0 / '+(t.events||[]).length}</p></div>
-  <div class="hud-side"><b>${bName}<br><small style="color:#f5c542">${esc(B.style||'')}</small></b> <span class="kd-lights" id="akd1">○○○</span>
-   <label>Health <span id="ahp1Txt">100</span></label><div class="hudbar hp"><i id="ahp1" style="width:100%"></i></div>
-   <label>Stamina <span id="ast1Txt">100</span></label><div class="hudbar st"><i id="ast1" style="width:100%"></i></div></div>
- </div>
- <div aria-label="Crowd factor" style="background:rgba(245,197,66,.08);border:1px solid rgba(245,197,66,.35);border-radius:12px;padding:.55rem .8rem;margin:.4rem 0 .7rem">
-  <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><b>📣 CROWD FACTOR</b><b id="aCrowdTxt">settling in</b></div>
-  <div style="height:14px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:.35rem 0"><i id="aCrowdBar" style="display:block;height:100%;width:22%;border-radius:99px;background:linear-gradient(90deg,#2ea6ff,#37e08b,#f5c542,#ff5a2a,#e33);transition:width .5s ease"></i></div>
-  <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><span id="aChant" style="font-weight:800;color:#f5c542">the arena is filling in…</span><span class="muted" id="aCrowdLean"></span></div>
- </div>
- <canvas id="actionStage" width="1920" height="1200" style="image-rendering:${official?'pixelated':'auto'};width:100%;height:auto;display:block;border-radius:14px;background:#0b0e1a;box-shadow:0 18px 50px rgba(0,0,0,.55)" role="img" aria-label="Animated premium pixel fight replay with crowd"></canvas>
- <p id="aCaption" style="min-height:5.2em;line-height:1.45;overflow-wrap:anywhere;font-size:1.05rem;margin:.7rem 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:.6rem .8rem"><b>🎵 Walkouts first.</b> Press ▶ Play — entrances, tale of the tape, faceoff, then the bell.</p>
- <div id="aCeremony" hidden style="background:linear-gradient(180deg,rgba(245,197,66,.16),rgba(245,197,66,.05));border:1px solid rgba(245,197,66,.55);border-radius:14px;padding:.8rem 1rem;margin:.4rem 0 .7rem"></div>
- <p id="aCrowdLine" style="min-height:1.5em;margin:.2rem 0 .7rem;color:#f5c542;font-weight:700"></p>
- <div class="replay-controls" style="position:static;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
-  <button class="btn small ghost" id="aPrev" type="button">⏮ Prev</button>
-  <button class="btn small red" id="aPlay" type="button">▶ Play</button>
-  <button class="btn small ghost" id="aNext" type="button">Next ⏭</button>
-  <button class="btn small ghost" id="aRestart" type="button">↻ Restart</button>
-  <button class="btn small ghost" id="aSkipIntro" type="button">⏩ Skip walkouts</button>
-  <button class="btn small ghost" id="aSound" type="button" aria-pressed="false">🔇 Crowd sound</button>
-  <button class="btn small ghost" id="aFlashes" type="button" aria-pressed="true">📸 Flashes on</button>
-  <label>Speed <select id="aSpeed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
-  ${(official||opts.liveBeta)?livePresenceHtml(official?'bout:'+t.id:'watch:live-beta','this fight together'):''}
- </div>
- <details id="aSpoiler" style="margin-top:1rem"><summary><b>🏁 Result (spoiler — opens when the replay finishes)</b></summary>
- <p><b>${esc(t.summary||'')}</b></p></details>
- ${official?`<p style="margin-top:1rem"><a class="btn" href="/replay/${t.id}/text${opts.watchMode?'?mode='+opts.watchMode+(opts.watchCard?'&card='+opts.watchCard:''):''}">📋 Text broadcast + scorecards</a>
- <a class="btn ghost" href="/card">🥊 Card</a> <a class="btn ghost" href="/archive">🗄️ Archive</a>${opts.nextBoutId?` <a class="btn red" href="/replay/${opts.nextBoutId}?mode=${opts.watchMode||'beginning'}&card=${opts.watchCard||'saturday'}">⏭️ Next fight</a>`:opts.watchCard?` <a class="btn red" href="/watch/${opts.watchCard}?mode=live">🔴 Watch next live</a>`:''}</p>`
- :`<p style="margin-top:1rem">${opts.liveBeta?'<a class="btn gold" href="/admin/live-beta">🧊 3D live</a> ':''}<a class="btn" href="/admin/beta-test/${t.id}">📋 Text broadcast replay</a>
- <a class="btn ghost" href="/admin">👑 Back to Control Room</a></p>`}
- </div>
- <script>(function(){
- var events=${events},looks=${looks},meta=${meta},loadouts=${loadouts};
- var cv=document.getElementById('actionStage'),ctx=cv.getContext('2d');
- var W=960,H=600,FLOOR=500;
- var V8Q=${qualityBeta?'true':'false'}; /* quality beta: Control Room only */
- if(!V8Q){ctx.scale(2,2);ctx.imageSmoothingEnabled=false;} /* public: old V8, untouched */
- /* V8 quality pass — BETA ONLY (V8Q, Control Room preview; Jay
-    Dec 26: improve quality, do not break V8, beta first):
-    render at the screen's native resolution instead of a fixed
-    1920x1200 buffer stretched/pixelated to fit. Logical stage is
-    still exactly 960x600 and every pose/timing/engine number is
-    untouched — only the backing-store scale changes. Scale is
-    clamped 1.5x-3x so phones stay smooth and big screens get a
-    genuinely sharper picture. Re-fits on resize/rotation. */
- var stageScale=2,lastFitCheck=0;
- function fitStage(){
-  if(!V8Q)return;
-  var cssW=cv.clientWidth||960;
-  var dpr=window.devicePixelRatio||1;
-  var want=Math.max(1.5,Math.min(3,(cssW*dpr)/W));
-  var nw=Math.round(W*want/2)*2,nh=Math.round(H*want/2)*2;
-  if(Math.abs(cv.width-nw)>2||Math.abs(cv.height-nh)>2){
-   cv.width=nw;cv.height=nh;}
-  stageScale=cv.width/W;
-  ctx.setTransform(stageScale,0,0,stageScale,0,0);
-  ctx.imageSmoothingEnabled=false;
-  try{ctx.textRendering='optimizeLegibility';}catch(e){}}
- if(V8Q){fitStage();
-  if(window.ResizeObserver){try{new ResizeObserver(function(){fitStage();}).observe(cv);}catch(e){}}
-  window.addEventListener('resize',fitStage);
-  window.addEventListener('orientationchange',function(){setTimeout(fitStage,120);});}
- var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- var idx=0,phase=1,playing=false,lastTs=0,holdUntil=0,hitstopUntil=0;
- var playBtn=document.getElementById('aPlay'),speedEl=document.getElementById('aSpeed');
- var caption=document.getElementById('aCaption');
- var flashesOn=!reduced,shake=0,spawnedFor=-1,particles=[],flashes=[];
- var cam={x:480,y:340,z:1},camT={x:480,y:340,z:1};
- var heatShown=22;
- /* V3 show flow: walkouts -> tale of the tape -> faceoff -> fight
-    exchanges (SAME pacing as V2) -> result ceremony -> octagon
-    interview promo -> promo-stake settlement. */
- var introStep=0,introT=0,cerStep=-1,cerT=0,cerSpawned=false;
- var CER_MS=2600;
- /* Jay Dec 26: walkouts were too fast at one shared 1.75s clock.
-    Each intro step gets its own duration at 1x: walkout 4.5s
-    (entrance + name/song/stake banners land), tape 6s to read,
-    faceoff 3.4s. Speed selector still scales all of it. */
- /* Jay Dec 26: equal walkout time — Fighter B's timing was the
-    accurate one, so BOTH walkouts run exactly that clock, same
-    distance, same ease, same celebrate beat. */
- var WALKOUT_MS=4500;
- var INTRO_DUR=[WALKOUT_MS,WALKOUT_MS,6000,3400];
- function introDur(){return INTRO_DUR[Math.min(introStep,3)];}
- function speed(){return parseFloat(speedEl.value)||1;}
- /* Jay Dec 26: official 1x = old 2x feel. Exchange = action phase
-    + hold: 1050+560=1610ms old, 525+280=805ms official. 0.5x on
-    the selector is the old pace. Walkouts/tape/faceoff/ceremony
-    keep their durations; beta keeps the old exchange clock. */
- var EXCH_PHASE_MS=meta.officialPace?525:1050;
- var EXCH_HOLD_MS=meta.officialPace?280:560;
- var EXCH_MS=EXCH_PHASE_MS+EXCH_HOLD_MS;
- function cur(){return idx>0?events[idx-1]:null;}
- function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
- function lerp(a,b,t){return a+(b-a)*t;}
- function ease(t){return t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;}
- /* ---- Crowd factor: heat + lean precomputed per exchange ---- */
- var GAIN={finish:45,knockdown:34,wobble:22,sub:20,foul:16,power:12,counter:11,
-  takedown:11,escape:8,advance:7,round:8,strike:5,clinch:4,pressure:4,
-  defense:3,control:-6,reset:-4,action:3};
- var heatAt=[22],leanAt=[0];
- (function(){var h=22,lean=0;
-  events.forEach(function(e){
-   h+=(20-h)*0.10+(GAIN[e.kind]!=null?GAIN[e.kind]:4);
-   h=clamp(h,5,100);
-   if(e.side!=null&&(GAIN[e.kind]||0)>0)lean=clamp(lean+(e.side===0?1:-1)*Math.min(18,(GAIN[e.kind]||4)*0.7),-60,60);
-   lean*=0.94;heatAt.push(Math.round(h));leanAt.push(Math.round(lean));});})();
- function crowdLabel(h){return h>=90?'PANDEMONIUM':h>=75?'deafening':h>=58?'roaring':h>=42?'buzzing':h>=28?'warming up':h>=10?'settling in':'booing';}
- function chantFor(){
-  var e=cur(),h=heatAt[idx],lean=leanAt[idx];
-  if(h<10)return 'BOOOO! 👎 BOOOO!';
-  if(e&&e.kind==='foul')return 'FOUL! 👎 crowd groans';
-  if(e&&e.kind==='finish')return 'UVC! UVC! UVC! 🔥';
-  if(e&&e.kind==='knockdown')return 'HE IS DOWN! 📣 ON THEIR FEET!';
-  if(h>=82){var nm=Math.abs(lean)>=14?looks[lean>0?0:1].name.split(' ').pop().toUpperCase():'UVC';
-   return nm+'! '+nm+'! '+nm+'!';}
-  if(h>=64)return "LET'S GO! 👏👏 LET'S-GO!";
-  if(h>=46)return 'oohs rolling through the arena…';
-  if(e&&e.kind==='control'&&h<40)return '“ACTION! ACTION!” — crowd wants more';
-  if(h>=30)return 'the crowd is leaning in…';
-  return 'the arena is filling in…';}
- function crowdLineFor(){
-  var e=cur();if(heatAt[idx]<10)return '📣 Meter under 10% — the boos come out.';
-  if(!e)return '';
-  return {knockdown:'📣 The whole arena is on its feet!',
-   finish:'📣 Pandemonium — nobody is sitting down!',
-   wobble:'📣 A gasp rolls through the crowd!',
-   sub:'📣 The crowd holds its breath…',
-   takedown:'📣 Big pop for the takedown!',
-   power:'📣 Oohs from the crowd on that one.',
-   counter:'📣 The crowd felt that counter!',
-   escape:'📣 They love the scramble!',
-   foul:'📣 Groans around the arena on the foul.',
-   control:'📣 Restless murmurs — they want action.',
-   round:'📣 Round over, crowd buzzing.'}[e.kind]||'';}
- /* ---- V3 strike variety: deterministic per exchange so a replay
-    always shows the same shot. Text wins first (leg/body kicks,
-    combinations, counter over the top, ground strikes); otherwise
-    the exchange number picks from the full arsenal. ---- */
- var STRIKE_LABEL={jab:'JAB',cross:'CROSS',hook:'HOOK',uppercut:'UPPERCUT',
-  overhand:'OVERHAND',elbow:'ELBOW',knee:'KNEE',legkick:'LEG KICK',
-  bodykick:'BODY KICK',headkick:'HEAD KICK',teep:'TEEP',combo:'COMBINATION',
-  powercombo:'POWER COMBO',hammer:'HAMMERFISTS',gnpelbow:'GROUND ELBOWS',
-  bodyjab:'JAB TO THE BODY',bodycross:'CROSS TO THE BODY',
-  calfkick:'CALF KICK',switchkick:'SWITCH KICK',questionmark:'QUESTION-MARK KICK',
-  superman:'SUPERMAN PUNCH',flyingknee:'FLYING KNEE',dirtybox:'DIRTY BOXING',
-  thaiknee:'THAI CLINCH KNEE',checkhook:'CHECK HOOK',
-  spinbackfist:'SPINNING BACKFIST',spinheel:'SPINNING HEEL KICK',
-  spinbackkick:'SPINNING BACK KICK',backfist:'BACKFIST',
-  footstomp:'FOOT STOMP',insidelegkick:'INSIDE LEG KICK',
-  sidekick:'SIDE KICK',spinwheel:'SPINNING WHEEL KICK',
-  spinelbow:'SPINNING ELBOW',twelve6:'12-TO-6 ELBOW',
-  shell:'DEFENSIVE SHELL',stun:'STUNNED',down:'KNOCKDOWN',
-  submission:'SUBMISSION HOLD',suplex:'SUPLEX',
-  eyepoke:'👁️ EYE POKE'};
- function strikeTypeFor(e,i){
-  if(!e||e.side==null)return null;
-  var txt=(e.text||'').toLowerCase(),ground=e.state==='top'||e.state==='guard'||
-   e.state==='mount'||e.state==='back',clinch=e.state==='clinch'||e.state==='cage';
-  if(e.kind==='foul')return /eye poke/.test(txt)?'eyepoke':null;
-  if(ground&&(e.kind==='strike'||e.kind==='power'||e.kind==='counter'))
-   return /elbow/.test(txt)?'gnpelbow':'hammer';
-  if(e.kind==='knockdown')return i%2?'overhand':'hook';
-  if(e.kind==='wobble')return i%2?'uppercut':'cross';
-  if(e.kind!=='strike'&&e.kind!=='power'&&e.kind!=='counter')return null;
-  if(/spinning wheel kick/.test(txt))return 'spinwheel';
-  if(/side kick/.test(txt))return 'sidekick';
-  if(/12-to-6/.test(txt))return 'twelve6';
-  if(/spinning back elbow/.test(txt))return 'spinelbow';
-  if(/spinning backfist/.test(txt))return 'spinbackfist';
-  if(/spinning heel kick/.test(txt))return 'spinheel';
-  if(/spinning back kick/.test(txt))return 'spinbackkick';
-  if(/foot stomp/.test(txt))return 'footstomp';
-  if(/inside leg kick/.test(txt))return 'insidelegkick';
-  if(/head kick/.test(txt))return 'headkick';
-  if(/plum clinch|thai clinch knees|collar-tie knee/.test(txt))return 'thaiknee';
-  if(/question-mark/.test(txt))return 'questionmark';
-  if(/switch kick/.test(txt))return 'switchkick';
-  if(/calf kick/.test(txt))return 'calfkick';
-  if(/leg kick|chopping/.test(txt))return 'legkick';
-  if(/body kick/.test(txt))return 'bodykick';
-  if(/teep/.test(txt))return 'teep';
-  if(/superman/.test(txt))return 'superman';
-  if(/flying knee/.test(txt))return 'flyingknee';
-  if(/lead hook/.test(txt))return 'hook';
-  if(/overhand/.test(txt))return 'overhand';
-  if(/uppercut/.test(txt))return 'uppercut';
-  if(/elbow/.test(txt))return 'elbow';
-  if(/dirty boxing/.test(txt))return 'dirtybox';
-  if(/thai clinch knees|collar-tie knee/.test(txt))return 'thaiknee';
-  if(/check hook/.test(txt))return 'checkhook';
-  if(/jab to the body/.test(txt))return 'bodyjab';
-  if(/hook to the body/.test(txt))return 'bodycross';
-  if(/double jab/.test(txt))return 'combo';
-  if(/lead jab|a jab, then|jab to close/.test(txt))return 'jab';
-  if(/rear cross|cross down the pipe/.test(txt))return 'cross';
-  if(/power combination/.test(txt))return 'powercombo';
-  if(/combination|jab, cross|double jab|lead hook/.test(txt))return 'combo';
-  if(/counters over the top/.test(txt))return 'overhand';
-  if(clinch)return i%2?'thaiknee':'elbow';
-  var pool=e.kind==='power'?['cross','hook','uppercut','overhand','headkick','bodykick','superman','bodycross','spinwheel','sidekick']
-   :e.kind==='counter'?['checkhook','cross','hook','uppercut','overhand','spinbackfist','sidekick']
-   :['jab','cross','hook','bodyjab','calfkick','teep','switchkick','uppercut','questionmark','elbow','sidekick','spinelbow'];
-  /* Master-prompt loadout gate: universal basics always play;
-     signature fallbacks only fire for styles that own them.
-     Text-called moves above already came from that style's
-     dictionary, so they are never gated. */
-  var owned=(loadouts[e.side]&&loadouts[e.side].anims)||[];
-  var gated=pool.filter(function(a){
-   return ['jab','cross'].indexOf(a)>=0||owned.indexOf(a)>=0||
-    ['bodyjab','bodycross','superman','checkhook','switchkick','questionmark'].indexOf(a)>=0;});
-  if(gated.length)pool=gated;
-  return pool[(i*7+e.side*3)%pool.length];}
- function moveLabelFor(e,i){
-  if(!e)return '';
-  var txt=(e.text||'').toLowerCase();
-  if(e.kind==='takedown'){var td=takedownTypeFor(e,i);
-   return td==='suplex'?'SUPLEX / SLAM':td==='single'?'SINGLE-LEG TAKEDOWN':
-    td==='trip'?'CLINCH TRIP':'DOUBLE-LEG TAKEDOWN';}
-  if(e.kind==='sub'||/submission|armbar|guillotine|choke|tap out/.test(txt)&&e.kind==='finish')
-   return /armbar/.test(txt)?'ARMBAR':/guillotine/.test(txt)?'GUILLOTINE CHOKE':'SUBMISSION HOLD';
-  if(e.kind==='defense')return 'DEFENSIVE SHELL';
-  if(e.kind==='wobble')return 'HIT REACTION / STUN';
-  if(e.kind==='knockdown')return 'KNOCKDOWN';
-  var st=strikeTypeFor(e,i);return st?(STRIKE_LABEL[st]||''):'';}
- function takedownTypeFor(e,i){
-  if(!e||e.kind!=='takedown')return null;
-  var txt=(e.text||'').toLowerCase();
-  if(/suplex|slam/.test(txt))return 'suplex';
-  if(/double|blast/.test(txt))return 'double';
-  if(/single|ankle pick/.test(txt))return 'single';
-  if(/trip|body-lock/.test(txt))return 'trip';
-  return i%2?'double':'single';}
- function comboSeq(i){
-  return [['jab','cross','hook'],['cross','hook','uppercut'],
-   ['jab','uppercut','hook'],['hook','cross','hook'],
-   ['jab','cross','legkick'],['bodyjab','cross','hook'],
-   ['jab','cross','bodykick'],['checkhook','cross','uppercut'],
-   ['jab','bodycross','hook'],['jab','cross','switchkick']][Math.abs(i)%10];}
- function comboSeqFor(e,i){
-  var txt=(e&&e.text||'').toLowerCase();
-  if(/cross, hook, uppercut/.test(txt))return['cross','hook','uppercut'];
-  if(/jab, cross, leg kick/.test(txt))return['jab','cross','legkick'];
-  if(/jab, cross, hook to the body/.test(txt))return['jab','cross','bodycross'];
-  if(/jab to the body, cross/.test(txt))return['bodyjab','cross','hook'];
-  if(/double jab, cross/.test(txt))return['jab','jab','cross'];
-  if(/lead hook, cross, body kick/.test(txt))return['hook','cross','bodykick'];
-  if(/jab, uppercut, hook/.test(txt))return['jab','uppercut','hook'];
-  if(/check hook, cross/.test(txt))return['checkhook','cross','uppercut'];
-  return comboSeq(i);}
- function strikeTargetY(e){
-  var st=strikeTypeFor(e,idx);
-  if(e&&(e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back'))
-   return FLOOR-84;
-  if(st==='legkick'||st==='calfkick'||st==='insidelegkick')return FLOOR-70;
-  if(st==='footstomp')return FLOOR-24;
-  if(st==='bodykick'||st==='switchkick'||st==='teep'||st==='knee'||st==='thaiknee'||st==='bodyjab'||st==='bodycross'||st==='sidekick')return FLOOR-160;
-  if(st==='spinwheel')return FLOOR-232;
-  return FLOOR-232;}
- function positionText(e){
-  if(!e)return '';
-  var a=looks[0].name,b=looks[1].name,top=e.side===1?b:a,bot=e.side===1?a:b;
-  if(e.state==='clinch')return '🤼 CLINCH — collar tie, head position matters';
-  if(e.state==='cage')return '🧱 CAGE PIN — back on the fence, grinding';
-  if(e.state==='mount')return '⬆️ FULL MOUNT — '+top+' on top, ground and pound territory';
-  if(e.state==='back')return '🐍 BACK MOUNT — '+top+' has the hooks in, choke hunting';
-  if(e.state==='guard')return '🛡️ GUARD — '+bot+' working submissions/sweeps, '+top+' guard passing';
-  if(e.state==='top')return '⬆️ TOP CONTROL — '+top+' heavy, side control pressure';
-  if(e.state==='scramble')return '🌀 SCRAMBLE — nobody owns the position';
-  if(e.state==='pocket')return '🥊 IN THE POCKET — phone-booth range';
-  return '';}
- function paintCrowd(){
-  var h=heatAt[idx],lean=leanAt[idx];
-  document.getElementById('aCrowdBar').style.width=h+'%';
-  document.getElementById('aCrowdTxt').textContent=crowdLabel(h)+' · '+h;
-  document.getElementById('aChant').textContent=chantFor();
-  document.getElementById('aCrowdLean').textContent=
-   Math.abs(lean)<14?'crowd split down the middle':
-   'crowd leaning '+looks[lean>0?0:1].name;
-  document.getElementById('aCrowdLine').textContent=crowdLineFor();}
- /* ---- sports crowd cheers (off until tapped) ----
-    Jay Dec 26: the synthesized formant voices sounded demonic.
-    Gone — no pitched voices at all. This is a sports arena:
-    applause, claps, whistles and a noise ROAR that graduates
-    louder with the meter and spikes on bigger moments
-    (strike < takedown < power < knockdown < finish).
-    BOOS ONLY when the crowd meter dips below 10%. */
- var audio=null,crowdSwell=0,chantUntil=0,
-  chantBeat=0,nextChantAt=0,chantPhraseBeats=0,chantPauseUntil=0,
-  nextBooAt=0;
- function rnd(a,b){return a+Math.random()*(b-a);}
- function pick(arr){return arr[Math.floor(Math.random()*arr.length)];}
- /* one cheer burst: filtered crowd noise, fast attack, natural
-    decay. intensity 0..1.5 graduates the volume. */
- function crowdCheer(intensity,dur,delay){
-  if(!audio)return;var ac=audio.ctx,t0=ac.currentTime+(delay||0);
-  dur=dur||rnd(0.7,1.2);
-  var src=ac.createBufferSource();src.buffer=audio.noiseBuf;src.loop=true;
-  src.playbackRate.value=rnd(0.92,1.08);
-  var bp=ac.createBiquadFilter();bp.type='bandpass';
-  bp.frequency.value=rnd(750,1250);bp.Q.value=0.55;
-  var lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3200;
-  var g=ac.createGain(),peak=Math.max(0.001,0.34*intensity);
-  g.gain.setValueAtTime(0.0001,t0);
-  g.gain.exponentialRampToValueAtTime(peak,t0+Math.min(0.16,dur*0.25));
-  g.gain.setTargetAtTime(peak*0.35,t0+dur*0.45,dur*0.22);
-  g.gain.setTargetAtTime(0.0001,t0+dur*0.8,0.12);
-  src.connect(bp);bp.connect(lp);lp.connect(g);
-  if(ac.createStereoPanner){var p=ac.createStereoPanner();
-   p.pan.value=rnd(-0.55,0.55);g.connect(p);p.connect(audio.bus);}
-  else g.connect(audio.bus);
-  src.start(t0,rnd(0,1.5));src.stop(t0+dur+0.6);}
- function crowdClap(t0,gain,pan){
-  if(!audio)return;var ac=audio.ctx;
-  var src=ac.createBufferSource();src.buffer=audio.clapBuf;
-  src.playbackRate.value=rnd(0.9,1.15);
-  var bp=ac.createBiquadFilter();bp.type='bandpass';
-  bp.frequency.value=rnd(1300,1900);bp.Q.value=1.1;
-  var g=ac.createGain();g.gain.value=gain;
-  src.connect(bp);bp.connect(g);
-  if(ac.createStereoPanner){var p=ac.createStereoPanner();
-   p.pan.value=clamp(pan==null?rnd(-0.85,0.85):pan,-1,1);
-   g.connect(p);p.connect(audio.bus);}else g.connect(audio.bus);
-  src.start(t0);}
- function crowdApplause(intensity,dur){
-  if(!audio)return;var t=audio.ctx.currentTime;
-  var n=Math.round((10+intensity*42)*(dur||1));
-  for(var i=0;i<n;i++)
-   crowdClap(t+Math.pow(Math.random(),1.4)*(dur||1),
-    rnd(0.015,0.055)*Math.min(1.3,intensity));}
- function crowdWhistle(t0){
-  if(!audio)return;var ac=audio.ctx;
-  var o=ac.createOscillator(),g=ac.createGain();
-  var f=rnd(2100,2700);
-  o.frequency.setValueAtTime(f*0.85,t0);
-  o.frequency.exponentialRampToValueAtTime(f,t0+0.1);
-  o.frequency.setValueAtTime(f,t0+0.32);
-  o.frequency.exponentialRampToValueAtTime(f*0.92,t0+0.5);
-  g.gain.setValueAtTime(0.0001,t0);
-  g.gain.exponentialRampToValueAtTime(0.008,t0+0.06);
-  g.gain.exponentialRampToValueAtTime(0.0001,t0+0.55);
-  o.connect(g);g.connect(audio.bus);
-  o.start(t0);o.stop(t0+0.6);}
- /* gasp = sharp crowd inhale (noise swell + cut), then hush */
- function crowdGasp(intensity){
-  if(!audio)return;var ac=audio.ctx,t0=ac.currentTime;
-  var src=ac.createBufferSource();src.buffer=audio.noiseBuf;src.loop=true;
-  var hp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=1400;
-  var g=ac.createGain();
-  g.gain.setValueAtTime(0.0001,t0);
-  g.gain.exponentialRampToValueAtTime(0.16*intensity,t0+0.14);
-  g.gain.exponentialRampToValueAtTime(0.0001,t0+0.42);
-  src.connect(hp);hp.connect(g);g.connect(audio.bus);
-  src.start(t0,rnd(0,1.5));src.stop(t0+0.5);}
- /* boo = low crowd rumble, ONLY called under a 10% meter */
- function crowdBoo(){
-  if(!audio||heatAt[idx]>=10)return;var ac=audio.ctx,t0=ac.currentTime;
-  for(var i=0;i<7;i++){
-   var src=ac.createBufferSource();src.buffer=audio.noiseBuf;src.loop=true;
-   src.playbackRate.value=rnd(0.7,0.85);
-   var bp=ac.createBiquadFilter();bp.type='bandpass';bp.Q.value=2.2;
-   var st=t0+rnd(0,0.35);
-   bp.frequency.setValueAtTime(rnd(380,460),st);
-   bp.frequency.exponentialRampToValueAtTime(rnd(240,300),st+1.15);
-   var g=ac.createGain();
-   g.gain.setValueAtTime(0.0001,st);
-   g.gain.exponentialRampToValueAtTime(rnd(0.05,0.085),st+0.22);
-   g.gain.setTargetAtTime(0.0001,st+0.95,0.18);
-   src.connect(bp);bp.connect(g);
-   if(ac.createStereoPanner){var p=ac.createStereoPanner();
-    p.pan.value=rnd(-0.7,0.7);g.connect(p);p.connect(audio.bus);}
-   else g.connect(audio.bus);
-   src.start(st,rnd(0,1.5));src.stop(st+1.7);}}
- /* chant = rhythmic clapping + cheer puffs on the beat */
- function chantBeatCount(){
-  var e=cur();
-  if(e&&e.kind==='finish')return 3;
-  if(heatAt[idx]>=82&&Math.abs(leanAt[idx])>=14)return 3;
-  return 2;}
- function chantBeatNow(t0){
-  if(!audio)return;chantBeat++;
-  var heat=heatShown/100;
-  crowdCheer(0.35+heat*0.75,0.42,Math.max(0,t0-audio.ctx.currentTime));
-  var claps=Math.round(10+heat*26);
-  for(var c=0;c<claps;c++)crowdClap(t0+rnd(0,0.045),rnd(0.025,0.06));}
- /* background arena: applause density + volume graduate with
-    the meter; chant bursts at high heat; boos under 10% only */
- function crowdTick(){
-  if(!audio)return;var ac=audio.ctx,t=ac.currentTime;
-  var heat=heatShown,meter=heatAt[idx];
-  if(meter<10){ /* the ONLY boo path in the building */
-   if(t>=nextBooAt){crowdBoo();nextBooAt=t+rnd(1.9,2.8);}
-   return;}
-  var chanting=(heat>=62||t<chantUntil)&&t>=chantPauseUntil;
-  if(chanting){
-   if(nextChantAt<t)nextChantAt=t+0.05;
-   while(nextChantAt<t+0.35){
-    chantBeatNow(nextChantAt);chantPhraseBeats++;
-    var beats=chantBeatCount();
-    nextChantAt+=(chantBeat%beats===0)?0.62:0.42;
-    if(chantPhraseBeats>=beats*3){chantPhraseBeats=0;
-     chantPauseUntil=nextChantAt+rnd(2.2,4.5);nextChantAt=0;break;}}}
-  else nextChantAt=0;
-  /* scattered applause, denser + louder as the meter climbs */
-  var density=0.12+Math.pow(heat/100,1.5)*2.6;
-  var count=Math.floor(density)+(Math.random()<density%1?1:0);
-  for(var i=0;i<count;i++)
-   crowdClap(t+rnd(0,0.12),rnd(0.01,0.04)*(0.35+heat/100));
-  if(heat>55&&Math.random()<0.22)crowdCheer(0.25+heat/100*0.4,rnd(0.5,0.9));
-  if(heat>78&&Math.random()<0.08)crowdWhistle(t+rnd(0,0.1));}
- /* bigger moment = louder cheer, graduated by kind */
- function crowdReact(kind){
-  if(!audio)return;var t=audio.ctx.currentTime;
-  if(heatAt[idx]<10){crowdBoo();nextBooAt=t+2.2;return;}
-  var CHEER={strike:0.3,clinch:0.22,pressure:0.28,defense:0.3,
-   action:0.35,advance:0.5,escape:0.7,round:0.75,takedown:0.75,
-   counter:0.9,power:0.9,sub:0.95,wobble:1.05,knockdown:1.3,
-   finish:1.55};
-  if(kind==='foul'){ /* groan, never a boo above 10% */
-   crowdCheer(0.28,0.7);crowdSwell=Math.max(crowdSwell,0.25);return;}
-  if(kind==='wobble'||kind==='sub')crowdGasp(kind==='wobble'?1:0.8);
-  var inten=CHEER[kind]!=null?CHEER[kind]:0.35;
-  crowdCheer(inten,rnd(0.8,1.3)+inten*0.5);
-  crowdApplause(inten,0.7+inten*0.7);
-  if(inten>=1.05)for(var w=0;w<3;w++)crowdWhistle(t+rnd(0.08,0.7));
-  if(kind==='finish'||kind==='knockdown'){
-   chantUntil=t+(kind==='finish'?7:4);nextChantAt=t+0.9;}
-  crowdSwell=Math.max(crowdSwell,inten*0.9);}
- document.getElementById('aSound').addEventListener('click',function(){
-  var btn=this;
-  if(audio){clearInterval(audio.timer);audio.gain.gain.value=0;
-   audio.ctx.suspend();audio=null;chantUntil=0;nextChantAt=0;
-   btn.textContent='🔇 Crowd sound';btn.setAttribute('aria-pressed','false');return;}
-  try{
-   var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-   var ac=new AC();
-   /* master -> gentle compressor so fifty voices glue like an
-      arena; lean pans the whole crowd toward the favoured corner */
-   var master=ac.createGain();master.gain.value=0.55;
-   var comp=ac.createDynamicsCompressor();
-   comp.threshold.value=-20;comp.ratio.value=6;
-   comp.attack.value=0.01;comp.release.value=0.24;
-   var pan=ac.createStereoPanner?ac.createStereoPanner():null;
-   master.connect(comp);
-   if(pan){comp.connect(pan);pan.connect(ac.destination);}
-   else comp.connect(ac.destination);
-   /* arena roar bed: crowd noise through a fixed band, volume
-      graduates with the meter in frame() — applause and cheer
-      bursts on top are what make it read as a sports crowd */
-   var len=ac.sampleRate*3,buf=ac.createBuffer(1,len,ac.sampleRate),
-    d=buf.getChannelData(0),last=0;
-   for(var i=0;i<len;i++){var w=Math.random()*2-1;
-    last=(last+0.03*w)/1.03;d[i]=last*3.0;}
-   var bedSrc=ac.createBufferSource();bedSrc.buffer=buf;bedSrc.loop=true;
-   var bedF=ac.createBiquadFilter();bedF.type='bandpass';
-   bedF.frequency.value=720;bedF.Q.value=0.45;
-   var bedG=ac.createGain();bedG.gain.value=0.02;
-   bedSrc.connect(bedF);bedF.connect(bedG);bedG.connect(master);
-   bedSrc.start();
-   /* clap burst: short decaying snap, bandpassed per clap */
-   var clen=Math.floor(ac.sampleRate*0.09),
-    cbuf=ac.createBuffer(1,clen,ac.sampleRate),cd=cbuf.getChannelData(0);
-   for(var j=0;j<clen;j++)cd[j]=(Math.random()*2-1)*Math.pow(1-j/clen,2.2);
-   audio={ctx:ac,gain:master,bus:master,pan:pan,bedG:bedG,noiseBuf:buf,clapBuf:cbuf,
-    timer:setInterval(crowdTick,130)};
-   if(ac.resume)ac.resume();
-   crowdTick();
-   btn.textContent='🔊 Crowd sound on';btn.setAttribute('aria-pressed','true');
-  }catch(err){}});
- document.getElementById('aFlashes').addEventListener('click',function(){
-  flashesOn=!flashesOn;
-  this.textContent=flashesOn?'📸 Flashes on':'📸 Flashes off';
-  this.setAttribute('aria-pressed',flashesOn?'true':'false');});
- if(reduced){var fb=document.getElementById('aFlashes');
-  fb.textContent='📸 Flashes off';fb.setAttribute('aria-pressed','false');}
- function shade(hex,f){var n=parseInt(String(hex).slice(1),16);
-  if(isNaN(n))return hex;var r=clamp(Math.round(((n>>16)&255)*f),0,255),
-  g=clamp(Math.round(((n>>8)&255)*f),0,255),b=clamp(Math.round((n&255)*f),0,255);
-  return 'rgb('+r+','+g+','+b+')';}
- function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);
-  ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
-  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
- function poly(pts,fill){ctx.fillStyle=fill;ctx.beginPath();
-  pts.forEach(function(p,i){if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
-  ctx.closePath();ctx.fill();}
- /* segmented limb: two tapered bones + joint, pixel-shaded */
- function bone(x1,y1,x2,y2,w,color){
-  var dx=x2-x1,dy=y2-y1,len=Math.max(1,Math.hypot(dx,dy)),nx=-dy/len,ny=dx/len;
-  /* V3 pixel pass: dark outline underlay + stepped shade bands +
-     rim light, so limbs read as sprites, not sticks. */
-  var ow=w+5;
-  poly([[x1+nx*ow/2,y1+ny*ow/2],[x2+nx*ow*0.44,y2+ny*ow*0.44],
-        [x2-nx*ow*0.44,y2-ny*ow*0.44],[x1-nx*ow/2,y1-ny*ow/2]],
-   'rgba(8,8,16,0.85)');
-  poly([[x1+nx*w/2,y1+ny*w/2],[x2+nx*w*0.43,y2+ny*w*0.43],
-        [x2-nx*w*0.43,y2-ny*w*0.43],[x1-nx*w/2,y1-ny*w/2]],color);
-  poly([[x1+nx*w/2,y1+ny*w/2],[x2+nx*w*0.43,y2+ny*w*0.43],
-        [x2,y2],[x1,y1]],'rgba(255,255,255,0.16)');
-  poly([[x1-nx*w*0.5,y1-ny*w*0.5],[x2-nx*w*0.43,y2-ny*w*0.43],
-        [x2-nx*w*0.12,y2-ny*w*0.12],[x1-nx*w*0.18,y1-ny*w*0.18]],
-   'rgba(0,0,0,0.20)');
-  ctx.strokeStyle='rgba(255,240,200,0.35)';ctx.lineWidth=2;
-  ctx.beginPath();ctx.moveTo(x1+nx*w*0.42,y1+ny*w*0.42);
-  ctx.lineTo(x2+nx*w*0.36,y2+ny*w*0.36);ctx.stroke();}
- function joint(x,y,r,color){ctx.fillStyle=color;
-  ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
- function glove(x,y,r,L,dir){
-  /* V6: MMA glove, not boxing — compact knuckle pad, open
-     fingerless front with skin finger stubs, thumb loop, and a
-     gold UVC wrist strap. r is the old boxing radius; the MMA
-     glove draws at ~0.72r so hands stop swallowing the head. */
-  var w=r*1.5,h=r*1.18;
-  ctx.fillStyle='rgba(8,8,16,0.85)';
-  rr(x-w/2-2.5,y-h/2-2.5,w+5,h+5,7);ctx.fill();
-  ctx.fillStyle=shade(L.gloves,0.72);
-  rr(x-w/2,y-h/2+3,w,h,6);ctx.fill();
-  ctx.fillStyle=L.gloves;
-  rr(x-w/2,y-h/2,w,h-3,6);ctx.fill();
-  /* stepped pixel shading + highlight */
-  ctx.fillStyle='rgba(255,255,255,0.34)';
-  ctx.fillRect(x-w/2+3,y-h/2+3,w*0.52,4);
-  ctx.fillStyle='rgba(0,0,0,0.24)';
-  ctx.fillRect(x-w/2+2,y+h/2-9,w-4,4);
-  /* fingerless front: four skin stubs past the pad, knuckle
-     seams between them */
-  ctx.fillStyle=L.skin;
-  for(var fi=0;fi<4;fi++){
-   var fy=y-h/2+3+fi*(h-6)/4;
-   rr(dir>0?x+w/2-2:x-w/2-6,fy,8,(h-8)/4,2.4);ctx.fill();}
-  ctx.strokeStyle='rgba(0,0,0,0.45)';ctx.lineWidth=1.7;
-  for(var fj=1;fj<4;fj++){ctx.beginPath();
-   ctx.moveTo(x+dir*(w/2-5),y-h/2+fj*h/4);
-   ctx.lineTo(x+dir*(w/2+5),y-h/2+fj*h/4);ctx.stroke();}
-  /* thumb */
-  ctx.fillStyle=shade(L.gloves,0.88);
-  ctx.beginPath();ctx.ellipse(x-dir*w*0.18,y+h*0.34,r*0.34,r*0.24,dir*0.5,0,7);ctx.fill();
-  /* accent piping + dark UVC wrist strap (V8 look pass) */
-  var acc=({ '#c8102e':'#f5c542','#f5c542':'#14141c','#1450b4':'#e8e8f0',
-   '#0a7a42':'#f5c542','#6a1bb0':'#cfd2e0','#111318':'#f5c542',
-   '#e8e8e8':'#c8102e','#ff6a00':'#14141c'})[L.gloves]||'#f5c542';
-  ctx.fillStyle=acc;ctx.fillRect(x-w/2+2,y+h/2-11,w-4,3);
-  ctx.fillStyle='#14141c';
-  rr(x-w/2+1,y+h/2-8,w-2,8,3);ctx.fill();
-  ctx.fillStyle='#f5c542';ctx.font='900 '+Math.max(7,r*0.44)+'px system-ui,sans-serif';
-  ctx.textAlign='center';ctx.fillText('UVC',x,y+h/2-1.4);}
- /* Movement beta (Jay Dec 26, UNPUBLISHED): sidestep, circle
-    out, back up, feint. BETA ONLY — every value below is gated
-    on V8Q, so the public official V8 (incl. Watch Live) renders
-    exactly as before until Jay approves promotion. Visual only:
-    derived deterministically from the sim event (kind/state/
-    text/index); the engine never sees it. Same rules as the 3D
-    beta so both previews read the same fight. In 2D side view a
-    sidestep is depth: toward camera = lower + a hair bigger,
-    away = higher + a hair smaller, feet shuffling either way. */
- /* Full-octagon movement (Jay Dec 26, UNPUBLISHED): the pair
-    travels the whole cage in the beta preview — pressure to the
-    fence, circling along it, escapes to center, depth changes as
-    they cross the mat. Deterministic from the sim events; gated
-    on V8Q everywhere it is read, so public V8 never moves. */
- function cageHashV8(i){var x=Math.sin(i*127.1+311.7)*43758.5453;
-  return x-Math.floor(x);}
- var CAGE_TRACK_V8=(function(){
-  var out=[],cx=0,cy=0;
-  for(var i=0;i<events.length;i++){
-   var ev=events[i]||{},kind=ev.kind||'',state=ev.state||'distance';
-   var sgn=ev.side===1?-1:1,h=cageHashV8(i+1),h2=cageHashV8(i+101);
-   var ground=['top','mount','back','guard','scramble'].indexOf(state)>=0;
-   if(kind==='round'||kind==='reset'||state==='corner'){cx*=0.1;cy*=0.1;}
-   else if(ground){cx+=(h-0.5)*6;cy+=(h2-0.5)*4;}
-   else if(kind==='pressure'){cx+=sgn*52;cy+=(h-0.5)*14;}
-   else if(kind==='defense'){cx*=0.84;cy+=(h<0.5?-1:1)*(16+14*h2);}
-   else if(kind==='escape'){cx*=0.42;cy+=(h<0.5?-1:1)*18;}
-   else if(kind==='takedown'){cx+=sgn*42;}
-   else if(state==='clinch'||state==='cage'){cx+=sgn*34;cy+=(h-0.5)*10;}
-   else if(kind==='knockdown'||kind==='wobble'){cx+=sgn*34;}
-   else if(kind==='strike'||kind==='power'||kind==='counter'){
-    cx+=sgn*21;cy+=(h-0.5)*17;}
-   else{cx+=(h-0.5)*30;cy+=(h2-0.5)*18;}
-   var maxX=(state==='clinch'||state==='cage')?238:212;
-   if(cx>maxX||cx<-maxX){cx=clamp(cx,-maxX,maxX);
-    if(kind==='pressure'||state==='cage')cy+=(h<0.5?-1:1)*17;}
-   cy=clamp(cy,-36,28);
-   out.push({cx:cx,cy:cy,scale:1+cy*0.0032});}
-  return out;})();
- function cageZoneV8(i){
-  var t=CAGE_TRACK_V8[i];if(!t)return'';
-  return Math.abs(t.cx)>158?'FENCE':Math.abs(t.cx)>72?'OPEN MAT':'CENTER';}
- function movementKindFor(e,i,side){
-  if(!e)return null;
-  var state=e.state||'distance';
-  if(['top','mount','back','guard','scramble','clinch'].indexOf(state)>=0)
-   return null;
-  var kind=e.kind||'',txt=(e.text||'').toLowerCase();
-  var isActor=e.side===side,isReact=e.side!=null&&e.side!==side;
-  var n=Math.abs(i||0);
-  if(isActor&&/feint|fake|shoulder fake/.test(txt))return 'feint';
-  if(isReact&&/sidestep|side-step|steps off|step off/.test(txt))return 'sidestep';
-  if(isReact&&/backs up|backing up|back up|retreat|gives ground/.test(txt))return 'backup';
-  if(isReact&&/circles|circle out|circling/.test(txt))return 'circle';
-  if(isActor&&/circles|circle out|circling/.test(txt))return 'circle';
-  if(kind==='round'||kind==='reset')return 'circle';
-  if(isActor){
-   if(kind==='counter')return 'feint';
-   if(kind==='escape')return 'circle';
-   if((kind==='strike'||kind==='power')&&n%3===0)return 'feint';
-   if((kind==='strike'||kind==='power')&&n%5===3)return 'sidestep';
-   return null;}
-  if(isReact){
-   if(kind==='defense')return n%2?'sidestep':'circle';
-   if(kind==='pressure')return n%2?'backup':'circle';
-   if(kind==='escape')return 'backup';
-   if(kind==='strike'||kind==='power'||kind==='counter'){
-    if(n%3===1)return 'sidestep';
-    if(n%3===2)return 'backup';}
-   return null;}
-  return null;}
- function movementLabelV8(mv){
-  return {sidestep:'🦶 SIDESTEP',circle:'🌀 CIRCLE OUT',
-   backup:'↩️ BACKS UP',feint:'🎭 FEINT'}[mv]||'';}
- /* Pose per fighter for an exchange. side 0 faces right, side 1 left. */
- function mineStrike(e,side){
-  var a=(e&&(e.actor===0||e.actor===1))?e.actor:(e&&e.side);
-  return e&&a===side?strikeTypeFor(e,events.indexOf(e)+1):null;}
- function pose(e,side){
-  var dir=side===0?1:-1;
-  var p={x:side===0?310:650,y:FLOOR,dir:dir,lean:0,punch:0,kick:0,
-   guard:1,down:0,ground:0,top:0,clinch:0,level:0,celebrate:0,hurt:0,
-   headSnap:0,groundStyle:0,strikeType:null,td:null,sprawl:0,eyeClutch:0,shell:0,submission:0,
-   mvX:0,mvY:0,mvScale:1,feint:0,step:0,move:null};
-  if(!e)return p;
-  var st=e.state||'distance',gap={distance:132,pocket:82,clinch:54,cage:56,
-   scramble:72,corner:215}[st];
-  if(gap!=null)p.x=480-dir*gap;
-  if(st==='cage'){var cageC=e.side===0?738:222;p.x=cageC-dir*gap;}
-  p.strikeType=mineStrike(e,side);
-  if(st==='clinch'||st==='cage')p.clinch=1;
-  if(st==='top'||st==='guard'||st==='mount'||st==='back'){
-   p.ground=1;p.groundStyle=st==='mount'?2:st==='back'?3:st==='guard'?1:0;
-   var attackerTop=(e.side===side);
-   p.top=attackerTop?1:0;
-   if(e.side==null)p.top=side===0?1:0;
-   p.x=p.top?480-dir*44:480+dir*34;
-  }
-  if(st==='corner'){p.guard=0;p.lean=-0.08;}
-  var actorSide=(e.actor===0||e.actor===1)?e.actor:e.side;
-  var mine=actorSide===side,other=actorSide!=null&&actorSide!==side;
-  var txt=(e.text||'').toLowerCase();
-  if(mine){
-   if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
-    var stp=p.strikeType;
-    if(['legkick','calfkick','bodykick','switchkick','headkick','questionmark','teep','knee','thaiknee','flyingknee','insidelegkick','spinheel','spinbackkick','footstomp','sidekick','spinwheel'].indexOf(stp)>=0)
-     p.kick=1;else p.punch=1;
-    p.lean=stp==='uppercut'?0.16:stp==='overhand'?0.34:0.24;}
-   if(e.kind==='takedown'){p.level=1;p.lean=0.55;p.x+=dir*30;
-    p.td=takedownTypeFor(e,events.indexOf(e)+1);}
-   if(e.kind==='sub'){p.ground=1;p.top=1;p.clinch=1;p.submission=1;}
-   if(e.kind==='knockdown'){p.punch=1;p.lean=0.32;}
-   if(e.kind==='finish'){p.celebrate=1;p.guard=0;}
-   if(e.kind==='foul'){if(p.strikeType==='eyepoke'){p.punch=1;p.lean=0.2;}
-    else{p.guard=0;p.lean=-0.15;}}
-   if(e.kind==='escape'){p.lean=0.18;p.x-=dir*10;}
-   if(e.kind==='pressure'){p.lean=0.16;p.x+=dir*16;}
-   if(e.kind==='advance'){p.ground=1;p.top=1;}
-   if(e.kind==='control'){p.ground=1;p.top=1;}
-  }
-  if(other){
-   if(e.kind==='knockdown'||e.kind==='finish'){p.down=1;p.guard=0;p.headSnap=1;}
-   else if(e.kind==='wobble'){p.hurt=1;p.lean=-0.3;p.x-=dir*16;p.headSnap=0.8;}
-   else if(e.kind==='strike'||e.kind==='power'||e.kind==='counter'){
-    p.hurt=0.6;p.lean=-0.17;p.x-=dir*11;p.headSnap=0.55;}
-   if(e.kind==='takedown'){p.sprawl=1;p.lean=-0.3;p.x-=dir*14;}
-   if(e.kind==='sub'){p.ground=1;p.top=0;}
-   if(e.kind==='advance'||e.kind==='control'){p.ground=1;p.top=0;}
-   if(e.kind==='foul'&&/eye poke/.test(txt)){p.eyeClutch=1;p.hurt=0.7;
-    p.lean=-0.24;p.x-=dir*14;p.headSnap=0.5;}
-   if(e.kind==='defense'){p.guard=1;p.shell=1;p.lean=-0.1;}
-  }
-  if(V8Q){ /* movement beta: beta preview only, public untouched */
-   var mv=movementKindFor(e,events.indexOf(e)+1,side);
-   if(mv&&!p.ground&&!p.down){
-    p.move=mv;
-    var amt=smooth(clamp(phase/0.6,0,1))*(reduced?0.35:1);
-    var sign=((events.indexOf(e)+1+side)%2)?1:-1;
-    if(mv==='feint'){
-     p.feint=(phase<0.45?Math.sin(phase/0.45*Math.PI):0)*(reduced?0.35:1);
-     p.mvX=dir*7*p.feint;p.step=0.5*p.feint;}
-    else if(mv==='sidestep'){
-     p.mvY=sign*11*amt;p.mvScale=1+sign*0.045*amt;
-     p.mvX=dir*6*amt;p.step=amt;}
-    else if(mv==='circle'){
-     p.mvX=-dir*36*amt;p.mvY=-13*Math.sin(clamp(phase,0,1)*Math.PI)*amt-5*amt;
-     p.mvScale=1-0.03*amt;p.step=amt;p.lean-=0.04*amt;}
-    else if(mv==='backup'){
-     p.mvX=-dir*32*amt;p.step=amt;p.shell=Math.max(p.shell,0.6*amt);
-     p.lean-=0.06*amt;}}
-   /* full-octagon travel: pair center + depth from the track.
-      Cage/corner states already pin to their spot; everything
-      else rides the track, ground included (it stays where the
-      takedown landed). Blend between exchanges does the walking. */
-   var trk=CAGE_TRACK_V8[events.indexOf(e)];
-   if(trk&&st!=='cage'&&st!=='corner'){
-    p.x=clamp(p.x+trk.cx,p.ground?170:138,p.ground?790:822);
-    p.mvY+=trk.cy;p.mvScale*=trk.scale;}}
-  return p;
- }
- function blendPose(a,b,t){
-  var p={dir:b.dir};
-  ['x','y','lean','punch','kick','guard','down','ground','top','clinch',
-   'level','celebrate','hurt','headSnap','sprawl','eyeClutch','shell','submission','mvX','mvY','feint','step'].forEach(function(k){
-   p[k]=lerp(a[k]||0,b[k]||0,t);});
-  p.mvScale=lerp(a.mvScale||1,b.mvScale||1,t);p.move=b.move;
-  p.groundStyle=b.groundStyle;p.strikeType=b.strikeType;p.td=b.td;return p;}
- function smooth(t){t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);}
- function strikeExt(){
-  /* fluid: small load -> accelerate out -> brief touch ->
-     rechamber back to guard, smootherstep throughout so limbs
-     never snap or freeze mid-path */
-  if(phase<0.2)return -0.12*smooth(phase/0.2);
-  if(phase<0.5)return lerp(-0.12,1,smooth((phase-0.2)/0.3));
-  if(phase<0.6)return 1;
-  return 1-smooth((phase-0.6)/0.4);}
- function limbIK(x1,y1,x2,y2,l1,l2,bend,color,w){
-  /* two-bone IK: elbow/knee lands where anatomy puts it */
-  var dx=x2-x1,dy=y2-y1,d=clamp(Math.hypot(dx,dy),8,l1+l2-2);
-  var a=(l1*l1-l2*l2+d*d)/(2*d),h=Math.sqrt(Math.max(0,l1*l1-a*a));
-  var ux=dx/Math.max(1,Math.hypot(dx,dy)),uy=dy/Math.max(1,Math.hypot(dx,dy));
-  var ex=x1+ux*a-uy*h*bend,ey=y1+uy*a+ux*h*bend;
-  bone(x1,y1,ex,ey,w,color);
-  bone(ex,ey,x2,y2,w*0.85,shade(color,0.95));
-  joint(ex,ey,w*0.42,color);
-  return[ex,ey];}
- function footAt(ax,ay,dir,L,pivot){
-  /* ankle -> heel -> arch -> toes pointing the way the fighter
-     faces (Fighter B's feet pointed backwards before: the foot
-     box was drawn rightward no matter which corner he was in) */
-  var toeX=ax+dir*(pivot?20:27),heelX=ax-dir*11;
-  poly([[heelX,ay-9],[ax+dir*8,ay-11],[toeX,ay-3],[toeX,ay+1],
-        [heelX,ay+1]],shade(L.skin,0.9));
-  ctx.fillStyle=shade(L.skin,0.78);
-  for(var ti=0;ti<3;ti++){ctx.beginPath();
-   ctx.arc(toeX-dir*(2+ti*5),ay-1,3.4-ti*0.5,0,7);ctx.fill();}
-  ctx.fillStyle=L.kit; /* ankle wrap hugs the shin */
-  rr(ax-8,ay-26,16,15,4);ctx.fill();
-  ctx.fillStyle='rgba(255,255,255,0.75)';ctx.fillRect(ax-8,ay-15,16,3);}
- /* ---- arena + crowd ---- */
- var crowdSeed=[];
- (function(){var skins=['#f2c79b','#e0aa72','#c07f4a','#8a5527','#5d3a1e'],
-  shirts=['#23304f','#4f2330','#234f3a','#3a3a46','#5a4a1e','#2e5fb0','#6a1bb0','#7a2e1e'];
-  for(var r=0;r<4;r++)for(var i=0;i<46;i++){
-   var n=r*46+i;
-   crowdSeed.push({x:14+i*20.6+(r%2)*9,y:64+r*34,s:0.82+r*0.14,
-    skin:skins[n%5],shirt:shirts[(n*7)%8],ph:(n*137)%628/100,
-    arms:(n*31)%10});}})();
- function drawCrowd(now){
-  var h=heatShown,amp=reduced?0.6:(h/100)*7.5,speed=2.2+h/16;
-  crowdSeed.forEach(function(c){
-   var bounce=Math.abs(Math.sin(now/1000*speed+c.ph))*amp;
-   var x=c.x,y=c.y-bounce,s=c.s;
-   ctx.fillStyle=c.shirt;
-   rr(x-8*s,y+7*s,16*s,15*s,5*s);ctx.fill();
-   ctx.fillStyle=c.skin;ctx.beginPath();ctx.arc(x,y,6.4*s,0,7);ctx.fill();
-   ctx.fillStyle='rgba(10,10,18,0.55)';
-   ctx.beginPath();ctx.arc(x,y-2.4*s,6.4*s,Math.PI,0);ctx.fill();
-   if(h>52&&c.arms<Math.round((h-45)/7)){
-    var wav=Math.sin(now/160+c.ph)*3;
-    ctx.strokeStyle=c.skin;ctx.lineWidth=3.4*s;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(x-7*s,y+10*s);ctx.lineTo(x-13*s,y-9*s+wav);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(x+7*s,y+10*s);ctx.lineTo(x+13*s,y-9*s-wav);ctx.stroke();}});
-  /* placards */
-  if(h>38){
-   [[150,'UVC'],[742,looks[leanAt[idx]>=0?0:1].name.split(' ')[0].toUpperCase()]].forEach(function(sg,i){
-    var bob=reduced?0:Math.sin(now/300+i*2)*5*(h/100);
-    ctx.strokeStyle='#8a6a3a';ctx.lineWidth=4;
-    ctx.beginPath();ctx.moveTo(sg[0],150+bob);ctx.lineTo(sg[0],196+bob);ctx.stroke();
-    ctx.fillStyle=i?'#f5c542':'#e8e8f0';rr(sg[0]-52,104+bob,104,46,6);ctx.fill();
-    ctx.fillStyle='#14141c';ctx.font='900 21px system-ui,sans-serif';
-    ctx.textAlign='center';ctx.fillText(sg[1].slice(0,9),sg[0],135+bob);});}
-  /* phone flashes */
-  if(flashesOn&&!reduced){
-   var rate=h/100*0.55;
-   if(Math.random()<rate)flashes.push({x:20+Math.random()*920,
-    y:36+Math.random()*170,life:1});
-   flashes=flashes.filter(function(f){return f.life>0;});
-   flashes.forEach(function(f){
-    f.life-=0.09;var a=Math.max(0,f.life);
-    ctx.save();ctx.globalAlpha=a;
-    ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(f.x,f.y,3.2,0,7);ctx.fill();
-    ctx.strokeStyle='rgba(255,255,255,0.85)';ctx.lineWidth=1.6;
-    for(var k=0;k<4;k++){var ang=k*Math.PI/2+0.4;
-     ctx.beginPath();ctx.moveTo(f.x+Math.cos(ang)*5,f.y+Math.sin(ang)*5);
-     ctx.lineTo(f.x+Math.cos(ang)*13,f.y+Math.sin(ang)*13);ctx.stroke();}
-    ctx.restore();});}
- }
- var arenaGrad=null,matGrad=null,coneGrads=null,vignetteGrad=null;
- function drawArena(now){
-  if(!arenaGrad){arenaGrad=ctx.createLinearGradient(0,0,0,H);
-   arenaGrad.addColorStop(0,'#070a18');arenaGrad.addColorStop(0.5,'#101736');
-   arenaGrad.addColorStop(1,'#05060d');}
-  ctx.fillStyle=arenaGrad;ctx.fillRect(0,0,W,H);
-  ctx.save();
-  ctx.translate(480,300);ctx.scale(1+(cam.z-1)*0.32,1+(cam.z-1)*0.32);
-  ctx.translate(-480+(480-cam.x)*0.25,-300+(340-cam.y)*0.2);
-  drawCrowd(now);
-  ctx.restore();
-  ctx.save();
-  var shx=reduced?0:(Math.random()-0.5)*2*shake,
-      shy=reduced?0:(Math.random()-0.5)*2*shake*0.7;
-  ctx.translate(480+shx,340+shy);ctx.scale(cam.z,cam.z);ctx.translate(-cam.x,-cam.y);
-  if(!coneGrads)coneGrads=[180,480,780].map(function(lx){
-   var lg=ctx.createRadialGradient(lx,120,8,lx,380,380);
-   lg.addColorStop(0,'rgba(255,240,200,0.26)');lg.addColorStop(1,'rgba(255,240,200,0)');
-   return lg;});
-  [180,480,780].forEach(function(lx,li){
-   ctx.fillStyle=coneGrads[li];ctx.beginPath();
-   ctx.moveTo(lx-16,108);ctx.lineTo(lx+16,108);ctx.lineTo(lx+205,FLOOR);ctx.lineTo(lx-205,FLOOR);
-   ctx.closePath();ctx.fill();
-   ctx.fillStyle='#ffe9b0';ctx.beginPath();ctx.arc(lx,112,9,0,7);ctx.fill();
-   ctx.fillStyle='rgba(255,233,176,0.25)';
-   ctx.beginPath();ctx.arc(lx,112,20,0,7);ctx.fill();});
-  if(V8Q){ /* LED ribbon board behind the cage (quality beta) */
-  ctx.fillStyle='rgba(8,10,24,0.92)';ctx.fillRect(60,174,840,16);
-  var ledCols=['#c8102e','#f5c542','#2456c8','#f5c542'];
-  for(var ls=0;ls<14;ls++){ctx.fillStyle=ledCols[ls%4];
-   ctx.globalAlpha=0.85;ctx.fillRect(60+ls*60,174,60,3);}
-  ctx.globalAlpha=1;ctx.fillStyle='rgba(255,255,255,0.88)';
-  ctx.font='900 11px system-ui,sans-serif';ctx.textAlign='center';
-  ctx.fillText('UNITED VIRTUAL COMBAT  ·  WEEK 1  ·  SATURDAY BEEF  ·  WEDNESDAY GRIND  ·  UNITED VIRTUAL COMBAT',480,186);
-  /* cage fence: grid + faint chain-link diagonals */
-  ctx.save();ctx.beginPath();ctx.rect(60,194,840,FLOOR-194);ctx.clip();
-  ctx.strokeStyle='rgba(150,170,220,0.10)';ctx.lineWidth=1;
-  for(var dx=-FLOOR;dx<900;dx+=24){
-   ctx.beginPath();ctx.moveTo(dx,194);ctx.lineTo(dx+(FLOOR-194),FLOOR);ctx.stroke();
-   ctx.beginPath();ctx.moveTo(dx,FLOOR);ctx.lineTo(dx+(FLOOR-194),194);ctx.stroke();}
-  ctx.restore();}
-  ctx.strokeStyle='rgba(150,170,220,0.17)';ctx.lineWidth=1;
-  for(var fx=60;fx<=900;fx+=24){ctx.beginPath();ctx.moveTo(fx,196);ctx.lineTo(fx,FLOOR);ctx.stroke();}
-  for(var fy=216;fy<FLOOR;fy+=24){ctx.beginPath();ctx.moveTo(60,fy);ctx.lineTo(900,fy);ctx.stroke();}
-  ctx.strokeStyle='rgba(245,197,66,0.5)';ctx.lineWidth=4;
-  ctx.strokeRect(60,194,840,FLOOR-194);
-  ctx.fillStyle='rgba(245,197,66,0.75)';
-  [60,900].forEach(function(px){ctx.fillRect(px-5,186,10,FLOOR-186);});
-  /* mat */
-  if(!matGrad){matGrad=ctx.createRadialGradient(480,FLOOR+10,60,480,FLOOR+10,480);
-   matGrad.addColorStop(0,'#2e3862');matGrad.addColorStop(1,'#11162c');}
-  ctx.fillStyle=matGrad;ctx.beginPath();ctx.ellipse(480,FLOOR+18,452,62,0,0,7);ctx.fill();
-  ctx.strokeStyle='rgba(245,197,66,0.35)';ctx.lineWidth=3;
-  ctx.beginPath();ctx.ellipse(480,FLOOR+18,338,43,0,0,7);ctx.stroke();
-  ctx.strokeStyle='rgba(255,255,255,0.10)';
-  ctx.beginPath();ctx.ellipse(480,FLOOR+18,190,26,0,0,7);ctx.stroke();
-  ctx.fillStyle='rgba(255,255,255,0.15)';
-  ctx.font='900 46px system-ui,sans-serif';ctx.textAlign='center';
-  ctx.fillText('UVC',480,FLOOR+34);
-  /* mat sheen (quality beta): soft broadcast highlight */
-  if(V8Q){ctx.fillStyle='rgba(255,244,200,0.05)';
-   ctx.beginPath();ctx.ellipse(480,FLOOR+8,360,34,0,0,7);ctx.fill();}}
- function drawBroadcastFinish(){
-  if(!V8Q)return; /* vignette + gold frame: quality beta only */
-  if(!vignetteGrad){vignetteGrad=ctx.createRadialGradient(480,300,300,480,300,640);
-   vignetteGrad.addColorStop(0,'rgba(0,0,0,0)');
-   vignetteGrad.addColorStop(0.78,'rgba(0,0,0,0.10)');
-   vignetteGrad.addColorStop(1,'rgba(0,0,0,0.34)');}
-  ctx.fillStyle=vignetteGrad;ctx.fillRect(0,0,W,H);
-  ctx.strokeStyle='rgba(245,197,66,0.28)';ctx.lineWidth=2;
-  ctx.strokeRect(1,1,W-2,H-2);}
- function drawHair(L,hx,hy,dir,s){
-  ctx.fillStyle=L.hairColor;var st=L.hairStyle;
-  if(st==='bald'){ctx.fillStyle='rgba(255,255,255,0.28)';
-   ctx.beginPath();ctx.ellipse(hx-dir*4*s,hy-15*s,10*s,5*s,-0.4,0,7);ctx.fill();return;}
-  if(st==='afro'){for(var i=0;i<11;i++){var a=i/10*Math.PI;
-    ctx.beginPath();ctx.arc(hx+Math.cos(a)*18*s,hy-12*s-Math.sin(a)*14*s,11.5*s,0,7);ctx.fill();}
-   ctx.fillStyle='rgba(255,255,255,0.20)';
-   [[-9,-22],[2,-27],[11,-20]].forEach(function(q){
-    ctx.beginPath();ctx.arc(hx+q[0]*s,hy+q[1]*s,4.5*s,0,7);ctx.fill();});
-   return;}
-  if(st==='mohawk'){ctx.fillStyle='rgba(0,0,0,0.35)';
-   ctx.beginPath();ctx.arc(hx,hy-7*s,20*s,Math.PI*0.94,Math.PI*2.04);ctx.fill();
-   ctx.fillStyle=L.hairColor;
-   for(var m=0;m<7;m++){var mx=hx-dir*(14-m*4.6)*s;
-    poly([[mx-4*s,hy-15*s],[mx+4*s,hy-15*s],
-          [mx+dir*2*s,hy-(36-Math.abs(m-3)*3.4)*s]],L.hairColor);}
-   return;}
-  if(st==='ponytail'||st==='braid'){
-   ctx.beginPath();ctx.arc(hx,hy-7*s,20*s,Math.PI*0.92,Math.PI*2.02);ctx.fill();
-   for(var b=0;b<5;b++)joint(hx-dir*(17+b*4.4)*s,hy+(2+b*11)*s,(7.4-b*0.8)*s,
-    b%2?shade(L.hairColor,0.72):L.hairColor);
-   ctx.fillStyle='#f5c542';ctx.fillRect(hx-dir*21*s,hy-4*s,7*s,5*s);
-   return;}
-  if(st==='dreads'||st==='cornrows'){
-   ctx.beginPath();ctx.arc(hx,hy-7*s,21*s,Math.PI*0.9,Math.PI*2.05);ctx.fill();
-   if(st==='cornrows'){ctx.strokeStyle='rgba(0,0,0,0.45)';ctx.lineWidth=2.6*s;
-    for(var c2=-2;c2<=2;c2++){ctx.beginPath();
-     ctx.arc(hx+c2*6*s,hy-8*s,13*s,Math.PI*1.05,Math.PI*1.95);ctx.stroke();}}
-   [-17,-9,10,18].forEach(function(o,i){
-    bone(hx+o*s,hy-4*s,hx+(o*1.15)*s,hy+(30+(i%2)*7)*s,7*s,L.hairColor);
-    if(st==='dreads'){ctx.fillStyle='#f5c542';
-     ctx.beginPath();ctx.arc(hx+(o*1.15)*s,hy+(31+(i%2)*7)*s,3.2*s,0,7);ctx.fill();
-     ctx.fillStyle=L.hairColor;}});
-   return;}
-  if(st==='curly'){for(var ci=0;ci<9;ci++){var ca=ci/8*Math.PI;ctx.beginPath();ctx.arc(hx+Math.cos(ca)*17*s,hy-11*s-Math.sin(ca)*12*s,8*s,0,7);ctx.fill();}return;}
-  if(st==='mullet'||st==='long'){ctx.beginPath();ctx.arc(hx,hy-7*s,20*s,Math.PI*0.92,Math.PI*2.02);ctx.fill();bone(hx-dir*17*s,hy-2*s,hx-dir*20*s,hy+(st==='long'?52:38)*s,11*s,L.hairColor);return;}
-   if(st==='skullet'){ctx.fillStyle='rgba(255,255,255,0.28)';ctx.beginPath();ctx.ellipse(hx-dir*4*s,hy-15*s,10*s,5*s,-0.4,0,7);ctx.fill();ctx.fillStyle=L.hairColor;bone(hx-dir*17*s,hy-2*s,hx-dir*20*s,hy+38*s,11*s,L.hairColor);bone(hx+dir*16*s,hy-2*s,hx+dir*18*s,hy+30*s,8*s,L.hairColor);return;}
-  if(st==='topknot'){ctx.fillStyle='rgba(0,0,0,0.35)';ctx.beginPath();ctx.arc(hx,hy-7*s,20*s,Math.PI*0.94,Math.PI*2.04);ctx.fill();ctx.fillStyle=L.hairColor;ctx.beginPath();ctx.arc(hx-dir*3*s,hy-27*s,10*s,0,7);ctx.fill();ctx.fillStyle='#f5c542';ctx.fillRect(hx-dir*10*s,hy-19*s,14*s,4*s);return;}
-  if(st==='undercut'||st==='waves'){ctx.beginPath();ctx.arc(hx,hy-8*s,20*s,Math.PI*0.95,Math.PI*2.03);ctx.fill();ctx.fillRect(hx-20*s,hy-14*s,40*s,6*s);ctx.fillStyle='rgba(0,0,0,0.38)';ctx.fillRect(hx-20*s,hy-10*s,8*s,10*s);ctx.fillRect(hx+12*s,hy-10*s,8*s,10*s);if(st==='waves'){ctx.strokeStyle='rgba(255,255,255,0.3)';ctx.lineWidth=2.4*s;for(var wi=-1;wi<2;wi++){ctx.beginPath();ctx.arc(hx+wi*11*s,hy-17*s,7*s,Math.PI,0);ctx.stroke();}}return;}
-  if(st==='spiky'){ctx.beginPath();ctx.arc(hx,hy-6*s,20*s,Math.PI*0.94,Math.PI*2.04);ctx.fill();
-   for(var q2=0;q2<7;q2++){var sx=hx+(-17+q2*5.6)*s;
-    poly([[sx-4*s,hy-15*s],[sx+4*s,hy-15*s],
-          [sx+(q2%2?3:-2)*s,hy-(31-(q2%3)*3)*s]],L.hairColor);}
-   return;}
-  /* short / fade / buzz / slick */
-  ctx.beginPath();ctx.arc(hx,hy-6*s,20*s,Math.PI*0.94,Math.PI*2.04);ctx.fill();
-  ctx.fillRect(hx-20*s,hy-13*s,40*s,7*s);
-  if(st==='fade'||st==='buzz'){ctx.fillStyle='rgba(0,0,0,0.38)';
-   ctx.fillRect(hx-20*s,hy-11*s,9*s,12*s);ctx.fillRect(hx+11*s,hy-11*s,9*s,12*s);
-   if(st==='buzz'){ctx.fillStyle='rgba(255,255,255,0.14)';
-    ctx.fillRect(hx-14*s,hy-21*s,28*s,4*s);}}
-  else if(st==='slick'){ctx.fillStyle='rgba(255,255,255,0.24)';
-   for(var q3=0;q3<3;q3++)ctx.fillRect(hx+(-15+q3*4)*s,hy-(19-q3*2)*s,26*s,3.4*s);}
-  else for(var q=0;q<5;q++)ctx.fillRect(hx+(-16+q*8)*s,hy-24*s,5*s,8*s);
- }
-var tatArtCache2d={};
- function tatArtCanvas2d(design,inkHex){
-  var legacy={wings:'skull-roses',skull:'skull-roses',rose:'skull-roses',
-   dragon:'dragon-dagger',snake:'dragon-dagger',flames:'dragon-dagger',
-   barbed:'dragon-dagger',tribal:'tribal-wolf',wolf:'tribal-wolf',
-   lightning:'tribal-wolf',sleeve:'tribal-wolf',koi:'koi-waves',
-   anchor:'koi-waves',tiger:'geometric-lion',crown:'geometric-lion',
-   octagon:'geometric-lion'};
-  design=legacy[design]||design;
-  var key=design==='i-heart-uvc'?design+'|full-color':design+'|'+inkHex;
-  if(tatArtCache2d[key])return tatArtCache2d[key];
-  var im=new Image();
-  im.src='/studio/tattoo-'+design+'.jpg?v=2026-12-29-i-heart-uvc-tattoo';
-  tatArtCache2d[key]={img:im,canvas:null};
-  im.onload=function(){
-   var c=document.createElement('canvas');c.width=256;c.height=256;
-   var g=c.getContext('2d');
-   var sc=Math.min(256/im.naturalWidth,256/im.naturalHeight);
-   var w=im.naturalWidth*sc,h=im.naturalHeight*sc;
-   g.drawImage(im,(256-w)/2,(256-h)/2,w,h);
-   var img=g.getImageData(0,0,256,256),px=img.data;
-   var ir=parseInt(inkHex.slice(1,3),16),ig=parseInt(inkHex.slice(3,5),16),
-       ib=parseInt(inkHex.slice(5,7),16);
-   for(var i=0;i<px.length;i+=4){
-    var lum=px[i]*0.299+px[i+1]*0.587+px[i+2]*0.114;
-    if(design==='i-heart-uvc'){px[i+3]=Math.min(255,Math.round(Math.max(0,255-lum)*2.2));continue;}
-    px[i]=ir;px[i+1]=ig;px[i+2]=ib;
-    px[i+3]=Math.round(Math.pow(Math.max(0,(255-lum))/255,0.85)*255);}
-   g.putImageData(img,0,0);
-   tatArtCache2d[key].canvas=c;};
-  return tatArtCache2d[key];}
- function drawTattoo(L,x,y,dir,s){
-  /* Chest slot only, Meshy linework tinted to the saved ink.
-     Back/arm/neck ink is never pasted onto the chest in V8. */
-  var slot=(L.tattoos||[]).filter(function(q){return q.placement==='chest';})[0];
-  var t=slot?slot.design:L.tattoo;
-  if(!t||t==='none')return;
-  if(!slot&&(L.tattoos||[]).length)return;
-  var inkHex=(slot&&slot.color)||'#161826';
-  var art=tatArtCanvas2d(t,inkHex);
-  if(!art||!art.canvas)return; /* art still loading; next frame */
-  ctx.save();ctx.translate(x,y);
-  ctx.rotate((slot?slot.rotation||0:0)*Math.PI/180);
-  ctx.scale(dir*s*(slot&&slot.mirror?-1:1)*(slot?slot.scale||1:1),s*(slot?slot.scale||1:1));
-  ctx.globalAlpha=0.94;
-  ctx.drawImage(art.canvas,-34,-34,68,68);
-  ctx.restore();}
- function drawHead(L,hx,hy,dir,s,hurt,now){
-  /* neck + skull + jaw profile */
-  bone(hx-dir*6*s,hy+16*s,hx-dir*9*s,hy+34*s,17*s,shade(L.skin,0.86));
-  ctx.fillStyle=L.skin;ctx.beginPath();ctx.arc(hx,hy,21*s,0,7);ctx.fill();
-  poly([[hx+dir*4*s,hy+8*s],[hx+dir*19*s,hy+10*s],[hx+dir*15*s,hy+21*s],
-        [hx-dir*2*s,hy+21*s]],shade(L.skin,0.94)); /* jaw */
-  poly([[hx+dir*18*s,hy-2*s],[hx+dir*27*s,hy+5*s],[hx+dir*17*s,hy+8*s]],
-   shade(L.skin,0.9)); /* nose */
-  ctx.fillStyle='rgba(0,0,0,0.15)';
-  ctx.beginPath();ctx.arc(hx-dir*9*s,hy+4*s,15*s,0,7);ctx.fill();
-  ctx.fillStyle='rgba(255,255,255,0.20)';
-  ctx.beginPath();ctx.ellipse(hx+dir*8*s,hy-11*s,9*s,6*s,0.5,0,7);ctx.fill();
-  joint(hx-dir*5*s,hy+3*s,5.4*s,shade(L.skin,0.82)); /* ear */
-  drawHair(L,hx,hy,dir,s);
-  /* brow + eye (X when hurt badly) */
-  ctx.strokeStyle='rgba(16,16,22,0.9)';ctx.lineWidth=3.4*s;ctx.lineCap='round';
-  ctx.beginPath();ctx.moveTo(hx+dir*6*s,hy-6*s);ctx.lineTo(hx+dir*16*s,hy-4*s);ctx.stroke();
-  if(hurt>0.75){ctx.lineWidth=2.6*s;
-   ctx.beginPath();ctx.moveTo(hx+dir*9*s,hy-1*s);ctx.lineTo(hx+dir*15*s,hy+5*s);ctx.stroke();
-   ctx.beginPath();ctx.moveTo(hx+dir*15*s,hy-1*s);ctx.lineTo(hx+dir*9*s,hy+5*s);ctx.stroke();}
-  else{ctx.fillStyle='#101016';
-   ctx.beginPath();ctx.arc(hx+dir*12*s,hy+1*s,2.9*s,0,7);ctx.fill();}
-  ctx.fillStyle='rgba(0,0,0,0.10)';
-  ctx.beginPath();ctx.ellipse(hx+dir*10*s,hy+9*s,7*s,5*s,0.4,0,7);ctx.fill();
-  ctx.fillStyle='rgba(20,16,12,0.28)';
-  ctx.beginPath();ctx.ellipse(hx+dir*9*s,hy+17*s,10*s,5*s,0.2,0,7);ctx.fill();
-  ctx.fillStyle='#f2f2f8';rr(hx+dir*6*s,hy+12*s,14*s,6*s,2*s);ctx.fill();
-  if(hurt>0.4){ctx.fillStyle='rgba(200,16,46,0.75)';
-   ctx.fillRect(hx+dir*15*s,hy+6*s,3.4*s,10*s);} /* cut */
- }
- function shorts(L,hipX,hipY,dir,s,bw,spread){
-  poly([[hipX-30*s*bw,hipY-30*s],[hipX+30*s*bw,hipY-30*s],
-        [hipX+(30+spread)*s*bw,hipY+26*s],[hipX+8*s,hipY+30*s],
-        [hipX,hipY+6*s],[hipX-8*s,hipY+30*s],
-        [hipX-(30+spread)*s*bw,hipY+26*s]],L.kit);
-  ctx.fillStyle=shade(L.kit,0.7);
-  poly([[hipX-30*s*bw,hipY-30*s],[hipX-8*s,hipY-30*s],
-        [hipX-8*s,hipY+30*s],[hipX-(30+spread)*s*bw,hipY+26*s]],
-   'rgba(0,0,0,0.22)');
-  ctx.fillStyle='#14141c';ctx.fillRect(hipX-30*s*bw,hipY-34*s,60*s*bw,9*s);
-  ctx.fillStyle='#f5c542';ctx.fillRect(hipX-30*s*bw,hipY-34*s,60*s*bw,2.4*s);
-  ctx.font='900 '+(10*s)+'px system-ui,sans-serif';
-  ctx.textAlign='center';ctx.fillText('UVC',hipX,hipY-26.5*s);
-  ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.lineWidth=2.2*s;ctx.lineCap='round';
-  ctx.beginPath();ctx.moveTo(hipX-3*s,hipY-25*s);ctx.lineTo(hipX-5*s,hipY-14*s);
-  ctx.moveTo(hipX+3*s,hipY-25*s);ctx.lineTo(hipX+5*s,hipY-14*s);ctx.stroke();
-  var acc=({ '#c8102e':'#f5c542','#f5c542':'#14141c','#1450b4':'#e8e8f0',
-   '#0a7a42':'#f5c542','#6a1bb0':'#cfd2e0','#111318':'#f5c542',
-   '#e8e8e8':'#c8102e','#ff6a00':'#14141c','#0a7a7a':'#f5c542',
-   '#e85d9e':'#14141c','#0b3d91':'#cfd2e0','#3f6212':'#f5c542','#7f1d1d':'#f2ead8','#164e63':'#ff6a00','#a21caf':'#14141c','#334155':'#f5c542'})[L.kit]||'#f5c542';
-  /* scheme side panel + diagonal slash + accent hem */
-  poly([[hipX+dir*19*s*bw,hipY-30*s],[hipX+dir*30*s*bw,hipY-30*s],
-        [hipX+dir*(30+spread)*s*bw,hipY+26*s],[hipX+dir*17*s*bw,hipY+28*s]],acc);
-  poly([[hipX-dir*4*s,hipY-24*s],[hipX+dir*18*s*bw,hipY-24*s],
-        [hipX+dir*6*s,hipY+28*s],[hipX-dir*2*s,hipY+28*s]],'rgba(0,0,0,0.26)');
-  ctx.fillStyle=acc;
-  ctx.fillRect(hipX-(30+spread)*s*bw,hipY+22*s,(22+spread)*s*bw,4.4*s);
-  ctx.fillRect(hipX+8*s,hipY+26*s,(22+spread)*s*bw,4.4*s);
-  ctx.font='900 '+(13*s)+'px system-ui,sans-serif';ctx.textAlign='center';
-  ctx.fillStyle='rgba(255,255,255,0.9)';
-  ctx.fillText('UVC',hipX-dir*13*s*bw,hipY+8*s);}
-
- /* ---- V5 human builds + stances (Jay Dec 26: "they dont look
-    human, like praying mantis men... Slim, Athletic and Chunky
-    for all weightclasses and genders, fighting stances are very
-    off" + pixel frame reference: load/spring/smear/hit).
-    Root cause of mantis: stance 122px wide on 100px legs with
-    IK knees/elbows jutting 30-48px, tube torso, insect taper.
-    V5: explicit human skeleton — bladed stance, feet under hips,
-    knees tracking over toes, elbows tucked to ribs, chin behind
-    the lead shoulder — and three real body types whose mass
-    sits in shoulders/chest/waist/hips/thighs/arms, scaled by
-    weight class and gender. ---- */
- function buildProfile(L){
-  var b=L.build==='Chunky'||L.build==='Powerful'?'Chunky':
-   L.build==='Slim'||L.build==='Lean'?'Slim':'Athletic';
-  var div=String(L.division||'');
-  var female=div.indexOf('Women')===0;
-  var cls=div.indexOf('Heavyweight')>=0?'Heavy':
-   div.indexOf('Flyweight')>=0?'Fly':'Light';
-  var base={Slim:{sh:31,chest:26,waist:20,hip:23,thigh:27,calf:18,arm:14,fore:12,neck:12,belly:0},
-   Athletic:{sh:37,chest:32,waist:24,hip:26,thigh:33,calf:22,arm:17,fore:14,neck:14,belly:1},
-   Chunky:{sh:43,chest:39,waist:35,hip:33,thigh:39,calf:26,arm:20,fore:16,neck:17,belly:10}}[b];
-  var P={},k;for(k in base)P[k]=base[k];
-  var scale=cls==='Heavy'?1.05:cls==='Fly'?0.94:1;
-  if(cls==='Heavy'){P.chest*=1.1;P.waist*=1.12;P.hip*=1.1;P.thigh*=1.12;P.arm*=1.08;}
-  if(cls==='Fly'){P.chest*=0.94;P.waist*=0.94;P.thigh*=0.94;}
-  if(female){scale*=0.96;P.sh*=0.88;P.chest*=0.94;P.waist*=0.9;
-   P.hip*=1.13;P.thigh*=1.03;P.arm*=0.9;P.neck*=0.9;}
-  P.build=b;P.female=female;P.cls=cls;P.scale=scale;return P;}
- function limb(x1,y1,x2,y2,w1,w2,color){
-  /* muscle limb: thick at the proximal end, honest taper, bulge
-     in the first third — thigh/calf/bicep mass, not a stick */
-  var dx=x2-x1,dy=y2-y1,len=Math.max(1,Math.hypot(dx,dy)),
-   nx=-dy/len,ny=dx/len;
-  var mx=x1+dx*0.34,my=y1+dy*0.34,wm=Math.max(w1,w2)*1.06;
-  poly([[x1+nx*(w1/2+3),y1+ny*(w1/2+3)],[mx+nx*(wm/2+3),my+ny*(wm/2+3)],
-        [x2+nx*(w2/2+3),y2+ny*(w2/2+3)],[x2-nx*(w2/2+3),y2-ny*(w2/2+3)],
-        [mx-nx*(wm/2+3),my-ny*(wm/2+3)],[x1-nx*(w1/2+3),y1-ny*(w1/2+3)]],
-   'rgba(8,8,16,0.85)');
-  poly([[x1+nx*w1/2,y1+ny*w1/2],[mx+nx*wm/2,my+ny*wm/2],
-        [x2+nx*w2/2,y2+ny*w2/2],[x2-nx*w2/2,y2-ny*w2/2],
-        [mx-nx*wm/2,my-ny*wm/2],[x1-nx*w1/2,y1-ny*w1/2]],color);
-  poly([[x1+nx*w1/2,y1+ny*w1/2],[mx+nx*wm/2,my+ny*wm/2],
-        [x2+nx*w2/2,y2+ny*w2/2],[x2,y2],[mx,my],[x1,y1]],
-   'rgba(255,255,255,0.15)');
-  poly([[mx-nx*wm/2,my-ny*wm/2],[x2-nx*w2/2,y2-ny*w2/2],
-        [x2-nx*w2*0.1,y2-ny*w2*0.1],[mx-nx*wm*0.14,my-ny*wm*0.14]],
-   'rgba(0,0,0,0.18)');
-  /* V7 pixel steps: hard-edged shade bands across the limb so it
-     reads as a sprite at phone size, not a smooth tube */
-  for(var ps=1;ps<=3;ps++){var pt=ps/4,
-   px=x1+dx*pt,py=y1+dy*pt,pw=(w1+(w2-w1)*pt)*0.46;
-   ctx.strokeStyle=ps%2?'rgba(0,0,0,0.13)':'rgba(255,255,255,0.10)';
-   ctx.lineWidth=3;ctx.beginPath();
-   ctx.moveTo(px+nx*pw,py+ny*pw);ctx.lineTo(px-nx*pw,py-ny*pw);ctx.stroke();}
-  joint(x1,y1,w1*0.46,color);joint(x2,y2,w2*0.46,shade(color,0.96));}
- function armTo(sh,el,hand,P,color){
-  limb(sh.x,sh.y,el.x,el.y,P.arm,P.arm*0.74,color);
-  limb(el.x,el.y,hand.x,hand.y,P.fore*1.28,P.fore*0.82,shade(color,0.96));}
- function legTo(hip,knee,ankle,P,color){
-  limb(hip.x,hip.y,knee.x,knee.y,P.thigh,P.thigh*0.6,color);
-  limb(knee.x,knee.y,ankle.x,ankle.y,P.calf*1.3,P.calf*0.66,shade(color,0.95));}
- function drawFighter(L,p,now,side){
-  var dir=p.dir,s=1.34;
-  var P=buildProfile(L),bw=P.hip/24;
-  var idle=(p.down>0.4||p.ground>0.4||reduced)?0:Math.sin(now/230+side*2.1)*3.4;
-  var x=p.x+(p.mvX||0),y=p.y+idle+(p.mvY||0);
-  ctx.fillStyle='rgba(0,0,0,0.48)';
-  ctx.beginPath();ctx.ellipse(x,FLOOR+16+(p.mvY||0)*0.55,((p.down>0.4||p.ground>0.4)?118:64)*(p.mvScale||1),12,0,0,7);ctx.fill();
-  var ext=strikeExt();
-  if(p.down>=0.55||(p.ground>0.55&&p.top<0.5)||(p.ground>0.55&&p.top>=0.5)){
-   /* V7 GROUND UNTANGLED (Jay Dec 26: "ground still tangled").
-      One canonical side-profile scene both fighters compute from
-      the TOP fighter's facing direction A, so the two bodies can
-      never drift into each other: bottom fighter's head is always
-      at the far end, hips mid-mat, and each position reads at a
-      glance — GUARD: bottom knees up, feet framing the kneeling
-      top fighter. SIDE CONTROL: top cross-side, chest over the
-      bottom chest, knees posted either side. MOUNT: top astride
-      the waist, knees pinning, sitting tall to strike. BACK:
-      bottom prone, top chest-to-back with hooks in, arm hunting
-      the choke. Far-side limbs draw darker + thinner (depth),
-      near-side limbs full mass — pixel depth, not a tangle. */
-   var flat=p.down>=0.55&&p.ground<0.55;
-   var A=p.top>=0.5?dir:-dir; /* top fighter faces A */
-   var cx=function(off){return 480+A*off;};
-   var struggle=reduced?0:Math.sin(now/180+side)*3;
-   var press=reduced?0:Math.sin(now/260+side)*2.4;
-   var style=flat?-1:p.groundStyle; /* 0 side/top 1 guard 2 mount 3 back */
-   var far=shade(L.skin,0.72),near=L.skin;
-   function gLeg(hip,knee,ankle,isFar){
-    limb(hip.x,hip.y,knee.x,knee.y,isFar?P.thigh*0.82:P.thigh,
-     P.thigh*0.58,isFar?far:near);
-    limb(knee.x,knee.y,ankle.x,ankle.y,isFar?P.calf*1.05:P.calf*1.3,
-     P.calf*0.64,isFar?shade(L.skin,0.66):shade(L.skin,0.95));
-    joint(knee.x,knee.y,isFar?10:12,isFar?far:near);}
-   function gArm(sh,el,hand,isFar){
-    limb(sh.x,sh.y,el.x,el.y,isFar?P.arm*0.85:P.arm,P.arm*0.72,
-     isFar?far:near);
-    limb(el.x,el.y,hand.x,hand.y,P.fore*1.2,P.fore*0.8,
-     isFar?shade(L.skin,0.68):shade(L.skin,0.96));}
-   if(p.top<0.5||flat){
-    /* ---- BOTTOM fighter: head far end (+A), hips mid-mat ---- */
-    var head={x:cx(168),y:FLOOR-30};
-    var sh={x:cx(122),y:FLOOR-34};
-    var hip={x:cx(28),y:FLOOR-30};
-    if(style===3){head.y=FLOOR-24;sh.y=FLOOR-40;hip.y=FLOOR-38;} /* prone */
-    /* far leg first (depth), then torso, then near leg */
-    if(style===1){ /* guard: knees up, feet frame the top man */
-     gLeg({x:hip.x-A*6,y:hip.y-8},{x:cx(-52),y:FLOOR-118+struggle},
-      {x:cx(-118),y:FLOOR-72},true);
-    }else if(style===2){ /* mount: legs flat, feet planted */
-     gLeg({x:hip.x-A*4,y:hip.y-4},{x:cx(-72),y:FLOOR-34},
-      {x:cx(-150),y:FLOOR-16},true);
-    }else if(style===3){ /* back: prone, legs trailing */
-     gLeg({x:hip.x-A*4,y:hip.y-2},{x:cx(-78),y:FLOOR-26},
-      {x:cx(-158),y:FLOOR-14},true);
-    }else{ /* side control / flat: legs extended, slight bend */
-     gLeg({x:hip.x-A*4,y:hip.y-4},{x:cx(-84),y:FLOOR-30+struggle*0.4},
-      {x:cx(-166),y:FLOOR-18},true);
-    }
-    /* torso: chest up (guard/side/mount) or prone (back) */
-    limb(hip.x,hip.y,sh.x,sh.y,P.chest+16,P.chest+6,near);
-    if(style!==3)drawTattoo(L,cx(92),FLOOR-52,-A,s*0.6);
-    shorts(L,hip.x,hip.y+2,-A,s*0.82,bw,14);
-    if(style===1){
-     gLeg({x:hip.x+A*4,y:hip.y-14},{x:cx(-34),y:FLOOR-136-struggle},
-      {x:cx(-104),y:FLOOR-96},false);
-     footAt(cx(-118),FLOOR-66,A,L,true);
-     footAt(cx(-104),FLOOR-90,A,L,true);
-     /* arms: grips on the top fighter's wrists/collar */
-     gArm(sh,{x:cx(70),y:FLOOR-88},{x:cx(-6),y:FLOOR-104+struggle},true);
-     glove(cx(-12),FLOOR-106+struggle,14,L,-A);
-     gArm({x:sh.x+A*8,y:sh.y-10},{x:cx(84),y:FLOOR-104},
-      {x:cx(16),y:FLOOR-128-struggle},false);
-     glove(cx(10),FLOOR-130-struggle,14,L,-A);
-    }else if(style===2){
-     gLeg({x:hip.x+A*6,y:hip.y-10},{x:cx(-58),y:FLOOR-52},
-      {x:cx(-132),y:FLOOR-30},false);
-     footAt(cx(-150),FLOOR-10,-A,L,true);
-     footAt(cx(-132),FLOOR-24,-A,L,true);
-     /* arms covering up against ground and pound */
-     gArm(sh,{x:cx(96),y:FLOOR-84},{x:cx(150),y:FLOOR-78},true);
-     glove(cx(154),FLOOR-80,14,L,-A);
-     gArm({x:sh.x+A*8,y:sh.y-10},{x:cx(104),y:FLOOR-102},
-      {x:cx(158),y:FLOOR-96+struggle},false);
-     glove(cx(162),FLOOR-98+struggle,14,L,-A);
-    }else if(style===3){
-     gLeg({x:hip.x+A*6,y:hip.y-8},{x:cx(-62),y:FLOOR-40},
-      {x:cx(-140),y:FLOOR-26},false);
-     footAt(cx(-158),FLOOR-8,-A,L,true);
-     footAt(cx(-140),FLOOR-20,-A,L,true);
-     /* hands fighting the choking arm at the neck */
-     gArm(sh,{x:cx(92),y:FLOOR-76},{x:cx(146),y:FLOOR-58},true);
-     glove(cx(150),FLOOR-56,14,L,-A);
-     gArm({x:sh.x+A*8,y:sh.y-8},{x:cx(100),y:FLOOR-92},
-      {x:cx(152),y:FLOOR-72+struggle},false);
-     glove(cx(156),FLOOR-74+struggle,14,L,-A);
-    }else{
-     gLeg({x:hip.x+A*6,y:hip.y-10},{x:cx(-66),y:FLOOR-48-struggle*0.4},
-      {x:cx(-146),y:FLOOR-34},false);
-     footAt(cx(-166),FLOOR-12,-A,L,true);
-     footAt(cx(-146),FLOOR-28,-A,L,true);
-     if(flat){ /* dropped: arms sprawled */
-      gArm(sh,{x:cx(84),y:FLOOR-70},{x:cx(52),y:FLOOR-108},true);
-      glove(cx(48),FLOOR-112,14,L,-A);
-      gArm({x:sh.x+A*8,y:sh.y-8},{x:cx(160),y:FLOOR-66},
-       {x:cx(196),y:FLOOR-40},false);
-      glove(cx(200),FLOOR-38,14,L,-A);
-     }else{ /* framing against the crossface */
-      gArm(sh,{x:cx(82),y:FLOOR-84},{x:cx(38),y:FLOOR-108+struggle},true);
-      glove(cx(32),FLOOR-110+struggle,14,L,-A);
-      gArm({x:sh.x+A*8,y:sh.y-10},{x:cx(98),y:FLOOR-100},
-       {x:cx(142),y:FLOOR-92-struggle},false);
-      glove(cx(146),FLOOR-94-struggle,14,L,-A);
-     }
-    }
-    drawHead(L,head.x,head.y,-A,s*0.94,p.down,now);
-    if(flat&&!reduced)for(var st2=0;st2<3;st2++){
-     var sa=now/420+st2*2.1;
-     ctx.fillStyle='#ffd23f';ctx.font='900 17px system-ui,sans-serif';
-     ctx.textAlign='center';
-     ctx.fillText('★',head.x+Math.cos(sa)*34,head.y-30+Math.sin(sa)*9);}
-    return;
-   }
-   /* ---- TOP fighter ---- */
-   var pExt=p.punch>0.4?ext:0;
-   if(style===1){ /* inside guard: kneeling, posture tall */
-    var hipT={x:cx(-128),y:FLOOR-92+press};
-    var shT={x:cx(-104),y:FLOOR-186+press};
-    gLeg(hipT,{x:cx(-176),y:FLOOR-14},{x:cx(-224),y:FLOOR-10},true);
-    footAt(cx(-224),FLOOR-4,-A,L,true);
-    limb(hipT.x,hipT.y,shT.x,shT.y,P.chest+14,P.chest+4,near);
-    drawTattoo(L,cx(-96),FLOOR-150,A,s*0.6);
-    shorts(L,hipT.x,hipT.y+4,A,s*0.82,bw,12);
-    gLeg({x:hipT.x+A*10,y:hipT.y-6},{x:cx(-72),y:FLOOR-16},
-     {x:cx(-28),y:FLOOR-12},false);
-    footAt(cx(-28),FLOOR-6,A,L,true);
-    /* one hand posts on the bottom knee, other strikes/grips */
-    gArm(shT,{x:cx(-64),y:FLOOR-140},{x:cx(-38),y:FLOOR-122},true);
-    glove(cx(-34),FLOOR-120,14,L,A);
-    var gh={x:cx(-52+44*pExt),y:FLOOR-168+34*pExt};
-    gArm({x:shT.x+A*10,y:shT.y+6},{x:cx(-58),y:FLOOR-132},gh,false);
-    glove(gh.x+A*6,gh.y,15,L,A);
-    drawHead(L,cx(-88),FLOOR-216+press,A,s*0.94,0,now);
-    return;
-   }
-   if(style===2){ /* mount: astride the waist, sitting tall */
-    var hipM={x:cx(30),y:FLOOR-86+press};
-    var shM={x:cx(42),y:FLOOR-188+press};
-    gLeg(hipM,{x:cx(-34),y:FLOOR-18},{x:cx(-84),y:FLOOR-12},true);
-    footAt(cx(-84),FLOOR-6,-A,L,true);
-    limb(hipM.x,hipM.y,shM.x,shM.y,P.chest+14,P.chest+4,near);
-    drawTattoo(L,cx(52),FLOOR-152,A,s*0.6);
-    shorts(L,hipM.x,hipM.y+4,A,s*0.82,bw,16);
-    gLeg({x:hipM.x+A*12,y:hipM.y-4},{x:cx(104),y:FLOOR-20},
-     {x:cx(148),y:FLOOR-14},false);
-    footAt(cx(148),FLOOR-8,A,L,true);
-    /* post hand + hammerfist/elbow from height */
-    gArm(shM,{x:cx(86),y:FLOOR-140},{x:cx(118),y:FLOOR-104},true);
-    glove(cx(122),FLOOR-102,14,L,A);
-    if(p.strikeType==='gnpelbow'&&p.punch>0.4){
-     var eh={x:cx(66+52*pExt),y:FLOOR-196+64*pExt};
-     gArm({x:shM.x+A*10,y:shM.y+4},{x:cx(96),y:FLOOR-168+40*pExt},eh,false);
-     joint(eh.x,eh.y,11,near);glove(eh.x-A*20,eh.y-16,14,L,A);
-    }else{
-     var hh={x:cx(58+56*pExt),y:FLOOR-224+96*pExt};
-     gArm({x:shM.x+A*10,y:shM.y+4},{x:cx(88),y:FLOOR-186+44*pExt},hh,false);
-     glove(hh.x+A*6,hh.y,15,L,A);
-    }
-    drawHead(L,cx(58),FLOOR-218+press,A,s*0.94,0,now);
-    return;
-   }
-   if(style===3){ /* back control: chest to back, hooks in */
-    var hipB={x:cx(-6),y:FLOOR-72+press};
-    var shB={x:cx(74),y:FLOOR-104+press};
-    /* far hook around the waist */
-    gLeg(hipB,{x:cx(44),y:FLOOR-34},{x:cx(96),y:FLOOR-52},true);
-    footAt(cx(96),FLOOR-46,A,L,true);
-    limb(hipB.x,hipB.y,shB.x,shB.y,P.chest+14,P.chest+4,near);
-    shorts(L,hipB.x,hipB.y+4,A,s*0.82,bw,12);
-    /* near hook */
-    gLeg({x:hipB.x+A*10,y:hipB.y-8},{x:cx(62),y:FLOOR-24},
-     {x:cx(112),y:FLOOR-38},false);
-    footAt(cx(112),FLOOR-32,A,L,true);
-    /* seatbelt grip: one arm over the shoulder to the neck */
-    gArm(shB,{x:cx(118),y:FLOOR-84},{x:cx(152),y:FLOOR-52},true);
-    glove(cx(156),FLOOR-50,14,L,A);
-    gArm({x:shB.x+A*8,y:shB.y+8},{x:cx(104),y:FLOOR-66},
-     {x:cx(140),y:FLOOR-78+press},false);
-    glove(cx(144),FLOOR-80+press,14,L,A);
-    drawHead(L,cx(104),FLOOR-128+press,A,s*0.94,0,now);
-    return;
-   }
-   /* side control (style 0): cross-side, chest heavy */
-   var hipS={x:cx(-44),y:FLOOR-78+press};
-   var shS={x:cx(58),y:FLOOR-112+press};
-   gLeg(hipS,{x:cx(-108),y:FLOOR-16},{x:cx(-158),y:FLOOR-12},true);
-   footAt(cx(-158),FLOOR-6,-A,L,true);
-   limb(hipS.x,hipS.y,shS.x,shS.y,P.chest+16,P.chest+6,near);
-   drawTattoo(L,cx(30),FLOOR-118,A,s*0.58);
-   shorts(L,hipS.x,hipS.y+4,A,s*0.82,bw,12);
-   gLeg({x:hipS.x+A*12,y:hipS.y-4},{x:cx(28),y:FLOOR-18},
-    {x:cx(74),y:FLOOR-14},false);
-   footAt(cx(74),FLOOR-8,A,L,true);
-   /* crossface arm to the far side of the head, underhook arm */
-   gArm(shS,{x:cx(104),y:FLOOR-88},{x:cx(158),y:FLOOR-62},true);
-   glove(cx(162),FLOOR-60,14,L,A);
-   if(p.punch>0.4){
-    var kh={x:cx(84+34*pExt),y:FLOOR-150+52*pExt};
-    gArm({x:shS.x+A*8,y:shS.y+10},{x:cx(78),y:FLOOR-104},kh,false);
-    glove(kh.x+A*6,kh.y,15,L,A);
-   }else{
-    gArm({x:shS.x+A*8,y:shS.y+10},{x:cx(66),y:FLOOR-66},
-     {x:cx(104),y:FLOOR-48},false);
-    glove(cx(108),FLOOR-46,14,L,A);
-   }
-   drawHead(L,cx(90),FLOOR-140+press,A,s*0.94,0,now);
-   return;
-  }
-  /* standing — V5 human skeleton. Bladed MMA stance: feet under
-     the hips (lead +40 / rear -46, was +62/-60), knees tracking
-     over the toes with a soft bend, hips under shoulders, chin
-     tucked behind the lead shoulder, lead hand at cheek height,
-     rear hand on the chin, elbows pinned to the ribs. Explicit
-     joints art-directed like the pixel frame reference
-     (load -> spring -> smear -> hit), no IK jut. */
-  var hs=P.scale*(p.mvScale||1),crouch=p.level*42;
-  /* airborne flying knee + suplex lift raise the WHOLE body */
-  if(p.strikeType==='flyingknee'&&p.kick>0.4)y-=Math.sin(clamp(phase,0,1)*Math.PI)*46;
-  if(p.td==='suplex')y-=Math.sin(smooth(clamp(phase/0.72,0,1))*Math.PI)*30;
-  var hipY=y-118*hs+crouch,shY=hipY-74*hs+p.lean*6;
-  var hipX=x+p.lean*dir*14,shX=x+dir*(8+p.lean*34);
-  var sway=p.hurt&&!reduced?Math.sin(now/125)*8*p.hurt:0;
-  shX+=sway*dir;
-  var shuffle=reduced?0:Math.sin(now/190+side*3)*3.4*(1-p.level);
-  var tdExt=p.td?smooth(clamp(phase/0.72,0,1)):0;
-  var sprawlExt=p.sprawl?smooth(clamp(phase/0.6,0,1)):0;
-  if(sprawlExt>0){hipY+=24*sprawlExt;hipX-=dir*26*sprawlExt;
-   shY+=14*sprawlExt;shX-=dir*8*sprawlExt;}
-  /* strike identity first so the shoulders can rotate into it */
-  var pExt2=p.punch>0.4?ext:0,sType=p.strikeType,cExt=pExt2;
-  if((sType==='combo'||sType==='powercombo')&&p.punch>0.4){
-   var third=Math.min(2,Math.floor(phase*3)),lp=phase*3-third;
-   cExt=lp<0.5?smooth(lp/0.5):1-smooth((lp-0.5)/0.5);
-   sType=comboSeqFor(cur(),idx)[third];}
-  var rearStrike=['cross','overhand','uppercut','superman','bodycross','dirtybox'].indexOf(sType)>=0;
-  if(p.punch>0.4&&cExt>0)shX+=dir*(rearStrike?11:4)*cExt; /* hip/shoulder turn */
-  var headX=shX+dir*15-p.headSnap*dir*12*(phase<0.7?1:0.4)+dir*8*(p.feint||0);
-  var headY=shY-36*hs;
-  var leadSh={x:shX+dir*P.sh*0.52+dir*9*(p.feint||0),y:shY+10+5*(p.feint||0)};
-  var rearSh={x:shX-dir*P.sh*0.4,y:shY+12};
-  /* ---- legs ---- */
-  var gait=p.walk&&!reduced?Math.sin(now/170+side*3)*26:0;
-  if(p.step&&!reduced)gait+=Math.sin(now/95+side*3)*15*p.step; /* stepping feet */
-  var rearHip={x:hipX-dir*11,y:hipY+8},leadHip={x:hipX+dir*11,y:hipY+8};
-  var rearAnkle={x:x-dir*(46+34*sprawlExt)+shuffle-gait,
-   y:y-4-Math.max(0,-gait)*0.32};
-  var rearKnee={x:(rearHip.x+rearAnkle.x)/2+dir*10,
-   y:(rearHip.y+rearAnkle.y)/2-2};
-  legTo(rearHip,rearKnee,rearAnkle,P,shade(L.skin,0.86));
-  footAt(rearAnkle.x,rearAnkle.y+4,dir,L,sprawlExt>0.3);
-  var kExt=p.kick>0.4?ext:0;
-  var leadAnkle={x:x+dir*(40+18*tdExt)-shuffle+gait,
-   y:y-4-Math.max(0,gait)*0.32};
-  var leadKnee={x:(leadHip.x+leadAnkle.x)/2+dir*12,
-   y:(leadHip.y+leadAnkle.y)/2-4};
-  if(kExt>0.02){
-   /* reference frames: LOAD chamber (knee up, shin folded) ->
-      SPRING/SMEAR extension -> HIT -> rechamber -> stance */
-   var kType=p.strikeType||'bodykick';
-   var chKnee={x:hipX+dir*54,y:hipY-36*hs};
-   var chAnkle={x:hipX+dir*24,y:hipY+18};
-   var tAnkle,tKnee;
-   if(kType==='legkick'||kType==='calfkick'||kType==='insidelegkick'){tAnkle={x:hipX+dir*118,y:y-(kType==='calfkick'?46:62)};}
-   else if(kType==='footstomp'){tAnkle={x:hipX+dir*86,y:y-14};}
-   else if(kType==='headkick'||kType==='questionmark'||kType==='spinheel'||kType==='spinwheel'){tAnkle={x:hipX+dir*116,y:shY-56};}
-   else if(kType==='sidekick'){tAnkle={x:hipX+dir*138,y:hipY-22};}
-   else if(kType==='teep'){tAnkle={x:hipX+dir*132,y:hipY-18};}
-   else if(kType==='knee'||kType==='thaiknee'||kType==='flyingknee'){tAnkle={x:hipX+dir*60,y:hipY+8};}
-   else{tAnkle={x:hipX+dir*124,y:hipY-4};}
-   if(kType==='knee'||kType==='thaiknee'||kType==='flyingknee')tKnee={x:hipX+dir*98,y:hipY-42*hs};
-   else tKnee={x:(leadHip.x+tAnkle.x)/2+dir*8,
-    y:(leadHip.y+tAnkle.y)/2-(kType==='teep'?2:16)};
-   if(kExt<0.3){var ct=smooth(kExt/0.3);
-    leadKnee={x:lerp(leadKnee.x,chKnee.x,ct),y:lerp(leadKnee.y,chKnee.y,ct)};
-    leadAnkle={x:lerp(leadAnkle.x,chAnkle.x,ct),y:lerp(leadAnkle.y,chAnkle.y,ct)};}
-   else{var tt=smooth(clamp((kExt-0.3)/0.7,0,1));
-    leadKnee={x:lerp(chKnee.x,tKnee.x,tt),y:lerp(chKnee.y,tKnee.y,tt)};
-    leadAnkle={x:lerp(chAnkle.x,tAnkle.x,tt),
-     y:lerp(chAnkle.y,tAnkle.y,tt)-Math.sin(tt*Math.PI)*(kType==='headkick'?10:4)};}
-   legTo(leadHip,leadKnee,leadAnkle,P,L.skin);
-   if(kType==='knee'||kType==='thaiknee'||kType==='flyingknee'){joint(leadKnee.x,leadKnee.y,14,shade(L.skin,0.94));}
-   else footAt(leadAnkle.x,leadAnkle.y+4,dir,L,true);
-   if(kExt>0.55){ctx.strokeStyle='rgba(255,255,255,0.3)';ctx.lineWidth=3;
-    for(var ml=0;ml<3;ml++){ctx.beginPath();
-     ctx.moveTo(leadAnkle.x-dir*58,leadAnkle.y-20+ml*14);
-     ctx.lineTo(leadAnkle.x-dir*16,leadAnkle.y-20+ml*14);ctx.stroke();}}
-  }else{
-   legTo(leadHip,leadKnee,leadAnkle,P,L.skin);
-   footAt(leadAnkle.x,leadAnkle.y+4,dir,L,tdExt>0.3);
-  }
-  /* ---- torso: shoulders -> chest -> waist/belly -> hips ---- */
-  var midX=(shX+hipX)/2,midY=(shY+hipY)/2+8;
-  var torso=[[shX-dir*P.sh*0.55,shY-2],[shX+dir*P.sh*0.6,shY+2],
-   [shX+dir*P.chest*0.62,shY+30],[midX+dir*(P.waist*0.62+P.belly),midY],
-   [hipX+dir*P.hip*0.64,hipY+12],[hipX-dir*P.hip*0.64,hipY+12],
-   [midX-dir*P.waist*0.62,midY],[shX-dir*P.chest*0.58,shY+28]];
-  poly(torso,L.skin);
-  ctx.strokeStyle='rgba(8,8,16,0.75)';ctx.lineWidth=3;ctx.beginPath();
-  torso.forEach(function(pt,i){if(i===0)ctx.moveTo(pt[0],pt[1]);
-   else ctx.lineTo(pt[0],pt[1]);});ctx.closePath();ctx.stroke();
-  poly([[shX-dir*P.sh*0.55,shY-2],[shX-dir*P.chest*0.2,shY+4],
-        [midX-dir*P.waist*0.2,midY],[hipX-dir*P.hip*0.64,hipY+12],
-        [midX-dir*P.waist*0.62,midY],[shX-dir*P.chest*0.58,shY+28]],
-   'rgba(0,0,0,0.16)'); /* back in shade, chest to the light */
-  if(P.female){
-   /* kit top, same for every women's division/build */
-   poly([[shX-dir*P.sh*0.5,shY+12],[shX+dir*P.sh*0.58,shY+14],
-         [shX+dir*P.chest*0.6,shY+42],[shX-dir*P.chest*0.55,shY+42]],
-    L.kit);
-   ctx.fillStyle='#f5c542';
-   ctx.fillRect(Math.min(shX-dir*P.sh*0.5,shX+dir*P.sh*0.58),shY+40,
-    P.sh*1.08,4);
-  }else{
-   ctx.fillStyle='rgba(255,255,255,0.13)';
-   ctx.beginPath();ctx.ellipse(shX+dir*P.chest*0.3,shY+28,
-    P.chest*0.34,11,dir*0.25,0,7);ctx.fill(); /* pec */
-   ctx.strokeStyle='rgba(0,0,0,0.22)';ctx.lineWidth=2.4;
-   ctx.beginPath();ctx.moveTo(shX+dir*P.chest*0.1,shY+16);
-   ctx.lineTo(midX+dir*P.waist*0.18,midY+16);ctx.stroke();
-   if(P.belly<6)for(var ab=0;ab<2;ab++){
-    var ay2=shY+48+ab*16;
-    ctx.beginPath();ctx.moveTo(midX+dir*2-P.waist*0.34,ay2);
-    ctx.lineTo(midX+dir*2+P.waist*0.34,ay2);ctx.stroke();}
-   else{ctx.fillStyle='rgba(255,255,255,0.10)';
-    ctx.beginPath();ctx.ellipse(midX+dir*P.waist*0.34,midY+8,
-     P.waist*0.42,20,0,0,7);ctx.fill();
-    joint(midX+dir*(P.waist*0.5+P.belly*0.7),midY+14,2.6,'rgba(0,0,0,0.35)');}
-  }
-  drawTattoo(L,shX+dir*P.chest*0.3,shY+(P.female?24:32),dir,0.58);
-  shorts(L,hipX,hipY+2,dir,0.98,bw,6); /* waistband over lower torso: body IN the shorts */
-  /* traps + neck into the head */
-  limb(shX,shY+8,headX-dir*5,headY+18,P.neck+7,P.neck,shade(L.skin,0.9));
-  joint(rearSh.x,rearSh.y,P.arm*0.78,shade(L.skin,0.9));
-  joint(leadSh.x,leadSh.y,P.arm*0.8,L.skin);
-  /* ---- arms: elbows tucked, gloves home at the chin ---- */
-  var drop=p.hurt*22,bobG=reduced?0:Math.sin(now/210+side*2)*2.2;
-  var guardLead={x:headX+dir*(34-8*p.shell+30*(p.feint||0)),y:headY+15+drop+bobG-7*p.shell+9*(p.feint||0)};
-  var guardRear={x:headX+dir*(13-4*p.shell),y:headY+21+drop-bobG-8*p.shell};
-  var leadElbow={x:shX+dir*17,y:shY+55};
-  var rearElbow={x:shX-dir*5,y:shY+57};
-  function elbowFor(sh,hand,tuck,dropY){
-   return{x:lerp(tuck.x,(sh.x+hand.x)/2+dir*2,clamp(cExt,0,1)),
-    y:lerp(tuck.y,(sh.y+hand.y)/2+dropY,clamp(cExt,0,1))};}
-  if(p.celebrate>0.5){
-   var pump=reduced?0:Math.abs(Math.sin(now/220))*10;
-   armTo(rearSh,{x:shX-dir*44,y:shY-26-pump},
-    {x:shX-dir*38,y:shY-74-pump},P,shade(L.skin,0.9));
-   glove(shX-dir*38,shY-82-pump,17,L,dir);
-   armTo(leadSh,{x:shX+dir*48,y:shY-24-pump},
-    {x:shX+dir*42,y:shY-74-pump},P,L.skin);
-   glove(shX+dir*42,shY-82-pump,17,L,dir);
-  }else if(p.clinch>0.5){
-   var grip=reduced?0:Math.sin(now/150+side)*3.4;
-   if(p.strikeType==='elbow'&&p.punch>0.4){
-    var eh={x:shX+dir*(52+42*ext),y:shY-12-10*ext};
-    armTo(leadSh,{x:shX+dir*(58+40*ext),y:shY+2-8*ext},eh,P,L.skin);
-    glove(eh.x-dir*22,eh.y-12,15,L,dir);
-    var uh={x:shX+dir*72,y:shY+26-grip};
-    armTo(rearSh,{x:shX+dir*34,y:shY+52},uh,P,shade(L.skin,0.9));
-    glove(uh.x,uh.y,16,L,dir);
-   }else{
-    var collar={x:shX+dir*84,y:shY-4+grip};
-    armTo(leadSh,{x:shX+dir*40,y:shY+42},collar,P,L.skin);
-    glove(collar.x,collar.y,15,L,dir);
-    var under={x:shX+dir*72,y:shY+24-grip};
-    armTo(rearSh,{x:shX+dir*30,y:shY+54},under,P,shade(L.skin,0.9));
-    glove(under.x,under.y,15,L,dir);
-   }
-  }else if(p.td){
-   var wrapY=lerp(shY+66,FLOOR-56,tdExt);
-   var h1=p.td==='single'?{x:shX+dir*(62+34*tdExt),y:wrapY}
-    :{x:shX+dir*(70+28*tdExt),y:wrapY+14};
-   var h2=p.td==='single'?{x:shX+dir*(50+30*tdExt),y:wrapY+32}
-    :{x:shX+dir*(66+28*tdExt),y:wrapY+50};
-   armTo(leadSh,{x:shX+dir*30,y:shY+56},h1,P,L.skin);
-   glove(h1.x,h1.y,15,L,dir);
-   armTo(rearSh,{x:shX+dir*18,y:shY+64},h2,P,shade(L.skin,0.9));
-   glove(h2.x,h2.y,15,L,dir);
-  }else if(p.sprawl>0.4){
-   var sp1={x:shX+dir*74,y:shY+62},sp2={x:shX+dir*60,y:shY+84};
-   armTo(leadSh,{x:shX+dir*36,y:shY+50},sp1,P,L.skin);
-   glove(sp1.x,sp1.y,16,L,dir);
-   armTo(rearSh,{x:shX+dir*24,y:shY+60},sp2,P,shade(L.skin,0.9));
-   glove(sp2.x,sp2.y,16,L,dir);
-  }else if(p.level>0.5){
-   var lv1={x:shX+dir*70,y:shY+42},lv2={x:shX+dir*58,y:shY+64};
-   armTo(leadSh,{x:shX+dir*34,y:shY+52},lv1,P,L.skin);
-   glove(lv1.x,lv1.y,16,L,dir);
-   armTo(rearSh,{x:shX+dir*22,y:shY+60},lv2,P,shade(L.skin,0.9));
-   glove(lv2.x,lv2.y,16,L,dir);
-  }else if(p.eyeClutch>0.4){
-   armTo(leadSh,{x:shX+dir*26,y:shY+34},
-    {x:headX+dir*16,y:headY+4},P,L.skin);
-   glove(headX+dir*17,headY+2,16,L,dir);
-   armTo(rearSh,rearElbow,guardRear,P,shade(L.skin,0.9));
-   glove(guardRear.x,guardRear.y,17,L,dir);
-  }else{
-   var home=rearStrike?guardRear:guardLead;
-   var otherG=rearStrike?guardLead:guardRear;
-   var otherSh=rearStrike?leadSh:rearSh;
-   var otherEl=rearStrike?leadElbow:rearElbow;
-   var strikeSh=rearStrike?rearSh:leadSh;
-   var strikeEl=rearStrike?rearElbow:leadElbow;
-   armTo(otherSh,otherEl,otherG,P,rearStrike?L.skin:shade(L.skin,0.9));
-   glove(otherG.x,otherG.y,17,L,dir);
-   var tx=home.x,ty=home.y,arc=0;
-   if(p.punch>0.4){
-    if(sType==='jab'){tx=shX+dir*122;ty=headY+12;}
-    else if(sType==='cross'){tx=shX+dir*128;ty=headY+12;}
-    else if(sType==='hook'||sType==='checkhook'){tx=shX+dir*106;ty=headY+10;arc=-30;}
-    else if(sType==='uppercut'||sType==='dirtybox'){tx=shX+dir*92;ty=headY+4;arc=40;}
-    else if(sType==='overhand'||sType==='superman'){tx=shX+dir*124;ty=headY+16;arc=-50;}
-    else if(sType==='bodyjab'){tx=shX+dir*112;ty=hipY-34;arc=18;}
-    else if(sType==='bodycross'){tx=shX+dir*118;ty=hipY-30;arc=14;}
-    else if(sType==='elbow'||sType==='spinelbow'){tx=shX+dir*96;ty=headY+12;arc=-34;}
-    else if(sType==='twelve6'){tx=shX+dir*92;ty=headY+18;arc=-58;}
-    else if(sType==='eyepoke'){tx=shX+dir*116;ty=headY+8;}
-    else{tx=shX+dir*120;ty=headY+12;}
-   }
-   var hx=lerp(home.x,tx,Math.max(0,cExt)),
-    hy=lerp(home.y,ty,Math.max(0,cExt))+
-     Math.sin(clamp(cExt,0,1)*Math.PI)*arc+(cExt<0?-cExt*26:0);
-   var hand={x:hx,y:hy};
-   armTo(strikeSh,elbowFor(strikeSh,hand,strikeEl,
-    sType==='hook'?30:15),hand,P,
-    rearStrike?shade(L.skin,0.92):L.skin);
-   glove(hx+dir*7,hy,17,L,dir);
-   if(sType==='eyepoke'&&cExt>0.55){
-    ctx.strokeStyle=L.skin;ctx.lineWidth=4;ctx.lineCap='round';
-    [-7,0,7].forEach(function(o){ctx.beginPath();
-     ctx.moveTo(hx+dir*19,hy+o*0.6);
-     ctx.lineTo(hx+dir*38,hy+o);ctx.stroke();});}
-   if((sType==='elbow'||sType==='spinelbow'||sType==='twelve6')&&cExt>0.5)
-    joint(hx-dir*15,hy+7,10,shade(L.skin,0.9));
-   if(cExt>0.45&&p.punch>0.4){
-    ctx.strokeStyle='rgba(255,255,255,0.38)';ctx.lineWidth=3.4;
-    for(var ml2=0;ml2<3;ml2++){ctx.beginPath();
-     ctx.moveTo(hx-dir*54,hy-14+ml2*14);
-     ctx.lineTo(hx-dir*17,hy-14+ml2*14);ctx.stroke();}}
-  }
-  drawHead(L,headX,headY,dir,1.14*hs,p.hurt,now);
- }
- function drawReferee(now){
-  if(V8Q)return; /* no-ref beta (Jay Dec 26): beta cage has no
-   referee; public V8 keeps the wave-off until Jay approves */
-  var e=cur();if(!e||e.kind!=='finish'||phase<0.55)return;
-   var finX=V8Q&&CAGE_TRACK_V8[idx-1]?480+CAGE_TRACK_V8[idx-1].cx:480;
-   var t=clamp((phase-0.55)/0.45,0,1),x=lerp(e.side===0?170:790,finX,t);
-  var wave=reduced?0:Math.sin(now/110)*16;
-  ctx.fillStyle='rgba(0,0,0,0.45)';
-  ctx.beginPath();ctx.ellipse(x,FLOOR+14,44,10,0,0,7);ctx.fill();
-  bone(x-8,FLOOR-92,x-26,FLOOR-4,20,'#1c1c26');
-  bone(x+8,FLOOR-92,x+26,FLOOR-4,20,'#23232f');
-  rr(x-27,FLOOR-168,54,82,10);ctx.fillStyle='#2b2b38';ctx.fill();
-  ctx.fillStyle='#f5c542';ctx.fillRect(x-27,FLOOR-140,54,7);
-  bone(x-20,FLOOR-152,x-58,FLOOR-196+wave,15,'#c98d64');
-  bone(x+20,FLOOR-152,x+58,FLOOR-196-wave,15,'#c98d64');
-  ctx.fillStyle='#c98d64';ctx.beginPath();ctx.arc(x,FLOOR-188,19,0,7);ctx.fill();
-  ctx.fillStyle='#14141c';ctx.beginPath();ctx.arc(x,FLOOR-194,19,Math.PI,0);ctx.fill();}
- function spawnImpact(e){
-  if(!e||e.side==null)return;
-  var big=e.kind==='knockdown'||e.kind==='finish';
-  var dir=e.side===0?1:-1;
-  var ix=480+dir*(e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back'?44:52);
-  var iy=strikeTargetY(e);
-  var n=reduced?6:(big?42:e.kind==='power'||e.kind==='wobble'?26:15);
-  for(var i=0;i<n;i++){
-   var a=Math.random()*Math.PI*2,sp=1.2+Math.random()*(big?6.4:4.2);
-   particles.push({x:ix,y:iy,vx:Math.cos(a)*sp+dir*1.6,vy:Math.sin(a)*sp-1.4,
-    life:1,decay:0.025+Math.random()*0.03,
-    color:['#ffd23f','#fff3c4','#ffffff','#bfe3ff'][i%4],
-    size:2+Math.random()*(big?4.4:3)});}
-  if(big&&!reduced)for(var c=0;c<36;c++)
-   particles.push({x:480+(Math.random()-0.5)*520,y:210+Math.random()*60,
-    vx:(Math.random()-0.5)*1.6,vy:1+Math.random()*2.2,life:1,decay:0.008,
-    color:['#f5c542','#c8102e','#2ea6ff','#37e08b','#e8e8f0'][c%5],
-    size:3+Math.random()*3.4,confetti:true});
-  shake=reduced?0:(big?13:e.kind==='power'||e.kind==='wobble'?7.5:
-   e.kind==='takedown'?6:3.2);
- }
- function drawParticles(){
-  particles=particles.filter(function(p){return p.life>0;});
-  particles.forEach(function(p){
-   p.x+=p.vx;p.y+=p.vy;p.vy+=p.confetti?0.045:0.16;p.life-=p.decay;
-   if(p.life<=0)return; /* negative arc radius throws in Chrome and
-    killed the whole rAF loop after the first strike exchange */
-   ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,p.life));
-   ctx.fillStyle=p.color;
-   if(p.confetti)ctx.fillRect(p.x,p.y,p.size,p.size*0.55);
-   else{ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0.1,p.size*p.life),0,7);ctx.fill();}
-   ctx.restore();});
-  shake*=0.86;if(shake<0.15)shake=0;}
- function impactRing(e){
-  if(!e||e.side==null||phase<0.4||phase>0.85)return;
-  if(['strike','power','counter','knockdown','finish','wobble','takedown'].indexOf(e.kind)<0)return;
-  var dir=e.side===0?1:-1,ground=e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back';
-  var ix=480+dir*(ground?44:52),iy=strikeTargetY(e);
-  var t=(phase-0.4)/0.45,a=1-t;if(a<=0)return;
-  ctx.save();ctx.globalAlpha=a*0.95;
-  ctx.strokeStyle=e.kind==='knockdown'||e.kind==='finish'?'#ffd23f':'#fff3c4';
-  ctx.lineWidth=5*(1-t)+1.5;
-  ctx.beginPath();ctx.arc(ix,iy,14+t*(e.kind==='finish'?86:56),0,7);ctx.stroke();
-  ctx.fillStyle='#fff3c4';ctx.beginPath();
-  var R=(e.kind==='knockdown'||e.kind==='finish'?44:28)*(1-t*0.5);
-  for(var i=0;i<12;i++){var ang=i*Math.PI/6+phase*2,r=i%2?R*0.42:R;
-   var px=ix+Math.cos(ang)*r,py=iy+Math.sin(ang)*r;
-   if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
-  ctx.closePath();ctx.fill();ctx.restore();
- }
- function cameraTarget(){
-  var e=cur();
-  if(!e)return{x:480,y:340,z:1};
-  var ground=e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back';
-  if(e.kind==='finish'||e.kind==='knockdown')return{x:480,y:ground?420:360,z:1.3};
-  if(ground)return{x:480,y:428,z:1.18};
-  if(e.state==='clinch'||e.state==='cage')return{x:480,y:368,z:1.16};
-  if(e.state==='pocket'||e.kind==='power'||e.kind==='wobble')return{x:480,y:362,z:1.13};
-   if(e.state==='corner')return{x:480,y:340,z:0.97};
-   var base={x:480,y:346,z:1.04};
-   if(V8Q){var trk=CAGE_TRACK_V8[idx-1];
-    if(trk){base.x=480+trk.cx*0.42;
-     base.z=1.04-Math.abs(trk.cx)/212*0.05;}}
-   return base;}
- function paintHud(){
-  var e=cur();
-  document.getElementById('aClock').textContent=e?('R'+e.round+' '+e.clockFmt):'R1 5:00';
-  document.getElementById('aState').textContent=e?e.state:'distance';
-  document.getElementById('aProgress').textContent=meta.hideCount?(e?('Round '+e.round+' · '+e.clockFmt):'🔴 Live card — exchange count hidden, no spoilers'):('Exchange '+idx+' / '+events.length+(e?' · Round '+e.round:''));
-  [0,1].forEach(function(s){
-   var h=e&&e.hud&&e.hud[s]?e.hud[s]:{health:100,stamina:100,kd:0};
-   document.getElementById('ahp'+s).style.width=h.health+'%';
-   document.getElementById('ahp'+s+'Txt').textContent=h.health;
-   document.getElementById('ast'+s).style.width=h.stamina+'%';
-   document.getElementById('ast'+s+'Txt').textContent=h.stamina;
-   document.getElementById('akd'+s).textContent=
-    '●'.repeat(Math.min(3,h.kd||0))+'○'.repeat(Math.max(0,3-(h.kd||0)));});
-  paintCrowd();}
- var STYLE_IDENTITY={'Striking':'knockout artist','Kickboxing':'point fighter with pop',
-  'Muay Thai':'pressure fighter','Clinch':'phone-booth brawler','Wrestling':'grappler',
-  'BJJ':'submission specialist','Sambo/Grappling':'catch-wrestling grappler',
-  'Counter Fighting':'counter striker','Hybrid/Counter':'well-rounded'};
- function callFor(e,stp){
-  if(!e||e.side==null)return '';
-  var who=looks[e.side].name,txt=(e.text||'').toLowerCase();
-  var ident=STYLE_IDENTITY[looks[e.side].style]||'';
-  if(e.kind==='finish')return 'Cage announcer will make it official — '+who+' just authored a finish. That is fight IQ and violence in the same breath.';
-  if(e.kind==='pressure')return who+' is cutting off the cage — octagon control, nowhere to run.';
-  if(e.kind==='clinch')return 'Into the clinch — this is where the '+(ident||'grinder')+' wants to live.';
-  if(e.kind==='control')return who+' is smothering from top — ground control, crowd wants action.';
-  if(e.kind==='defense')return 'Beautiful defense — that is the submission defense / head movement chapter, live.';
-  if(e.kind==='knockdown')return who+' puts them DOWN — the arena is on its feet!';
-  if(e.kind==='wobble')return who+' has them hurt — legs are not answering!';
-  if(e.kind==='counter')return 'Counter window — '+who+' makes them pay for reaching.';
-  if(e.kind==='takedown')return who+' changes levels — '+(moveLabelFor(e,idx)||'takedown').toLowerCase()+' from the wrestler loadout.';
-  if(e.kind==='sub')return 'Submission danger — '+who+' is hunting the '+(moveLabelFor(e,idx)||'submission hold').toLowerCase()+'.';
-  if(e.kind==='escape')return 'Scramble! Position flips in a blink.';
-  if(e.kind==='advance')return who+' climbs the ladder — position is getting worse.';
-  if(stp==='combo'||stp==='powercombo')
-   return who+' strings it together: '+comboSeqFor(e,idx).map(function(m){return STRIKE_LABEL[m]||m;}).join(' → ')+'.';
-  if(stp)return who+' goes to the '+(STRIKE_LABEL[stp]||stp).toLowerCase()+' — clean entry, back to guard.';
-  if(/rear naked|triangle|armbar|kimura|guillotine|arm triangle/.test(txt))
-   return who+' is squeezing — defense has seconds, not minutes.';
-  return '';}
- function showCaption(){
-  var e=cur();
-  if(introStep<4){introCaption();return;}
-  if(cerStep>=0){ceremonyCaption();return;}
-  if(!e){caption.innerHTML='<b>🔔 BELL!</b> Press ▶ Play — exchange by exchange.';return;}
-  var label={knockdown:'💥 KNOCKDOWN',finish:'🏁 FINISH',wobble:'😱 WOBBLED',
-   sub:'🐍 SUB THREAT',takedown:'🤼 TAKEDOWN',power:'💥 POWER',
-   counter:'⚡ COUNTER',corner:'🪑 CORNER',foul:'⚠️ FOUL',round:'🔔 BELL',
-   escape:'🌀 SCRAMBLE',advance:'⬆️ ADVANCE',defense:'🛡️ DEFENSE'}[e.kind];
-   var stp=strikeTypeFor(e,idx);
-   var tdTxt=e.kind==='takedown'
-    ?({double:'DOUBLE-LEG TAKEDOWN',single:'SINGLE-LEG TAKEDOWN',trip:'CLINCH TRIP',suplex:'SUPLEX / SLAM'}[takedownTypeFor(e,idx)]||'TAKEDOWN'):null;
-  var pos=positionText(e);
-  /* V7 captions stacked: meta row / position row / call text /
-     play-by-play — each owns its line, nothing overlaps or
-     collides on a phone screen */
-  var metaBits=['<b>R'+e.round+' '+e.clockFmt+'</b>'];
-  if(label)metaBits.push('<b>'+label+'</b>');
-  if(tdTxt)metaBits.push('<b style="color:#ffd23f">'+tdTxt+'</b>');
-  var mvLbl=(!stp&&!tdTxt)?moveLabelFor(e,idx):'';
-  if(V8Q){var mvTags=[];
-   [0,1].forEach(function(sd){var mv=movementKindFor(e,idx,sd);
-    if(mv)mvTags.push(looks[sd].name+': '+movementLabelV8(mv));});
-   var zone=cageZoneV8(idx-1);if(zone)mvTags.push('📍 '+zone);
-   if(mvTags.length)metaBits.push('<b style="color:#9fd8ff">'+mvTags.join(' · ')+'</b>');}
-  if(mvLbl)metaBits.push('<b style="color:#ffd23f">'+mvLbl+'</b>');
-  if(stp)metaBits.push('<b style="color:#ffd23f">'+STRIKE_LABEL[stp]+
-   ((stp==='combo'||stp==='powercombo')?' ('+comboSeqFor(e,idx).map(function(m){return STRIKE_LABEL[m]||m;}).join(' → ')+')':'')+'</b>');
-  caption.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:.35rem .7rem;align-items:baseline">'+
-   metaBits.join('')+'</div>'+
-   (pos?'<div style="color:#9fd8ff;font-weight:700;margin-top:.15rem">'+pos+'</div>':'')+
-   '<div style="margin-top:.15rem"></div>';
-  caption.lastChild.appendChild(document.createTextNode(e.text));
-  var call=callFor(e,stp);
-  if(call){var cd=document.createElement('div');
-   cd.style.cssText='color:#ffd23f;font-weight:800;margin-top:.25rem';
-   cd.textContent='🎙️ '+call;caption.appendChild(cd);}
- }
- var cornerImgs=[null,null];
- (meta.corners||[]).forEach(function(c,i){
-  if(c&&c.logoUrl){try{var im=new Image();im.src=c.logoUrl;
-   cornerImgs[i]=im;}catch(e){}}});
- function drawCornerBanners(now){
-  /* gym banner + gym sponsor hang on each fighter's corner side */
-  if(introStep===2)return; /* tape panel owns the screen */
-  (meta.corners||[]).forEach(function(c,side){
-   if(!c)return;
-   var x=side===0?14:946-118,w=118,y=132,h=252;
-   var sway=reduced?0:Math.sin(now/900+side*2.4)*2.2;
-   ctx.save();ctx.translate(x+w/2,y);ctx.rotate(sway*Math.PI/180*0.4);
-   ctx.translate(-w/2,0);
-   ctx.strokeStyle='rgba(245,197,66,0.8)';ctx.lineWidth=3;
-   ctx.beginPath();ctx.moveTo(-4,0);ctx.lineTo(w+4,0);ctx.stroke();
-   var g=ctx.createLinearGradient(0,0,0,h);
-   g.addColorStop(0,'rgba(10,12,26,0.92)');g.addColorStop(1,'rgba(10,12,26,0.78)');
-   ctx.fillStyle=g;
-   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(w,0);ctx.lineTo(w,h-26);
-   ctx.lineTo(w/2,h);ctx.lineTo(0,h-26);ctx.closePath();ctx.fill();
-   ctx.strokeStyle=c.color;ctx.lineWidth=3;ctx.stroke();
-   ctx.fillStyle=c.color;ctx.fillRect(0,0,w,7);
-   var im=cornerImgs[side];
-   if(im&&im.complete&&im.naturalWidth>0){
-    try{ctx.drawImage(im,w/2-30,14,60,60);}catch(e){}
-   }else{ctx.font='44px system-ui,sans-serif';ctx.textAlign='center';
-    ctx.fillText(c.logo,w/2,62);}
-   ctx.fillStyle='#ffffff';ctx.textAlign='center';
-   function wrap(txt,yy,size,weight,maxLines){
-    ctx.font=weight+' '+size+'px system-ui,sans-serif';
-    var words=String(txt).split(' '),lines=[],line='';
-    words.forEach(function(wd){
-     if(ctx.measureText(line?line+' '+wd:wd).width>w-14&&line){
-      lines.push(line);line=wd;}else line=line?line+' '+wd:wd;});
-    if(line)lines.push(line);
-    lines.slice(0,maxLines).forEach(function(l,i){
-     ctx.fillText(l,w/2,yy+i*(size+3));});
-    return yy+Math.min(lines.length,maxLines)*(size+3);}
-   var ny=wrap(c.gym.toUpperCase(),96,15,'900',3);
-   ctx.strokeStyle='rgba(245,197,66,0.5)';ctx.lineWidth=1;
-   ctx.beginPath();ctx.moveTo(12,ny+2);ctx.lineTo(w-12,ny+2);ctx.stroke();
-   ctx.font='26px system-ui,sans-serif';
-   ctx.fillText(c.sponsorIcon,w/2,ny+34);
-   ctx.fillStyle=c.sponsorColor;
-   wrap(c.sponsor.toUpperCase(),ny+56,13,'900',2);
-   ctx.restore();});}
- function banner(txt,y,size,color){
-  ctx.font='900 '+size+'px system-ui,sans-serif';
-  var tw=ctx.measureText(txt).width;
-  ctx.fillStyle='rgba(5,6,13,0.68)';rr(480-tw/2-20,y-size,tw+40,size+24,12);ctx.fill();
-  ctx.fillStyle=color||'#ffd23f';ctx.textAlign='center';ctx.fillText(txt,480,y);}
- function standingPose(side,x,opts){
-  var p={x:x,y:FLOOR,dir:side===0?1:-1,lean:0,punch:0,kick:0,guard:1,down:0,
-   ground:0,top:0,clinch:0,level:0,celebrate:0,hurt:0,headSnap:0,
-   groundStyle:0,strikeType:null,td:null,sprawl:0,eyeClutch:0,walk:0};
-  if(opts)for(var k in opts)p[k]=opts[k];
-  return p;}
- function introCaption(){
-  if(introStep===0)caption.innerHTML='<b>🎵 WALKOUT — '+looks[0].name+'</b> '+
-   meta.walkoutTier[0]+' · '+meta.song[0]+' · 🎤 promo stake '+meta.stake[0]+' Rep set before the match.';
-  else if(introStep===1)caption.innerHTML='<b>🎵 WALKOUT — '+looks[1].name+'</b> '+
-   meta.walkoutTier[1]+' · '+meta.song[1]+' · 🎤 promo stake '+meta.stake[1]+' Rep set before the match.';
-  else if(introStep===2)caption.innerHTML='<b>📏 TALE OF THE TAPE</b> — records split Pro / Regional, style, OVR, Rep, frame. Then final instructions.';
-  else if(introStep===3)caption.innerHTML='<b>👀 FACEOFF</b> — 🎤 winner gets the octagon interview promo and gains their stake; loser gets no promo and loses theirs. Touch gloves… bell next.';
-  else caption.innerHTML='<b>🔔 BELL!</b> Press ▶ Play — exchange by exchange, same pacing.';}
- function drawIntro(now){
-  var t=clamp(introT/introDur(),0,1),et=ease(t);
-  if(introStep===0||introStep===1){
-   var side=introStep,dir=side===0?1:-1;
-   var fromX=side===0?-90:1050,toX=side===0?330:630;
-   var x=lerp(fromX,toX,et);
-   /* tunnel light + pyro sparks */
-   var lg=ctx.createRadialGradient(side===0?70:890,300,10,side===0?70:890,300,330);
-   lg.addColorStop(0,'rgba(255,210,63,0.35)');lg.addColorStop(1,'rgba(255,210,63,0)');
-   ctx.fillStyle=lg;ctx.fillRect(0,120,960,420);
-   if(!reduced&&Math.random()<0.5)particles.push({x:x+(Math.random()-0.5)*90,
-    y:FLOOR-240+Math.random()*120,vx:(Math.random()-0.5)*1.4,vy:-1-Math.random()*2,
-    life:1,decay:0.03,color:'#ffd23f',size:2.6});
-   drawFighter(looks[side],standingPose(side,x,
-    {celebrate:t>0.82?1:0,guard:t>0.82?0:1,walk:t<0.82?1:0}),now,side);
-   banner('🎵 '+looks[side].name.toUpperCase(),168,34);
-   banner(meta.song[side].slice(0,44),214,19,'#ffffff');
-   banner('🎤 PROMO STAKE: '+meta.stake[side]+' REP',FLOOR+52,20,'#9fd8ff');
-  }else if(introStep===2){
-   /* Jay Dec 26: tape was jumbled — 11 rows crammed in a narrow
-      box, labels sitting on top of values. Now: full-width panel,
-      name headers over each column, banded rows, label in its own
-      center column, values auto-fitted so nothing overlaps. */
-   drawFighter(looks[0],standingPose(0,86),now,0);
-   drawFighter(looks[1],standingPose(1,874),now,1);
-   ctx.fillStyle='rgba(5,6,13,0.88)';rr(150,132,660,424,16);ctx.fill();
-   ctx.strokeStyle='rgba(245,197,66,0.6)';ctx.lineWidth=2;rr(150,132,660,424,16);ctx.stroke();
-   ctx.fillStyle='#ffd23f';ctx.font='900 27px system-ui,sans-serif';ctx.textAlign='center';
-   ctx.fillText('📏 TALE OF THE TAPE',480,172);
-   function fitTxt(txt,maxW,weight,size){
-    var fs=size;ctx.font=weight+' '+fs+'px system-ui,sans-serif';
-    while(ctx.measureText(txt).width>maxW&&fs>11){fs--;ctx.font=weight+' '+fs+'px system-ui,sans-serif';}
-    return txt;}
-   ctx.fillStyle='#ffffff';ctx.textAlign='right';
-   ctx.fillText(fitTxt(looks[0].name.toUpperCase(),238,'900',21),404,206);
-   ctx.textAlign='left';
-   ctx.fillText(fitTxt(looks[1].name.toUpperCase(),238,'900',21),556,206);
-   ctx.fillStyle='#ffd23f';ctx.font='900 17px system-ui,sans-serif';ctx.textAlign='center';
-   ctx.fillText('VS',480,206);
-   ctx.strokeStyle='rgba(245,197,66,0.45)';ctx.lineWidth=1;
-   ctx.beginPath();ctx.moveTo(174,220);ctx.lineTo(786,220);ctx.stroke();
-   meta.tape.forEach(function(r,i){
-    var y=254+i*36;
-    if(i%2===0){ctx.fillStyle='rgba(255,255,255,0.05)';rr(166,y-25,628,34,8);ctx.fill();}
-    ctx.fillStyle='#ffffff';ctx.textAlign='right';
-    ctx.fillText(fitTxt(String(r[1]),232,'800',20),404,y);
-    ctx.textAlign='left';
-    ctx.fillText(fitTxt(String(r[2]),232,'800',20),556,y);
-    ctx.font='700 14px system-ui,sans-serif';ctx.fillStyle='#9fd8ff';
-    ctx.textAlign='center';ctx.fillText(r[0].toUpperCase(),480,y);});
-  }else{
-   drawFighter(looks[0],standingPose(0,398,{lean:0.1}),now,0);
-   drawFighter(looks[1],standingPose(1,562,{lean:0.1}),now,1);
-   /* referee between them, final instructions — public only;
-      no-ref beta faceoff is just the two fighters */
-   if(!V8Q){
-   ctx.fillStyle='rgba(0,0,0,0.45)';
-   ctx.beginPath();ctx.ellipse(480,FLOOR+14,44,10,0,0,7);ctx.fill();
-   bone(472,FLOOR-92,454,FLOOR-4,20,'#1c1c26');
-   bone(488,FLOOR-92,506,FLOOR-4,20,'#23232f');
-   rr(453,FLOOR-168,54,82,10);ctx.fillStyle='#2b2b38';ctx.fill();
-   ctx.fillStyle='#f5c542';ctx.fillRect(453,FLOOR-140,54,7);
-   bone(460,FLOOR-152,402,FLOOR-176,15,'#c98d64');
-   bone(500,FLOOR-152,558,FLOOR-176,15,'#c98d64');
-   ctx.fillStyle='#c98d64';ctx.beginPath();ctx.arc(480,FLOOR-188,19,0,7);ctx.fill();
-   ctx.fillStyle='#14141c';ctx.beginPath();ctx.arc(480,FLOOR-194,19,Math.PI,0);ctx.fill();}
-   banner(V8Q?'👀 FACEOFF':'👀 FACEOFF — FINAL INSTRUCTIONS',168,28);
-   banner('🎤 '+meta.stake[0]+' REP vs '+meta.stake[1]+' REP ON THE PROMO',FLOOR+52,20,'#9fd8ff');
-  }
-  drawParticles();}
- function promoLine(side){
-  var c=(meta.callout[side]||'').trim();
-  if(c)return '“'+c+'”';
-  return '“Anybody in '+meta.division[side]+' — I am next in line. Run it.”';}
- function ceremonyCaption(){
-  var w=meta.winner;
-  if(cerStep===0)caption.innerHTML='<b>🏁 RESULT CEREMONY</b> — '+meta.summary;
-  else if(cerStep===1)caption.innerHTML=w==null
-   ?'<b>🎤 OCTAGON INTERVIEW</b> — a draw, both get a word, promo stakes refunded.'
-   :'<b>🎤 OCTAGON INTERVIEW — '+looks[w].name+'</b> '+promoLine(w);
-  else if(cerStep>=2)caption.innerHTML=w==null
-   ?'<b>🎤 PROMO STAKES REFUNDED</b> — draw, nobody loses Rep.'
-   :'<b>🎤 PROMO STAKE SETTLED</b> — '+looks[w].name+' +'+meta.stake[w]+
-    ' Rep for the promo moment · '+looks[1-w].name+' -'+meta.stake[1-w]+
-    ' Rep, no promo. (Beta preview — official Rep moves when Jay rolls it live.)';}
- function paintCeremonyPanel(){
-  var el=document.getElementById('aCeremony');if(!el)return;
-  if(cerStep<0){el.hidden=true;el.innerHTML='';return;}
-  var w=meta.winner;
-  var cards=meta.scorecards.length?'<p class="muted">🧑‍⚖️ '+meta.scorecards.map(
-   function(c){return c[0]+' '+c[1];}).join(' · ')+'</p>':'';
-  el.hidden=false;
-  el.innerHTML='<h3 style="margin:.1rem 0">🏆 Result ceremony</h3><p><b>'+
-   meta.summary+'</b><br><span class="muted">'+meta.methodLine+'</span></p>'+cards+
-   (cerStep>=1?(w==null?'<p>🎤 <b>Octagon interview:</b> draw — both speak, stakes refunded.</p>'
-    :'<p>🎤 <b>Octagon interview — '+looks[w].name+':</b> '+promoLine(w)+'</p>'):'')+
-   (cerStep>=2?(w==null?'<p>🎤 <b>Promo stakes:</b> refunded, no Rep lost.</p>'
-    :'<p>🎤 <b>Promo stake settled:</b> '+looks[w].name+' <b>+'+meta.stake[w]+
-     ' Rep</b> (promo moment) · '+looks[1-w].name+' <b>-'+meta.stake[1-w]+
-     ' Rep</b> (no promo). Beta preview — official Rep moves when Jay rolls it to real cards.</p>'):'');}
- function drawCeremony(now){
-  var w=meta.winner;
-  if(!cerSpawned){cerSpawned=true;
-   if(!reduced)for(var c=0;c<70;c++)particles.push({
-    x:480+(Math.random()-0.5)*620,y:180+Math.random()*80,
-    vx:(Math.random()-0.5)*1.8,vy:1+Math.random()*2.4,life:1,decay:0.006,
-    color:['#f5c542','#c8102e','#2ea6ff','#37e08b','#e8e8f0'][c%5],
-    size:3+Math.random()*3.6,confetti:true});}
-  if(w==null){
-   drawFighter(looks[0],standingPose(0,368,{celebrate:cerStep>=1?1:0}),now,0);
-   drawFighter(looks[1],standingPose(1,592,{celebrate:cerStep>=1?1:0}),now,1);
-   banner('🤝 DRAW',176,36);
-  }else{
-   var wx=w===0?408:552,lx=w===0?668:292;
-   drawFighter(looks[1-w],standingPose(1-w,lx,{hurt:0.7,guard:0,lean:-0.12}),now,1-w);
-   drawFighter(looks[w],standingPose(w,wx,{celebrate:1,guard:0}),now,w);
-   /* referee raises the winner hand — public only; no-ref beta
-      winner just celebrates */
-   if(!V8Q){
-   var rx=wx+(w===0?-86:86);
-   ctx.fillStyle='rgba(0,0,0,0.45)';
-   ctx.beginPath();ctx.ellipse(rx,FLOOR+14,42,10,0,0,7);ctx.fill();
-   bone(rx-8,FLOOR-92,rx-26,FLOOR-4,20,'#1c1c26');
-   bone(rx+8,FLOOR-92,rx+26,FLOOR-4,20,'#23232f');
-   rr(rx-27,FLOOR-168,54,82,10);ctx.fillStyle='#2b2b38';ctx.fill();
-   ctx.fillStyle='#f5c542';ctx.fillRect(rx-27,FLOOR-140,54,7);
-   bone(rx+(w===0?20:-20),FLOOR-152,wx+(w===0?-52:52),FLOOR-330,15,'#c98d64');
-   bone(rx+(w===0?-20:20),FLOOR-152,rx+(w===0?-48:48),FLOOR-104,15,'#c98d64');
-   ctx.fillStyle='#c98d64';ctx.beginPath();ctx.arc(rx,FLOOR-188,19,0,7);ctx.fill();
-   ctx.fillStyle='#14141c';ctx.beginPath();ctx.arc(rx,FLOOR-194,19,Math.PI,0);ctx.fill();}
-   banner('🏆 '+looks[w].name.toUpperCase()+' WINS',164,34);
-   banner(meta.methodLine.slice(0,52),208,19,'#ffffff');
-  }
-  if(cerStep===1&&w!=null){
-   /* mic + speech bubble */
-   var mx=(w===0?408:552)+(w===0?118:-118);
-   ctx.strokeStyle='#22222e';ctx.lineWidth=7;ctx.lineCap='round';
-   ctx.beginPath();ctx.moveTo(mx,FLOOR-120);ctx.lineTo(mx+(w===0?-34:34),FLOOR-196);ctx.stroke();
-   ctx.fillStyle='#14141c';ctx.beginPath();
-   ctx.arc(mx+(w===0?-40:40),FLOOR-208,17,0,7);ctx.fill();
-   ctx.fillStyle='#f5c542';ctx.font='900 15px system-ui,sans-serif';ctx.textAlign='center';
-   ctx.fillText('UVC',mx+(w===0?-40:40),FLOOR-203);
-   var line=promoLine(w);
-   ctx.font='800 21px system-ui,sans-serif';
-   var tw=Math.min(760,ctx.measureText(line).width+44);
-   ctx.fillStyle='rgba(255,255,255,0.94)';rr(480-tw/2,236,tw,52,16);ctx.fill();
-   ctx.fillStyle='#14141c';ctx.fillText(line.slice(0,64),480,270);
-  }
-  if(cerStep>=2){
-   if(w==null)banner('🎤 PROMO STAKES REFUNDED — DRAW',FLOOR+52,22,'#9fd8ff');
-   else banner('🎤 '+looks[w].name.split(' ')[0].toUpperCase()+' +'+meta.stake[w]+
-    ' REP · '+looks[1-w].name.split(' ')[0].toUpperCase()+' -'+meta.stake[1-w]+' REP',
-    FLOOR+52,22,'#9fd8ff');
-  }
-  drawParticles();}
- function enterExchange(now){
-  paintHud();showCaption();spawnedFor=-1;}
- function frame(now){
-  requestAnimationFrame(frame); /* queue next frame FIRST: a draw
-   error must never kill playback (that was the mobile stall) */
-  var dtMs=Math.max(0,now-lastTs);
-  if(playing&&introStep<4){
-   introT+=dtMs*speed();
-   if(introT>=introDur()){introT-=introDur();introStep++;introCaption();paintHud();
-    if(introStep<=2)crowdReact('power');}
-  }else if(playing&&cerStep>=0&&cerStep<3){
-   cerT+=dtMs*speed();
-   if(cerT>=CER_MS){cerStep++;cerT=0;ceremonyCaption();paintCeremonyPanel();crowdReact('finish');
-    if(cerStep>=3){playing=false;playBtn.textContent='↻ Replay again';}}
-  }else if(playing&&now>=hitstopUntil&&phase<1){
-   phase=Math.min(1,phase+((now-lastTs)/EXCH_PHASE_MS)*speed());
-   if(phase>=1)holdUntil=now+EXCH_HOLD_MS/speed();
-  }else if(playing&&phase>=1&&now>=holdUntil){
-   if(idx<events.length){idx++;phase=0;enterExchange(now);
-    if(idx>=events.length){cerStep=0;cerT=0;ceremonyCaption();
-     paintCeremonyPanel();
-     var d=document.getElementById('aSpoiler');if(d)d.open=true;}}
-   else if(cerStep<0){cerStep=0;cerT=0;ceremonyCaption();paintCeremonyPanel();
-    var d2=document.getElementById('aSpoiler');if(d2)d2.open=true;}
-  }
-  lastTs=now;
-  var e=cur();
-  if(introStep>=4&&cerStep<0&&e&&phase>=0.46&&spawnedFor!==idx){
-   spawnedFor=idx;
-   if(['strike','power','counter','knockdown','finish','wobble','takedown','foul','escape','advance','round','sub','clinch','pressure','defense','action','control','reset'].indexOf(e.kind)>=0){
-    if(e.kind!=='foul')spawnImpact(e);crowdReact(e.kind);
-    if(playing&&!reduced&&(e.kind==='knockdown'||e.kind==='finish'||e.kind==='power'))
-     hitstopUntil=now+(meta.officialPace?(e.kind==='power'?35:65):(e.kind==='power'?70:130))/speed();}}
-  try{
-  heatShown=lerp(heatShown,heatAt[idx],0.06);
-  if(audio){var at=audio.ctx.currentTime;
-   /* cheers graduate louder with the meter; big moments swell
-      on top and settle back — sports crowd, no voices */
-   crowdSwell*=0.985;
-   var heatF=Math.pow(heatShown/100,1.5);
-   audio.gain.gain.setTargetAtTime(
-    0.5+heatF*0.45+crowdSwell*0.14,at,0.35);
-   audio.bedG.gain.setTargetAtTime(
-    0.012+heatF*0.17+crowdSwell*0.07,at,0.45);
-   if(audio.pan)audio.pan.pan.setTargetAtTime(
-    clamp(leanAt[idx]/110,-0.45,0.45),at,0.6);}
-  if(V8Q&&now-lastFitCheck>600){lastFitCheck=now;fitStage();}
-  camT=cameraTarget();
-  cam.x=lerp(cam.x,camT.x,0.055);cam.y=lerp(cam.y,camT.y,0.055);
-  cam.z=lerp(cam.z,camT.z,reduced?0.2:0.05);
-  drawArena(now);
-  if(introStep<4){drawIntro(now);}
-  else if(cerStep>=0){drawCeremony(now);}
-  else{
-  var prev=idx>1?events[idx-2]:null;
-  var blend=ease(clamp(phase/0.62,0,1));
-  var order=[0,1];
-  if(e&&(e.state==='top'||e.state==='guard'||e.state==='mount'||e.state==='back'))
-   order=e.side===0?[1,0]:[0,1];
-  order.forEach(function(s){
-   drawFighter(looks[s],blendPose(pose(prev,s),pose(e,s),blend),now,s);});
-  drawReferee(now);
-  impactRing(e);
-  drawParticles();
-  /* position clarity chip */
-  var posTxt=positionText(e);
-  /* V7: chip lives at the bottom of the stage — it used to sit at
-     y152 directly under the chant banner and the two collided */
-  if(posTxt)banner(posTxt,FLOOR+64,18,'#9fd8ff');
-  }
-  ctx.restore();
-  drawBroadcastFinish();
-  drawCornerBanners(now);
-  /* broadcast overlay: name plates + chant banner */
-  ctx.font='800 21px system-ui,sans-serif';
-  ctx.fillStyle='rgba(5,6,13,0.55)';rr(146,84,668,38,10);ctx.fill();
-  ctx.fillStyle='rgba(255,255,255,0.94)';ctx.textAlign='left';
-  ctx.fillText(looks[0].name,164,110);
-  ctx.textAlign='right';ctx.fillText(looks[1].name,796,110);
-  ctx.fillStyle='#f5c542';ctx.textAlign='center';
-  ctx.font='900 24px system-ui,sans-serif';ctx.fillText('VS',480,110);
-  if(introStep>=4&&cerStep<0&&heatShown>=62){
-   var pulse=reduced?1:1+Math.sin(now/180)*0.035;
-   ctx.save();ctx.translate(480,158);ctx.scale(pulse,pulse);
-   ctx.font='900 30px system-ui,sans-serif';
-   ctx.fillStyle='rgba(5,6,13,0.62)';
-   var tw=ctx.measureText(chantFor()).width;
-   rr(-tw/2-18,-34,tw+36,46,12);ctx.fill();
-   ctx.fillStyle='#ffd23f';ctx.textAlign='center';
-   ctx.fillText(chantFor(),0,0);ctx.restore();}
-  }catch(err){for(var rs=0;rs<4;rs++){try{ctx.restore();}catch(e2){}}}
- }
- /* Watchdog: if mobile Chrome throttles/pauses rAF (canvas scrolled,
-  battery saver), playback still advances on wall-clock time. */
- var wdKey='',wdSince=Date.now();
- setInterval(function(){
-  var key=introStep+'/'+idx+'/'+cerStep;
-  if(key!==wdKey){wdKey=key;wdSince=Date.now();return;}
-  if(!playing)return;
-  var wdWait=introStep<4?introDur()/speed()+1500
-   :cerStep>=0&&cerStep<3?CER_MS/speed()+1500:(EXCH_MS*2+190)/speed()+1800;
-  if(Date.now()-wdSince<wdWait)return;
-  wdSince=Date.now();
-  if(introStep<4){introStep++;introT=0;introCaption();}
-  else if(cerStep>=0&&cerStep<3){cerStep++;cerT=0;ceremonyCaption();
-   paintCeremonyPanel();
-   if(cerStep>=3){playing=false;playBtn.textContent='↻ Replay again';}}
-  else if(idx<events.length){idx++;phase=0;enterExchange(0);
-   if(idx>=events.length){cerStep=0;ceremonyCaption();paintCeremonyPanel();
-    var d=document.getElementById('aSpoiler');if(d)d.open=true;}}
-  else{playing=false;playBtn.textContent='↻ Replay again';
-   var d2=document.getElementById('aSpoiler');if(d2)d2.open=true;}
-  wdKey=introStep+'/'+idx+'/'+cerStep;
- },300);
- function resetShow(){
-  idx=0;phase=1;particles=[];introStep=0;introT=0;cerStep=-1;cerT=0;
-  cerSpawned=false;paintCeremonyPanel();enterExchange(0);}
- playBtn.addEventListener('click',function(){
-  if(playing){playing=false;playBtn.textContent='▶ Play';return;}
-  if(cerStep>=3)resetShow();
-  playing=true;holdUntil=0;playBtn.textContent='⏸ Pause';});
- document.getElementById('aNext').addEventListener('click',function(){
-  playing=false;playBtn.textContent='▶ Play';
-  if(introStep<4){introStep++;introT=0;introCaption();paintHud();return;}
-  if(cerStep>=0){if(cerStep<3){cerStep++;ceremonyCaption();
-   paintCeremonyPanel();}return;}
-  if(idx<events.length){idx++;phase=1;enterExchange(0);
-   if(idx>=events.length){cerStep=0;ceremonyCaption();paintCeremonyPanel();
-    var d=document.getElementById('aSpoiler');if(d)d.open=true;}}});
- document.getElementById('aPrev').addEventListener('click',function(){
-  playing=false;playBtn.textContent='▶ Play';
-  if(cerStep>0){cerStep--;ceremonyCaption();paintCeremonyPanel();return;}
-  if(cerStep===0){cerStep=-1;paintCeremonyPanel();enterExchange(0);return;}
-  if(idx>0){idx--;phase=1;enterExchange(0);return;}
-  if(introStep>0){introStep--;introT=0;introCaption();}});
- document.getElementById('aRestart').addEventListener('click',function(){
-  playing=false;playBtn.textContent='▶ Play';resetShow();});
- document.getElementById('aSkipIntro').addEventListener('click',function(){
-  if(introStep<4){introStep=4;introT=0;introCaption();paintHud();}});
- /* Watch Live sync (Jay, Dec 26): everyone who taps Watch Live lands
-    at the same exchange for the same wall-clock moment. Timeline =
-    walkouts/tape/faceoff + exchanges at EXCH_MS (0.805s official) + ceremony, scaled to
-    fit the live window. Late joiners catch up instantly; if the
-    window already ended, start from the beginning, never the result. */
- function seekLive(){
-  if(!meta.watch||meta.watch.mode!=='live'||!meta.watch.startsAt)return false;
-  var elapsed=Date.now()-meta.watch.startsAt;
-  var introMs=INTRO_DUR.reduce(function(a,b){return a+b;},0);
-  var exchMs=Math.max(1,events.length)*EXCH_MS,cerMs=CER_MS*3;
-  var total=introMs+exchMs+cerMs;
-  if(elapsed<0||elapsed>=meta.watch.windowMs){
-   var badge=document.getElementById('aWatchBadge');
-   if(badge&&elapsed>=meta.watch.windowMs)badge.textContent='▶ LIVE WINDOW ENDED — FROM THE BEGINNING, NO SPOILERS';
-   return false;}
-  var scale=total/meta.watch.windowMs;
-  var opt=document.createElement('option');opt.value=String(scale);opt.textContent='Live';
-  speedEl.appendChild(opt);speedEl.value=String(scale);
-  var pos=elapsed*scale;
-  if(pos<introMs){var acc=0;introStep=0;
-   while(introStep<4&&pos>=acc+INTRO_DUR[introStep]){acc+=INTRO_DUR[introStep];introStep++;}
-   introT=pos-acc;introCaption();}
-  else if(pos<introMs+exchMs){introStep=4;introT=0;
-   idx=Math.min(events.length,Math.floor((pos-introMs)/EXCH_MS));phase=0;enterExchange(0);}
-  else{introStep=4;idx=events.length;cerStep=0;cerT=0;ceremonyCaption();paintCeremonyPanel();}
-  return true;}
- if(meta.watch){seekLive();playing=true;holdUntil=0;playBtn.textContent='⏸ Pause';}
- paintHud();showCaption();requestAnimationFrame(frame);
- })();</script>`);
-}
-
+ return `<p style="display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:.35rem 0" aria-label="Viewing experience">${btn('3d','🧊 3D official')}<a class="btn ghost" href="/replay/${t.id}/text${qs?'?'+q.toString():''}">📋 Text broadcast</a></p>`;}
 
 /* ---------- Gym sparring: daily practice, signed Pro / Owner ----------
    Jay Dec 25: once you are a signed Pro or a gym Owner, daily
@@ -28908,8 +26568,8 @@ const server=http.createServer(async(req,res)=>{
     <p class="cta-note">New here? Discord is the fastest way in. One tap, then create your fighter.</p></div>`}
     <div class="livebar"><div><b data-count="${signed}">${signed}</b><span>Fighters signed</span></div><div><b data-count="${db.gyms.length-1}">${db.gyms.length-1}</b><span>Pro gyms</span></div><div><b>${maniaHome?'Mon Mania':'Mon · Wed · Sat'}</b><span>${maniaHome?'Main card today · bell 2 PM CT':'Mania 2 PM · Cards 8 PM CT'}</span></div></div>
     <div class="ticker"><span>🔥 2.5x training thru Jan 1</span><span>${maniaHome?'🔥 Monday Mania main card today · bell 2 PM CT · ⚙️ Wed Grind prescheduled unchanged':'🔥 Mon Mania 2 PM CT Weeks 1–3 · ⚙️ Wed Grind · 🔥 Sat Beef · bell 8 PM CT'}</span><span>🏆 Gym Wars · $250k</span></div></div>
-    <div><div class="versus"><div class="vs-card gold">${pixelSVG(jay,210)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
-    <div class="vs">VS</div><div class="vs-card red">${pixelSVG(rival,210)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
+    <div><div class="versus"><div class="vs-card gold">${fighter3DHtml(jay)}<div class="chips">${chip('Founding Class','gold')}</div><b>Jay Spacely</b><span>Men's Lightweight · Hybrid/Counter</span></div>
+    <div class="vs">VS</div><div class="vs-card red">${fighter3DHtml(rival)}<div class="chips">${chip('CPU','red')}</div><b>CPU Crusher</b><span>Showdown counter-pick</span></div></div>
     <div class="tape"><span>Hybrid / Counter</span><b>Style</b><span>Pressure</span><span>Local Gym</span><b>Home</b><span>CPU Pool</span><span>Founding Class</span><b>Status</b><span>Gatekeeper</span></div></div>
    </div></section>
    ${user?'':onboardSteps()}
@@ -29618,8 +27278,8 @@ const server=http.createServer(async(req,res)=>{
    ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
-   <p><b>Look:</b> plain color names and swatches, no hex codes. 3D Fighter Studio preview: the bald base takes 3 interchangeable asset layers — 19 hairstyles (Mullet + Skullet are Meshy meshes, all recolorable), 6 facial-hair options, and Meshy tattoos (6 detailed designs — dragon &amp; dagger, skull/roses/wings, tribal wolf, koi &amp; waves, geometric lion, I ❤️ UVC logo — up to 4 at once; chest, back, arms, forearms, shoulders, neck; ink color tints the linework, the logo piece stays full-color). Skin tone (7), kit schemes (16) and glove colors (15) recolor the base. Drag to rotate; save to keep it. Tattoos sit on the body at their chosen placement on the card, in Studio and in 3D. Studio, profile and official 3D all run our official UVC 3D character — the Remastered base fighter rig wearing your saved look. Your fighter card shows both renders side by side — 2D pixel and 3D fighter, same saved look.</p>
-   <p><b>Replay:</b> opens in official 3D, same page layout as the 2D view, with the official text broadcast running under the cage — that feed is the primary call. Tap 🎬 2D V8 for the 2D Action V8 view anytime — same fight, same bell. Text version is one tap away. <b>Awards voting is off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), callouts (<code>!callouts</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
+   <p><b>Look:</b> plain color names and swatches, no hex codes. 3D Fighter Studio preview: the bald base takes 3 interchangeable asset layers — 19 hairstyles (Mullet + Skullet are Meshy meshes, all recolorable), 6 facial-hair options, and Meshy tattoos (6 detailed designs — dragon &amp; dagger, skull/roses/wings, tribal wolf, koi &amp; waves, geometric lion, I ❤️ UVC logo — up to 4 at once; chest, back, arms, forearms, shoulders, neck; ink color tints the linework, the logo piece stays full-color). Skin tone (7) and glove colors (15) recolor the base; everyone wears the standard UVC fight kit — customized kits and 2D pixel versions are gone, full 3D. Drag to rotate; save to keep it. Tattoos sit on the body at their chosen placement on the card, in Studio and in 3D. Studio, profile and official 3D all run our official UVC 3D character — the Remastered base fighter rig wearing your saved look. Your fighter card shows both renders side by side — 2D pixel and 3D fighter, same saved look.</p>
+   <p><b>Replay:</b> opens in official 3D — full UVC 3D, no 2D pixel version — with the official text broadcast running under the cage, that feed is the primary call. Text version is one tap away. <b>Awards voting is off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), callouts (<code>!callouts</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
    <p><b>OVR is weighted by archetype, not a flat average.</b> Your style's 3 core skills count <b>triple</b> toward OVR, other skills in your core groups count 1.5x, and everything else counts 1x. A Muay Thai fighter's Clinch Striking, Kick Power and Clinch Control move OVR three times faster than an off-style attribute. Your dashboard and profile show <b>OVR progress</b>: weighted raw score, percent to next OVR, and about how many core points get you there. Discord nickname (Fighter Name + OVR) uses the same weighted OVR and updates when it rises.</p>
@@ -29629,13 +27289,13 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
-   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 0.85x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle and hair color, facial hair, kit scheme, gloves and Meshy tattoos, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
+   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 0.85x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle and hair color, facial hair, gloves and Meshy tattoos, in the standard UVC fight kit, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
    <p><b>Ranking Elo formula (finishes + bout time).</b> The number that ranks you and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 15:00 for a regular fight (3 x 5:00), 25:00 for a title fight (5 x 5:00); a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
    <p><b>Dynamic card order:</b> every forming/scheduled card keeps shifting until <b>approach lock (6:00 PM CT fight day)</b>, then the order freezes for the bell sequence, bets, stacks and archive. Importance score = <b>1,000 × Rep on the line</b> (callout pot + press conference stakes) <b>+ 250</b> for an accepted callout (the mic chance) + combined Ranking Elo edge capped at ±150 + rank points (7 × max(0, 13 − rank) per fighter) + record points (12 per combined relevant win capped 96, up to 60 for win rate, 10 per finish win capped 60) + division points (Heavyweight 30, Lightweight 20, Flyweight 10; gender adds nothing). Regional undercard opens, Pros run above it. Championship finals are protected at the top, tournament semifinals above regular bouts, and Jay can pin one main event in the Control Room before lock. Highest score runs last as the main event. Bets and stacks are keyed to the matchup, so a shift never breaks a pick.</p>
-   <p><b>Bonuses (extra money, never base):</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Wednesday pays half bonus money. Your Rep tier adds a <b>star draw boost</b> of 0 to 30% on the standard contract as its own line. It never changes the base purse, which is the same for every Pro. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Monday Mania, Wednesday Grind and Saturday Beef each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view anytime — walkouts, tale of the tape, crowd factor, ceremony — same fight, same bell. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D, 2D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
+   <p><b>Bonuses (extra money, never base):</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Wednesday pays half bonus money. Your Rep tier adds a <b>star draw boost</b> of 0 to 30% on the standard contract as its own line. It never changes the base purse, which is the same for every Pro. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card settles top that bout up. <b>Every card is its own individual card</b> — Monday Mania, Wednesday Grind and Saturday Beef each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, paid automatically the moment each fight ends from THAT card's unique viewers, topped up automatically as new viewers arrive and to the final tier when the card completes — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Full UVC 3D only — no 2D pixel version. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
    ${ch('moves','3.5 · Commentary, Moves & Reactions',`<p><b>The commentary calls the identical move and reaction you see.</b> Every offense exchange is stored with one move and one defensive reaction. The text call names that exact move, then names that exact reaction — no multi-move sequence is called when one move is animated, and no reaction is animated that the commentary did not call. Offense always has a defensive reaction: block, slip, check, head-punch reaction, waist-fold kick reaction, wobble, back up, sprawl, bottom guard, frame, top defense, top release, clinch pummel/frame, tap, knockdown or KO. Round, reset, foul, corner and energy lines are not offense and carry no move. <b>Approach, skill set and base all matter to the move list:</b> the engine weights every move by the fighter's base (off-base signatures are rare, universal basics stay open to every pro), the exact attributes that move runs on — train Kick Technique and the kicks come, train Submissions and the subs come — style signature inside the base, and the saved approach: Pressure / Patient, Outside / Clinch range, Avoid / Wrestle-heavy (corner adjustments included) bend which moves get thrown, and the defender's Blocking, Head Movement, Footwork and Counter Timing bend the reaction. The chosen move's own technique and power resolve the exchange, so gameplan and training show up in the fight you watch. New bouts are born canonical; older beta tests are canonicalized when opened in the Remastered beta so their call matches too.</p>
    <p><b>Three fighter bases.</b> The 9 styles group into <b>🥊 Striking</b> (Striking, Kickboxing, Counter Fighting), <b>🤼 Grappling</b> (Wrestling, BJJ, Sambo/Grappling) and <b>🧲 Clinch</b> (Clinch, Muay Thai). <b>Hybrid/Counter draws from all three.</b> Clinch-context strikes call as Clinch, ground exchanges call as Grappling, everything else calls from its move list below. Knees always answer with the waist-fold kick reaction unless the knee knocks down or finishes.</p>
    ${Object.entries(REMASTERED_BASES).map(([name,b])=>`<p><b>${b.icon} ${name} base — ${b.styles.join(' · ')}.</b> ${b.moves.map(m=>esc(m.label)+' → '+esc(m.reactLabel)).join(' · ')}.</p>`).join('')}
@@ -29674,11 +27334,11 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Zero energy.</b> No training session, no recovery, no daily limit. Daily punches reset <b>5:00 AM CT</b>. Lifetime punches never reset. Daily, all-time, best single-day and consistency leaderboards are server-validated.</p>
    <p><b>First 10,000 lifetime punches, the heavy bag EXPLODES for +1.</b> After that, <b>every 2,500 lifetime punches</b> (12,500, 15,000, 17,500…) the bag explodes again for <b>+0.25</b> — same celebration every time. 🏆 MILESTONE COMPLETE — tap <b>CLAIM +1 ATTRIBUTE INCREASE</b> the first time, <b>CLAIM +0.25 ATTRIBUTE INCREASE</b> after that, pick the attribute, settle it, and a fresh bag drops in. The +0.25 banks as fractional progress toward the next whole point, exactly like training. No punches count until you claim. Each milestone claims once, permanently recorded. Phase and archetype caps still apply: an at-cap attribute cannot be picked, pick another. No other rewards, multipliers or hidden bonuses. Discord: <code>!heavybag</code>.</p>
    <p><b>Fair play, kept fun.</b> Human hands vary. If punch timing turns metronome-perfect for a long stretch — near-identical intervals, perfect alternating, sustained machine rate — the bag starts smoking and counting pauses for a breather: <b>2 minutes</b> the first time that day, <b>5 minutes</b> if it happens again, <b>15 minutes</b> after that, capped there. Punches still animate during the breather, they just do not count toward daily, lifetime, milestones or leaderboards. No bans, no account penalties, no attribute loss, no public marks. Private notice only, counting resumes automatically. Rapid human tapping is welcome; scripts get a rest, not a punishment.</p>`)}
-   ${ch('fighter-lifestyle','7.7 · Fighter Lifestyle Arcade',`<p><b>🌟 Fighter Lifestyle Arcade</b> is the <b>one home in the UVC Hub for every mini-game training</b> at <a href="/lifestyle">/lifestyle</a>: six rooms — Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table and Judge the Judges. No separate Hub tabs for any of them; direct links still work for Discord. your actual official customized 3D fighter in the training rooms and official V8 pixel cards at the Autograph Table, sound toggle included. Discord: <code>!lifestyle</code>.</p>
+   ${ch('fighter-lifestyle','7.7 · Fighter Lifestyle Arcade',`<p><b>🌟 Fighter Lifestyle Arcade</b> is the <b>one home in the UVC Hub for every mini-game training</b> at <a href="/lifestyle">/lifestyle</a>: six rooms — Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table and Judge the Judges. No separate Hub tabs for any of them; direct links still work for Discord. your actual official customized 3D fighter in the training rooms and official 3D fighter posters at the Autograph Table, sound toggle included. Discord: <code>!lifestyle</code>.</p>
    <p><b>🥊 Padwork Pro.</b> Coach calls randomized combinations across three difficulties. The combo, your 3D fighter and the strike buttons all fit one screen, no scrolling to punch. Fire strikes in order with big mobile buttons or keys 1-8. Accuracy, reaction time and consistency set your grade. A rewarded session costs <b>6 energy</b>, max <b>3 rewarded sessions a day</b>, paying fractional attribute progress into a combo attribute: <b>S +0.10 · A +0.08 · B +0.05 · C +0.03 · D +0.01</b>, daily cap <b>+0.20</b>. Phase caps apply. After the cap, practice is free and unrewarded. Standard training remains the primary development pathway.</p>
    <p><b>🧊 Recovery Room.</b> Breathing Exercise <b>3 min +1 energy</b> · Ice Bath <b>5 min +2</b> · Mobility Session <b>8 min +3</b> · Full Recovery Routine <b>15 min +4</b>. Daily recovery bonus cap <b>+5 energy</b>, energy cap 100, one active session at a time. Each activity tells you exactly what to do: hold and release with the breathing circle, tap STAY IN during the ice bath, copy each mobility prompt and tap DONE, or follow the full routine phase by phase. The server clock decides completion: closing or refreshing keeps the session running, and early or duplicate claims pay nothing. The +5 daily cap keeps recovery a small boost instead of replacing normal rest and regeneration.</p>
    <p><b>🥊 Heavybag Heaven.</b> A Lifestyle room, at <a href="/heavybag-heaven">/heavybag-heaven</a>. Zero energy, no daily limit: first <b>10,000</b> lifetime punches the bag explodes for <b>+1 attribute</b>, then every <b>2,500</b> it explodes again for <b>+0.25</b>, claim before the next bag drops. Your Lifestyle card tracks today, lifetime, punches to the next milestone, and flags a waiting claim or breather cooldown. Full rules in 7.6 above.</p>
-   <p><b>✍️ Autograph Table.</b> Sign posters of yourself for the fans at <a href="/lifestyle/autograph">/lifestyle/autograph</a> (Discord <code>!autograph</code>). The poster is your own official V8 pixel fighter card: your pixel artwork, name, gym branding, OVR, division, style and records, with a dedicated SIGN HERE strip along the bottom that never covers the artwork. Draw your signature with finger, stylus or mouse, clear or undo strokes, then swipe the poster right (anywhere on the card except the signing strip) to hand it over — or tap Sign poster — and watch the finished copy showcase into your collection. Every fresh poster gets the next edition number (Edition #1, #2, #3…), then the next unsigned copy of your own poster slides across. Collection shows your signed copies with edition, date and ink, plus posters signed today and lifetime. <b>Every completed fresh poster earns +1 Fan. Every 100 lifetime autographs signed (100, 200, 300…) earns +1 Rep.</b> Progress to the next Rep milestone shows on the table and the Lifestyle card. Re-sign replaces the signature on a copy after confirmation and pays no Fan or Rep; remove takes a copy out of the collection with no clawback.</p>
+   <p><b>✍️ Autograph Table.</b> Sign posters of yourself for the fans at <a href="/lifestyle/autograph">/lifestyle/autograph</a> (Discord <code>!autograph</code>). The poster is your own official 3D fighter card: your synced 3D fighter, name, gym branding, OVR, division, style and records, with a dedicated SIGN HERE strip along the bottom that never covers the artwork. Draw your signature with finger, stylus or mouse, clear or undo strokes, then swipe the poster right (anywhere on the card except the signing strip) to hand it over — or tap Sign poster — and watch the finished copy showcase into your collection. Every fresh poster gets the next edition number (Edition #1, #2, #3…), then the next unsigned copy of your own poster slides across. Collection shows your signed copies with edition, date and ink, plus posters signed today and lifetime. <b>Every completed fresh poster earns +1 Fan. Every 100 lifetime autographs signed (100, 200, 300…) earns +1 Rep.</b> Progress to the next Rep milestone shows on the table and the Lifestyle card. Re-sign replaces the signature on a copy after confirmation and pays no Fan or Rep; remove takes a copy out of the collection with no clawback.</p>
   <p><b>🎤 Mic Check.</b> Five randomized media questions, each with its own six answers written for that exact question, six response styles: Professional, Confident, Humorous, Aggressive, Respectful, Unfiltered. No obvious right answer, every personality is viable, reactions and a narrative hook follow. One rewarded interview a day pays up to <b>+3 Rep</b>; repeat interviews are practice with no Rep, so the mic never becomes the dominant Rep farm.</p>
    <p><b>🧑‍⚖️ Judge the Judges.</b> The sixth Lifestyle room, at <a href="/judge-the-judges">/judge-the-judges</a> (Discord <code>!judge</code>). Score stored UVC rounds against the official engine: 3 ranked rounds a day, endless practice, exact 100, right winner 70 or 40 by margin, wrong winner 0, congratulations when you nail it and a teaching moment when you do not. Pure skill, zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Full rules in 7.5 above.</p>`)}
    ${ch('season-rewards','7.8 · Season Rewards badges',`
@@ -29703,7 +27363,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🛍️ What is the Fighter Shop?</h3><p>Purse money builds the fighter, treasury builds the gym. Career Team, Brand Line, Legacy Room and Fan Experiences — five tiers each, bought in order on the Fighter tab, every tier cheaper than a same-level gym upgrade (top tiers $15,000–$18,000 vs $25,000 gym Lv3). Career adds capped press Fans, recovery, saved gameplan slots and Film Room; Brand builds Fans and capped merch money; Legacy shows in your Trophy Case. No walkout packages. Grind caps stay law: no attributes, no OVR cap bypass, no extra training, energy cap stays 100, wins are never for sale. Full prices and perks in the Manual.</p></div>
    <div class="card"><h3>🧑‍⚖️ What is Judge the Judges?</h3><p>Room of the <a href="/lifestyle">Fighter Lifestyle Arcade</a>, the one Hub home for mini-game trainings. Score stored UVC rounds against the official engine, 3 ranked rounds a day plus endless practice. Exact 100, right winner 70 or 40 by margin, wrong winner 0. Pure skill: zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Badges and leaderboards only. <a href="/judge-the-judges">Play</a> or type <code>!judge</code> in Discord.</p></div>
    <div class="card"><h3>🥊 What is Heavybag Heaven?</h3><p>Heavy bag room of the <a href="/lifestyle">Fighter Lifestyle Arcade</a>, the one Hub home for mini-game trainings. Tap left and right hooks, or hit A and B. Zero energy, no training session, no daily limit. Daily punches reset 5:00 AM CT, lifetime never resets. Auto-clicker timing patterns earn a breather cooldown (2, then 5, then 15 minutes max) where counting pauses — no bans or penalties. First <b>10,000 lifetime punches</b> the bag <b>explodes</b> and you claim one explicit <b>+1 attribute</b>; after that every <b>2,500 lifetime punches</b> it explodes again for <b>+0.25</b> banked progress, same celebration, before the next bag drops, caps still apply. <a href="/heavybag-heaven">Hit the bag</a> or type <code>!heavybag</code> in Discord.</p></div>
-   <div class="card"><h3>🌟 What is Fighter Lifestyle?</h3><p>The one home in the UVC Hub for every mini-game training — no separate tabs. Six rooms: Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table and Judge the Judges, your 3D fighter in the training rooms and V8 pixel cards at the signing table. Heavybag: zero energy, first 10,000 lifetime punches = +1 attribute, then every 2,500 = +0.25. Padwork: 6 energy, 3 rewarded sessions a day, max +0.20 attribute progress a day. Recovery: 3-15 real minutes for +1 to +4 energy, daily cap +5. Mic Check: five questions, six styles, one rewarded interview a day up to +3 Rep. Autograph Table: sign posters of yourself for the fans, edition-numbered copies of your own V8 fighter poster, +1 Fan per signed poster and +1 Rep every 100 lifetime autographs. Judge the Judges: 3 ranked rounds a day plus endless practice, pure skill, zero crossover. <a href="/lifestyle">Enter</a> or type <code>!lifestyle</code> in Discord.</p></div>
+   <div class="card"><h3>🌟 What is Fighter Lifestyle?</h3><p>The one home in the UVC Hub for every mini-game training — no separate tabs. Six rooms: Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table and Judge the Judges, your synced 3D fighter in the training rooms and on your poster at the signing table. Heavybag: zero energy, first 10,000 lifetime punches = +1 attribute, then every 2,500 = +0.25. Padwork: 6 energy, 3 rewarded sessions a day, max +0.20 attribute progress a day. Recovery: 3-15 real minutes for +1 to +4 energy, daily cap +5. Mic Check: five questions, six styles, one rewarded interview a day up to +3 Rep. Autograph Table: sign posters of yourself for the fans, edition-numbered copies of your own V8 fighter poster, +1 Fan per signed poster and +1 Rep every 100 lifetime autographs. Judge the Judges: 3 ranked rounds a day plus endless practice, pure skill, zero crossover. <a href="/lifestyle">Enter</a> or type <code>!lifestyle</code> in Discord.</p></div>
    <div class="card"><h3>🤝 What happens when my contract ends?</h3><p>Your gym owner gets first say for 12 hours from your final contract fight wrapping. They submit a renewal offer and you accept or decline inside that same 12 hours. No offer, a decline, or no answer by the deadline means free agency. Gyms are max 2 fighters. With no contract you stay Pro at the Independent Gym on reduced benefits: minimum purse at 0% gym cut, ranking and tournament eligibility stay, but no gym specialty training boost, sponsor boost, sparring partner benefit or coach view.</p></div>
    <div class="card"><h3>📰 League Wire headlines + Sunday digest</h3><p>League Wire is headlines only: fight results, accepted callouts, press conference stakes, big gym upgrades, sponsors, champions, card lock and bell. One line plus a link. Card order shifts, tally changes and training minutiae never announce. Every <b>Sunday at 9:00 AM CT</b> one digest covers the past week: results, callouts, upgrades, sponsor moves, patches, bugs reported and resolved, and the week ahead.</p></div>
    <div class="card"><h3>🔴 How do I watch without spoilers?</h3><p>Every fight on <a href="/card">Card</a> has <b>▶ Watch from Beginning</b> and <b>🔴 Watch Live</b>. Watch Live syncs you to the bell — late joiners land at the live exchange. No exchange count shows during live cards, so a short fight or a shocking ending never spoils itself. League Wire and Discord never post the winner, method or scorecards; results stay hidden until you watch or tap Reveal.</p></div>
@@ -29715,7 +27375,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card"><h3>🎤 How do callouts work now?</h3><p><b>Only winners from the previous card can call someone out.</b> Win on the card, take the mic, guaranteed <b>+2 Rep</b> for posting. They accept and stake Rep, the match books; duck a fair one, −1 Rep. <b>Booked?</b> Every booked human-vs-human pair gets a press conference before the fight, accepted callout or not: one Rep stake each, +1 hype per Rep (cap +10 each). Both stake and the winner takes both press stakes; unmatched stake refunds. Bot placeholder bouts get no press conference. Rep on the line also moves your bout up the card: order shifts until approach lock, then freezes.</p></div>
    <div class="card"><h3>🔁 Can we rematch?</h3><p>Only high-stakes: <b>50+ Rep total</b> on the line, 25+ escrowed each. Under that, no repeat pairing.</p></div>
    <div class="card"><h3>🏆 How do championships work?</h3><p>Top 4 in each division enter the <b>Week 4 tournament</b> (semis #1 vs #4, #2 vs #3). The <b>Week 5 Championship Week final</b> crowns the champion. Week 6 is Gym Wars. Short division? One <b>Regional Journeyman CPU</b> fills the bracket from the Independent Gym — it can win fights but never the championship. CPU wins the final, the title stays <b>vacant</b>. Tournament pairings are exempt from the rematch rule. No protected pairings.</p></div>
-   <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>official 3D</b>, same page layout as the 2D view — one page, no scroll window inside the page. The <b>official text broadcast runs under the cage</b> — that feed is the primary call, exchange by exchange, no spoilers ahead of the bell. Tap <b>🎬 2D V8</b> for the <b>2D Action V8</b> view, tap <b>🧊 3D official</b> to come back — same fight, same bell. Exchanges run at the <b>new official pace — 1x is twice as fast</b> as the old broadcast; 0.5x is the old pace, 0.25x is slow-mo. Full screen is one tap in the 3D controls.</p></div>
+   <div class="card"><h3>🎬 How do I watch?</h3><p>Replays open in <b>official 3D</b> — full UVC 3D, no 2D pixel version — one page, no scroll window inside the page. The <b>official text broadcast runs under the cage</b> — that feed is the primary call, exchange by exchange, no spoilers ahead of the bell. Text broadcast is one tap away. Exchanges run at the <b>new official pace — 1x is twice as fast</b> as the old broadcast; 0.5x is the old pace, 0.25x is slow-mo. Full screen is one tap in the 3D controls.</p></div>
    <div class="card"><h3>🥋 I am new. How do I become Pro?</h3>
    <p>Regional goes back to newcomers. Complete your Regional journey first: <b>${REGIONAL_JOURNEY_BOUTS} Regional walk-on bouts</b> and <b>${REGIONAL_JOURNEY_WINS} Regional win</b> (one Regional bout per day, resets 5:00 PM CT). Then apply to become Pro from your dashboard. Founder review approves the application, and you enter Pro as a free agent.</p></div>
    <div class="card"><h3>💰 How does Pro purse work?</h3>
@@ -29732,7 +27392,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>One sponsor per club.</b> When partnerships are open, Sponsor Wars runs a <b>5-minute live market</b> at <a href="/sponsors">/sponsors</a> — probability lines per club, stock-chart style, driven by tendency, Fans, Rep and star rating. Watch them move; when the clock hits zero the partnerships <b>secure</b> one-to-one. 3-fight terms. Every paid Pro appearance counts toward the term and pays $2,500 camp support to the treasury, once per gym per card. Filler fights count. Camp boost for signed fighters. Nobody assigns a sponsor by hand and nobody bids money.</p></div>
    <div class="card"><h3>⭐ Rep &amp; Fans</h3><p>Rep is star power. Fans are audience money. Rankings are Elo. Rep sells the fight, it does not jump the list.</p></div>
    <div class="card"><h3>🏋️ Training right now?</h3><p><b>2.5x for everyone through January 1, 2027.</b> First 3 sessions free daily. Extra sessions use Training Credits if energy allows.</p></div>
-   <div class="card"><h3>🎨 Where is my look?</h3><p>Fighter tab, Studio dropdown. 3D preview with skin, hair, facial hair, up to 4 Meshy tattoos, kit schemes and gloves. Plain color names, no hex codes.</p></div>
+   <div class="card"><h3>🎨 Where is my look?</h3><p>Fighter tab, Studio dropdown. 3D preview with skin, hair, facial hair, up to 4 Meshy tattoos and gloves, in the standard UVC fight kit. Plain color names, no hex codes.</p></div>
    <div class="card"><h3>🏅 What are Season Rewards badges?</h3><p>Earned-only honors, mirrored as Discord roles by Mason, zero effect in the cage. Season badges (Champion, Tournament Four, Knockout Artist, Press Star, Headliner...) carry an S-tag and archive; re-earn each season. Lifetime badges (Bag Exploder, Fan Favorite, Sharp Eye, Showdown Shark...) never reset. Your shelf is on your fighter profile and in the <a href="/lifestyle">Lifestyle Arcade</a>; Discord <code>!badges</code>. Full map: <a href="/manual#season-rewards">Manual 7.8</a>. Mason congratulates every new badge in #general.</p></div>
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–5: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])} / 👑 ELITE Lv4 ${money(GYM_UPGRADE_COSTS[3])} / 💎 ICONIC Lv5 ${money(GYM_UPGRADE_COSTS[4])} per track, exact price with no discount or free-credit shortcut. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
@@ -29919,7 +27579,6 @@ const server=http.createServer(async(req,res)=>{
    const t=maybeStartLiveBeta();
    if(!t)return send(res,200,liveBetaWaitingPage(user));
    const liveOpts={watchMode:'live',liveStartsAt:t.liveStartsAt||liveBetaSettings().liveStartsAt,hideExchangeCount:true,liveBeta:true};
-   if(url.searchParams.get('view')==='2d')return send(res,200,actionReplayBetaPage(user,t,liveOpts));
    return send(res,200,threeDBetaPage(user,t,liveOpts));}
   if(p==='/admin/3dv2/result'&&req.method==='GET'){
     if(!user?.isAdmin||!isAdminUser(user))return send(res,403,JSON.stringify({error:'Admin/Founder only'}));
@@ -29995,7 +27654,7 @@ const server=http.createServer(async(req,res)=>{
      classification:'Project Infinity · beta sim bout',source:'quarantined beta test #'+t.id,
      resultUrl:'/admin/3dv2/result?key='+encodeURIComponent('beta:'+t.id)}));
    if(p.split('/')[4]==='3d')return send(res,200,threeDBetaPage(user,t,{nextV:true}));
-   if(p.split('/')[4]==='action')return send(res,200,actionReplayBetaPage(user,t));
+   if(p.split('/')[4]==='action')return send(res,200,remasteredFightPage(user,t,{v14:true}));
    const r={rounds:t.rounds||[],total:t.total||[0,0],scorecards:t.scorecards||null,decision:t.decision||null,deductions:t.deductions||[],finish:t.finish||null,stats:t.stats||null,events:t.events||[],winner:t.winner,method:t.method,boutId:null};
    return send(res,200,boutPage(user,BETA_TEST_LABEL+' · '+(t.at?new Date(t.at).toLocaleString():''),
     t.summary||'Beta test result',r,t.aSnapshot||{name:t.aName},t.bSnapshot||{name:t.bName},
@@ -30052,7 +27711,6 @@ const server=http.createServer(async(req,res)=>{
      const nb=wb.slice(wi+1).find(x=>x.result&&x.boutId&&!x.cancelled);
      nextBoutId=nb?nb.boutId:null;}}
    const viewOpts={official:true,watchMode,watchCard,liveStartsAt,nextBoutId,hideExchangeCount};
-   if(replayViewParam==='2d')return send(res,200,actionReplayBetaPage(user,t,viewOpts));
    return send(res,200,officialRemasteredFightPage(user,t,viewOpts));
   }
   if(p.startsWith('/celebration/')&&req.method==='GET'){
@@ -30083,7 +27741,7 @@ const server=http.createServer(async(req,res)=>{
    ${ovrProgressHtml(f)}
    ${badgeShelfHtml(f)}
    ${careerTimelineHtml(f)}
-   <section class="card"><h2>🖼️ Fighter merch</h2><p>Pixel poster — <b>${money(merchPriceFor(f))}</b> purse coins at ${esc(repTier(f).name)} tier (star power sets the price). Split: 50% fighter, 25% gym treasury, 25% league. Sold: ${f.merchSales||0} · Fans ${f.fans||0} (peak ${f.peakFans||f.fans||0})</p>
+   <section class="card"><h2>🖼️ Fighter merch</h2><p>3D fighter poster — <b>${money(merchPriceFor(f))}</b> purse coins at ${esc(repTier(f).name)} tier (star power sets the price). Split: 50% fighter, 25% gym treasury, 25% league. Sold: ${f.merchSales||0} · Fans ${f.fans||0} (peak ${f.peakFans||f.fans||0})</p>
    ${fighterOf(user)&&fighterOf(user).id!==f.id?`<form method="post" action="/merch/buy"><input type="hidden" name="fighterId" value="${f.id}"><button class="btn small">Buy ${esc(f.name)} poster (${money(merchPriceFor(f))})</button></form>`:'<p class="muted">Sign in with your fighter to buy. You cannot buy your own poster.</p>'}</section>
    ${scoutHtml(f,user)}<section class="card"><h2>🥊 Fight History</h2>${fightHistoryHtml(f.id,30)}</section>`));
   }
@@ -30098,7 +27756,7 @@ const server=http.createServer(async(req,res)=>{
    addFans(f,5+gymUpgradeLevel(gymOf(f),'branding')*5+Math.floor(price/500)*2+shopFanBonus);
    const g=gymOf(f);let league=price-fighterCut-gymCutM-shopBonus;if(g&&!g.local){g.treasury=(g.treasury||0)+gymCutM;}else league=price-fighterCut-shopBonus;
    db.leaguePool=(db.leaguePool||0)+league;buyer.posters=[...(buyer.posters||[]),f.id];
-   wire(`🖼️ MERCH — ${buyer.name} bought a ${f.name} pixel poster for ${money(price)} (${repTier(f).name} star power). ${money(fighterCut+shopBonus)} to fighter${shopBonus?' (incl. '+money(shopBonus)+' Fighter Shop merch bonus, capped per card)':''}, ${g&&!g.local?money(gymCutM)+' to '+g.name+' treasury, ':''}${money(league)} to league.`);
+   wire(`🖼️ MERCH — ${buyer.name} bought a ${f.name} 3D fighter poster for ${money(price)} (${repTier(f).name} star power). ${money(fighterCut+shopBonus)} to fighter${shopBonus?' (incl. '+money(shopBonus)+' Fighter Shop merch bonus, capped per card)':''}, ${g&&!g.local?money(gymCutM)+' to '+g.name+' treasury, ':''}${money(league)} to league.`);
    await saveCritical();return redirect(res,'/fighter/'+f.id);}
   if(p==='/titles'){
    const secs=DIVISIONS.map(d=>{const list=proDivisionList(d);
@@ -30379,7 +28037,7 @@ const server=http.createServer(async(req,res)=>{
   }
 
   /* auth */
-  if(p==='/signup'&&req.method==='GET')return send(res,200,layout('Join Free',user,`<div class="auth-split"><div class="auth-art">${pixelSVG({name:'Fighter',build:'Chunky',look:{skin:'#8a5527',hairStyle:'short',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'skull-roses'}},220)}<h2>Your fighter.<br>Your gym.<br>Your legacy.</h2><div class="chips">${chip('Founding class','gold')}${chip(foundingSlotsLeft()+' founding spots OPEN','red')}</div></div><div class="card hero-card"><p class="eyebrow">Founding class open</p><h1>Join UVC</h1>
+  if(p==='/signup'&&req.method==='GET')return send(res,200,layout('Join Free',user,`<div class="auth-split"><div class="auth-art"><h2>Your fighter.<br>Your gym.<br>Your legacy.</h2><div class="chips">${chip('Founding class','gold')}${chip(foundingSlotsLeft()+' founding spots OPEN','red')}</div></div><div class="card hero-card"><p class="eyebrow">Founding class open</p><h1>Join UVC</h1>
    ${onboardSteps()}
    <p><a class="btn discord huge" href="/auth/discord">Continue with Discord</a></p>
    <p class="cta-note">Fastest way in. No password to create.</p>
@@ -30523,7 +28181,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <p class="muted" id="frame-note">Realistic class limits enforced. Taller/longer helps range, costs footwork and gas. Heavier helps power, costs speed.</p>
    <h3>🎨 Fighter Studio — 3D character</h3>${studioPreviewHtml('')}
    ${studioLookControls(null)}
-   </div><div class="studio"><canvas id="pixelCanvas" width="224" height="304"></canvas><p class="muted">Pixel card preview · 3D Studio above is the modular character</p>
+   </div><div class="studio"><p class="muted">Full UVC 3D — your fighter is the 3D character in the Studio preview, synced to your account.</p>
    <h3>Attributes <span class="muted">(25 · <span id="points-left">60</span> points to allocate)</span></h3>
    <p class="muted">Base 30 everywhere. Spend 60 points, max 60 per attribute at creation. Archetype boosts apply on top. Cap 99 career.</p>
    ${attrInputs}</div></div>
@@ -31716,6 +29374,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueuePixelCardAnnouncement();}catch(e){console.error('pixel card announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeCanonicalDomainUrls();}catch(e){console.error('canonical domain urls',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed boot',e.message);}try{maybeRestoreChadAccidentalWeightCut();}catch(e){console.error('chad weight restore',e.message);}try{maybeSilentChadDoubleTrainingCredits();}catch(e){console.error('chad double training credits',e.message);}try{maybeCrownMondayManiaChampions();}catch(e){console.error('mania champions crown boot',e.message);}try{if(archiveCompletedMondayMania())saveDB();}catch(e){console.error('mania archive boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed',e.message);}try{if(archiveCompletedMondayMania())saveDB();}catch(e){console.error('mania archive tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile tick',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeCanonicalDomainUrls();}catch(e){console.error('canonical domain urls',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed boot',e.message);}try{maybeRestoreChadAccidentalWeightCut();}catch(e){console.error('chad weight restore',e.message);}try{maybeSilentChadDoubleTrainingCredits();}catch(e){console.error('chad double training credits',e.message);}try{maybeCrownMondayManiaChampions();}catch(e){console.error('mania champions crown boot',e.message);}try{if(archiveCompletedMondayMania())saveDB();}catch(e){console.error('mania archive boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed',e.message);}try{if(archiveCompletedMondayMania())saveDB();}catch(e){console.error('mania archive tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile tick',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
