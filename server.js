@@ -8106,15 +8106,24 @@ function runNextCardFightInner(card,opts={}){
   return bt;}
  const regional=bt.level==='regional';
  const proRegional=!!bt.proRegional;
- const r=simBout(A,B,{title:bt.divisionTournament?.stage==='final'});
+ /* Interactive PvP card option (Jay Dec 29): both fighters opt in
+    on the Card tab. At the bell both checked in = live PvP settles
+    this bout; one checked in = no-show forfeit, -10 Rep; neither
+    checked in = the sim runs it, exactly as before. A bout nobody
+    opted into never touches this gate, so booked cards stand. */
+ const ipGate=interactivePvPGate(card,bt,kind,A,B);
+ if(ipGate&&ipGate.pendingInteractive)return ipGate;
+ const r=(ipGate&&ipGate.result)||simBout(A,B,{title:bt.divisionTournament?.stage==='final'});
+ const ipForfeit=!!(ipGate&&ipGate.forfeit);
   const fightKey=(kind==='monday-mania'?'mania-':kind==='callout'?'smoke-':kind==='wednesday'?'wed-':'sat-')+A.id+'-'+B.id+'-'+Date.now();
  const maniaChampA=kind==='monday-mania'&&isMondayManiaChampion(A,bt.mondayMania?.division||A.division);
  const maniaChampB=kind==='monday-mania'&&isMondayManiaChampion(B,bt.mondayMania?.division||B.division);
  bt.maniaChampionPay={A:maniaChampA,B:maniaChampB,show:100000,win:100000};
  const baseA=regional?0:(maniaChampA?100000:contractSalary(A)),baseB=regional?0:(maniaChampB?100000:contractSalary(B));
  let purseA=baseA+(r.winner==='me'?baseA:0),purseB=baseB+(r.winner==='opp'?baseB:0);
- const missA=!regional&&A.weight>(FRAME[A.division]?.w[1]??999);
- const missB=!regional&&B.weight>(FRAME[B.division]?.w[1]??999);
+ if(ipForfeit){purseA=r.winner==='me'?baseA*2:0;purseB=r.winner==='opp'?baseB*2:0;}
+ const missA=!ipForfeit&&!regional&&A.weight>(FRAME[A.division]?.w[1]??999);
+ const missB=!ipForfeit&&!regional&&B.weight>(FRAME[B.division]?.w[1]??999);
   const missAmtA=baseA/2,missAmtB=baseB/2;
  if(missA){purseB+=missAmtA;purseA-=missAmtA;if(r.winner==='me')purseA-=missAmtA;
   wire(`⚖️ WEIGHT MISS — ${A.name} over ${FRAME[A.division].w[1]} lb. Half show to ${B.name}, half win bonus lost.`);}
@@ -8122,7 +8131,7 @@ function runNextCardFightInner(card,opts={}){
   wire(`⚖️ WEIGHT MISS — ${B.name} over ${FRAME[B.division].w[1]} lb. Half show to ${A.name}, half win bonus lost.`);}
  bt.weightMiss={A:missA,B:missB};
  let bonusA=0,bonusB=0;const bonusNotes=[];
- if((kind==='saturday'||kind==='wednesday'||kind==='monday-mania')&&!regional){
+ if(!ipForfeit&&(kind==='saturday'||kind==='wednesday'||kind==='monday-mania')&&!regional){
   const bs=kind==='wednesday'?0.5:1;
   const close=!r.finish&&(Math.abs(r.total[0]-r.total[1])<=1||['SD','MD'].includes(r.decision?.abbr));
   if(close||(r.finish&&r.finish.round>=3)){bonusA+=5000*bs;bonusB+=5000*bs;
@@ -8161,9 +8170,15 @@ function runNextCardFightInner(card,opts={}){
  bt.promo=settlePromoStake(A,B,r,fightKey);bt.promoStake=bt.promo.stake;bt.promoCallout=bt.promo.callout;settleFxpBets(card,bt,r.winner==='me'?'a':r.winner==='opp'?'b':null);
  awardGymSeasonPoints(A,B,r,bt,heat);
  bt.result=announceFightResult(A,B,r,kind,{level:bt.level||(regional?'regional':'pro'),recordClass:regional?'amateur':'pro',proRegional});
+ if(ipForfeit&&bt.interactivePvP&&!bt.interactivePvP.repDeductedAt){
+  const noShow=r.winner==='me'?B:A,shown=r.winner==='me'?A:B;
+  const before=noShow.reputation||0;addRep(noShow,-10,{activity:false});
+  bt.interactivePvP.repDeductedAt=new Date().toISOString();
+  bt.interactivePvP.repDeducted=Math.min(10,before);
+  wire(`🚪 NO-SHOW FORFEIT — ${noShow.name} did not check in for the interactive bout. ${shown.name} wins by forfeit. ${noShow.name} -${bt.interactivePvP.repDeducted} Rep${before<10?' (Rep floors at 0)':''}, no purse. Show up or lose it.`);}
  if(proRegional){const proF=A.pro?A:B,regF=A.pro?B:A;
   wire(`🧭 LONELY PRO — ${proF.name} vs Regional ${regF.name}. Standard contract paid.`);}
- bt.energyCost={A:boutEnergyCost(r.endStamina?.[0]),B:boutEnergyCost(r.endStamina?.[1])};
+ bt.energyCost=ipForfeit?{A:0,B:0}:{A:boutEnergyCost(r.endStamina?.[0]),B:boutEnergyCost(r.endStamina?.[1])};
  spendEnergy(A,bt.energyCost.A);spendEnergy(B,bt.energyCost.B);
  for(const F of[A,B]){F.energyUpdatedAt=Date.now();
   /* A Regional stepping up vs a lonely Pro stays Regional — only
@@ -8219,7 +8234,7 @@ function runNextCardFight(card,opts={}){
  cardSpoilerCtx={card,kind,held:[]};
  let out=null;
  try{out=runNextCardFightInner(card,opts);
-  try{advanceDivisionTournamentFromCardBout(bt);}catch(e){console.error('tournament advance',e.message);}}
+  if(bt.result)try{advanceDivisionTournamentFromCardBout(bt);}catch(e){console.error('tournament advance',e.message);}}
  finally{const held=cardSpoilerCtx?cardSpoilerCtx.held:[];cardSpoilerCtx=null;
   if(bt.result&&!bt.cancelled){
    bt.rewardsSettledAt=bt.rewardsSettledAt||new Date().toISOString();
@@ -8284,7 +8299,8 @@ function maybeAutoRunCards(){
    const due=card.nextFightAt?Date.parse(card.nextFightAt):(card.scheduledAt?Date.parse(card.scheduledAt):0);
    if(due&&now>=due){
     const bt=runNextCardFight(card,{kind});
-    if(bt){const nx=card.bouts.find(x=>!x.result);
+    if(bt&&bt.pendingInteractive){card.nextFightAt=bt.nextAt||null;}
+    else if(bt){const nx=card.bouts.find(x=>!x.result);
      card.nextFightAt=nx?new Date(now+2*60000).toISOString():null;
      if(nx)wire(`⏭️ NEXT FIGHT IN 2 MINUTES — ${nx.slot}: ${db.fighters.find(f=>f.id===nx.aId)?.name||nx.aName||'TBA'} vs ${db.fighters.find(f=>f.id===nx.bId)?.name||nx.bName||'TBA'}.`);}
     saveDB();}}
@@ -8476,7 +8492,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-pvp-buttons-fullscreen';
+const SITE_VERSION='2026-12-29-pvp-card-show-or-forfeit';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -10776,7 +10792,8 @@ function announceFightResult(f,opp,r,kind,opts={}){
     Regional corner Regional, walk-on their Regional line. */
  const rec=x=>x&&typeof x.wins==='number'?(x.pro?proRecordOf(x)+' Pro':regionalRecordOf(x)+' Regional')
   :(x&&isWalkonName(x.name)?'Regional '+walkonRecordText(x.name)+' walk-on':'walk-on');
- const method=r.finish?`${r.finish.method} · Round ${r.finish.round} · ${clockFmt(r.finish.clock,r.roundSec||r.finish.roundSec||300)}`
+ const method=r.forfeit?'Forfeit — no-show'
+  :r.finish?`${r.finish.method} · Round ${r.finish.round} · ${clockFmt(r.finish.clock,r.roundSec||r.finish.roundSec||300)}`
   :`${decisionText(r)} · ${r.rounds.filter(x=>x.completed!==false).length} rounds`;
  const dedTxt=(r.deductions||[]).length?` · Deductions: ${r.deductions.map(d=>`${d.fighter===0?f.name:opp.name} -${d.points} R${d.round} (${d.reason})`).join('; ')}`:'';
  const cards=`Scorecards ${f.name} vs ${opp.name}: ${scorecardsText(r)}${dedTxt}`;
@@ -16488,9 +16505,23 @@ function tattooPortalPage(user){
    and can never repeat the bandwidth leak. Quarantined beta:
    no record/Elo/purse/Rep/FXP/energy, no League Wire/Discord.
    Jay creates the match in the Control Room and hands out the
-   Red corner / Blue corner / Broadcast links; the league
-   watches the same octagon, HUD, animations and commentary. */
+    Red corner / Blue corner / Broadcast links; the league
+    watches the same octagon, HUD, animations and commentary.
+    Jay Dec 29 later: EVERY PvP round is 1:00 real time; round
+    count comes from match type (exhibition 1, regular 3, title
+    5). Interactive is also an option on every official card:
+    both fighters opt in on the Card tab, then at the bell both
+    checked in = live PvP settles the bout for real (record,
+    purse, press, bets), one checked in = no-show forfeit and
+    -10 Rep, neither checked in = the sim runs it as always. */
 const PVP_MATCHES=new Map();
+const PVP_ROUND_SEC=60; /* every PvP round: 1:00 real time, no exceptions */
+const PVP_TYPES={exhibition:{rounds:1,label:'Exhibition — 1 round x 1:00'},
+ regular:{rounds:3,label:'Regular — 3 rounds x 1:00'},
+ title:{rounds:5,label:'Title — 5 rounds x 1:00'}};
+const pvpTypeOf=(opts={})=>PVP_TYPES[opts.type]?opts.type
+ :+opts.rounds===1?'exhibition':+opts.rounds===5?'title':'regular';
+const PVP_CHECKIN_GRACE_MS=Math.max(250,+process.env.PVP_CHECKIN_GRACE_MS||90000);
 const PVP_MOVES={
  jab:{label:'Jab',icon:'👊',cost:4,cd:650,wind:520,dmg:1.1,move:'jab',kind:'strike',attrs:['Punch Technique','Combinations'],where:['distance']},
  combo:{label:'Combo',icon:'🥊',cost:9,cd:1700,wind:760,dmg:2.5,move:'combo',kind:'strike',attrs:['Combinations','Punch Technique'],where:['distance']},
@@ -16532,23 +16563,30 @@ function pvpCreate(aToken,bToken,opts={}){
  if(PVP_MATCHES.size>=20)return{error:'Too many live PvP beta matches. End one first.'};
  const id=crypto.randomBytes(4).toString('hex');
  const tok=()=>crypto.randomBytes(18).toString('hex');
+ const type=pvpTypeOf(opts);
  const m={id,createdAt:Date.now(),expiresAt:Date.now()+2*3600*1000,
-  status:'waiting',round:1,rounds:[1,3,5].includes(+opts.rounds)?+opts.rounds:3,
-  roundSec:[60,120,300].includes(+opts.roundSec)?+opts.roundSec:120,
+  status:'waiting',round:1,type,rounds:PVP_TYPES[type].rounds,
+  roundSec:PVP_ROUND_SEC,
   roundEndsAt:0,breakEndsAt:0,position:'distance',controller:null,
   pending:null,events:[],seq:0,clients:new Set(),winner:null,method:null,
   cpuSide:opts.cpuBlue?1:-1,cpuNextAt:0,lastBroadcastAt:0,
+  official:opts.official||null,roundScores:[],scoreAtRoundStart:[0,0],
+  hpAtRoundStart:[100,100],finishClock:null,settledOfficial:false,
   watchToken:tok(),
   corners:[pvpCornerOf(A.clone,tok()),pvpCornerOf(B.clone,tok())]};
  if(m.cpuSide===1)m.corners[1].ready=true;
  PVP_MATCHES.set(id,m);
  pvpEvent(m,{actor:null,move:'reset',react:'reset',kind:'round',state:'distance',
-  text:'Interactive PvP beta — '+m.corners[0].name+' vs '+m.corners[1].name+
-   '. Both corners tap Ready. League, you are watching live.'});
+  text:(m.official?'🎮 Interactive card bout — ':'Interactive PvP beta — ')
+   +m.corners[0].name+' vs '+m.corners[1].name+' · '+PVP_TYPES[type].label
+   +'. Both corners tap Ready. League, you are watching live.'});
  return{match:m};}
 function pvpRoleOf(m,token,user){
  if(user&&user.isAdmin)return'admin';
- if(!token)return null;
+ const me=user?fighterOf(user):null;
+ if(me){const side=m.corners.findIndex(c=>c.fighterId===me.id);
+  if(side===0)return'red';if(side===1)return'blue';}
+ if(!token)return m.official?'watch':null;
  if(token===m.corners[0].token)return'red';
  if(token===m.corners[1].token)return'blue';
  if(token===m.watchToken)return'watch';
@@ -16574,7 +16612,7 @@ function pvpEvent(m,ev){
  pvpBroadcast(m,{type:'event',event:full,state:pvpPublic(m)});
  return full;}
 function pvpPublic(m,now=Date.now()){
- return{id:m.id,status:m.status,round:m.round,rounds:m.rounds,
+ return{id:m.id,status:m.status,round:m.round,rounds:m.rounds,type:m.type,official:!!m.official,
   roundSec:m.roundSec,remainingMs:Math.round(pvpClock(m,now)*1000),
   breakRemainingMs:m.status==='break'?Math.max(0,m.breakEndsAt-now):0,
   position:m.position,controller:m.controller,winner:m.winner,
@@ -16602,19 +16640,42 @@ function pvpStart(m){
  if(m.status==='live')return{error:'Already live.'};
  m.status='live';m.round=1;m.position='distance';m.controller=null;m.pending=null;
  m.corners.forEach(c=>{c.hp=100;c.stamina=100;c.score=0;c.cooldowns={};c.busyUntil=0;});
+ m.roundScores=[];m.scoreAtRoundStart=[0,0];m.hpAtRoundStart=[100,100];
+ m.winner=null;m.method=null;m.finishClock=null;
  m.roundEndsAt=Date.now()+m.roundSec*1000;
  pvpEvent(m,{actor:null,move:'reset',react:'reset',kind:'round',state:'distance',
   text:'🔔 Round 1 — '+m.corners[0].name+' vs '+m.corners[1].name+
    '. Fight! Tap your moves — stamina and cooldowns keep it honest.'});
  return{ok:true};}
+function pvpScoreRound(m){
+ /* One decisive card per round, never 10-10: round score delta
+    first, damage dealt breaks a dead-even round, 10-8 only for a
+    dominant round. */
+ const d=[m.corners[0].score-m.scoreAtRoundStart[0],
+  m.corners[1].score-m.scoreAtRoundStart[1]];
+ const dmg=[m.hpAtRoundStart[1]-m.corners[1].hp,
+  m.hpAtRoundStart[0]-m.corners[0].hp];
+ let w=d[0]===d[1]?(dmg[0]>=dmg[1]?0:1):(d[0]>d[1]?0:1);
+ const margin=Math.abs(d[0]-d[1]);
+ const loserPts=margin>=9||Math.abs(dmg[0]-dmg[1])>=22?8:9;
+ const score=w===0?[10,loserPts]:[loserPts,10];
+ m.roundScores.push(score);
+ m.scoreAtRoundStart=m.corners.map(c=>c.score);
+ m.hpAtRoundStart=m.corners.map(c=>c.hp);
+ return score;}
 function pvpFinish(m,winner,method,text){
  if(m.status==='finished')return;
  m.status='finished';m.winner=winner;m.method=method;m.pending=null;
+ if(method!=='decision'&&m.finishClock==null)
+  m.finishClock=Math.round(pvpClamp(m.roundSec-pvpClock(m),0,m.roundSec));
  pvpEvent(m,{actor:winner,move:winner==null?'reset':method==='submission'?'subfinish':'celebrate',
   react:winner==null?'reset':method==='submission'?'tap':'ko',kind:'finish',state:m.position,dur:3.2,
   text:text||(winner==null?'That is the final bell — a draw in the PvP beta.':
    '🏆 '+m.corners[winner].name+' wins the PvP beta by '+method+'!')});
- pvpBroadcast(m,{type:'state',state:pvpPublic(m)});}
+ pvpBroadcast(m,{type:'state',state:pvpPublic(m)});
+ if(m.official&&!m.settledOfficial){m.settledOfficial=true;
+  setTimeout(()=>{try{settleOfficialPvP(m);}
+   catch(e){console.error('official pvp settle',e.message);}},50).unref?.();}}
 function pvpInput(m,side,key,seq,internal){
  const now=Date.now(),me=m.corners[side],opp=m.corners[1-side];
  if(m.status!=='live')return{error:'The fight is not live yet.'};
@@ -16769,13 +16830,14 @@ setInterval(()=>{
    pvpResolve(m,now);pvpCpu(m,now);
    if(m.status==='live'&&now>=m.roundEndsAt){
     m.pending=null;
+    pvpScoreRound(m);
     if(m.round>=m.rounds){
-     const w=m.corners[0].score===m.corners[1].score?null:
-      m.corners[0].score>m.corners[1].score?0:1;
+     const tot=[0,1].map(i=>m.roundScores.reduce((t,sc)=>t+sc[i],0));
+     const w=tot[0]===tot[1]?null:tot[0]>tot[1]?0:1;
      pvpFinish(m,w,'decision',w==null?
-      'Final bell — dead even on the beta cards. A draw.':
-      'Final bell — '+m.corners[w].name+' takes the PvP beta on the cards, '+
-      Math.round(m.corners[w].score)+' to '+Math.round(m.corners[1-w].score)+'.');
+      'Final bell — dead even on the cards, '+tot[0]+'-'+tot[1]+'. A draw.':
+      'Final bell — '+m.corners[w].name+' takes it on the cards, '+
+      tot[w]+' to '+tot[1-w]+'.');
     }else{
      const done=m.round;m.round++;m.status='break';
      m.breakEndsAt=now+20000;m.position='distance';m.controller=null;
@@ -16797,17 +16859,16 @@ function pvpAdminPage(user,focusId){
  return layout('Interactive PvP Beta — Control Room',user,`<div class="card hero-card">
  <p class="eyebrow">🎮 INTERACTIVE PvP BETA · CONTROL ROOM ONLY</p>
  <h1>Live PvP — real time, not turns</h1>
- <p class="muted">Pick the corners, create the match, hand each fighter their corner link and drop the Broadcast link for the league. Both fighters tap big mobile buttons whenever they want — stamina, cooldowns and a ping-fair reaction window keep it honest. Same synced 3D fighters, our octagon, HUD, animations and commentary. Corners can tap 👁️ First person and fight through their fighter's eyes (opponent in front, below them on takedowns); broadcast can cycle Red/Blue POV. Beta only: no record, purse, Rep or FXP moves, and nothing writes to Drive.</p>
+ <p class="muted">Pick the corners, create the match, hand each fighter their corner link and drop the Broadcast link for the league. Both fighters tap big mobile buttons whenever they want — stamina, cooldowns and a ping-fair reaction window keep it honest. Same synced 3D fighters, our octagon, HUD, animations and commentary. Corners can tap 👁️ First person and fight through their fighter's eyes (opponent in front, below them on takedowns); broadcast can cycle Red/Blue POV. Beta matches here move no record, purse, Rep or FXP. On official cards, interactive is an option on every bout: both fighters opt in on the Card tab, both check in at the bell and the live PvP settles the bout for real — one no-show forfeits and loses 10 Rep, neither shows and the sim runs it.</p>
  <form method="post" action="/admin/pvp-beta/create" class="form">
   <label>🔴 Red corner<select name="a">${betaPickOptions()}</select></label>
   <label>🔵 Blue corner<select name="b">${betaPickOptions()}</select></label>
-  <label>Rounds<select name="rounds"><option value="1">1 round — quick test</option><option value="3" selected>3 rounds</option><option value="5">5 rounds — title length</option></select></label>
-  <label>Round length<select name="roundSec"><option value="60">1:00 — quick test</option><option value="120" selected>2:00 — beta pace</option><option value="300">5:00 — true timer</option></select></label>
+  <label>Match type — every round is 1:00 real time<select name="type"><option value="exhibition">Exhibition — 1 round x 1:00</option><option value="regular" selected>Regular — 3 rounds x 1:00</option><option value="title">Title — 5 rounds x 1:00</option></select></label>
   <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" name="cpuBlue" value="1"> CPU controls Blue (solo test)</label>
   <button class="btn red big" style="width:100%">🎮 Create PvP beta match</button>
  </form>
  ${list.length?list.map(m=>`<div class="card" style="${m.id===focusId?'border:2px solid #f5c542':''}">
-  <h3>${esc(m.corners[0].name)} vs ${esc(m.corners[1].name)} <span class="muted">· ${esc(m.status)} · R${m.round}/${m.rounds} · ${m.roundSec/60}:00 rounds${m.cpuSide===1?' · CPU Blue':''}</span></h3>
+  <h3>${esc(m.corners[0].name)} vs ${esc(m.corners[1].name)} <span class="muted">· ${esc(m.status)} · R${m.round}/${m.rounds} · 1:00 rounds · ${esc(PVP_TYPES[m.type]?.label||'Regular')}${m.official?' · 🎮 OFFICIAL CARD BOUT':''}${m.cpuSide===1?' · CPU Blue':''}</span></h3>
   <p>🔴 <b>Red corner link</b> — give to ${esc(m.corners[0].name)}<br><input readonly value="${link(m,'red',m.corners[0].token)}" style="width:100%" onclick="this.select()"></p>
   <p>🔵 <b>Blue corner link</b> — give to ${esc(m.corners[1].name)}<br><input readonly value="${link(m,'blue',m.corners[1].token)}" style="width:100%" onclick="this.select()"></p>
   <p>📺 <b>Broadcast link</b> — the league watches here<br><input readonly value="${link(m,'watch',m.watchToken)}" style="width:100%" onclick="this.select()"></p>
@@ -16817,6 +16878,231 @@ function pvpAdminPage(user,focusId){
   <form method="post" action="/admin/pvp-beta/end" class="inline"><input type="hidden" name="id" value="${m.id}"><button class="btn ghost">End + delete match</button></form></p>
  </div>`).join(''):'<p class="muted">No PvP beta matches yet. Create one above.</p>'}
  <p><a class="btn ghost" href="/admin">👑 Control Room</a></p></div>`);}
+/* ---------- Interactive PvP on official cards (Jay Dec 29) ----------
+   Option on every card (Sat/Wed/Mania/callout): both fighters opt
+   in on the Card tab. Once both opt in it locks — show or lose.
+   At the bell a 90-second check-in window opens: both checked in
+   = live PvP (1:00 rounds, count by match type) settles the bout
+   through the normal official path; one checked in = no-show
+   forfeit, -10 Rep, no purse for the no-show; neither checked in
+   = the sim runs it exactly as before. Nobody opted in = nothing
+   changes. Bot/walk-on corners cannot opt in (no human to show). */
+function interactiveCards(){
+ return [['saturday',db.card,'Saturday Beef'],
+  ['wednesday',db.wednesdayCard,'Wednesday Grind'],
+  ['monday-mania',db.mondayManiaCard,'Monday Mania'],
+  ['callout',db.midweekCard,'Midweek Smoke']]
+  .filter(([,card])=>card&&(card.bouts||[]).length);}
+function interactiveBoutType(bt){
+ if(bt.divisionTournament?.stage==='final'
+  ||bt.mondayMania?.stage==='final'||bt.titleFight
+  ||/championship|title fight/i.test(bt.slot||''))return'title';
+ return'regular';}
+function interactiveCorners(bt){
+ const A=db.fighters.find(f=>f.id===bt.aId);
+ const B=db.fighters.find(f=>f.id===bt.bId);
+ if(!A||!B||A.cpu||B.cpu||A.botPlaceholder||B.botPlaceholder)return null;
+ return[A,B];}
+function interactiveBoth(bt,key){
+ const ip=bt.interactivePvP;if(!ip)return false;
+ return !!(ip[key]&&ip[key][bt.aId]&&ip[key][bt.bId]);}
+function interactiveCheckinOpen(card,bt,now=Date.now()){
+ const ip=bt.interactivePvP||{};
+ if(ip.checkinDeadlineAt)return true;
+ const first=(card.bouts||[]).find(x=>!x.result);
+ if(first!==bt)return false;
+ const raw=card.nextFightAt||card.scheduledAt;
+ const due=typeof raw==='number'?raw:raw?Date.parse(raw):0;
+ return !!due&&now>=due-15*60000;}
+function pvpResultRounds(m){
+ const rounds=m.roundScores.map((score,i)=>({round:i+1,completed:true,
+  judges:[...score],
+  cards:JUDGE_PROFILES.map(pr=>({judge:pr.name,initial:[...score],
+   score:[...score],deductions:[0,0],points:[0,0]})),
+  kd:[0,0],ded:[0,0],judgePoints:[0,0],criteria:null,momentum:50}));
+ if(m.method!=='decision'&&m.round>m.roundScores.length)
+  rounds.push({round:m.round,completed:false,judges:[0,0],cards:[],
+   kd:[0,0],ded:[0,0],judgePoints:[0,0],criteria:null,momentum:50});
+ return rounds;}
+function pvpResultFromMatch(m){
+ const rounds=pvpResultRounds(m);
+ const scorecards=buildScorecards(rounds);
+ const finish=m.method==='decision'?null:{
+  method:m.method==='submission'?'Submission':'KO',
+  round:m.round,clock:m.finishClock??60,roundSec:PVP_ROUND_SEC,
+  roundsScheduled:m.rounds,titleFight:m.type==='title',
+  winner:m.winner===0?'me':'opp'};
+ const decision=finish?null:decisionFromCards(scorecards);
+ const total=scorecards.some(c=>(c.rounds||[]).length)
+  ?[...scorecards].sort((x,y)=>(x.total[0]-x.total[1])
+    -(y.total[0]-y.total[1]))[1].total:[0,0];
+ const sig=side=>m.events.filter(e=>e.actor===side
+  &&['strike','power','counter'].includes(e.kind)).length;
+ return{winner:m.winner==null?'draw':m.winner===0?'me':'opp',
+  rounds,roundsScheduled:m.rounds,roundSec:PVP_ROUND_SEC,
+  titleFight:m.type==='title',
+  format:{title:m.type==='title',titleFight:m.type==='title',
+   rounds:m.rounds,roundSec:PVP_ROUND_SEC,
+   label:m.rounds+' rounds x 1:00 — INTERACTIVE PvP'},
+  total,scorecards,decision,finish,deductions:[],
+  method:finish?finish.method:decision.type,
+  events:m.events.map(e=>({...e})),
+  stats:[0,1].map(side=>({sigAtt:sig(side),sigLand:sig(side),
+   tdAtt:0,tdLand:0,controlSec:0,activeControlSec:0,
+   passiveControlSec:0,advances:0,groundStrikes:0,subAtt:0,kd:0})),
+  endStamina:m.corners.map(c=>Math.round(c.stamina)),
+  interactivePvP:true};}
+function interactiveForfeitResult(bt,A,B,winnerSide){
+ const type=interactiveBoutType(bt),rounds=PVP_TYPES[type].rounds;
+ const winner=winnerSide===0?'me':'opp';
+ const shown=winnerSide===0?A:B,noShow=winnerSide===0?B:A;
+ return{winner,rounds:[],roundsScheduled:rounds,roundSec:PVP_ROUND_SEC,
+  titleFight:type==='title',
+  format:{title:type==='title',titleFight:type==='title',rounds,
+   roundSec:PVP_ROUND_SEC,label:rounds+' rounds x 1:00 — INTERACTIVE PvP'},
+  total:[0,0],scorecards:[],
+  decision:{type:'Forfeit — no-show',abbr:'Forfeit',winner,
+   votes:{me:winner==='me'?3:0,opp:winner==='opp'?3:0,draw:0}},
+  finish:null,deductions:[],method:'Forfeit — no-show',
+  events:[{seq:1,round:1,roundSec:PVP_ROUND_SEC,clock:0,clockFmt:'1:00',
+   state:'distance',side:winnerSide,actor:winnerSide,move:'reset',
+   react:'reset',base:null,kind:'finish',dur:3.2,
+   hud:[{health:100,stamina:100},{health:100,stamina:100}],
+   text:'🚪 '+noShow.name+' did not check in. '+shown.name
+    +' wins by forfeit — show up or lose it.'}],
+  stats:null,endStamina:[100,100],interactivePvP:true,forfeit:true};}
+function startOfficialPvP(card,bt,kind,A,B){
+ const ip=bt.interactivePvP;
+ if(ip.matchId){const live=PVP_MATCHES.get(ip.matchId);
+  if(live)return live;}
+ const out=pvpCreate('f:'+A.id,'f:'+B.id,
+  {type:interactiveBoutType(bt),
+   official:{kind,aId:A.id,bId:B.id,
+    cardInstanceId:cardInstanceId(card,kind)}});
+ if(out.error)return null;
+ const m=out.match;
+ m.corners.forEach(c=>{c.ready=true;});
+ ip.status='live';ip.matchId=m.id;
+ ip.startedAt=new Date().toISOString();
+ card.status='live';card.nextFightAt=null;
+ wire('🎮 INTERACTIVE BOUT LIVE — '+A.name+' vs '+B.name+' ('
+  +PVP_TYPES[m.type].label+'). Both showed. League, watch live: '
+  +CANONICAL_BASE_URL+'/pvp-beta/'+m.id);
+ pvpStart(m);saveDB();
+ return m;}
+function settleOfficialPvP(m){
+ const kind=m.official?.kind;
+ const found=interactiveCards().find(([k])=>k===kind);
+ if(!found)return;
+ const card=found[1];
+ const bt=(card.bouts||[]).find(x=>!x.result
+  &&x.aId===m.official.aId&&x.bId===m.official.bId);
+ if(!bt)return;
+ bt.interactivePvP=bt.interactivePvP||{};
+ bt.interactivePvP.result=pvpResultFromMatch(m);
+ bt.interactivePvP.status='finished';
+ saveDB();
+ runNextCardFight(card,{kind});
+ const nx=(card.bouts||[]).find(x=>!x.result);
+ if(nx&&card.autoRun){
+  card.nextFightAt=new Date(Date.now()+2*60000).toISOString();
+  wire('⏭️ NEXT FIGHT IN 2 MINUTES — '+nx.slot+': '
+   +(db.fighters.find(f=>f.id===nx.aId)?.name||nx.aName||'TBA')
+   +' vs '+(db.fighters.find(f=>f.id===nx.bId)?.name||nx.bName||'TBA')+'.');}
+ saveDB();}
+function interactivePvPGate(card,bt,kind,A,B){
+ const ip=bt.interactivePvP;
+ if(!ip||!interactiveBoth(bt,'optIn'))return null;
+ if(ip.result)return{result:ip.result,forfeit:!!ip.result.forfeit};
+ if(ip.status==='live'){
+  const m=PVP_MATCHES.get(ip.matchId);
+  if(m&&m.status!=='finished')
+   return{pendingInteractive:true,bt,nextAt:null};
+  if(m&&m.status==='finished'){settleOfficialPvP(m);
+   if(bt.result)return{pendingInteractive:true,bt,nextAt:null};
+   if(ip.result)return{result:ip.result,forfeit:false};}
+  /* Server restarted mid-PvP: both showed, nobody forfeits for
+     our restart — the sim runs it. */
+  ip.status='sim-fallback';ip.fallbackReason='server restart during live PvP';
+  wire('🎮 Interactive bout '+A.name+' vs '+B.name
+   +' lost its live match to a server restart — both showed, so the sim runs it. Nobody forfeits for our restart.');
+  return null;}
+ const checked=[!!ip.checkedIn?.[A.id],!!ip.checkedIn?.[B.id]];
+ if(checked[0]&&checked[1]){
+  const m=startOfficialPvP(card,bt,kind,A,B);
+  if(m)return{pendingInteractive:true,bt,nextAt:null};
+  ip.status='sim-fallback';ip.fallbackReason='PvP room full';
+  return null;}
+ const now=Date.now();
+ if(!ip.checkinDeadlineAt){
+  ip.status='checkin';
+  ip.checkinDeadlineAt=new Date(now+PVP_CHECKIN_GRACE_MS).toISOString();
+  wire('🎮 CHECK-IN OPEN — '+A.name+' vs '+B.name
+   +' opted into interactive. Both fighters: tap ✅ I\'m here on the Card tab within '
+   +Math.round(PVP_CHECKIN_GRACE_MS/1000)
+   +' seconds. Both show = live PvP. One shows = the other forfeits and loses 10 Rep. Neither shows = sim runs it.');
+  return{pendingInteractive:true,bt,nextAt:ip.checkinDeadlineAt};}
+ if(now<Date.parse(ip.checkinDeadlineAt))
+  return{pendingInteractive:true,bt,nextAt:ip.checkinDeadlineAt};
+ if(checked[0]||checked[1]){
+  const winnerSide=checked[0]?0:1;
+  ip.status='forfeit';
+  ip.result=interactiveForfeitResult(bt,A,B,winnerSide);
+  return{result:ip.result,forfeit:true};}
+ ip.status='sim-fallback';ip.fallbackAt=new Date().toISOString();
+ wire('🎮 Neither '+A.name+' nor '+B.name
+  +' checked in for interactive — the sim runs this one, as always.');
+ return null;}
+function interactivePvPPanelHtml(user){
+ const me=fighterOf(user),rows=[];
+ for(const[kind,card,label]of interactiveCards()){
+  for(const bt of card.bouts||[]){
+   if(bt.result)continue;
+   const corners=interactiveCorners(bt);if(!corners)continue;
+   const[A,B]=corners,ip=bt.interactivePvP||{};
+   const mine=me&&(me.id===A.id||me.id===B.id);
+   const bothOpted=interactiveBoth(bt,'optIn');
+   const live=ip.status==='live'||ip.status==='checkin';
+   if(!mine&&!bothOpted&&!live)continue;
+   const type=interactiveBoutType(bt);
+   const form=action=>`<form method="post" action="/card/interactive-pvp" class="inline"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="aId" value="${A.id}"><input type="hidden" name="bId" value="${B.id}"><input type="hidden" name="action" value="${action}">`;
+   let status,actions='';
+   if(ip.status==='live'&&ip.matchId){
+    status='🔴 <b>LIVE NOW</b> — '+PVP_TYPES[type].label;
+    actions=(mine?`<a class="btn red big" href="/pvp-beta/${ip.matchId}">🎮 Enter your corner</a> `:'')
+     +`<a class="btn gold big" href="/pvp-beta/${ip.matchId}">📺 Watch live</a>`;
+   }else if(ip.status==='checkin'){
+    status='⏰ <b>CHECK-IN OPEN</b> — deadline '
+     +esc(fmtCT(Date.parse(ip.checkinDeadlineAt)))
+     +' · '+esc(A.name)+' '+(ip.checkedIn?.[A.id]?'✅':'…')
+     +' · '+esc(B.name)+' '+(ip.checkedIn?.[B.id]?'✅':'…');
+    if(mine&&!ip.checkedIn?.[me.id])
+     actions=form('check-in')+'<button class="btn red big">✅ I\'m here — check in</button></form>';
+    else if(mine)actions='<b>✅ You are checked in.</b>';
+   }else if(bothOpted){
+    const open=interactiveCheckinOpen(card,bt);
+    status='🎮 <b>Both opted in — locked.</b> '+PVP_TYPES[type].label
+     +'. Check-in '+(open?'is open now':'opens when you are next up / 15 min before the bell')
+     +'. Show or forfeit (-10 Rep). Neither shows = sim.';
+    if(mine&&open&&!ip.checkedIn?.[me.id])
+     actions=form('check-in')+'<button class="btn red big">✅ I\'m here — check in</button></form>';
+    else if(mine&&ip.checkedIn?.[me.id])
+     actions='<b>✅ Checked in.</b> Stay ready — your corner opens at the bell.';
+   }else{
+    const iOpted=mine&&!!ip.optIn?.[me.id];
+    const theyOpted=mine&&!!ip.optIn?.[me.id===A.id?B.id:A.id];
+    status='🎮 Interactive option — '+PVP_TYPES[type].label
+     +'. '+(iOpted?'You opted in. Waiting on your opponent to opt in too.'
+      :theyOpted?'Your opponent opted in. Opt in and this bout goes live PvP if you both show.'
+      :'Both fighters opt in and this bout can be fought live, phone in hand.');
+    if(mine&&!iOpted)
+     actions=form('opt-in')+'<button class="btn red">🎮 Opt in — fight it live</button></form>';
+    else if(mine)
+     actions=form('opt-out')+'<button class="btn ghost">Withdraw opt-in</button></form>';
+   }
+   rows.push(`<div class="slotrow" style="align-items:flex-start;gap:10px"><span><b>${esc(label)} · ${esc(bt.slot||'Bout')}</b><br>${esc(A.name)} vs ${esc(B.name)}<br><span class="muted">${status}</span></span><span>${actions}</span></div>`);}}
+ return `<section class="card gold" id="interactive-pvp"><h2 class="card-headline">🎮 Interactive PvP — option on every card</h2><p class="sub-tight">Every PvP round is <b>1:00 real time</b>. Regular bout <b>3 rounds</b>, title bout <b>5 rounds</b>. Both fighters opt in below, then at the bell: <b>both check in = you fight it live</b> and it counts for real · <b>one checks in = the other forfeits and loses 10 Rep</b> · <b>neither checks in = the sim runs it</b>, same as always. Nobody opts in, nothing changes.</p>${rows.length?rows.join(''):'<p class="muted">Your booked bout will show here with the opt-in button. Live interactive bouts show here for the whole league to watch.</p>'}</section>`;}
+
 function pvpMatchPage(user,m,role){
  const names=m.corners.map(c=>c.name);
  const side=role==='red'?0:role==='blue'?1:-1;
@@ -16830,8 +17116,7 @@ function pvpMatchPage(user,m,role){
   events:[{round:1,clock:0,clockFmt:Math.floor(m.roundSec/60)+':00',
    state:'distance',side:null,actor:null,kind:'round',move:'reset',
    react:'reset',hud:pvpHud(m),dur:2,
-   text:'🎮 Interactive PvP beta — '+names[0]+' vs '+names[1]+
-    '. Waiting on the corners.'}]};
+   text:'🎮 '+(m.official?'Interactive card bout — ':'Interactive PvP beta — ')+names[0]+' vs '+names[1]+'. Waiting on the corners.'}]};
  const tape=m.corners.map(c=>({name:c.name,style:c.style,division:c.division,ovr:c.ovr}));
  /* Attack/defense dock lives INSIDE rmStage (Jay Dec 29 screenshot):
     fullscreen only shows the stage element, so controls below it
@@ -16850,7 +17135,7 @@ function pvpMatchPage(user,m,role){
   <div id="pvpReactions" class="pvp-grid" aria-label="Defense reactions">${pvpInitialReactions}</div>
  </div>`:'';
  return layout('Interactive PvP Beta — '+names[0]+' vs '+names[1],user,`<div class="card hero-card">
- <p class="eyebrow">🎮 INTERACTIVE PvP BETA · LIVE BROADCAST · ${role==='watch'?'WATCHING':role==='admin'?'CONTROL ROOM':role.toUpperCase()+' CORNER'}</p>
+ <p class="eyebrow">🎮 ${m.official?'INTERACTIVE CARD BOUT — THIS ONE COUNTS':'INTERACTIVE PVP BETA'} · ${esc(PVP_TYPES[m.type]?.label||'')} · LIVE BROADCAST · ${role==='watch'?'WATCHING':role==='admin'?'CONTROL ROOM':role.toUpperCase()+' CORNER'}</p>
  <h1>${esc(names[0])} vs ${esc(names[1])}</h1>
  <style>
  .rm-stage{position:relative;background:radial-gradient(ellipse at 50% 24%,#2a2138,#05060c 72%);border:1px solid rgba(245,197,66,.5);border-radius:20px;overflow:hidden}
@@ -16909,14 +17194,14 @@ function pvpMatchPage(user,m,role){
   <span class="chip" id="pvpFair">Fair window —</span>
   <span class="chip" id="pvpViewers">👁️ 0 watching</span>
   ${side<0?'<span class="chip">📺 Watch-only — open your Red/Blue corner link for attack + defense buttons</span>':''}
-  ${role==='admin'?'<button class="btn red" type="button" id="pvpForce">🔔 Force start</button><button class="btn ghost" type="button" id="pvpPause">⏸ Pause</button>':''}
+  ${role==='admin'?'<button class="btn red" type="button" id="pvpForce">🔔 Force start</button><button class="btn ghost" type="button" id="pvpPause">⏸ Pause</button><button class="btn ghost" type="button" id="pvpEnd">🏁 End + settle on cards</button>':''}
   <button class="btn gold" type="button" data-rm-fp data-fp-label="full" aria-pressed="false">👁️ First person</button>
    <button class="btn ghost" type="button" id="rmFullscreen">⛶ Fullscreen vertical</button>
  </div>
  ${side>=0?`<p class="muted" style="font-size:.88rem">⚔️ Attack + 🛡️ Defense buttons are pinned at the bottom of the cage — they stay on screen in fullscreen. Tap anytime — this is not turn-for-turn. Offense costs stamina and cools down. When the red banner flashes, Block / Slip / Sprawl / Counter before it lands. Your ping is measured live and the slower phone sets the fair reaction window for both. Tap 👁️ First person to fight through your fighter's eyes — opponent right in front of you, below you when you take them down; drag to look around, tap again for broadcast.</p>`
  :'<p class="muted">📺 Broadcast view — same octagon, HUD, animations and commentary the corners see, live as it happens. Tap 👁️ First person to cycle Red POV → Blue POV → broadcast.</p>'}
  <div id="pvpFeed" style="margin:.7rem 0"></div>
- <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn ghost" href="/admin/pvp-beta">🎮 PvP beta room</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
+ <p style="display:flex;flex-wrap:wrap;gap:.5rem">${m.official?'<a class="btn red" href="/card">🥊 Back to the Card</a>':''}<a class="btn ghost" href="/admin/pvp-beta">🎮 PvP beta room</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
  </div>
  <script>window.__remastered=${JSON.stringify(cfg).replace(/</g,'\\u003c')};</script>
  ${remasteredClientJs()}
@@ -17027,6 +17312,10 @@ function pvpMatchPage(user,m,role){
   var forceBtn=el('pvpForce');
   if(forceBtn)forceBtn.addEventListener('click',function(){
    post('/admin-action',{action:'start'}).then(function(j){if(j.state){state=j.state;paint();}});});
+  var endBtn=el('pvpEnd');
+  if(endBtn)endBtn.addEventListener('click',function(){
+   if(!confirm('End this match now and settle on the cards?'))return;
+   post('/admin-action',{action:'finish'}).then(function(j){if(j.state){state=j.state;paint();}});});
   var pauseBtn=el('pvpPause');
   if(pauseBtn)pauseBtn.addEventListener('click',function(){
    post('/admin-action',{action:state&&state.status==='paused'?'resume':'pause'})
@@ -27708,16 +27997,59 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/monday-mania'&&req.method==='GET'){
    const html=mondayManiaPageHtml(user,req);saveDB();
    return send(res,200,layout('Monday Mania',user,html));}
+  if(p==='/card/interactive-pvp'&&req.method==='POST'){
+   const me=fighterOf(user);
+   if(!me)return redirect(res,user?'/create-fighter':'/login');
+   const b=await body(req),kind=String(b.kind||'');
+   const found=interactiveCards().find(([k])=>k===kind);
+   if(!found)return errPage(res,user,'That card was not found.','/card');
+   const card=found[1];
+   const bt=(card.bouts||[]).find(x=>!x.result
+    &&x.aId===+b.aId&&x.bId===+b.bId);
+   const corners=bt?interactiveCorners(bt):null;
+   if(!bt||!corners)
+    return errPage(res,user,'Interactive PvP needs two signed human fighters on an open bout.','/card');
+   const[A,B]=corners;
+   if(me.id!==A.id&&me.id!==B.id)
+    return errPage(res,user,'Only the two booked fighters can opt in or check in for this bout.','/card');
+   bt.interactivePvP=bt.interactivePvP||{optIn:{},checkedIn:{},status:'open'};
+   const ip=bt.interactivePvP,action=String(b.action||'');
+   if(action==='opt-in'){
+    ip.optIn[me.id]=new Date().toISOString();
+    if(interactiveBoth(bt,'optIn')){
+     ip.status='locked';
+     wire('🎮 INTERACTIVE LOCKED — '+A.name+' vs '+B.name
+      +' both opted in ('+PVP_TYPES[interactiveBoutType(bt)].label
+      +'). At the bell: both check in and fight it live, one no-show forfeits and loses 10 Rep, neither shows and the sim runs it.');}
+   }else if(action==='opt-out'){
+    if(interactiveBoth(bt,'optIn'))
+     return errPage(res,user,'Both fighters opted in — interactive is locked. Show up or forfeit.','/card#interactive-pvp');
+    delete ip.optIn[me.id];delete ip.checkedIn[me.id];
+   }else if(action==='check-in'){
+    if(!interactiveBoth(bt,'optIn'))
+     return errPage(res,user,'Both fighters must opt in before check-in.','/card#interactive-pvp');
+    if(!interactiveCheckinOpen(card,bt))
+     return errPage(res,user,'Check-in opens when your bout is next up / 15 minutes before the bell.','/card#interactive-pvp');
+    ip.checkedIn[me.id]=new Date().toISOString();
+    if(interactiveBoth(bt,'checkedIn')){
+     const due=card.nextFightAt?Date.parse(card.nextFightAt)
+      :card.scheduledAt?Date.parse(card.scheduledAt):0;
+     if(ip.checkinDeadlineAt||(due&&Date.now()>=due))
+      startOfficialPvP(card,bt,kind,A,B);}
+   }else return errPage(res,user,'Unknown interactive action.','/card');
+   saveDB();return redirect(res,'/card#interactive-pvp');}
   if(p==='/card'){
    try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance card',e.message);}
    syncAllDynamicCardOrders();
    const cardView=url.searchParams.get('view');
    if(mondayManiaToday()&&cardView!=='wednesday'&&cardView!=='saturday'){
-    const html=mondayManiaMainHtml()+mondayManiaPageHtml(user,req)
+    const html=mondayManiaMainHtml()+interactivePvPPanelHtml(user)
+     +mondayManiaPageHtml(user,req)
      +wednesdayPrescheduledHtml(user,true);saveDB();
     return send(res,200,layout('Monday Mania — Main Card Today',user,html));}
    const primNext=primaryNextCard();
-   if(primNext){const html=nextCardPageHtml(user,primNext.card,primNext.kind,req);saveDB();
+   if(primNext){const html=interactivePvPPanelHtml(user)
+     +nextCardPageHtml(user,primNext.card,primNext.kind,req);saveDB();
     return send(res,200,layout('Fight Card',user,html));}
    try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore card',e.message);}
    const card=db.card||{status:'forming',bouts:[]};db.card=card;ensureCardInstance(card,'saturday');
@@ -27740,7 +28072,7 @@ const server=http.createServer(async(req,res)=>{
      return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'b'))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line${bt.pressRepOnLine?' ('+bt.calloutRepOnLine+' callout + '+bt.pressRepOnLine+' press)':''}.</p>`:''}${pressBoutHtml(bt)}${bt.result?spoilerSafeBoutHtml('saturday',bt):watchButtonsHtml('saturday',bt)+predictHtml(a,b,user,'/card',card)}</div></article>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    const schedInfo=leagueScheduleInfo();
-   return send(res,200,layout('Fight Card',user,`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1 class="card-headline">🔥 Sat Beef<br>⚙️ Wed Grind</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
+   return send(res,200,layout('Fight Card',user,interactivePvPPanelHtml(user)+`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1 class="card-headline">🔥 Sat Beef<br>⚙️ Wed Grind</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
    <p class="lead">Regional undercard opens. <b>Pros are the meat.</b> Records split <b>Pro / Regional</b>, both corners.</p>
    <div class="quick-actions"><a class="btn" href="/dashboard#training">🏋️ Train now</a><a class="btn ghost" href="/callouts">🎤 Callouts</a><a class="btn ghost" href="/schedule">🗓️ Schedule</a></div>
    <p>${livePresenceHtml('card:saturday','Saturday Beef together')}</p>
@@ -28196,7 +28528,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
-   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, Meshy mullet or skullet), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. <b>Interactive PvP beta (Control Room, Dec 29):</b> Jay creates a live match and hands out Red corner, Blue corner and Broadcast links. Both fighters tap big mobile buttons in real time — not turn-for-turn — with stamina, per-move cooldowns and a ping-fair reaction window (each phone's ping is measured live; the slower phone sets the same usable reaction time for both). The league watches the same synced 3D fighters, octagon, HUD, animations and commentary live. 👁️ First person camera: corners fight through their fighter's eyes — opponent right in front standing/clinching, below them on their takedowns and top ride, looming over them from bottom; drag to look around. Broadcast can cycle Red POV → Blue POV → broadcast. Beta only: no record, purse, Rep or FXP moves. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
+   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, Meshy mullet or skullet), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. Finishes by KO, TKO, submission or doctor stoppage. <b>Interactive PvP (Dec 29):</b> both fighters tap big mobile buttons in real time — not turn-for-turn — with stamina, per-move cooldowns and a ping-fair reaction window (each phone's ping is measured live; the slower phone sets the same usable reaction time for both). The league watches the same synced 3D fighters, octagon, HUD, animations and commentary live. 👁️ First person camera: corners fight through their fighter's eyes — opponent right in front standing/clinching, below them on their takedowns and top ride, looming over them from bottom; drag to look around. Broadcast can cycle Red POV → Blue POV → broadcast. <b>Every PvP round is 1:00 real time; round count comes from match type — exhibition 1 round, regular 3 rounds, title 5 rounds.</b> Jay can run beta matches from the Control Room (no record, purse, Rep or FXP moves). <b>Interactive is also an option on every official card:</b> both booked fighters opt in on the Card tab and it locks. At the bell a 90-second check-in window opens — <b>both check in and the live PvP settles the bout for real</b> (record, Elo, purse, press stakes, FXP bets, all of it); <b>one checks in and the other is a no-show forfeit: loss on the record, no purse, -10 Rep</b> (Rep floors at 0), winner takes show + win money; <b>neither checks in and the sim runs it</b> exactly as always. Nobody opts in, nothing changes — booked cards stand. Bot and walk-on corners cannot opt in. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
@@ -29696,7 +30028,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   if(p==='/admin/pvp-beta/create'&&req.method==='POST'){
    if(!user?.isAdmin)return send(res,403,layout('Interactive PvP Beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    const b=await body(req);
-   const out=pvpCreate(b.a,b.b,{rounds:b.rounds,roundSec:b.roundSec,cpuBlue:b.cpuBlue==='1'});
+   const out=pvpCreate(b.a,b.b,{type:b.type,cpuBlue:b.cpuBlue==='1'});
    if(out.error)return errPage(res,user,out.error,'/admin/pvp-beta');
    return redirect(res,'/admin/pvp-beta?match='+out.match.id);}
   if(p==='/admin/pvp-beta/end'&&req.method==='POST'){
@@ -29769,6 +30101,15 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      else if(b.action==='resume'&&m.status==='paused'){
       m.status='live';m.roundEndsAt=now+(m.pauseRemainingMs||0);
       if(m.pending)m.pending.resolveAt-=3600000;}
+     else if(b.action==='finish'&&['live','break','paused'].includes(m.status)){
+      /* Commissioner ends it (disconnect / stuck match): current
+         round scores, cards decide. Official bouts settle. */
+      if(m.status!=='break')pvpScoreRound(m);
+      const tot=[0,1].map(i=>m.roundScores.reduce((t,sc)=>t+sc[i],0));
+      const w=tot[0]===tot[1]?null:tot[0]>tot[1]?0:1;
+      pvpFinish(m,w,'decision',w==null?
+       '🏁 Jay ends it — dead even on the cards, '+tot[0]+'-'+tot[1]+'. A draw.':
+       '🏁 Jay ends it — '+m.corners[w].name+' takes it on the cards, '+tot[w]+' to '+tot[1-w]+'.');}
      pvpBroadcast(m,{type:'state',state:pvpPublic(m)});
      return json(res,200,{ok:true,state:pvpPublic(m)});}}
    return send(res,405,'Method not allowed');}
@@ -29898,7 +30239,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${db.auction?.status==='open'&&!db.auction?.bidsPaused?'<form method="post" action="/auction/pause" class="inline" onsubmit="return confirm(\'Pause auction bids? Resume resets all bids and refunds escrow.\')"><button class="btn small ghost">⏸️ Pause auction bids</button></form>':''}
    ${db.auction?.status==='open'?'<form method="post" action="/auction/close" class="inline" onsubmit="return confirm(\'Close the silent auction early and reveal results?\')"><button class="btn small red">🔨 Close auction early</button></form>':''}</div>
        <div class="card gold"><h3>🖋️ Tattoo Portal</h3><p class="muted">Upload your own PNGs, title them, place each on a body location. Members select by name in Fighter Studio. ${tattooAssets().length} in the library.</p><p><a class="btn" href="/admin/tattoo-portal">Open Tattoo Portal</a></p></div>
-    <div class="card gold"><h3>🎮 Interactive PvP Beta</h3><p class="muted">Real-time live PvP — both corners tap big mobile buttons, stamina + cooldowns stop spam, ping-fair reaction windows, league watches the broadcast. Same octagon, HUD, animations and commentary. In-memory beta: nothing writes to Drive.</p><p><a class="btn red" href="/admin/pvp-beta">Open PvP beta room</a></p></div>
+    <div class="card gold"><h3>🎮 Interactive PvP Beta</h3><p class="muted">Real-time live PvP — both corners tap big mobile buttons, stamina + cooldowns stop spam, ping-fair reaction windows, league watches the broadcast. Same octagon, HUD, animations and commentary. Every round 1:00 real time — exhibition 1 round, regular 3, title 5. Also an option on every official card: both opt in, both check in = live PvP settles it, one no-show = forfeit -10 Rep, neither = sim.</p><p><a class="btn red" href="/admin/pvp-beta">Open PvP beta room</a></p></div>
     ${betaTestCardHtml()}
    ${revise1010CardHtml()}
    <div class="card"><h3>📣 League Wire</h3><form method="post" action="/admin/wire" class="form">
@@ -30339,7 +30680,8 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
       const bt=runNextCardFight(cardObj,{kind});
       if(!bt)return errPage(res,user,'No runnable fight left on the card.','/card');
       const nx=cardObj.bouts.find(x=>!x.result);
-      if(nx&&cardObj.autoRun)cardObj.nextFightAt=new Date(Date.now()+2*60000).toISOString();
+      if(bt.pendingInteractive)cardObj.nextFightAt=bt.nextAt||null;
+      else if(nx&&cardObj.autoRun)cardObj.nextFightAt=new Date(Date.now()+2*60000).toISOString();
       audit(user.email,day+' card run ONE fight');}
     await saveCritical();return redirect(res,'/card#live-pacing');
    }
