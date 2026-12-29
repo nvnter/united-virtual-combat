@@ -298,13 +298,18 @@ function studioTattooSlot(look,i){
 function studioLookControls(look){
  const L=normalizeLook(look);
  return `<input type="hidden" name="tattoo" value="${esc(L.tattoo)}">
- <label>Skin tone</label>${lookSwatches('skin',L.skin)}
+ <h4>🔀 Interchangeable on the bald base</h4>
+ <ol class="muted" style="margin:.3rem 0 .8rem;padding-left:1.2rem">
+ <li><b>Hairstyles</b> — 19 styles swap on the head, Mullet + Skullet are Meshy meshes, every style recolors with the hair-color swatches. Bald is the clean base.</li>
+ <li><b>Facial hair</b> — 6 options swap on the face, same hair color.</li>
+ <li><b>Pixel tattoos</b> — 16 designs paint onto the body, up to 4 at once, any placement.</li></ol>
+ <p class="muted">Skin tone, kit and gloves are recolors of the base, not swap-in assets.</p>
  <label>Hair style<select name="hairStyle" data-studio-field>${LOOK.hairStyle.map(v=>`<option value="${v}" ${L.hairStyle===v?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
- <label>Facial hair<select name="facialHair" data-studio-field>${Object.entries(FACIAL_HAIR).map(([v,n])=>`<option value="${v}" ${L.facialHair===v?'selected':''}>${n}</option>`).join('')}</select></label>
  <label>Hair color</label>${lookSwatches('hairColor',L.hairColor)}
+ <label>Facial hair<select name="facialHair" data-studio-field>${Object.entries(FACIAL_HAIR).map(([v,n])=>`<option value="${v}" ${L.facialHair===v?'selected':''}>${n}</option>`).join('')}</select></label>
+ <label>Skin tone</label>${lookSwatches('skin',L.skin)}
  <label>Kit scheme</label>${lookSwatches('kit',L.kit)}
  <label>Gloves</label>${lookSwatches('gloves',L.gloves)}
- <label>Walkout personality <span class="muted">(3DV2 beta preview in the Control Room)</span><select name="walkoutStyle" data-studio-field><option value="" ${!L.walkoutStyle?'selected':''}>Auto — by fighting style</option>${Object.entries(WALKOUT_STYLES).map(([v,n])=>`<option value="${v}" ${L.walkoutStyle===v?'selected':''}>${n}</option>`).join('')}</select></label>
  <h4>🖋️ Pixel tattoos</h4><p class="muted">Up to four at once. Pick a design and placement for each slot.</p>
  ${[1,2,3,4].map(i=>studioTattooSlot(L,i)).join('')}`;}
 const TATTOO_PAINT_JS=`
@@ -8745,7 +8750,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-official-base-fighter';
+const SITE_VERSION='2026-12-29-studio-interchangeable-assets';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -17644,23 +17649,32 @@ function remasteredClientJs(){
   var parts=[];
   var cap=[0,1.745,-0.012,0.112,0.102,0.118];
   if(style==='buzz')cap=[0,1.735,-0.008,0.106,0.096,0.112];
-  else if(style==='fade'||style==='undercut'||style==='waves')
-   cap=[0,1.755,-0.014,0.110,0.098,0.116];
+  else if(style==='fade')cap=[0,1.748,-0.012,0.108,0.092,0.114];
+  else if(style==='undercut')cap=[0,1.775,-0.014,0.096,0.112,0.114];
+  else if(style==='waves')cap=[0,1.750,-0.012,0.112,0.088,0.118];
   else if(style==='spiky')cap=[0,1.775,-0.012,0.108,0.125,0.114];
   else if(style==='slick')cap=[0,1.755,-0.028,0.108,0.094,0.122];
   else if(style==='afro')cap=[0,1.79,-0.01,0.165,0.155,0.165];
   else if(style==='curly')cap=[0,1.775,-0.012,0.132,0.122,0.134];
   else if(style==='mohawk')cap=[0,1.80,-0.01,0.038,0.155,0.128];
   else if(style==='cornrows')cap=[0,1.75,-0.02,0.110,0.100,0.120];
-  else if(style==='dreads'||style==='long')
-   cap=[0,1.755,-0.03,0.124,0.118,0.128];
+  else if(style==='dreads')cap=[0,1.760,-0.03,0.120,0.116,0.124];
+  else if(style==='long')cap=[0,1.755,-0.032,0.126,0.120,0.130];
   parts.push(ellipsoid(cap[0],cap[1],cap[2],cap[3],cap[4],cap[5]));
   if(style==='topknot')
    parts.push(ellipsoid(0,1.905,-0.035,0.056,0.052,0.056));
-  if(style==='ponytail'||style==='braid')
-   parts.push(ellipsoid(0,1.47,-0.145,0.046,0.23,0.05));
-  if(style==='dreads'||style==='long')
-   parts.push(ellipsoid(0,1.50,-0.105,0.128,0.285,0.068));
+  if(style==='waves')[-0.055,0,0.055].forEach(function(wx){
+   parts.push(ellipsoid(wx,1.812,0.01,0.052,0.028,0.085));});
+  if(style==='ponytail'){
+   parts.push(ellipsoid(0,1.83,-0.105,0.042,0.042,0.042));
+   parts.push(ellipsoid(0,1.52,-0.155,0.044,0.26,0.048));}
+  if(style==='braid')[-0.0,1,2,3].forEach(function(bi){
+   parts.push(ellipsoid((bi%2?0.022:-0.022),1.68-bi*0.11,
+    -0.135-bi*0.008,0.040,0.062,0.044));});
+  if(style==='dreads')[-0.085,-0.045,0,0.045,0.085].forEach(function(dx){
+   parts.push(ellipsoid(dx,1.48,-0.115,0.030,0.27,0.038));});
+  if(style==='long')
+   parts.push(ellipsoid(0,1.47,-0.105,0.132,0.32,0.066));
   if(style==='cornrows')
    parts.push(ellipsoid(0,1.52,-0.125,0.09,0.20,0.05));
   var pos=[],nor=[],idx=[],base=0;
@@ -29690,7 +29704,7 @@ const server=http.createServer(async(req,res)=>{
    ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
-   <p><b>Look:</b> plain color names and swatches, no hex codes. 3D Fighter Studio preview: 7 skin tones, 19 hair styles, 6 facial-hair options, up to 4 pixel tattoos at once (chest, back, arms, forearms, shoulders, neck), 16 kit schemes, 15 glove colors. Drag to rotate; save to keep it. Tattoos sit on the body at their chosen placement on the card, in Studio and in 3D. Studio, profile and official 3D all run our official UVC 3D character — the Remastered base fighter rig wearing your saved look. Your fighter card shows both renders side by side — 2D pixel and 3D fighter, same saved look.</p>
+   <p><b>Look:</b> plain color names and swatches, no hex codes. 3D Fighter Studio preview: the bald base takes 3 interchangeable asset layers — 19 hairstyles (Mullet + Skullet are Meshy meshes, all recolorable), 6 facial-hair options, and pixel tattoos (16 designs, up to 4 at once; chest, back, arms, forearms, shoulders, neck). Skin tone (7), kit schemes (16) and glove colors (15) recolor the base. Drag to rotate; save to keep it. Tattoos sit on the body at their chosen placement on the card, in Studio and in 3D. Studio, profile and official 3D all run our official UVC 3D character — the Remastered base fighter rig wearing your saved look. Your fighter card shows both renders side by side — 2D pixel and 3D fighter, same saved look.</p>
    <p><b>Replay:</b> opens in official 3D, same page layout as the 2D view, with the official text broadcast running under the cage — that feed is the primary call. Tap 🎬 2D V8 for the 2D Action V8 view anytime — same fight, same bell. Text version is one tap away. <b>Awards voting is off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), callouts (<code>!callouts</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
