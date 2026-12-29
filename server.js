@@ -4187,6 +4187,76 @@ function enterFreeAgencyIndependent(f,reason,by){
  renewalHistory(f,'free-agency-independent',
   (reason||'contract complete')+' — Pro at Independent Gym, reduced benefits',by);
  return f;}
+
+/* ---------- Move fighter: Local Gym <-> Independent Gym (Jay, Dec 29) ----------
+   Jay could not find where to move newcomers Drew Bricklebaum
+   (Independent Pro, but rostered at The Local Gym because Promote
+   never changed gymId) and Brendan Gaudet (Regional, Local Gym)
+   to the Independent Gym. There was no such control. This is it:
+   Control Room card #move-local-independent, one button per
+   Local/Independent fighter, newest first.
+   - To Independent Gym = Independent Pro free agent (reduced
+     benefits, no contract, 0% cut). A Regional newcomer moved
+     there is promoted to Pro by that move - the button says so.
+   - Back to The Local Gym = Regional newcomer again (undo).
+     The button and confirm say so; nothing is silent.
+   - Gym owners, fighters under an active contract, renewal-window,
+     auction-pool and bot/CPU fighters cannot be moved here: their
+     gym is spoken for by that system. Wednesday card, pairings,
+     press and bets are untouched. */
+function localGymOf(){return db.gyms.find(g=>g.id===1)||db.gyms.find(g=>g.local&&!g.independentGym)||null;}
+function moveFighterLocalIndependent(f,destination,by){
+ if(!f||f.retired)return{error:'Fighter not found or retired. Nothing changed.'};
+ if(f.cpu||f.botPlaceholder)return{error:f.name+' is a bot/CPU placeholder - placeholders stay where the league put them. Nothing changed.'};
+ if(ownsGym(f))return{error:f.name+' owns a gym - owners stay with their gym. Nothing changed.'};
+ if(hasActiveContract(f))return{error:f.name+' is under an active contract with '+(gymOf(f)?.name||'their gym')+' - this move does not break contracts. Nothing changed.'};
+ if(f.renewalWindow?.status==='open')return{error:f.name+' is in a renewal window (owner first say) - resolve that first. Nothing changed.'};
+ if(f.auctionPool||f.auctionPendingGym||(f.giftedGym&&!f.giftedGymClaimed))
+  return{error:f.name+' is spoken for by the auction/gifted-gym system - resolve that first. Nothing changed.'};
+ const now=new Date().toISOString();
+ if(destination==='independent'){
+  const ind=ensureIndependentGym();const wasPro=!!f.pro;
+  removeFromGymRosters(f);f.gymId=ind.id;
+  ind.roster=[...new Set([...(ind.roster||[]),f.id])];
+  f.pro=true;f.proSince=f.proSince||now;
+  if(!wasPro)f.proSource='Moved to Independent Gym by Admin/Founder';
+  f.freeAgent=true;f.freeAgentAt=f.freeAgentAt||now;f.independentPro=true;
+  for(const a of db.proApplications||[])
+   if(a.fighterId===f.id&&a.status==='pending'){a.status='approved';a.decidedAt=now;}
+  renewalHistory(f,'moved-to-independent-gym',
+   (wasPro?'Independent Pro':'Regional newcomer promoted to Independent Pro')+' - moved to Independent Gym by Admin/Founder',by);
+  return{ok:true,wasPro,gym:ind};}
+ if(destination==='local'){
+  const local=localGymOf();if(!local)return{error:'The Local Gym was not found. Nothing changed.'};
+  removeFromGymRosters(f);f.gymId=local.id;
+  local.roster=[...new Set([...(local.roster||[]),f.id])];
+  f.pro=false;f.freeAgent=false;delete f.freeAgentAt;delete f.independentPro;
+  renewalHistory(f,'moved-to-local-gym','Regional newcomer - moved back to The Local Gym by Admin/Founder',by);
+  return{ok:true,gym:local};}
+ return{error:'Pick Independent Gym or The Local Gym. Nothing changed.'};}
+function localIndependentMoveHtml(){
+ const rows=db.fighters.filter(f=>!f.retired).filter(f=>{
+   const g=db.gyms.find(x=>x.id===f.gymId);
+   return !g||g.local||g.independentGym||f.independentPro||(f.pro&&f.freeAgent&&!hasActiveContract(f));})
+  .sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))||String(a.name).localeCompare(String(b.name)));
+ const rowHtml=rows.map(f=>{
+  const g=db.gyms.find(x=>x.id===f.gymId);
+  const atIndependent=!!(g&&(g.independentGym||g.name==='Independent Gym'));
+  const blocked=f.cpu||f.botPlaceholder?'Bot/CPU placeholder - stays put'
+   :ownsGym(f)?'Gym owner - stays with their gym'
+   :hasActiveContract(f)?'Under contract - move does not break contracts'
+   :f.renewalWindow?.status==='open'?'Renewal window open - resolve first'
+   :(f.auctionPool||f.auctionPendingGym)?'Auction pool - resolve first':'';
+  const dest=atIndependent?'local':'independent';
+  const label=atIndependent?'Move back to The Local Gym (Regional)'
+   :(f.pro?'Move to Independent Gym':'Move to Independent Gym + make Independent Pro');
+  const confirm=atIndependent
+   ?'Move this fighter back to The Local Gym as a Regional newcomer?'
+   :(f.pro?'Move this Independent Pro to the Independent Gym roster?'
+     :'Move this Regional newcomer to the Independent Gym AND make them an Independent Pro free agent?');
+  return `<div class="slotrow"><span><b>${esc(f.name)}</b> · ${esc(f.division||'')} · ${esc(proStatusLabel(f))}<br><span class="muted">Now: ${esc(g?g.name:'No gym roster')}</span></span>${blocked?`<span class="muted">${esc(blocked)}</span>`:`<form method="post" action="/admin/move-local-independent" class="inline" onsubmit="return confirm('${confirm}')"><input type="hidden" name="fighterId" value="${f.id}"><input type="hidden" name="destination" value="${dest}"><button class="btn small${atIndependent?' ghost':''}">🧭 ${label}</button></form>`}</div>`;}).join('');
+ return `<div class="card gold" id="move-local-independent"><h3>🧭 Move fighter — Local Gym ⇄ Independent Gym</h3><p class="muted">Newcomers start Regional at <b>The Local Gym</b>. Move one to the <b>Independent Gym</b> and they become an <b>Independent Pro free agent</b> (reduced benefits, no contract, 0% gym cut) — that promotion is part of the move and the button says it. Moving back to The Local Gym makes them a Regional newcomer again. Signed/contracted fighters and gym owners cannot be moved here. Newest fighters first.</p>${rowHtml||'<p class="muted">No Local/Independent fighters right now.</p>'}</div>`;}
+
 function releaseFighterToFreeAgency(f,reason){
  return enterFreeAgencyIndependent(f,reason||'contract complete');}
 function closeRenewalWindowToFreeAgency(f,reason,by){
@@ -8442,7 +8512,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-ppv-fxp-card-end-once';
+const SITE_VERSION='2026-12-29-move-local-independent';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -30932,7 +31002,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${db.applications.filter(a=>a.status==='pending').map(a=>{const f=db.fighters.find(x=>x.id===a.fighterId);
      return `<p><span style="border-bottom:3px solid ${esc(a.color||'#f5c542')}">${esc(a.logo||'🏟️')} <b>${esc(a.gymName)}</b></span> (${esc(a.specialty)}${a.templateKey?', '+esc(ensureGymTemplates().find(t=>t.key===a.templateKey)?.templateName||a.templateKey):''}) by ${esc(f?.name||'')} — ${money(a.reserved)} reserved</p>
      <form method="post" action="/admin/approve-gym" class="inline"><input type="hidden" name="id" value="${a.id}"><button class="btn small">Approve &amp; launch gym</button></form>`;}).join('')||empty('🏟️','No applications','Gym applications appear here for founder review.')}</div>
-   <div class="card"><h3>⬆️ Pro applications (Regional journey complete)</h3>
+   ${localIndependentMoveHtml()}<div class="card"><h3>⬆️ Pro applications (Regional journey complete)</h3>
    ${(db.proApplications||[]).filter(a=>a.status==='pending').map(a=>{const f=db.fighters.find(x=>x.id===a.fighterId);
      return `<p><b>${esc(f?.name||'Fighter')}</b> · ${esc(f?.division||'')} · Regional ${a.regionalBouts} bouts, ${a.regionalWins} wins</p>
      <form method="post" action="/admin/approve-pro" class="inline"><input type="hidden" name="id" value="${a.id}"><button class="btn small">Approve Pro (free agent)</button></form>
@@ -31085,13 +31155,24 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      audit(user.email,'christmas pro transition ('+transition.participants.length+' Pro, '+transition.freeAgents.length+' free agents)');
      await saveCritical(true);return redirect(res,'/bracket');
    }
+   if(p==='/admin/move-local-independent'){
+     const f=db.fighters.find(x=>x.id===+b.fighterId);
+     if(!f)return errPage(res,user,'Fighter not found. Nothing changed.','/admin#move-local-independent');
+     const out=moveFighterLocalIndependent(f,String(b.destination||''),user.email||user.discord||'admin');
+     if(out.error)return errPage(res,user,out.error,'/admin#move-local-independent');
+     if(b.destination==='independent'){
+       wire(`🧭 ${f.name} ${out.wasPro?'moved to the Independent Gym':'is now an Independent Pro at the Independent Gym'} — free agent, gyms can offer in Free Agency.`);
+       discordEvent('pro_promotion',f,`🧭 ${f.name} is an Independent Pro at the Independent Gym — free agent, offers open in Free Agency!`,['Pro Fighter']);}
+     else wire(`🧭 ${f.name} moved back to The Local Gym as a Regional newcomer.`);
+     audit(user.email,'moved '+f.name+' to '+(b.destination==='independent'?'Independent Gym (Independent Pro)':'The Local Gym (Regional)'));
+     await saveCritical();return redirect(res,'/admin#move-local-independent');}
    if(p==='/admin/approve-pro'||p==='/admin/decline-pro'){
      const a=(db.proApplications||[]).find(x=>x.id===+b.id&&x.status==='pending');
      if(!a)return errPage(res,user,'Pro application not found.','/admin');
      const f=db.fighters.find(x=>x.id===a.fighterId);
      if(!f)return errPage(res,user,'Fighter not found.','/admin');
      if(p==='/admin/approve-pro'){a.status='approved';a.decidedAt=new Date().toISOString();
-       f.pro=true;f.freeAgent=true;f.freeAgentAt=new Date().toISOString();f.proSince=f.proSince||new Date().toISOString();f.proSource=f.proSource||'Regional journey';
+       f.pro=true;f.freeAgent=true;f.freeAgentAt=new Date().toISOString();f.proSince=f.proSince||new Date().toISOString();f.proSource=f.proSource||'Regional journey';moveFighterLocalIndependent(f,'independent',user.email||'admin');
        wire(`⬆️ PRO — ${f.name} completed the Regional journey and is approved as a professional fighter, now a Pro free agent. Gyms: ${PRO_CONTRACT_CARDS}-Fight-Card offers in Free Agency.`);
        discordEvent('pro_promotion',f,`⬆️ PRO — ${f.name} completed the Regional journey and is a professional fighter, now a Pro free agent!`,['Pro Fighter']);
        audit(user.email,'approved pro '+f.name);
@@ -31144,7 +31225,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      db.draftLots.push({id:nid(),fighterId:f.id,fighterName:f.name,currentBid:1,status:'open',bids:[],at:new Date().toISOString()});audit(user.email,'draft lot '+f.name);
    }
    if(p==='/admin/promote'){const f=db.fighters.find(x=>x.id===+b.fighterId);
-     if(f&&!f.pro){f.pro=true;f.proSince=f.proSince||new Date().toISOString();f.proSource=f.proSource||'Founder promotion';if(!ownsGym(f)&&!hasActiveContract(f))f.freeAgent=true;discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} (${f.division}, ${f.style}) has been promoted to the professional ranks!`,['Pro Fighter']);wire(`⬆️ ${f.name} promoted to pro.`);}audit(user.email,'promote '+(f?.name||''));}
+     if(f&&!f.pro){f.pro=true;f.proSince=f.proSince||new Date().toISOString();f.proSource=f.proSource||'Founder promotion';if(!ownsGym(f)&&!hasActiveContract(f)){f.freeAgent=true;moveFighterLocalIndependent(f,'independent',user.email||'admin');}discordEvent('pro_promotion',f,`⬆️ PRO PROMOTION — ${f.name} (${f.division}, ${f.style}) has been promoted to the professional ranks!`,['Pro Fighter']);wire(`⬆️ ${f.name} promoted to pro.`);}audit(user.email,'promote '+(f?.name||''));}
    if(p==='/admin/major-fight'){const f=db.fighters.find(x=>x.id===+b.fighterId);
      if(f){const text=(b.text||`🥊 MAJOR FIGHT — ${f.name} headlines the Christmas Card Dec 25!`).slice(0,280);
       discordEvent('major_fight',f,text,[]);wire(text);}audit(user.email,'major fight announce');}
