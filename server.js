@@ -8492,7 +8492,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-hair-no-painted-cap';
+const SITE_VERSION='2026-12-29-hair-no-beard-crop';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -18602,7 +18602,29 @@ function remasteredClientJs(){
     pos[i*3]=oz*0.78;pos[i*3+1]=oy-0.055;pos[i*3+2]=ox*0.95+0.045;
     nor[i*3]=qn[i*3+2]/127;nor[i*3+1]=qn[i*3+1]/127;
     nor[i*3+2]=qn[i*3]/127;}
-   hairMeshCache[style]=makeHairVao(pos,nor,idx);
+   /* Beard crop (Jay Dec 29 screenshot): the Meshy busts
+      carry hair panels down the cheeks to chin/neck level
+      (Skullet to y1.42), so from the front the sides read
+      as a beard. Crop triangles below a per-style floor:
+      front ends at the hairline, sides end at the ear,
+      only the BACK keeps length (mullet tail / skullet
+      back). Floors are render-space y by depth z. */
+   var hairFloor=function(x,z){
+    if(style==='buzz')return z>0.02?1.675:1.645;
+    if(style==='afro')return z>0.03?1.69:z>-0.04?1.635:1.60;
+    if(style==='wavy')return z>0.03?1.685:z>-0.04?1.625:1.575;
+    if(style==='mullet')return z>0.02?1.70:z>-0.025?1.66:1.50;
+    return z>0.02?1.70:z>-0.03?1.65:z>-0.065?1.57:1.47;};
+   var kept=[];
+   for(var t=0;t+2<idx.length;t+=3){
+    var cx=0,cy=0,cz=0;
+    for(var j=0;j<3;j++){var vi=idx[t+j]*3;
+     cx+=pos[vi];cy+=pos[vi+1];cz+=pos[vi+2];}
+    cx/=3;cy/=3;cz/=3;
+    if(cy>=hairFloor(cx,cz)-0.004)
+     kept.push(idx[t],idx[t+1],idx[t+2]);}
+   hairMeshCache[style]=makeHairVao(pos,nor,
+    new Uint16Array(kept));
   }).catch(function(){hairMeshLoading[style]=0;});}
  function makeHairVao(pos,nor,idx){
   var nv=pos.length/3;
