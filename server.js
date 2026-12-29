@@ -3371,30 +3371,30 @@ function starPower(f){return (f?.reputation||0)+Math.round((f?.fans||0)/50);}
    merch revenue, press Fans, legacy display, and recovery
    quality-of-life capped below Recovery Suite Elite. */
 const FIGHTER_SHOP={
- merch:{name:'Merch Line',icon:'🖼️',permanent:true,tiers:[
-  {name:'Poster Table',price:2500,bonusPct:5,fanPerSale:1,cardCap:500,perk:'+5% merch bonus on your poster cut, +1 Fan per poster sale. Bonus capped $500 per card.'},
-  {name:'Tee Line',price:7500,bonusPct:10,fanPerSale:2,cardCap:1000,perk:'+10% merch bonus, +2 Fans per poster sale. Bonus capped $1,000 per card.'},
-  {name:'Hoodie Drop',price:20000,bonusPct:15,fanPerSale:3,cardCap:2000,perk:'+15% merch bonus, +3 Fans per poster sale. Bonus capped $2,000 per card.'},
-  {name:'Signature Collection',price:50000,bonusPct:20,fanPerSale:4,cardCap:4000,perk:'+20% merch bonus, +4 Fans per poster sale. Bonus capped $4,000 per card.'},
-  {name:'Empire Line',price:125000,bonusPct:25,fanPerSale:5,cardCap:7500,perk:'+25% merch bonus, +5 Fans per poster sale. Bonus capped $7,500 per card.'}]},
- entourage:{name:'Entourage / Lifestyle',icon:'🧑‍🤝‍🧑',permanent:true,tiers:[
-  {name:'Corner Crew',price:5000,pressFans:2,regen:0,perk:'Entourage shown on your profile. +2 Fans when you stake at a press conference.'},
-  {name:'Media Handler',price:15000,pressFans:4,regen:1,perk:'+4 press Fans. Recovery quality-of-life +1 energy/hr, total regen capped at 11/hr.'},
-  {name:'Full Camp Team',price:40000,pressFans:6,regen:1,perk:'+6 press Fans. Recovery +1 energy/hr, total regen capped at 11/hr.'},
-  {name:'Lifestyle Team',price:100000,pressFans:8,regen:2,perk:'+8 press Fans. Recovery +2 energy/hr, total regen capped at 11/hr (below Recovery Suite Elite).'},
-  {name:'Empire Entourage',price:250000,pressFans:10,regen:2,perk:'+10 press Fans. Recovery +2 energy/hr, total regen capped at 11/hr. Energy cap stays 100.'}]},
- legacy:{name:'Legacy Room',icon:'🏛️',permanent:true,tiers:[
-  {name:'Trophy Shelf',price:3000,fans:10,perk:'Legacy Room shelf on your profile. +10 Fans once.'},
-  {name:'Highlight Wall',price:10000,fans:25,perk:'Highlight Wall display on your profile. +25 Fans once.'},
-  {name:'Career Room',price:30000,fans:50,perk:'Career Room display with your milestones front and center. +50 Fans once.'},
-  {name:'Hall Wing',price:75000,fans:100,perk:'Hall Wing legacy display. +100 Fans once.'},
-  {name:'Immortal Room',price:200000,fans:200,perk:'Immortal Room legacy display. +200 Fans once. Display only — Legacy points still earned in the cage.'}]},
- fan:{name:'Fan Experiences',icon:'🎟️',permanent:false,cooldownDays:7,tiers:[
-  {name:'Meet & Greet',price:1000,fans:25,rep:0,perk:'Run a meet and greet: +25 Fans. 7-day cooldown.'},
-  {name:'Open Workout',price:3000,fans:60,rep:0,perk:'Open workout for fans: +60 Fans. Unlocks after Meet & Greet. 7-day cooldown.'},
-  {name:'VIP Q&A',price:7500,fans:125,rep:1,perk:'VIP Q&A: +125 Fans, +1 Rep. Unlocks after Open Workout. 7-day cooldown.'},
-  {name:'Fight Week Experience',price:20000,fans:250,rep:1,perk:'Fight Week experience: +250 Fans, +1 Rep. Unlocks after VIP Q&A. 7-day cooldown.'},
-  {name:'Legend Weekend',price:50000,fans:500,rep:2,perk:'Legend Weekend: +500 Fans, +2 Rep. Unlocks after Fight Week Experience. 7-day cooldown, no Rep farming.'}]}};
+ entourage:{name:'Career Team',lane:'Career',icon:'🧑‍🤝‍🧑',permanent:true,tiers:[
+  {name:'Corner Crew',price:750,pressFans:2,regen:0,gameplanBonus:0,perk:'Career Team shown on your profile. +2 Fans when you stake at a press conference.'},
+  {name:'Media Handler',price:2000,pressFans:4,regen:1,gameplanBonus:1,perk:'+4 press Fans, +1 saved gameplan slot (cap 7 total). Recovery quality-of-life +1 energy/hr, total regen capped.'},
+  {name:'Full Camp Team',price:4500,pressFans:6,regen:1,gameplanBonus:1,film:true,perk:'+6 press Fans, +1 saved gameplan slot, personal Film Room report unlocked with purse money. Recovery +1 energy/hr, capped. Gym Film Room still deeper.'},
+  {name:'Lifestyle Team',price:9000,pressFans:8,regen:2,gameplanBonus:2,film:true,perk:'+8 press Fans, +2 saved gameplan slots (cap 7 total), personal Film Room. Recovery +2 energy/hr, total regen capped.'},
+  {name:'Empire Entourage',price:18000,pressFans:10,regen:2,gameplanBonus:2,film:true,perk:'+10 press Fans, +2 saved gameplan slots (cap 7), personal Film Room. Recovery +2 energy/hr capped. Energy cap stays 100.'}]},
+ merch:{name:'Brand Line',lane:'Brand',icon:'🖼️',permanent:true,tiers:[
+  {name:'Poster Table',price:500,bonusPct:5,fanPerSale:1,cardCap:250,perk:'Brand chip on your profile and Trophy Case showcase. +5% merch bonus on your poster cut, +1 Fan per poster sale. Bonus capped $250 per card.'},
+  {name:'Tee Line',price:1500,bonusPct:10,fanPerSale:2,cardCap:500,perk:'+10% merch bonus, +2 Fans per poster sale. Bonus capped $500 per card.'},
+  {name:'Hoodie Drop',price:3500,bonusPct:15,fanPerSale:3,cardCap:1000,perk:'+15% merch bonus, +3 Fans per poster sale. Bonus capped $1,000 per card.'},
+  {name:'Signature Collection',price:7500,bonusPct:20,fanPerSale:4,cardCap:2000,perk:'+20% merch bonus, +4 Fans per poster sale. Bonus capped $2,000 per card.'},
+  {name:'Empire Line',price:15000,bonusPct:25,fanPerSale:5,cardCap:3500,perk:'+25% merch bonus, +5 Fans per poster sale. Bonus capped $3,500 per card.'}]},
+ legacy:{name:'Legacy Room',lane:'Legacy',icon:'🏛️',permanent:true,tiers:[
+  {name:'Trophy Shelf',price:600,fans:10,perk:'Legacy Room shelf in your Trophy Case. +10 Fans once.'},
+  {name:'Highlight Wall',price:1800,fans:25,perk:'Highlight Wall display in your Trophy Case. +25 Fans once.'},
+  {name:'Career Room',price:4000,fans:50,perk:'Career Room display with your milestones front and center. +50 Fans once.'},
+  {name:'Hall Wing',price:8500,fans:100,perk:'Hall Wing legacy display. +100 Fans once.'},
+  {name:'Immortal Room',price:17000,fans:200,perk:'Immortal Room legacy display. +200 Fans once. Display only — Legacy points still earned in the cage.'}]},
+ fan:{name:'Fan Experiences',lane:'Brand',icon:'🎟️',permanent:false,cooldownDays:7,tiers:[
+  {name:'Meet & Greet',price:250,fans:25,rep:0,perk:'Run a meet and greet: +25 Fans. 7-day cooldown.'},
+  {name:'Open Workout',price:750,fans:60,rep:0,perk:'Open workout for fans: +60 Fans. Unlocks after Meet & Greet. 7-day cooldown.'},
+  {name:'VIP Q&A',price:2000,fans:125,rep:1,perk:'VIP Q&A: +125 Fans, +1 Rep. Unlocks after Open Workout. 7-day cooldown.'},
+  {name:'Fight Week Experience',price:4500,fans:250,rep:1,perk:'Fight Week experience: +250 Fans, +1 Rep. Unlocks after VIP Q&A. 7-day cooldown.'},
+  {name:'Legend Weekend',price:9000,fans:500,rep:2,perk:'Legend Weekend: +500 Fans, +2 Rep. Unlocks after Fight Week Experience. 7-day cooldown, no Rep farming.'}]}};
 function ensureFighterShop(f){
  if(!f)return null;
  f.fighterShop=f.fighterShop||{tiers:{merch:0,entourage:0,legacy:0,fan:0},
@@ -3412,6 +3412,21 @@ function shopRegenBonus(f){
 function shopPressFans(f){
  if(!f||f.cpu||f.botPlaceholder)return 0;
  const t=shopTierOf(f,'entourage');return t?shopTierDef('entourage',t).pressFans||0:0;}
+function shopGameplanBonus(f){
+ if(!f||f.cpu||f.botPlaceholder)return 0;
+ const t=shopTierOf(f,'entourage');return t?shopTierDef('entourage',t).gameplanBonus||0:0;}
+function shopGameplanLimit(user,f){
+ return Math.min(7,(supportActive(user,'allaccess')?5:1)+shopGameplanBonus(f));}
+function shopFilmAccess(f){
+ if(!f||f.cpu||f.botPlaceholder)return false;
+ const t=shopTierOf(f,'entourage');return !!(t&&shopTierDef('entourage',t).film);}
+function fighterShopShowcase(f){
+ if(!f||f.cpu||f.botPlaceholder)return[];
+ const shop=ensureFighterShop(f),out=[];
+ for(const[cat,def]of Object.entries(FIGHTER_SHOP)){
+  const t=shop.tiers[cat]||0;
+  if(t&&def.permanent)out.push({lane:def.lane||def.name,icon:def.icon,label:def.tiers[t-1].name,tier:t});}
+ return out;}
 function shopMerchCardKey(){
  try{const info=leagueScheduleInfo();
   const wed=db.wednesdayCard?cardInstanceId(db.wednesdayCard):'';
@@ -3440,12 +3455,12 @@ function fighterShopHtml(f){
  const shop=ensureFighterShop(f);
  const fanCooldownLeft=shop.fanLastAt
   ?Math.max(0,7*86400e3-(Date.now()-Date.parse(shop.fanLastAt))):0;
- return `<div class="card gold" id="fighter-shop"><h3>🛍️ Fighter Shop — purse money, your name, your legacy</h3>
- <p class="muted">Purse balance <b>${money(f.purse||0)}</b>. Outside FXP and gym upgrades — a place to spend purse money on yourself instead of dumping it all into a treasury. Independent Pros can shop too. <b>Grind caps stay law:</b> no attribute gains, no OVR or phase cap bypass, training and energy caps unchanged, no wins for sale.</p>
+ return `<div class="card gold" id="fighter-shop"><h3>🛍️ Fighter Shop — Career · Brand · Legacy</h3>
+ <p class="muted">Purse balance <b>${money(f.purse||0)}</b>. Purse money builds the fighter, treasury builds the gym. Every Fighter Shop tier costs less than a same-level gym upgrade (gym Lv1 $5,000 / Lv2 $12,500 / Lv3 $25,000) — top shop tiers top out at $15,000–$18,000, under one Lv3 gym upgrade. Independent Pros can shop too. <b>Grind caps stay law:</b> no attribute gains, no OVR or phase cap bypass, training and energy caps unchanged, no wins for sale.</p>
  ${shop.lastPurchase?`<p>✅ Last purchase: <b>${esc(shop.lastPurchase.label)}</b> — ${esc(shop.lastPurchase.detail)} (${money(shop.lastPurchase.price)})</p>`:''}
  ${Object.entries(FIGHTER_SHOP).map(([cat,def])=>{
   const owned=shop.tiers[cat]||0;
-  return `<h4>${def.icon} ${esc(def.name)} ${def.permanent?'· owned permanently':'· repeatable, 7-day cooldown'} ${owned?'· Tier '+owned+' owned':''}</h4>
+  return `<h4>${def.icon} ${esc(def.lane||'')} — ${esc(def.name)} ${def.permanent?'· owned permanently':'· repeatable, 7-day cooldown'} ${owned?'· Tier '+owned+' owned':''}</h4>
   ${def.tiers.map((t,i)=>{const tier=i+1;
    const isOwned=def.permanent&&tier<=owned;
    const fanUnlocked=!def.permanent&&tier<=owned;
@@ -3462,7 +3477,7 @@ function fighterShopHtml(f){
  ${(shop.ledger||[]).length?`<p class="muted">Recent Fighter Shop spends: ${shop.ledger.slice(0,5).map(x=>esc(x.label)+' −'+money(x.price)).join(' · ')}</p>`:''}
  </div>`;}
 function fighterShopManualHtml(){
- return `<p><b>🛍️ Fighter Shop (purse money):</b> four categories, five tiers each, bought in order on the Fighter tab. Permanent tiers stay owned; Fan Experiences are repeatable with a 7-day cooldown. <b>Grind caps are law:</b> the shop gives no attribute gains, no OVR or phase cap bypass, no extra training sessions or credits, energy cap stays 100, fatigue tiers and weight rules unchanged, and wins are never for sale. Recovery quality-of-life caps total regen at 11/hr, below Recovery Suite Elite, and never stacks past the existing max. Merch bonus is capped per card. Fan Experience Rep is capped by tier and cooldown. Independent Pros can shop personal items.</p>
+ return `<p><b>🛍️ Fighter Shop (purse money) — Career, Brand, Legacy:</b> four categories, five tiers each, bought in order on the Fighter tab. Purse builds the fighter, treasury builds the gym, and every shop tier is cheaper than a same-level gym upgrade (top tiers $15,000–$18,000 vs $25,000 for gym Lv3). Career Team adds capped press Fans, recovery quality-of-life, up to +2 saved gameplan slots (7 total cap) and a personal Film Room report from Tier 3; Brand Line and Fan Experiences build Fans and capped merch money; Legacy Room is Trophy Case display. All perks are visible on the profile/Trophy Case. Permanent tiers stay owned; Fan Experiences are repeatable with a 7-day cooldown. <b>Grind caps are law:</b> the shop gives no attribute gains, no OVR or phase cap bypass, no extra training sessions or credits, energy cap stays 100, fatigue tiers and weight rules unchanged, and wins are never for sale. Recovery quality-of-life caps total regen at 11/hr, below Recovery Suite Elite, and never stacks past the existing max. Merch bonus is capped per card. Fan Experience Rep is capped by tier and cooldown. Independent Pros can shop personal items.</p>
  ${Object.entries(FIGHTER_SHOP).map(([cat,def])=>`<p><b>${def.icon} ${esc(def.name)}:</b> ${def.tiers.map((t,i)=>'Tier '+(i+1)+' '+esc(t.name)+' '+money(t.price)+' — '+esc(t.perk)).join(' ')}</p>`).join('')}`;}
 
 /* Gym brand perks from stars. Equipment discount is vendor pricing
@@ -8884,7 +8899,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-28-fighter-trophy-case';
+const SITE_VERSION='2026-12-28-fighter-shop-career-brand-legacy';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -13532,6 +13547,9 @@ function trophyCaseItems(f){
  const sup=(typeof supportLabel==='function')?supportLabel(supU):'';
  if(sup)add('supporter',{icon:'💛',title:sup.replace(/^[^A-Za-z]+/,''),major:false,
   detail:'Keeping UVC running — thank you'});
+ try{const showcase=(typeof fighterShopShowcase==='function')?fighterShopShowcase(f):[];
+  if(showcase.length)add('fighter-shop-showcase',{icon:'🛍️',title:'Fighter Shop Showcase',major:false,
+   detail:showcase.map(x=>x.lane+': '+x.label+' Tier '+x.tier).join(' · ')});}catch(e){}
  return items.sort((a,b)=>(b.major-a.major));}
 function trophyCaseHtml(f){
  if(!f)return'';
@@ -25970,13 +25988,13 @@ function supportPageHtml(user){
   </select></label>`:''}
   <button class="btn small">Save look</button></form>
   <p class="muted">Early patch notes: freemium tiers, Drive uploads every 180 seconds, bot sync on Railway. Supporters hear it here first.</p></div>`:'';
- const gameplans=user&&me?`<div class="card"><h2>📋 Saved gameplans (${(me.savedGameplans||[]).length}/${supportActive(user,'allaccess')?5:1})</h2>
+ const gameplans=user&&me?`<div class="card"><h2>📋 Saved gameplans (${(me.savedGameplans||[]).length}/${shopGameplanLimit(user,me)})</h2>
   ${(me.savedGameplans||[]).map((g,i)=>`<p><b>${esc(g.name)}</b> · ${esc(g.gameplan||'')} · ${esc(g.approach?g.approach.pace+'/'+g.approach.range+'/'+g.approach.grappling:'')}
    <form method="post" action="/support/gameplan/apply" style="display:inline"><input type="hidden" name="i" value="${i}"><button class="btn small ghost">Apply</button></form></p>`).join('')||'<p class="muted">None saved yet. Set approach + gameplan on your dashboard, then save it here.</p>'}
   <form method="post" action="/support/gameplan/save" class="form">
   <label>Name <input name="name" maxlength="40" placeholder="Anti-wrestler"></label>
   <button class="btn small">Save current approach + gameplan</button></form>
-  ${supportActive(user,'allaccess')?'<p><a class="btn small" href="/support/film">🎞️ Personal Film Room scouting</a></p>':''}</div>`:'';
+  ${(supportActive(user,'allaccess')||shopFilmAccess(me))?'<p><a class="btn small" href="/support/film">🎞️ Personal Film Room scouting</a></p>':''}</div>`:'';
  return `<h1 class="page-title">💛 Support UVC</h1>
  <p class="lead">Core game stays free. Same caps, same Rep path, same title path. Supporter tiers help cover hosting and add convenience, never wins.</p>
  ${user?`<div class="card"><h2>Your tier: ${esc(supportLabel(user)||'Free Fighter')}</h2>
@@ -26509,9 +26527,9 @@ const server=http.createServer(async(req,res)=>{
    const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');
    const b=await body(req);
    me.savedGameplans=me.savedGameplans||[];
-   const limit=supportActive(user,'allaccess')?5:1;
+   const limit=shopGameplanLimit(user,me);
    if(me.savedGameplans.length>=limit)
-    return errPage(res,user,'Saved gameplan limit reached ('+limit+'). All-Access holds 5.','/support');
+    return errPage(res,user,'Saved gameplan limit reached ('+limit+'). All-Access holds 5, Career Team adds up to +2 (7 total cap).','/support');
    me.savedGameplans.push({name:String(b.name||'Gameplan '+(me.savedGameplans.length+1)).slice(0,40),
     gameplan:me.gameplan||'',approach:me.approach||null,at:new Date().toISOString()});
    saveDB();return redirect(res,'/support');}
@@ -26521,8 +26539,8 @@ const server=http.createServer(async(req,res)=>{
    if(g){if(g.gameplan)me.gameplan=g.gameplan;if(g.approach)me.approach=g.approach;saveDB();}
    return redirect(res,'/dashboard');}
   if(p==='/support/film'&&req.method==='GET'){
-   if(!user||!supportActive(user,'allaccess'))
-    return send(res,403,layout('Film Room',user,'<div class="card narrow"><h1>⭐ All-Access</h1><p>Personal Film Room scouting is an All-Access perk. Gym Film Room upgrades still give deeper team scouting.</p><p><a class="btn" href="/support">See tiers</a></p></div>'));
+   if(!user||!(supportActive(user,'allaccess')||shopFilmAccess(fighterOf(user))))
+    return send(res,403,layout('Film Room',user,'<div class="card narrow"><h1>🎞️ Film Room</h1><p>Personal Film Room scouting is an All-Access perk, or unlock it with purse money at Career Team Tier 3 in the Fighter Shop. Gym Film Room upgrades still give deeper team scouting.</p><p><a class="btn" href="/support">See tiers</a></p></div>'));
    return send(res,200,layout('Film Room',user,filmScoutingHtml(user)));}
   if(p==='/admin/support'&&req.method==='GET'){
    if(!user?.isAdmin)return send(res,403,layout('Support admin',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
@@ -27356,7 +27374,7 @@ const server=http.createServer(async(req,res)=>{
    <div class="card gold"><h3>▶️ What do I do first?</h3><p>Open <a href="/">Home</a>. Your <b>Next Move</b> is first. Train, talk, fight.</p></div>
    <div class="card"><h3>🗓️ When are cards?</h3><p><b>Monday Mania</b> Mondays Weeks 1–3, lock <b>1:45 PM CT</b>, bell <b>2:00 PM CT</b>. <b>Wednesday Grind + Saturday Beef</b> lock <b>6:00 PM CT</b>, bell <b>8:00 PM CT</b>. Five minutes before the bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — that's your cue to get in. Countdowns read hours:minutes:seconds. Future matchups: <b>Matchups TBD.</b></p></div>
    <div class="card"><h3>💰 How does Fighter Market Value work?</h3><p>First contract is $10,000 show / $10,000 win for everybody. Finish your 3 fights and Rep plus ranking set your Market Value. Gyms must offer at least that minimum show/win money for your next 3-fight term. Current pay never changes mid-contract.</p></div>
-   <div class="card"><h3>🛍️ What is the Fighter Shop?</h3><p>Purse-money tiers for your Merch Line, Entourage / Lifestyle, Legacy Room and Fan Experiences — five tiers each, bought in order on the Fighter tab. No walkout packages. Grind caps stay law: no attributes, no OVR cap bypass, no extra training, energy cap stays 100, wins are never for sale. Full prices and perks in the Manual.</p></div>
+   <div class="card"><h3>🛍️ What is the Fighter Shop?</h3><p>Purse money builds the fighter, treasury builds the gym. Career Team, Brand Line, Legacy Room and Fan Experiences — five tiers each, bought in order on the Fighter tab, every tier cheaper than a same-level gym upgrade (top tiers $15,000–$18,000 vs $25,000 gym Lv3). Career adds capped press Fans, recovery, saved gameplan slots and Film Room; Brand builds Fans and capped merch money; Legacy shows in your Trophy Case. No walkout packages. Grind caps stay law: no attributes, no OVR cap bypass, no extra training, energy cap stays 100, wins are never for sale. Full prices and perks in the Manual.</p></div>
    <div class="card"><h3>🧑‍⚖️ What is Judge the Judges?</h3><p>Room of the <a href="/lifestyle">Fighter Lifestyle Arcade</a>, the one Hub home for mini-game trainings. Score stored UVC rounds against the official engine, 3 ranked rounds a day plus endless practice. Exact 100, right winner 70 or 40 by margin, wrong winner 0. Pure skill: zero crossover into energy, attributes, rankings, records, Rep, money or FXP. Badges and leaderboards only. <a href="/judge-the-judges">Play</a> or type <code>!judge</code> in Discord.</p></div>
    <div class="card"><h3>🥊 What is Heavybag Heaven?</h3><p>Heavy bag room of the <a href="/lifestyle">Fighter Lifestyle Arcade</a>, the one Hub home for mini-game trainings. Tap left and right hooks, or hit A and B. Zero energy, no training session, no daily limit. Daily punches reset 5:00 AM CT, lifetime never resets. Auto-clicker timing patterns earn a breather cooldown (2, then 5, then 15 minutes max) where counting pauses — no bans or penalties. First <b>10,000 lifetime punches</b> the bag <b>explodes</b> and you claim one explicit <b>+1 attribute</b>; after that every <b>2,500 lifetime punches</b> it explodes again for <b>+0.25</b> banked progress, same celebration, before the next bag drops, caps still apply. <a href="/heavybag-heaven">Hit the bag</a> or type <code>!heavybag</code> in Discord.</p></div>
    <div class="card"><h3>🌟 What is Fighter Lifestyle?</h3><p>The one home in the UVC Hub for every mini-game training — no separate tabs. Six rooms: Padwork Pro, Heavybag Heaven, Recovery Room, Mic Check, Autograph Table and Judge the Judges, your 3D fighter in the training rooms and V8 pixel cards at the signing table. Heavybag: zero energy, first 10,000 lifetime punches = +1 attribute, then every 2,500 = +0.25. Padwork: 6 energy, 3 rewarded sessions a day, max +0.20 attribute progress a day. Recovery: 3-15 real minutes for +1 to +4 energy, daily cap +5. Mic Check: five questions, six styles, one rewarded interview a day up to +3 Rep. Autograph Table: sign posters of yourself for the fans, edition-numbered copies of your own V8 fighter poster, +1 Fan per signed poster and +1 Rep every 100 lifetime autographs. Judge the Judges: 3 ranked rounds a day plus endless practice, pure skill, zero crossover. <a href="/lifestyle">Enter</a> or type <code>!lifestyle</code> in Discord.</p></div>
