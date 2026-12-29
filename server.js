@@ -298,8 +298,8 @@ function normalizeLook(raw){
   hairStyle:['bald','mullet','skullet','buzz','wavy','afro'].includes(L.hairStyle)?L.hairStyle:'bald',
   hairColor:LOOK.hairColor.includes(L.hairColor)?L.hairColor:LOOK.hairColor[0],
   facialHair:'clean',
-  kit:LOOK.kit[0], /* standard UVC kit for everyone */
-  gloves:'#111318', /* standard gloves — glove color removed */
+  kit:'#111318', /* standard UVC trunks (black/red) — no color customization; saved kit colors ignored (Jay Dec 29) */
+  gloves:'#111318', /* standard UVC gloves — no color customization; saved glove colors ignored */
   tattoo:'none',tattooAssetId,tattoos:tattooSlot?[tattooSlot]:[],
   walkoutStyle:WALKOUT_STYLES[L.walkoutStyle]?L.walkoutStyle:''};}
 function lookFromBody(b,existing){
@@ -326,7 +326,7 @@ function studioTattooSlot(look,i){
 function studioLookControls(look){
  const L=normalizeLook(look),assets=tattooAssets();
  return `<h4>🧊 3D assets only</h4>
- <p class="muted">Your fighter is the official UVC 3D character. Swap-in assets are real 3D hair meshes — <b>Mullet</b>, <b>Skullet</b>, <b>Buzz cut</b>, <b>Medium wavy</b> and <b>Afro</b> — on the clean bald base, plus Jay's tattoo library below. Standard UVC fight kit and standard gloves for everyone.</p>
+ <p class="muted">Your fighter is the official UVC 3D character. Swap-in assets are real 3D hair meshes — <b>Mullet</b>, <b>Skullet</b>, <b>Buzz cut</b>, <b>Medium wavy</b> and <b>Afro</b> — on the clean bald base, plus Jay's tattoo library below. <b>Standard UVC trunks + standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on trunks or gloves.</p>
  <label>Hair style<select name="hairStyle" data-studio-field>${['bald','mullet','skullet','buzz','wavy','afro'].map(v=>`<option value="${v}" ${L.hairStyle===v?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
  <label>Tattoo<select name="tattooAssetId" data-studio-field>
  <option value="" ${!L.tattooAssetId?'selected':''}>None</option>
@@ -471,7 +471,7 @@ function studioPreviewHtml(division,opts){
  opts=opts||{};const compact=!!opts.compact,hero=!!opts.hero;
  const uid='rmStudio'+(++studioPreviewSeq);
  const initialLook=opts.look?{...normalizeLook(opts.look),
-  accent:(KIT_SCHEMES[normalizeLook(opts.look).kit]||{}).accent||'#f5c542',
+  accent:'#c8102e', /* standard trunks red trim, never a saved kit scheme */
   build:normalizeBuild(opts.build),division:division||'',
   height:opts.height||70}:null;
  const cfg={mode:'studio',official:false,studio:true,compact,hero,
@@ -494,7 +494,7 @@ function studioPreviewHtml(division,opts){
  <div style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.55rem">
  <button class="btn small ghost" type="button" data-studio-cancel>${opts.look?'Back to saved look':'Cancel changes'}</button>
  <button class="btn small ghost" type="button" data-studio-reset>Reset appearance</button></div>
- <p class="muted" style="font-size:.82rem">Drag to rotate. ${opts.look?'This is your saved look first — pick a change and it shows on him live. Nothing is kept until you press <b>Save look</b>.':'Pick a change and it shows on him live. Nothing is kept until you press <b>Sign fighter</b>.'} Skin tone and the Meshy mullet/skullet 3D hair meshes layer on the same rig you fight with, in the standard UVC fight kit with standard gloves. Every hair-color swatch recolors the mesh live.</p>`}
+ <p class="muted" style="font-size:.82rem">Drag to rotate. ${opts.look?'This is your saved look first — pick a change and it shows on him live. Nothing is kept until you press <b>Save look</b>.':'Pick a change and it shows on him live. Nothing is kept until you press <b>Sign fighter</b>.'} Skin tone and the Meshy mullet/skullet 3D hair meshes layer on the same rig you fight with, in the standard UVC trunks and standard UVC gloves (true Meshy texture, no color customization). Every hair-color swatch recolors the mesh live.</p>`}
  <script>window.__remastered=${JSON.stringify(cfg).replace(/</g,'\\u003c')};</script>
  ${remasteredClientJs()}
  ${compact?'':`<script>(function(){
@@ -528,7 +528,7 @@ function studioPreviewHtml(division,opts){
    setValues(initial);paintState();});
   root.querySelector('[data-studio-reset]').addEventListener('click',function(){
    var vals=Object.assign({},initial,{skin:'#f2c79b',hairStyle:'bald',
-    hairColor:'#14141c',facialHair:'clean',kit:'#c8102e',
+    hairColor:'#14141c',facialHair:'clean',kit:'#111318',gloves:'#111318',
     tattoo:'none',tattooAssetId:''});
    setValues(vals);paintState();});
   form.addEventListener('input',function(){syncOutputs();paintState();});
@@ -8617,7 +8617,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-base-family-v10';
+const SITE_VERSION='2026-12-29-standard-trunks-gloves';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -18723,7 +18723,7 @@ function threeDLookOf(f){const L=normalizeLook(f&&f.look);
  return{skin:L.skin,hairStyle:L.hairStyle,
   hairColor:L.hairColor,facialHair:L.facialHair,kit:L.kit,
   gloves:L.gloves,tattoo:L.tattoo,tattooAssetId:L.tattooAssetId,tattoos:L.tattoos,
-  accent:(KIT_SCHEMES[L.kit]||{}).accent||'#f5c542',
+  accent:'#c8102e', /* standard trunks/gloves: black + red trim only */
   build:normalizeBuild(f&&f.build),name:(f&&f.name)||'Fighter',
   division:(f&&f.division)||'',style:(f&&f.style)||'',
   walkoutStyle:walkoutStyleOf(f),
@@ -19222,7 +19222,7 @@ function remasteredClientJs(){
     the Meshy texture keeps the shading detail; Meshy tattoos
     paint into a UV layer on the same body. Beta pages without
     a look keep the red/blue corner tints. */
- var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;in vec3 vCol;uniform sampler2D uTex;uniform sampler2D uTat;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;uniform float uGearOn;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uFlat>2.5){base=vCol;}else if(uFlat>1.5){float strand=0.70+0.30*sin(vP.x*270.0+vP.y*95.0+vP.z*190.0);float strand2=0.84+0.16*sin(vP.y*430.0+vP.x*150.0);base=uTint*strand*strand2;}else if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.42,0.38,1.45);base=uSkin*detail;bool shorts=uGearOn<0.5&&vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=uGearOn<0.5&&abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){base=uGloves*clamp(lum/0.30,0.35,1.40);}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.55,0.35,-0.45))),0.0);float rim=pow(1.0-abs(nn.z),3.0)*0.16;vec3 col=base*(0.54+0.66*dif+0.24*fill)+vec3(0.06,0.05,0.03)+rim*vec3(0.35,0.42,0.55);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
+ var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;in vec3 vCol;uniform sampler2D uTex;uniform sampler2D uTat;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;uniform float uGearOn;uniform float uShortsOn;uniform float uGlovesOn;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uFlat>2.5){base=vCol;}else if(uFlat>1.5){float strand=0.70+0.30*sin(vP.x*270.0+vP.y*95.0+vP.z*190.0);float strand2=0.84+0.16*sin(vP.y*430.0+vP.x*150.0);base=uTint*strand*strand2;}else if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.42,0.38,1.45);base=uSkin*detail;bool shorts=vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){if(uShortsOn>0.5){base=tex;}else{float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){if(uGlovesOn>0.5){base=tex;}else{base=uGloves*clamp(lum/0.30,0.35,1.40);}}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.55,0.35,-0.45))),0.0);float rim=pow(1.0-abs(nn.z),3.0)*0.16;vec3 col=uFlat>2.5?base*(0.74+0.36*dif+0.12*fill):base*(0.54+0.66*dif+0.24*fill)+vec3(0.06,0.05,0.03)+rim*vec3(0.35,0.42,0.55);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
  var FVS='#version 300 es\\nlayout(location=0) in vec3 p;layout(location=1) in vec4 c;uniform mat4 uMVP;out vec4 vC;void main(){vC=c;gl_Position=uMVP*vec4(p,1.0);}';
  var FFS='#version 300 es\\nprecision mediump float;in vec4 vC;out vec4 o;void main(){o=vC;}';
  var skinProg=prog(VS,FS),flatProg=prog(FVS,FFS);
@@ -20084,10 +20084,10 @@ function remasteredClientJs(){
   gl.uniform1f(gl.getUniformLocation(skinProg,'uAlpha'),1);
   if(!look){gl.uniform1f(gl.getUniformLocation(skinProg,'uUseTat'),0);return;}
   gl.uniform3fv(gl.getUniformLocation(skinProg,'uSkin'),hexRgb(look.skin));
-  gl.uniform3fv(gl.getUniformLocation(skinProg,'uKit'),hexRgb(look.kit));
+  gl.uniform3fv(gl.getUniformLocation(skinProg,'uKit'),hexRgb('#111318')); /* standard trunks black, saved kit ignored */
   gl.uniform3fv(gl.getUniformLocation(skinProg,'uAccent'),
-   hexRgb(look.accent||(ACCENTS[look.kit]||{}).accent||'#f5c542'));
-  gl.uniform3fv(gl.getUniformLocation(skinProg,'uGloves'),hexRgb(look.gloves));
+   hexRgb('#c8102e')); /* standard trunks red trim */
+  gl.uniform3fv(gl.getUniformLocation(skinProg,'uGloves'),hexRgb('#111318')); /* standard gloves black, saved color ignored */
   gl.uniform3fv(gl.getUniformLocation(skinProg,'uHair'),hexRgb(look.hairColor));
   /* No painted scalp cap (Jay Dec 29): the base stays clean
      bald skin and the real 3D hair mesh is the only hair.
@@ -20095,8 +20095,13 @@ function remasteredClientJs(){
      in front of/under every mesh except Skullet, which was
      the one style exempted -- that band was the bug. */
   gl.uniform1f(gl.getUniformLocation(skinProg,'uScalpHair'),0);
+  var gearReady=(typeof gearMeshCache!=='undefined')?gearMeshCache:{};
   gl.uniform1f(gl.getUniformLocation(skinProg,'uGearOn'),
-   (typeof gearMeshCache!=='undefined'&&gearMeshCache.shorts&&gearMeshCache.gloves)?1:0);
+   (gearReady.shorts&&gearReady.gloves)?1:0);
+  gl.uniform1f(gl.getUniformLocation(skinProg,'uShortsOn'),
+   gearReady.shorts?1:0);
+  gl.uniform1f(gl.getUniformLocation(skinProg,'uGlovesOn'),
+   gearReady.gloves?1:0);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uFacialMode'),
    facialModeOf(look));
   gl.uniform1f(gl.getUniformLocation(skinProg,'uWomen'),
@@ -20346,12 +20351,19 @@ function remasteredClientJs(){
  function drawGear(f){
   if(!f.look)return;
   loadGearMesh('shorts');loadGearMesh('gloves');
-  if(!gearMeshCache.shorts||!gearMeshCache.gloves)return;
+  if(!gearMeshCache.shorts&&!gearMeshCache.gloves)return;
   gl.uniform1f(gl.getUniformLocation(skinProg,'uFlat'),3);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uLookOn'),0);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uUseTat'),0);
+  /* True baked Meshy texture on BOTH trunks and gloves:
+     white tint, no kit/skin/corner color multiply ever. */
+  gl.uniform3fv(gl.getUniformLocation(skinProg,'uTint'),[1,1,1]);
+  gl.uniform3fv(gl.getUniformLocation(skinProg,'uKit'),[1,1,1]);
+  gl.uniform3fv(gl.getUniformLocation(skinProg,'uAccent'),[1,1,1]);
+  gl.uniform3fv(gl.getUniformLocation(skinProg,'uGloves'),[1,1,1]);
+  gl.uniform3fv(gl.getUniformLocation(skinProg,'uSkin'),[1,1,1]);
   ['shorts','gloves'].forEach(function(name){
-   var mesh=gearMeshCache[name];
+   var mesh=gearMeshCache[name];if(!mesh)return;
    gl.bindVertexArray(mesh.vao);
    gl.drawElements(wire?gl.LINES:gl.TRIANGLES,mesh.count,
     mesh.indexType,0);});
@@ -21058,7 +21070,7 @@ function remasteredClientJs(){
     return{skin:fieldOf('skin','#f2c79b'),
      hairStyle:fieldOf('hairStyle','bald'),
      hairColor:fieldOf('hairColor','#14141c'),
-     facialHair:'clean',kit:'#c8102e',accent:'#f5c542',
+     facialHair:'clean',kit:'#111318',accent:'#c8102e',
      gloves:'#111318',
      build:fieldOf('build','Athletic'),
      division:fieldOf('division',cfg.division||''),
@@ -21750,7 +21762,7 @@ function betaFighterStudioPage(user){
   <div><label>Skin tone</label>${lookSwatches('skin',moldLook.skin)}
    <label>Hair style<select name="hairStyle" data-bs-field>${['bald','mullet','skullet','buzz','wavy','afro'].map(v=>`<option value="${v}" ${v==='bald'?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
    <label>Hair color</label>${lookSwatches('hairColor',moldLook.hairColor)}</div>
-   <div><p class="muted" style="font-size:.85rem">Standard UVC fight kit and standard gloves for everyone; women's divisions add the kit top automatically.</p></div>
+   <div><p class="muted" style="font-size:.85rem"><b>Standard UVC trunks + standard UVC gloves</b> for everyone — no color customization; women's divisions add the standard top automatically.</p></div>
   <div><label>Build<select name="build" data-bs-field>${BUILDS.map(v=>`<option ${v==='Athletic'?'selected':''}>${v}</option>`).join('')}</select></label>
    <label>Division<select name="division" data-bs-field>${DIVISIONS.map(v=>`<option>${esc(v)}</option>`).join('')}</select></label>
    <label>Height <span id="bsHeightOut">5'10"</span><input type="range" name="height" min="58" max="80" step="1" value="70" data-bs-field style="width:100%"></label>
@@ -21872,7 +21884,7 @@ function betaFighterStudioPage(user){
   function hexRgb(h){h=(h||'#000000').replace('#','');return [parseInt(h.slice(0,2),16)/255,parseInt(h.slice(2,4),16)/255,parseInt(h.slice(4,6),16)/255];}
   function field(name,fallback){var el=document.querySelector('[name="'+name+'"]:checked')||document.querySelector('select[name="'+name+'"]')||document.querySelector('input[name="'+name+'"]');return el?el.value:fallback;}
   function look(){
-   var kit=field('kit',''),gloves=field('gloves',''),division=field('division',"Men's Flyweight");
+   var kit='#111318',gloves='#111318',division=field('division',"Men's Flyweight"); /* standard trunks+gloves, no color customization */
    var skin=hexRgb(field('skin','#f2c79b')),def=[0.949,0.780,0.608];
    var tats=[];
    for(var i=1;i<=4;i++){var d=field('tattooDesign'+i,'none'),pl=field('tattooPlacement'+i,'chest');
@@ -21881,8 +21893,8 @@ function betaFighterStudioPage(user){
    return {skinTint:[skin[0]/def[0],skin[1]/def[1],skin[2]/def[2]],
     hairStyle:(function(v){return v==='bald'?0:HAIR.indexOf(v)+1;})(field('hairStyle','bald')),hairColor:hexRgb(field('hairColor','#14141c')),
     facial:['clean','stubble','goatee','mustache','short','full'].indexOf(field('facialHair','clean')),
-    kitOn:kit?1:0,kitColor:hexRgb(kit||'#111318'),kitAccent:hexRgb((ACCENTS[kit]||{}).accent||'#f5c542'),
-    gloveOn:gloves?1:0,gloveColor:hexRgb(gloves||'#111318'),topOn:(kit&&/^Women/.test(division))?1:0,
+    kitOn:1,kitColor:hexRgb(kit),kitAccent:hexRgb('#c8102e'),
+    gloveOn:1,gloveColor:hexRgb(gloves),topOn:/^Women/.test(division)?1:0,
     build:field('build','Athletic')==='Chunky'?1:field('build','Athletic')==='Slim'?-1:0,
     height:(parseFloat(field('height','70'))||70)/70,tats:tats};}
   function parseGLB(buf){
@@ -21936,7 +21948,7 @@ function betaFighterStudioPage(user){
   function draw(){
    if(!ready)return;resize();
    gl.clearColor(0.06,0.07,0.11,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
-   if(gameOn){var opp=look();opp.skinTint=[0.92,0.78,0.66];opp.kitOn=1;opp.kitColor=hexRgb('#1450b4');opp.kitAccent=hexRgb('#e8e8f0');opp.gloveOn=1;opp.gloveColor=hexRgb('#e8e8e8');opp.hairStyle=1;opp.facial=0;
+   if(gameOn){var opp=look();opp.skinTint=[0.92,0.78,0.66];opp.kitOn=1;opp.kitColor=hexRgb('#111318');opp.kitAccent=hexRgb('#c8102e');opp.gloveOn=1;opp.gloveColor=hexRgb('#111318');opp.hairStyle=1;opp.facial=0;
     poseMeshes(PHASES[gamePhase].opp,(performance.now()-gameStart)/1000);drawOne(opp,-Math.PI/2,[0.42,0],0.72);
     poseMeshes(PHASES[gamePhase].clip,(performance.now()-gameStart)/1000);drawOne(look(),Math.PI/2,[-0.42,0],0.72);return;}
    drawOne(look(),yaw,[0,0],zoom);}
@@ -29914,8 +29926,8 @@ const server=http.createServer(async(req,res)=>{
    else revokeSupport(target.id,'manual',null,'admin revoke');
    return redirect(res,'/admin/support');}
   if(p==='/'&&req.method==='GET'){
-   const jay=db.fighters.find(f=>f.name==='Jay Spacely')||{name:'Jay Spacely',division:"Men's Lightweight",style:'Hybrid/Counter',build:'Chunky',look:{skin:'#8a5527',hairStyle:'bald',hairColor:'#14141c',kit:'#c8102e',gloves:'#111318',tattoo:'none'}};
-   const rival={name:'CPU Crusher',build:'Chunky',look:{skin:'#e0aa72',hairStyle:'skullet',hairColor:'#b03a2e',kit:'#c8102e',gloves:'#111318',tattoo:'none'}};
+   const jay=db.fighters.find(f=>f.name==='Jay Spacely')||{name:'Jay Spacely',division:"Men's Lightweight",style:'Hybrid/Counter',build:'Chunky',look:{skin:'#8a5527',hairStyle:'bald',hairColor:'#14141c',kit:'#111318',gloves:'#111318',tattoo:'none'}};
+   const rival={name:'CPU Crusher',build:'Chunky',look:{skin:'#e0aa72',hairStyle:'skullet',hairColor:'#b03a2e',kit:'#111318',gloves:'#111318',tattoo:'none'}};
    const signed=db.fighters.filter(f=>!f.retired).length, slotsLeft=Math.max(0,30-db.fighters.filter(f=>f.founding).length);
    const meHome=fighterOf(user);const maniaHome=mondayManiaToday();
    return send(res,200,layout('Home',user,`
@@ -30685,7 +30697,7 @@ const server=http.createServer(async(req,res)=>{
    ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
-   <p><b>Look:</b> plain color names and swatches, no hex codes. Fighter Studio opens on your <b>saved look first</b> on the official UVC 3D character — pick a change and it shows on him live, no apply step. Nothing is kept until you press <b>Save look</b> (it sticks to the bottom of the screen and pulses when you have unsaved changes). Skin tone, hair color, real 3D hair meshes — Mullet, Skullet, Buzz cut, Medium wavy and Afro — on the clean bald base, and Jay's tattoo library: pick a tattoo by name in Fighter Studio and it shows live exactly where Jay placed it on the body. Standard UVC fight kit and standard gloves for everyone. More 3D assets are coming; nothing 2D is hosted on your fighter. Long pages keep your place: chapter bars stick under the header, section headers stay pinned, and the ↑ button takes you back to the top.</p>
+   <p><b>Look:</b> plain color names and swatches, no hex codes. Fighter Studio opens on your <b>saved look first</b> on the official UVC 3D character — pick a change and it shows on him live, no apply step. Nothing is kept until you press <b>Save look</b> (it sticks to the bottom of the screen and pulses when you have unsaved changes). Skin tone, hair color, real 3D hair meshes — Mullet, Skullet, Buzz cut, Medium wavy and Afro — on the clean bald base, and Jay's tattoo library: pick a tattoo by name in Fighter Studio and it shows live exactly where Jay placed it on the body. <b>Standard UVC trunks and standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on trunks or gloves. More 3D assets are coming; nothing 2D is hosted on your fighter. Long pages keep your place: chapter bars stick under the header, section headers stay pinned, and the ↑ button takes you back to the top.</p>
    <p><b>Replay:</b> opens in official 3D — full UVC 3D — with the official text broadcast running under the cage, that feed is the primary call. Text version is one tap away. <b>Awards voting is off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), callouts (<code>!callouts</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
@@ -30799,7 +30811,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>One sponsor per club.</b> When partnerships are open, Sponsor Wars runs a <b>5-minute live market</b> at <a href="/sponsors">/sponsors</a> — probability lines per club, stock-chart style, driven by tendency, Fans, Rep and star rating. Watch them move; when the clock hits zero the partnerships <b>secure</b> one-to-one. 3-fight terms. Every paid Pro appearance counts toward the term and pays $2,500 camp support to the treasury, once per gym per card. Filler fights count. Camp boost for signed fighters. Nobody assigns a sponsor by hand and nobody bids money.</p></div>
    <div class="card"><h3>⭐ Rep &amp; Fans</h3><p>Rep is star power. Fans are audience money. Rankings are Elo. Rep sells the fight, it does not jump the list.</p></div>
    <div class="card"><h3>🏋️ Training right now?</h3><p><b>2.5x for everyone through January 1, 2027.</b> First 3 sessions free daily. Extra sessions use Training Credits if energy allows.</p></div>
-   <div class="card"><h3>🎨 Where is my look?</h3><p>Fighter tab, Studio dropdown. 3D preview with skin tone, hair color and the Meshy 3D hair meshes (mullet, skullet, buzz cut, medium wavy, afro) on the bald base, standard UVC fight kit and standard gloves. Plain color names, no hex codes.</p></div>
+   <div class="card"><h3>🎨 Where is my look?</h3><p>Fighter tab, Studio dropdown. 3D preview with skin tone, hair color and the Meshy 3D hair meshes (mullet, skullet, buzz cut, medium wavy, afro) on the bald base, standard UVC trunks and standard UVC gloves (no color customization). Plain color names, no hex codes.</p></div>
    <div class="card"><h3>🏅 What are Season Rewards badges?</h3><p>Earned-only honors, mirrored as Discord roles by Mason, zero effect in the cage. Season badges (Champion, Tournament Four, Knockout Artist, Press Star, Headliner...) carry an S-tag and archive; re-earn each season. Lifetime badges (Bag Exploder, Fan Favorite, Sharp Eye, Showdown Shark...) never reset. Your shelf is on your fighter profile and in the <a href="/lifestyle">Lifestyle Arcade</a>; Discord <code>!badges</code>. Full map: <a href="/manual#season-rewards">Manual 7.8</a>. Mason congratulates every new badge in #general.</p></div>
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–5: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])} / 👑 ELITE Lv4 ${money(GYM_UPGRADE_COSTS[3])} / 💎 ICONIC Lv5 ${money(GYM_UPGRADE_COSTS[4])} per track, exact price with no discount or free-credit shortcut. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
