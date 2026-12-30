@@ -1993,10 +1993,16 @@ function ensureAllBookedPress(){
    random templates, frozen when the show is set so the question
    never changes mid-answer. ABCD answers keep the existing Rep
    rules/caps. Sequence: card order opener to main, A corner then
-   B corner, human-vs-human pairs only (bots skip). 4-minute mic
-   slot, then a 1-minute water-bottle break before the next
-   fighter. Answer all 3 early and the show moves on after a
-   short beat. Miss your slot: auto-skipped, no penalty, answers
+   B corner, human-vs-human pairs only (bots skip). 120 seconds
+   of mic total: 40 seconds per question, a 30-second
+   water-bottle interval after EVERY question (Q1 and Q2; after
+   Q3 the 60-second between-fighter bottle break takes over),
+   throws gate to those intervals. Fighters must
+   be in attendance: check in (I'm here) from 10 minutes
+   before your slot, answering also counts as attendance.
+   Not here when the 120 seconds run out: auto-skipped, show
+   moves to the next fighter, no penalty. Answer all 3 early
+   and the show moves on after a short beat. Answers
    lock. Bottles throw during breaks (and after the show until
    lock); reactions any time the window is open. Audience page
    polls the transcript live; after the show it becomes the
@@ -2009,7 +2015,7 @@ function ensureAllBookedPress(){
    so the show always finishes before the 6:00 PM lock.
    Founder can override any future show start in Control Room
    (room.showStartOverrideAt). */
-const PRESS_SEGMENT_MS=4*60e3,PRESS_BREAK_MS=60e3;
+const PRESS_QUESTION_MS=40e3,PRESS_Q_INTERVAL_MS=30e3,PRESS_SEGMENT_MS=3*PRESS_QUESTION_MS+2*PRESS_Q_INTERVAL_MS,PRESS_BREAK_MS=60e3,PRESS_CHECKIN_EARLY_MS=10*60e3;
 const PRESS_JOURNALISTS=[
  ['Maya Cole','League Wire'],['Dre Santos','Cage Side Daily'],
  ['Priya Nair','The Fight Sheet'],['Tommy Vale','Octagon Radio'],
@@ -2121,7 +2127,7 @@ function pressShowState(card,kind,label,now=Date.now()){
  const scheduledStart=pressScheduledStart(room,kind,bell,opens);
  if((!deadline||now<deadline)&&(now>=opens||room.showStartOverrideAt)){
   if(!room.show){
-   room.show={startedAt:new Date(scheduledStart).toISOString(),lineup:entries.map(e=>e.fighter.id),questions:{},announcedAt:null};
+   room.show={startedAt:new Date(scheduledStart).toISOString(),lineup:entries.map(e=>e.fighter.id),questions:{},announcedAt:null,attendance:{}};
    for(const e of entries)room.show.questions[e.fighter.id]=pressQuestionSet(e);
    saveDB();}
   else{/* late-booked human pair joins the back of the line */
@@ -2136,50 +2142,71 @@ function pressShowState(card,kind,label,now=Date.now()){
      whether or not anybody has the page open */
   if(now>=scheduledStart&&!room.show.announcedAt){
    room.show.announcedAt=new Date(now).toISOString();
-   wire(`🎙️ PRESS CONFERENCE LIVE — ${label}, one fighter at a time, 3 questions each. First up: ${entries[0].fighter.name}. Watch: /callouts/press-live`);
+   wire(`🎙️ PRESS CONFERENCE LIVE — ${label}, one fighter at a time, 120 seconds at the mic, 3 questions each, bottle intervals after every question. Be in attendance or the show moves on. First up: ${entries[0].fighter.name}. Watch: /callouts/press-live`);
    pressTranscript(rec0,`🎙️ PRESS CONFERENCE LIVE — ${label}. ${entries.length} fighters, one at a time, 3 questions each. First up: ${entries[0].fighter.name}. /callouts/press-live`);
    saveDB();}}
  const show=room.show;
+ if(show)show.attendance=show.attendance||{};
  const lineup=show?show.lineup.map(id=>entries.find(e=>e.fighter.id===id)).filter(Boolean):entries;
  const startedAt=show?Date.parse(show.startedAt):scheduledStart;
- /* pace: 4-min mic + 1-min break; compress proportionally if
-    that would run past lock, so the show ALWAYS ends by lock */
- let segmentMs=PRESS_SEGMENT_MS,breakMs=PRESS_BREAK_MS;
+ /* pace: 120s mic (40s/question) + 30s bottle interval after
+    Q1/Q2 + 60s bottle break between fighters. Tonight 22
+    fighters: 22x180s + 21x60s = 87 min, 3:00-4:27 PM CT,
+    done before 6:00 lock. Compress proportionally if a future
+    lineup would run past lock, show ALWAYS ends by lock. */
+ let questionMs=PRESS_QUESTION_MS,intervalMs=PRESS_Q_INTERVAL_MS,breakMs=PRESS_BREAK_MS;
  const nSeg=lineup.length;
- if(deadline&&nSeg&&startedAt+nSeg*segmentMs+(nSeg-1)*breakMs>deadline){
+ const fullSeg=()=>3*questionMs+2*intervalMs;
+ if(deadline&&nSeg&&startedAt+nSeg*fullSeg()+(nSeg-1)*breakMs>deadline){
   const slot=Math.max(60e3,(deadline-startedAt)/nSeg);
-  breakMs=Math.min(PRESS_BREAK_MS,Math.floor(slot*0.2));
-  segmentMs=Math.max(30e3,Math.floor(slot-breakMs));}
- /* segment clock: early finish moves the show up */
+  breakMs=Math.min(PRESS_BREAK_MS,Math.floor(slot*0.25));
+  intervalMs=Math.min(PRESS_Q_INTERVAL_MS,Math.floor(slot*0.125));
+  questionMs=Math.max(10e3,Math.floor((slot-breakMs-2*intervalMs)/3));}
+ const segmentMs=fullSeg();
+ /* segment clock: each question 40s, answer (or timeout) opens
+    a 30s bottle interval, next question after it. Answering
+    early starts the interval early and moves the show up. */
  let cursor=startedAt;const segs=[];
  lineup.forEach((e,i)=>{
   const answers=pressAnswersOf(e);
-  const doneAt=answers.every(Boolean)?Math.max(...answers.map(a=>Date.parse(a.at)||0)):null;
-  let end=cursor+segmentMs;
-  if(doneAt&&doneAt<end)end=Math.max(cursor+Math.min(45e3,segmentMs/2),Math.min(end,doneAt+15e3));
-  segs.push({entry:e,index:i,start:cursor,end,answers,
+  const windows=[];let qStart=cursor,end=cursor;
+  for(let qi=0;qi<3;qi++){
+   const qEnd=qStart+questionMs;
+   const ansAt=answers[qi]?Date.parse(answers[qi].at)||null:null;
+   /* pre-answered (old panel) counts, interval already served */
+   const intervalStart=ansAt&&ansAt<qStart?qStart
+    :ansAt&&ansAt<=qEnd?Math.max(qStart,ansAt):qEnd;
+   const intervalEnd=qi<2?intervalStart+intervalMs:intervalStart;
+   windows.push({qi,start:qStart,end:qEnd,intervalStart,intervalEnd});
+   end=intervalStart;qStart=intervalEnd;}
+  segs.push({entry:e,index:i,start:cursor,end,windows,answers,checkedInAt:(show&&show.attendance[e.fighter.id])||(answers.some(Boolean)?answers.find(Boolean).at:null),
    answered:answers.filter(Boolean).length,
    questions:(show&&show.questions[e.fighter.id])||pressQuestionSet(e)});
   cursor=end+(i<lineup.length-1?breakMs:0);});
- let phase='before',current=null,next=null,phaseEndsAt=startedAt;
+ let phase='before',current=null,next=null,phaseEndsAt=startedAt,currentQuestion=-1;
  if(deadline&&now>=deadline){phase='closed';phaseEndsAt=deadline;}
  else if(now>=startedAt){
   phase='done';phaseEndsAt=cursor;
   for(let i=0;i<segs.length;i++){const s=segs[i];
    if(now<s.start){phase=i===0?'before':'break';next=s;phaseEndsAt=s.start;break;}
-   if(now<s.end){phase='live';current=s;next=segs[i+1]||null;phaseEndsAt=s.end;break;}
+   if(now<s.end){current=s;next=segs[i+1]||null;
+    for(const w of s.windows){
+     if(now<w.intervalStart){phase='live';currentQuestion=w.qi;phaseEndsAt=w.end;break;}
+     if(w.qi<2&&now<w.intervalEnd){phase='interval';currentQuestion=w.qi;phaseEndsAt=w.intervalEnd;break;}}
+    if(phase==='done'){phase='live';currentQuestion=s.answers.findIndex(a=>!a);phaseEndsAt=s.end;}
+    break;}
    if(i<segs.length-1&&now<segs[i+1].start){phase='break';current=s;next=segs[i+1];phaseEndsAt=segs[i+1].start;break;}}}
  if(phase==='before')next=segs[0]||null;
- for(const s of segs)s.status=phase==='live'&&current===s?'live'
+ for(const s of segs)s.status=(phase==='live'||phase==='interval')&&current===s?'live'
   :now>=s.end?(s.answered===3?'done':s.answered>0?'partial':'skipped')
   :phase==='closed'?'skipped':'waiting';
- return{card,kind,label,room,entries,lineup,segs,phase,current,next,phaseEndsAt,
+ return{card,kind,label,room,entries,lineup,segs,phase,current,next,phaseEndsAt,currentQuestion,questionMs,intervalMs,
   opens,deadline,bell,startedAt,scheduledStart,segmentMs,breakMs,showEndsAt:cursor,
   transcript:room.transcript||[]};}
 function pressCurrentShow(now=Date.now()){
  const shows=pressShowCardList().map(([card,kind,label])=>pressShowState(card,kind,label,now)).filter(Boolean);
  if(!shows.length)return null;
- return shows.find(s=>s.phase==='live'||s.phase==='break')
+ return shows.find(s=>s.phase==='live'||s.phase==='interval'||s.phase==='break')
   ||shows.find(s=>s.phase==='done')
   ||shows.filter(s=>s.phase==='before').sort((a,b)=>a.opens-b.opens)[0]
   ||shows.sort((a,b)=>(b.bell||0)-(a.bell||0))[0];}
@@ -2213,31 +2240,37 @@ function pressLiveHtml(user,me,opts={}){
  if(phase==='before'){
   stage=`<p class="eyebrow">🎙️ ${esc(show.label)} PRESS CONFERENCE</p>
   <h2 style="margin:.2em 0">Doors open in ${cd(show.startedAt)}</h2>
-  <p class="muted">Starts <b>${pressFmtClock(show.startedAt)}</b> sharp — ${segs.length} fighters, one at a time, 3 questions each from the press row, done by ${pressFmtClock(show.showEndsAt)} before lock. First up: <b>${esc(next.entry.fighter.name)}</b> vs ${esc(next.entry.opp.name)}. Lineup slots below. Miss your slot and the show moves on, no penalty.</p>`;}
+  <p class="muted">Starts <b>${pressFmtClock(show.startedAt)}</b> sharp — ${segs.length} fighters, one at a time, 3 questions each from the press row, 120 seconds at the mic (40 per question) with a 30-second water-bottle interval after every question and 60 seconds between fighters, done by ${pressFmtClock(show.showEndsAt)} before lock. First up: <b>${esc(next.entry.fighter.name)}</b> vs ${esc(next.entry.opp.name)}. Lineup slots below. Fighters must check in — not in attendance when your 120 seconds end and the show moves to the next fighter, no penalty.</p>`;}
  else if(phase==='live'&&current){
-  const e=current.entry,f=e.fighter,qi=current.answers.findIndex(a=>!a);
+  const e=current.entry,f=e.fighter,qi=show.currentQuestion>=0?show.currentQuestion:current.answers.findIndex(a=>!a);
   const q=qi>=0?current.questions[qi]:null;
   const mine=me&&me.id===f.id;
   stage=`<p class="eyebrow">🔴 LIVE — ${esc(show.label)} PRESS CONFERENCE · ${esc(e.slot)}</p>
   <h2 style="margin:.2em 0">🎤 ${esc(f.name)}</h2>
-  <p class="muted">${esc(f.division)} · ${esc(f.style)} · ${pressRecordText(f)} · OVR ${f.ovr||'—'}${fighterGym(f)?' · '+esc(fighterGym(f).name):' · unsigned'} — facing <b>${esc(e.opp.name)}</b>. Mic closes in ${cd(current.end)}.${next?' Next up: <b>'+esc(next.entry.fighter.name)+'</b>.':' Last fighter of the show.'}</p>
+  <p class="muted">${esc(f.division)} · ${esc(f.style)} · ${pressRecordText(f)} · OVR ${f.ovr||'—'}${fighterGym(f)?' · '+esc(fighterGym(f).name):' · unsigned'} — facing <b>${esc(e.opp.name)}</b>. ${current.checkedInAt?'✅ In attendance.':'⚠️ Not checked in yet — tap I\'m here below, answering counts too.'} <b>120-second mic:</b> question ${qi+1} closes in ${cd(show.phaseEndsAt)}, then a 30-second bottle interval.${next?' Next up: <b>'+esc(next.entry.fighter.name)+'</b>.':' Last fighter of the show.'}</p>
   ${current.answers.map((a,i)=>a?`<p class="muted">Q${i+1} · ${esc(current.questions[i].journalist)} (${esc(current.questions[i].outlet)}): “${esc(current.questions[i].text)}”<br>🎤 <b>${esc(f.name)}</b> went ${esc(a.tone)}: “${esc(a.line)}” — ${esc(a.crowd)} <b>${a.rep>=0?'+':''}${a.rep} Rep</b></p>`:'').join('')}
   ${q?`<div class="card" style="margin:12px 0"><p class="eyebrow">📰 ${esc(q.journalist)} · ${esc(q.outlet)} · QUESTION ${qi+1} OF 3</p>
    <p style="font-size:1.15rem"><b>“${esc(q.text)}”</b></p>
    ${mine?`<div class="press-abcd-grid">${pressToneButtonsHtml(e.rec,qi,f.id)}</div><p class="muted">You are live. Same tone twice pays 0 the second time. The room is watching.</p>`
     :`<p class="muted">${me?'That mic belongs to '+esc(f.name)+' right now. Your slot is in the lineup below.':'Sign in with your fighter to take your own mic when your name is called.'} Audience view updates live.</p>`}</div>`
    :`<p>✅ All 3 answered. ${esc(f.name)} is done — water-bottle break, then ${next?esc(next.entry.fighter.name):'the archive'}.</p>`}`;}
+ else if(phase==='interval'&&current){
+  const e=current.entry,f=e.fighter,qi=show.currentQuestion;
+  stage=`<p class="eyebrow">💧 BOTTLE INTERVAL — AFTER QUESTION ${qi+1} OF 3</p>
+  <h2 style="margin:.2em 0">🎤 ${esc(f.name)} — question ${qi+2} in ${cd(show.phaseEndsAt)}</h2>
+  <p class="muted">30-second water-bottle interval between questions. Booked fighters: bottles fly NOW, throw from your press panel below, target answers A-D. ${esc(f.name)} stays at the mic. Next question drops when the interval ends.</p>
+  ${current.answers.map((a,i)=>a?`<p class="muted">Q${i+1} · ${esc(current.questions[i].journalist)} (${esc(current.questions[i].outlet)}): “${esc(current.questions[i].text)}”<br>🎤 <b>${esc(f.name)}</b> went ${esc(a.tone)}: “${esc(a.line)}” — ${esc(a.crowd)} <b>${a.rep>=0?'+':''}${a.rep} Rep</b></p>`:'').join('')}`;}
  else if(phase==='break'){
   stage=`<p class="eyebrow">💧 WATER-BOTTLE BREAK — ${esc(show.label)}</p>
   <h2 style="margin:.2em 0">Next up: ${esc(next.entry.fighter.name)} in ${cd(next.start)}</h2>
-  <p class="muted">${current?esc(current.entry.fighter.name)+' answered '+current.answered+' of 3. ':''}Booked fighters: this is the bottle window. Throw from your press panel below, target answers A-D. ${next.entry.opp?'Facing '+esc(next.entry.opp.name)+'.':''}</p>`;}
+  <p class="muted">${current?esc(current.entry.fighter.name)+' answered '+current.answered+' of 3. ':''}60-second bottle break between fighters. Booked fighters: this is the bottle window. Throw from your press panel below, target answers A-D. ${next.entry.opp?'Facing '+esc(next.entry.opp.name)+'.':''}</p>`;}
  else{
   stage=`<p class="eyebrow">📜 ${esc(show.label)} PRESS CONFERENCE — ${phase==='closed'?'ARCHIVE':'SHOW COMPLETE'}</p>
   <h2 style="margin:.2em 0">Replay the presser</h2>
   <p class="muted">${segs.filter(s=>s.answered===3).length} of ${segs.length} fighters answered all 3. Missed slots auto-skipped, no penalty. ${phase==='done'?'Bottles stay live until lock '+pressFmtClock(show.deadline)+'.':''}</p>
   <p><button type="button" class="btn" id="pressReplayBtn">▶ Replay transcript</button></p>
   <div id="pressReplayStage" aria-live="polite"></div>`;}
- const lineupHtml=segs.map(s=>`<div class="slotrow press-sched-row"><span class="press-sched-name">${s.index+1}. ${esc(s.entry.fighter.name)} <span class="muted">vs ${esc(s.entry.opp.name)}</span></span><span class="press-sched-times">${s.status==='live'?'🔴 AT THE MIC':s.status==='done'?'✅ 3/3 answered':s.status==='partial'?'🎤 '+s.answered+'/3, mic closed':s.status==='skipped'?'⏭️ auto-skipped, no penalty':'🕐 '+pressFmtClock(s.start)}</span></div>`).join('');
+ const lineupHtml=segs.map(s=>`<div class="slotrow press-sched-row"><span class="press-sched-name">${s.index+1}. ${esc(s.entry.fighter.name)} <span class="muted">vs ${esc(s.entry.opp.name)}</span></span><span class="press-sched-times">${s.status==='live'?'🔴 AT THE MIC':s.status==='done'?'✅ 3/3 answered':s.status==='partial'?'🎤 '+s.answered+'/3, mic closed':s.status==='skipped'?'⏭️ auto-skipped, no penalty':'🕐 '+pressFmtClock(s.start)+(s.checkedInAt?' · ✅ checked in':' · not checked in')}</span></div>`).join('');
  const transcript=show.transcript.slice(-40);
  return `<section class="card gold" id="press-live" style="border:2px solid #c8102e;${opts.full?'min-height:70vh':''}">
  ${stage}
@@ -2247,7 +2280,7 @@ function pressLiveHtml(user,me,opts={}){
  <div id="pressLiveTranscript">${transcript.length?transcript.map(t=>`<p class="muted">${esc(t.text)}</p>`).join(''):'<p class="muted">Nothing yet. First answer lands here the second it is tapped.</p>'}</div>
  <script>
  (function(){
-  var phase=${JSON.stringify(phase)},idx=${current?current.index:-1},qi=${current?current.answers.findIndex(a=>!a):-1};
+  var phase=${JSON.stringify(phase)},idx=${current?current.index:-1},qi=${show.currentQuestion};
   function escHtml(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   var replayBtn=document.getElementById('pressReplayBtn');
   if(replayBtn){var lines=${JSON.stringify(transcript.map(t=>t.text))},ri=0,timer=null;
@@ -2258,7 +2291,7 @@ function pressLiveHtml(user,me,opts={}){
      if(ri>=lines.length){clearInterval(timer);stage.innerHTML+='<p class="muted">— end of presser —</p>';return;}
      var p=document.createElement('p');p.textContent=lines[ri++];stage.appendChild(p);
      p.scrollIntoView({block:'nearest'});},1800);});}
-  if(phase==='live'||phase==='break'||phase==='before'){
+  if(phase==='live'||phase==='interval'||phase==='break'||phase==='before'){
    setInterval(function(){
     fetch('/callouts/press-live.json').then(function(r){return r.json();}).then(function(d){
      var box=document.getElementById('pressLiveTranscript');
@@ -2279,10 +2312,10 @@ function pressInteractiveHtml(c,me,open){
  const mySeg=show?show.segs.find(x=>x.entry.fighter.id===me.id):null;
  const qs=mySeg?mySeg.questions:[];
  const liveQi=show&&show.phase==='live'&&show.current&&show.current.entry.fighter.id===me.id
-  ?show.current.answers.findIndex(a=>!a):-1;
+  ?show.currentQuestion:-1;
  const slotNote=!mySeg?'You are not in this presser lineup (human-vs-human pairs only).'
-  :mySeg.status==='live'?'🔴 You are AT THE MIC now — mic closes '+fmtT(mySeg.end)+'.'
-  :mySeg.status==='waiting'?'🕐 Your mic slot: '+fmtT(mySeg.start)+' (fighter '+(mySeg.index+1)+' of '+show.segs.length+'). Be here — miss it and the show auto-skips you, no penalty.'
+  :mySeg.status==='live'?'🔴 You are AT THE MIC now — 120 seconds total, mic closes '+fmtT(mySeg.end)+(mySeg.checkedInAt?'. ✅ In attendance.':'. ⚠️ Check in now — answering counts as attendance.')
+  :mySeg.status==='waiting'?'🕐 Your mic slot: '+fmtT(mySeg.start)+' (fighter '+(mySeg.index+1)+' of '+show.segs.length+'). Check in from 10 minutes before — not in attendance when your 120 seconds end and the show moves on, no penalty.'
   :mySeg.status==='done'?'✅ You answered all 3. Watch the rest live.'
   :'⏭️ Your slot closed with '+mySeg.answered+' of 3 answered. Auto-skipped, no penalty.';
  const qHtml=qs.map((q,qi)=>{
@@ -2303,20 +2336,21 @@ function pressInteractiveHtml(c,me,open){
  const reactLabels={A:'Dodge',B:'Catch it',C:'Laugh it off',D:'Get angry'};
  const reactBtns=t=>pressShuffledKeys(pressCardKey(c)+':bottle:'+t.id+':'+me.id)
   .map((k,slot)=>`<form method="post" action="/callouts/press-bottle-react" style="margin:0"><input type="hidden" name="id" value="${pressIdOf(c)}"><input type="hidden" name="throwId" value="${t.id}"><input type="hidden" name="choice" value="${k}"><button class="btn ghost press-answer-btn" style="width:100%;min-height:56px;text-align:left" ${open?'':'disabled'}><b>${'ABCD'[slot]}</b> · ${reactLabels[k]}</button></form>`).join('');
- const bottleWindow=show&&(show.phase==='break'||show.phase==='done');
+ const bottleWindow=show&&(show.phase==='interval'||show.phase==='break'||show.phase==='done');
  const bottleHtml=`<div style="margin-top:16px;border-top:1px solid rgba(255,255,255,.15);padding-top:12px">
   <h4 style="margin:.2em 0">💧 Water bottles — ${left} of ${PRESS_BOTTLES} left</h4>
-  <p class="muted">Bottles fly during the 1-minute breaks between fighters (and after the show until lock). Pick anybody at this press conference and throw. They answer A-D. Catch it and you can throw one back with your own bottle. One throw per target, 10-minute cooldown, max 3 bottles at any one fighter. No reaction by lock: nothing moves, no penalty. Bottles never touch the fight.</p>
+  <p class="muted">Bottles fly during the 30-second intervals after every question and the 60-second breaks between fighters (and after the show until lock). Pick anybody at this press conference and throw. They answer A-D. Catch it and you can throw one back with your own bottle. One throw per target, 10-minute cooldown, max 3 bottles at any one fighter. No reaction by lock: nothing moves, no penalty. Bottles never touch the fight.</p>
   ${incoming.map(t=>`<div class="card" style="margin:10px 0"><p>💧 <b>${esc(t.fromName)}</b> just threw a water bottle at you. React:</p><div class="press-abcd-grid">${reactBtns(t)}</div></div>`).join('')}
   ${caught.map(t=>`<form method="post" action="/callouts/press-bottle" style="margin:8px 0"><input type="hidden" name="id" value="${pressIdOf(c)}"><input type="hidden" name="toId" value="${t.fromId}"><input type="hidden" name="returnOf" value="${t.id}"><button class="btn red" style="width:100%;min-height:52px" ${open&&left>0?'':'disabled'}>💧 Throw one back at ${esc(t.fromName)} (uses your bottle, no cooldown)</button></form>`).join('')}
   ${myThrows.length?`<p class="muted">Your throws: ${myThrows.map(t=>esc(t.toName)+(t.reaction?' → '+esc(t.reaction.label):' → waiting')).join(' · ')}</p>`:''}
   ${open&&bottleWindow&&left>0?`<form method="post" action="/callouts/press-bottle" class="form"><input type="hidden" name="id" value="${pressIdOf(c)}">
    <label>Throw at<select name="toId">${targets.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)}</option>`).join('')}</select></label>
    <button class="btn red" ${coolLeft>0||!targets.length?'disabled':''}>💧 Throw water bottle${coolLeft>0?' — cooldown '+Math.ceil(coolLeft/60e3)+' min':''}</button></form>`
-   :open&&left<=0?'<p class="muted">Bottles empty. Hands down until the bell.</p>':open?'<p class="muted">💧 Bottle window opens at the next break between fighters.</p>':''}
+   :open&&left<=0?'<p class="muted">Bottles empty. Hands down until the bell.</p>':open?'<p class="muted">💧 Bottle window opens at the next interval — after the next question, and between fighters.</p>':''}
  </div>`;
  const transcript=(c.interactive.transcript||[]).slice(-12);
- return `<div style="margin-top:14px"><h4 style="margin:.2em 0">🎙️ Live press conference — your 3 questions</h4><p>${slotNote}</p>
+ const checkinHtml=mySeg&&(mySeg.status==='waiting'||mySeg.status==='live')?(mySeg.checkedInAt?'<p>✅ <b>Checked in.</b> You are in attendance for your mic.</p>':(Date.now()>=mySeg.start-PRESS_CHECKIN_EARLY_MS?`<form method="post" action="/callouts/press-checkin" style="margin:10px 0"><input type="hidden" name="id" value="${pressIdOf(c)}"><button class="btn red" style="width:100%;min-height:56px">✅ I'm here — check in for my mic</button></form>`:'<p class="muted">Check-in opens 10 minutes before your slot.</p>')):'';
+ return `<div style="margin-top:14px"><h4 style="margin:.2em 0">🎙️ Live press conference — your 3 questions</h4><p>${slotNote}</p>${checkinHtml}
  <p class="muted">Window: <b>${fmtT(opens)}</b> to lock <b>${fmtT(dl)}</b>. Rep here is capped <b>+${PRESS_REP_CAP_UP} / ${PRESS_REP_CAP_DOWN}</b> per fighter per card, answers and bottles combined. It sells hype, it never changes the fight, purse, Elo or record.</p>
  ${qHtml}${bottleHtml}
  ${transcript.length?`<details class="fold" style="margin-top:12px"><summary>📜 Press transcript (${transcript.length})</summary>${transcript.map(t=>`<p class="muted">${esc(t.text)}</p>`).join('')}</details>`:''}
@@ -2374,7 +2408,7 @@ function pressBetaPanelHtml(){
  <p class="muted">Same tone twice pays 0 the second time — crowd heard it. Obnoxious is a real coin flip in this beta too.</p>
  <p id="pbAnswerOut" aria-live="polite"></p>
  <h3>💧 Water bottles — Tee Bonez rule</h3>
- <p class="muted">3 per fighter per press conference. One throw per target, 10-minute cooldown live (skipped in beta so you can feel it), max 3 incoming per fighter. Catch opens a throw-back with your own bottle, no cooldown. No reaction by lock: nothing moves.</p>
+ <p class="muted">3 per fighter per press conference, thrown in the 30-second intervals after every question and 60-second breaks between fighters. One throw per target, 10-minute cooldown live (skipped in beta so you can feel it), max 3 incoming per fighter. Catch opens a throw-back with your own bottle, no cooldown. No reaction by lock: nothing moves.</p>
  <label>Throw at<select id="pbTarget"><option value="B">Fighter B — your opponent</option><option value="C">Cardmate — anybody on the card</option></select></label>
  <p><button type="button" class="btn red" id="pbThrow" style="width:100%;min-height:52px">💧 Throw water bottle</button></p>
  <p id="pbBottleOut" aria-live="polite"></p>
@@ -9711,7 +9745,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-press-shuffle-chip';
+const SITE_VERSION='2026-12-30-press-question-intervals';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
@@ -26791,8 +26825,8 @@ const server=http.createServer(async(req,res)=>{
    const show=pressCurrentShow();
    return json(res,200,show?{phase:show.phase,label:show.label,
     index:show.current?show.current.index:-1,
-    question:show.current?show.current.answers.findIndex(a=>!a):-1,
-    current:show.current?show.current.entry.fighter.name:null,
+    question:show.currentQuestion,
+    current:show.current?show.current.entry.fighter.name:null,currentCheckedIn:!!(show.current&&show.current.checkedInAt),segmentMs:show.segmentMs,breakMs:show.breakMs,questionMs:show.questionMs,intervalMs:show.intervalMs,
     next:show.next?show.next.entry.fighter.name:null,
     phaseEndsAt:show.phaseEndsAt,
     transcript:show.transcript.slice(-40).map(t=>t.text)}:{phase:'none',transcript:[]});}
@@ -26883,7 +26917,7 @@ const server=http.createServer(async(req,res)=>{
    <p>⭐ <b>${calloutEscrowFrom(c)} Rep in escrow</b>${' — accept, stake '+calloutEscrowFrom(c)+' Rep'+(coachAnswer?' from '+esc(targetName):'')+' and the match books. Duck a fair one: -1 Rep'+(coachAnswer?' to '+esc(targetName):'')+'.'}${coachAnswer?' You are answering as coach — the Rep, the booking and any penalty are '+esc(targetName)+"'s, same as if they tapped it.":''}${c.expiresAt?' Expires '+esc(new Date(c.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'}))+' CT.':''}</p>
    ${c.message?`<p>${esc(c.message)}</p>`:''}
    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:60px;font-size:1.05em">✅ Accept${coachAnswer?' for '+esc(targetName):''} — ${'stake '+calloutEscrowFrom(c)+' Rep and book it'}</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? '+('A fair winner callout costs 1 Rep and refunds their stake.')+' Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:60px">🦆 Decline${coachAnswer?' for '+esc(targetName):''}${' (-1 Rep if fair)'}</button></form></div></div>`;}).join('');
-   return send(res,200,layout('Press Conference',user,`<h1 class="page-title">🎤 Press Conference</h1>${pressLiveHtml(user,me)}${answerHtml}<div class="card gold"><h2>🎙️ Booked? This is your spot now.</h2><p>The press conference <b>replaces pre-fight callouts</b>. It opens <b>24 hours before the bell</b> and closes at lock.</p>${pressScheduleRowsHtml()}<p> Stake Rep, then take the mic live: 3 questions from the press row, A-D answers, water bottles in the breaks between fighters. <b>Only winners from the previous card can call someone out</b> after the fight: guaranteed <b>+${WINNER_MIC_BONUS_REP} Rep</b> for posting, they accept and stake Rep, the match books; duck a fair one, −1 Rep.</p><p class="sub-tight">Rep and rankings make the matches. Best man wins.</p></div>
+   return send(res,200,layout('Press Conference',user,`<h1 class="page-title">🎤 Press Conference</h1>${pressLiveHtml(user,me)}${answerHtml}<div class="card gold"><h2>🎙️ Booked? This is your spot now.</h2><p>The press conference <b>replaces pre-fight callouts</b>. It opens <b>24 hours before the bell</b> and closes at lock.</p>${pressScheduleRowsHtml()}<p> Stake Rep, then take the mic live: 3 questions from the press row, A-D answers, water bottles in the 30-second intervals after every question and 60-second breaks between fighters. <b>Only winners from the previous card can call someone out</b> after the fight: guaranteed <b>+${WINNER_MIC_BONUS_REP} Rep</b> for posting, they accept and stake Rep, the match books; duck a fair one, −1 Rep.</p><p class="sub-tight">Rep and rankings make the matches. Best man wins.</p></div>
    ${leagueSyncHtml()}<p class="lead">Booked pairs sell it at the press conference. Previous-card winners hold the post-fight mic.</p>
    ${me?pressHtml+(openMine?`<div class="card"><h3>📣 Your open winner callout</h3><p><b>${esc(openMine.fromName)}</b> vs <b>${esc(openMine.toName)}</b> · ⭐ ${esc(calloutPotText(openMine))} · expires ${openMine.expiresAt?esc(new Date(openMine.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT'):'soon'}. One at a time — it resolves on accept, decline or expiry.</p></div>`:'')+winnerHtml
      :'<div class="card"><p>Sign in and create a fighter to earn the mic.</p></div>'}
@@ -27028,6 +27062,18 @@ const server=http.createServer(async(req,res)=>{
    syncAllDynamicCardOrders();
    await saveCritical();return redirect(res,'/callouts');}
 
+  if(p==='/callouts/press-checkin'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   const c=resolvePressRecord(b.id);
+   if(!c||(c.fromId!==me.id&&c.toId!==me.id))return errPage(res,user,'Press conference is only for the two booked fighters. Nothing changed.','/callouts/press-live');
+   const show=pressShowForRecord(c);
+   const mySeg=show?show.segs.find(x=>x.entry.fighter.id===me.id):null;
+   if(!mySeg)return errPage(res,user,'You are not in this presser lineup. Nothing changed.','/callouts/press-live');
+   if(Date.now()<mySeg.start-PRESS_CHECKIN_EARLY_MS)return errPage(res,user,'Check-in opens 10 minutes before your slot ('+pressFmtClock(mySeg.start)+'). Nothing changed.','/callouts/press-live');
+   if(Date.now()>=mySeg.end)return errPage(res,user,'Your 120-second mic already closed and the show moved on. No penalty. Nothing changed.','/callouts/press-live');
+   const room=pressRoom(c);room.show=room.show||{attendance:{}};room.show.attendance=room.show.attendance||{};
+   if(!room.show.attendance[me.id]){room.show.attendance[me.id]=new Date().toISOString();
+    pressTranscript(c,`✅ PRESS — ${me.name} checked in and is in attendance for the mic. /callouts/press-live`);}
+   await saveCritical();return redirect(res,'/callouts/press-live');}
   if(p==='/callouts/press-answer'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
    const c=resolvePressRecord(b.id);
    if(!c||(c.fromId!==me.id&&c.toId!==me.id))return errPage(res,user,'Press conference is only for the two booked fighters. Nothing changed.','/callouts');
@@ -27036,11 +27082,13 @@ const server=http.createServer(async(req,res)=>{
    if(![0,1,2].includes(qi)||!PRESS_TONES[choice])return errPage(res,user,'Pick A, B, C or D. Nothing changed.','/callouts');
    const show=pressShowForRecord(c);
    const mySeg=show?show.segs.find(x=>x.entry.fighter.id===me.id):null;
+   if(show&&show.phase==='interval'&&show.current&&show.current.entry.fighter.id===me.id)
+    return errPage(res,user,'Bottle interval between questions — next question when it ends. Watch live at /callouts/press-live. Nothing changed.','/callouts/press-live');
    if(!show||show.phase!=='live'||!show.current||show.current.entry.fighter.id!==me.id)
     return errPage(res,user,mySeg&&mySeg.status==='waiting'
      ?'Not your mic yet. Your slot is '+pressFmtClock(mySeg.start)+' — watch live at /callouts/press-live. Nothing changed.'
      :'Your mic slot is closed. Missed answers auto-skip, no penalty. Nothing changed.','/callouts/press-live');
-   const liveQi=show.current.answers.findIndex(a=>!a);
+   const liveQi=show.currentQuestion;
    if(qi!==liveQi)return errPage(res,user,'Answer the live question first — question '+(liveQi+1)+' of 3. Nothing changed.','/callouts/press-live');
    c.interactive=c.interactive||{answers:{from:{},to:{}},transcript:[]};
    const side=c.fromId===me.id?'from':'to';
@@ -27054,6 +27102,7 @@ const server=http.createServer(async(req,res)=>{
    const applied=pressApplyRep(c,me,raw);
    if(t.fans&&!repeat)addFans(me,t.fans);
    c.interactive.answers[side]['q'+qi]={choice,tone:t.tone,line:t.line,rep:applied,rawRep:raw,crowd,at:new Date().toISOString()};
+   const _room=pressRoom(c);if(_room.show){_room.show.attendance=_room.show.attendance||{};_room.show.attendance[me.id]=_room.show.attendance[me.id]||new Date().toISOString();}
    const qq=show.current.questions[qi];
    const text=`🎤 PRESS — ${qq.journalist} (${qq.outlet}) asked ${me.name}: "${qq.text}" ${me.name} went ${t.tone}: "${t.line}" ${crowd} ${applied>=0?'+':''}${applied} Rep. /callouts`;
    pressTranscript(c,text);
@@ -27066,8 +27115,8 @@ const server=http.createServer(async(req,res)=>{
    if(!c||(c.fromId!==me.id&&c.toId!==me.id))return errPage(res,user,'Water bottles are for fighters at this press conference. Nothing thrown.','/callouts');
    if(!pressWindowOpen(c))return errPage(res,user,'Press conference is not open. It opens 24 hours before the bell (Monday Mania: Monday 11:00 AM CT) and closes at lock. Nothing thrown.','/callouts');
    const show=pressShowForRecord(c);
-   if(!show||(show.phase!=='break'&&show.phase!=='done'))
-    return errPage(res,user,'Bottles fly during the 1-minute breaks between fighters (and after the show until lock). Watch live at /callouts/press-live. Nothing thrown.','/callouts/press-live');
+   if(!show||(show.phase!=='interval'&&show.phase!=='break'&&show.phase!=='done'))
+    return errPage(res,user,'Bottles fly during the 30-second intervals after every question and the 60-second breaks between fighters (and after the show until lock). Watch live at /callouts/press-live. Nothing thrown.','/callouts/press-live');
    const card=pressCardFor(c);
    const bookedIds=new Set((card?.bouts||[]).flatMap(bt=>[bt.aId,bt.bId]));
    const target=db.fighters.find(f=>f.id===+b.toId);
@@ -27346,7 +27395,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fight-night words.</b> <b>Walkout music/gear</b>, the <b>cage announcer</b>, <b>weigh-in</b> (miss and it costs show money — see Daily Grind), the <b>fight card</b> and its <b>main card / main event</b>, <b>matchmaker</b> booking, <b>open workouts</b>, <b>press conference</b> trash talk and <b>call outs</b>, the <b>cutman</b> working between rounds, <b>post-fight interview</b> promo stakes, and <b>Fight Night bonuses</b> for the standout performances. Our pay-per-view is viewer FXP: the crowd watching pays both fighters.</p>
    <p><b>Rules words, UVC edition.</b> Unified Rules judging (Plan A/B/C, 10-9/10-8/10-7, never 10-10) is in Fight Night. <b>Rankings</b> are Elo; a <b>title contender</b> earns it through the top-4 Week 4 tournament; a <b>title defense</b> only exists once a championship is won in the Week 5 final — interim belts and champion clauses are not UVC systems, belts stay vacant until somebody takes one. A <b>doctor stoppage</b> is a TKO, a <b>decision</b> is the judges, a <b>no contest</b> is not in our engine — fouls warn, then deduct. <b>Fish hooks</b> and eye pokes are fouls, never moves. <b>Free agents</b> sign where they fit; contracts run 3 fights. Divisions are UVC's own: <b>Flyweight, Lightweight, Heavyweight — men and women</b>, ceilings in Daily Grind, and <b>no catchweight, ever</b>: same gender, same division, or the division change waits for the season wrap. Nobody wears a gi in the cage; fight camp is your training week, and pound-for-pound talk is for the Discord.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, star draw boost, poster price, sponsor score.</p>
-   <p><b>Rankings, standings and callouts sync together</b> — one live board on the site and in Mason (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>); every card wrap moves all three at once. <b>Every day at 5:00 AM CT, Mason posts the fresh board to #rankings in Discord — Gym Wars standings plus every Pro division with active fighters.</b> <b>Post-fight winner's callout:</b> only winners from the previous card can call someone out — win on the card, take the mic, post one callout — <b>guaranteed +2 Rep for the moment</b>, paid on posting whatever the answer (one per win, so it cannot farm). Same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Opponent <b>accepts = stakes Rep in escrow and the match books</b> straight onto the next card's initial schedule; winner takes both escrows, draw refunds both. <b>Declining a fair winner's callout costs 1 Rep.</b> Unanswered winner's callouts expire in 48 hours with escrow refunded (the +2 mic Rep stays). Lose, draw, or spend it and the mic is gone until you win again. <b>Press conference:</b> if the callout is accepted, those two fighters — and only those two — get one more Rep stake each in the days before their fight. Chosen amount, 1 up to tier cap and Rep held, escrowed and locked once submitted, window closes at approach lock (6:00 PM CT fight day). Selling hype: <b>+1 hype point per Rep staked, cap +10 per fighter</b> on that card's hype meter, +10 Fans per Rep to the staker. The press pot is live only if <b>both</b> stake: winner takes both press stakes on top of the callout pot, draw refunds each. If only one stakes by the lock, that stake refunds at settlement and the hype already sold stays; no-show costs no Rep. Builder, manual and tournament bouts get no press stake. Accepted callouts seed by Rep on the line first, then combined Ranking Elo, then acceptance time; card order keeps shifting by the dynamic formula until approach lock. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. Cooldown: 48 hours same pair after a decline or expiry. Rep is selling the fight. Best man wins. <b>Called out?</b> Your Accept / Decline buttons sit at the very top of the Callouts page — tap ANSWER THE CALLOUT on Home and you land right on them. <b>Coaches can answer too:</b> a gym owner can Accept or Decline a callout aimed at their signed fighter — the Rep escrow, booking and any duck penalty land on the fighter, same as if the fighter tapped it. <b>Interactive press conference (Dec 30) replaces pre-fight callouts:</b> opens exactly 24 hours before the bell — Tuesday 8:00 PM CT for Wednesday Wreckage, Friday 8:00 PM CT for Saturday Slugfest — closes at 6:00 PM CT lock; Monday Mania exception Monday 11:00 AM CT to 1:45 PM lock. Every booked human-vs-human pair stakes Rep as before (existing stakes stand, legacy booked gambles migrate to press stakes), then the LIVE show runs one fighter at a time in card order at /callouts/press-live: a journalist asks each fighter 3 questions generated from the matchup (opponent, style, record, gym, rank, Rep stakes, title path, free agency, future), answered A-D in a 4-minute mic slot; miss your slot and you auto-skip, no penalty; audience watches the transcript update live and the archive replays after. Answer lines shuffle into A-D slots fresh every question (stable for that fighter/question on reload, tone and Rep hidden until you tap): Respectful +1 Rep, Confident +2, Funny +1 and +25 Fans, Obnoxious coin flip +3 or −2; same tone twice pays 0 second time; missed answers cost nothing; bots skip. <b>Water bottles (Tee Bonez):</b> 3 per fighter per press conference, thrown during the 1-minute breaks between fighters (and after the show until lock) at any human booked on the card, one per target, 10-minute cooldown, max 3 incoming per fighter; target reaction lines shuffle per bottle: Dodge (target +1), Catch (target +2, thrower −1, may throw one back with own bottle, no cooldown), Laugh (both +1), Angry (thrower +2, target −1); no reaction by lock, nothing moves. Tonight Dec 30, 2026 the first live press conference starts exactly 3:00 PM CT (countdown and lineup slots on the page, start headline at 3:00, done before 6:00 PM lock); the Founder can override future show starts in the Control Room. Interactive Rep caps +6/−4 per fighter per card combined. Answers and bottles sell hype only — never fight outcome, purse, Elo, record or energy. Transcript archives on Callouts.</p>
+   <p><b>Rankings, standings and callouts sync together</b> — one live board on the site and in Mason (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>); every card wrap moves all three at once. <b>Every day at 5:00 AM CT, Mason posts the fresh board to #rankings in Discord — Gym Wars standings plus every Pro division with active fighters.</b> <b>Post-fight winner's callout:</b> only winners from the previous card can call someone out — win on the card, take the mic, post one callout — <b>guaranteed +2 Rep for the moment</b>, paid on posting whatever the answer (one per win, so it cannot farm). Same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Opponent <b>accepts = stakes Rep in escrow and the match books</b> straight onto the next card's initial schedule; winner takes both escrows, draw refunds both. <b>Declining a fair winner's callout costs 1 Rep.</b> Unanswered winner's callouts expire in 48 hours with escrow refunded (the +2 mic Rep stays). Lose, draw, or spend it and the mic is gone until you win again. <b>Press conference:</b> if the callout is accepted, those two fighters — and only those two — get one more Rep stake each in the days before their fight. Chosen amount, 1 up to tier cap and Rep held, escrowed and locked once submitted, window closes at approach lock (6:00 PM CT fight day). Selling hype: <b>+1 hype point per Rep staked, cap +10 per fighter</b> on that card's hype meter, +10 Fans per Rep to the staker. The press pot is live only if <b>both</b> stake: winner takes both press stakes on top of the callout pot, draw refunds each. If only one stakes by the lock, that stake refunds at settlement and the hype already sold stays; no-show costs no Rep. Builder, manual and tournament bouts get no press stake. Accepted callouts seed by Rep on the line first, then combined Ranking Elo, then acceptance time; card order keeps shifting by the dynamic formula until approach lock. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. Cooldown: 48 hours same pair after a decline or expiry. Rep is selling the fight. Best man wins. <b>Called out?</b> Your Accept / Decline buttons sit at the very top of the Callouts page — tap ANSWER THE CALLOUT on Home and you land right on them. <b>Coaches can answer too:</b> a gym owner can Accept or Decline a callout aimed at their signed fighter — the Rep escrow, booking and any duck penalty land on the fighter, same as if the fighter tapped it. <b>Interactive press conference (Dec 30) replaces pre-fight callouts:</b> opens exactly 24 hours before the bell — Tuesday 8:00 PM CT for Wednesday Wreckage, Friday 8:00 PM CT for Saturday Slugfest — closes at 6:00 PM CT lock; Monday Mania exception Monday 11:00 AM CT to 1:45 PM lock. Every booked human-vs-human pair stakes Rep as before (existing stakes stand, legacy booked gambles migrate to press stakes), then the LIVE show runs one fighter at a time in card order at /callouts/press-live: a journalist asks each fighter 3 questions generated from the matchup (opponent, style, record, gym, rank, Rep stakes, title path, free agency, future), answered A-D in 120 seconds at the mic total (40 seconds per question), with a 30-second water-bottle interval after every question and a 60-second bottle break between fighters; fighters must be in attendance (check in from 10 minutes before your slot, answering counts), not here when the 120 seconds end and the show moves to the next fighter, no penalty; audience watches the transcript update live and the archive replays after. Answer lines shuffle into A-D slots fresh every question (stable for that fighter/question on reload, tone and Rep hidden until you tap): Respectful +1 Rep, Confident +2, Funny +1 and +25 Fans, Obnoxious coin flip +3 or −2; same tone twice pays 0 second time; missed answers cost nothing; bots skip. <b>Water bottles (Tee Bonez):</b> 3 per fighter per press conference, thrown during the 30-second intervals after every question and the 60-second breaks between fighters (and after the show until lock) at any human booked on the card, one per target, 10-minute cooldown, max 3 incoming per fighter; target reaction lines shuffle per bottle: Dodge (target +1), Catch (target +2, thrower −1, may throw one back with own bottle, no cooldown), Laugh (both +1), Angry (thrower +2, target −1); no reaction by lock, nothing moves. Tonight Dec 30, 2026 the first live press conference starts exactly 3:00 PM CT (countdown and lineup slots on the page, start headline at 3:00, done before 6:00 PM lock); the Founder can override future show starts in the Control Room. Interactive Rep caps +6/−4 per fighter per card combined. Answers and bottles sell hype only — never fight outcome, purse, Elo, record or energy. Transcript archives on Callouts.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% star draw boost) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). The star draw boost sits on top of the standard contract. Base purse never changes by tier. Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning, Counter Fighting or Submission. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
