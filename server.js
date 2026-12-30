@@ -78,6 +78,16 @@ function effectiveAttrs(f){const out={...(f?.attrs||{})};
  for(const a of ALL_ATTRS)out[a]=(out[a]??30)+weightModFor(f,a);
  return out;}
 const divisionGender=div=>String(div||'').startsWith("Women's")?"Women's":"Men's";
+/* Female base fighter (Jay Dec 29 2026 10:39 PM CT): her own
+   Meshy flagship model, UVC top+shorts+gloves built in, same
+   49 animations. Renderer picks the base by division gender;
+   only the pack(s) a page actually needs are downloaded. */
+const isFemaleDivision=div=>divisionGender(div)==="Women's";
+const baseModelUrl=(division,admin)=>isFemaleDivision(division)
+ ?(admin?'/admin/female-base/base-fighter.glb':'/3d/female-base.glb')
+ :(admin?'/admin/new-base/base-fighter.glb':'/3d/new-base.glb');
+const fighterModelUrls=(divisions,admin)=>[...new Set(
+ (divisions||[]).map(d=>baseModelUrl(d,admin)))];
 const divisionClass=div=>String(div||'').replace(/^(Men's|Women's) /,'');
 const CLASS_ORDER=['Flyweight','Lightweight','Heavyweight'];
 const divisionLimit=div=>FRAME[div]?.w[1]??999;
@@ -324,8 +334,8 @@ function studioTattooSlot(look,i){
  <label><input type="checkbox" name="tattooMirror${i}" value="1" ${t.mirror?'checked':''} data-studio-field> Mirror design</label></details>`;}
 function studioLookControls(look){
  const L=normalizeLook(look),assets=tattooAssets();
- return `<h4>⭐ Main base character</h4>
- <p class="muted">Your fighter is the main UVC base character, with standard UVC trunks and gloves built in. Pick a <b>hairstyle</b> and <b>hair color</b> below — both show on him live. Skin tone and Jay's tattoo library customize him too.</p>
+ return `<h4>⭐ UVC base character</h4>
+ <p class="muted">Your fighter is the UVC base character for your division — men's base in standard UVC trunks and gloves, women's base in the standard UVC top, shorts and gloves, all built in. Pick a <b>hairstyle</b> and <b>hair color</b> below — both show live. Skin tone and Jay's tattoo library customize your fighter too.</p>
  <label>Hairstyle<select name="hairStyle" data-studio-field>${LOOK.hairStyle.map(v=>`<option value="${v}" ${L.hairStyle===v?'selected':''}>${LOOK_LABELS.hairStyle[v]}</option>`).join('')}</select></label>
  <label>Tattoo<select name="tattooAssetId" data-studio-field>
  <option value="" ${!L.tattooAssetId?'selected':''}>None</option>
@@ -470,7 +480,10 @@ function studioPreviewHtml(division,opts){
   build:normalizeBuild(opts.build),division:division||'',
   height:opts.height||70}:null;
  const cfg={mode:'studio',official:false,studio:true,compact,hero,
-  rootId:uid,oneCharacter:true,newBase:true,modelUrl:'/3d/new-base.glb',modelUrls:['/3d/new-base.glb'],
+  rootId:uid,oneCharacter:true,newBase:true,
+  modelUrl:baseModelUrl(division),modelUrls:[baseModelUrl(division)],
+  fighterModels:[baseModelUrl(division)],
+  modelUrlMale:'/3d/new-base.glb',modelUrlFemale:'/3d/female-base.glb',
   names:['Your fighter'],look:initialLook,
   division:division||'',events:[]};
  return `<div data-studio-preview ${compact?'data-studio-compact="1"':''} ${hero?'data-studio-hero="1"':''} data-division="${esc(division||'')}" ${opts.look?'data-studio-saved="1"':''} data-save-label="${esc(opts.saveLabel||'Save look')}" id="${uid}" style="margin:${compact?'0':'.8rem 0'}">
@@ -489,7 +502,7 @@ function studioPreviewHtml(division,opts){
  <div style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.55rem">
  <button class="btn small ghost" type="button" data-studio-cancel>${opts.look?'Back to saved look':'Cancel changes'}</button>
  <button class="btn small ghost" type="button" data-studio-reset>Reset appearance</button></div>
- <p class="muted" style="font-size:.82rem">Drag to rotate. ${opts.look?'This is your saved look first — pick a change and it shows on him live. Nothing is kept until you press <b>Save look</b>.':'Pick a change and it shows on him live. Nothing is kept until you press <b>Sign fighter</b>.'} Skin tone customizes the main base character live, in his built-in standard UVC trunks and gloves. Hairstyle and hair color show on him live.</p>`}
+ <p class="muted" style="font-size:.82rem">Drag to rotate. ${opts.look?'This is your saved look first — pick a change and it shows on him live. Nothing is kept until you press <b>Save look</b>.':'Pick a change and it shows on him live. Nothing is kept until you press <b>Sign fighter</b>.'} Skin tone customizes your UVC base character live, in the built-in standard UVC kit and gloves. Hairstyle and hair color show live. Pick a women's division and she steps in; men's division, he does.</p>`}
  <script>window.__remastered=${JSON.stringify(cfg).replace(/</g,'\\u003c')};</script>
  ${remasteredClientJs()}
  ${compact?'':`<script>(function(){
@@ -8622,7 +8635,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-recruited-placeholders';
+const SITE_VERSION='2026-12-29-female-base-fighter';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -14129,7 +14142,8 @@ function hbBoardHtml(title,rows,key,label){return `<section class="card"><h2>${t
    fails, text fallback only — never an old model. */
 function heavybag3DScript(me){
  const corner=me?threeDCornerOf(me):null;
- const payload=JSON.stringify({look:me?threeDLookOf(me):null,
+ const payload=JSON.stringify({modelUrl:baseModelUrl(me&&me.division),
+  look:me?threeDLookOf(me):null,
   hasFighter:!!me,
   gym:corner?corner.gym:'',gymColor:corner?corner.color:'#f5c542'})
   .replace(/</g,'\\u003c');
@@ -14217,7 +14231,7 @@ function heavybag3DScript(me){
   gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0);}
- fetch('/3d/new-base.glb?v=${SITE_VERSION}',{credentials:'same-origin'})
+ fetch((HB.modelUrl||'/3d/new-base.glb')+'?v=${SITE_VERSION}',{credentials:'same-origin'})
  .then(function(r){if(!r.ok)throw new Error('pack '+r.status);return r.arrayBuffer();})
  .then(function(ab){
   var dv=new DataView(ab),jl=dv.getUint32(12,true);
@@ -14403,8 +14417,7 @@ function heavybag3DScript(me){
    gl.uniform1i(gl.getUniformLocation(skinProg,'uTat'),1);
    gl.uniform1f(gl.getUniformLocation(skinProg,'uUseTat'),tatTex?1:0);
    gl.uniform3fv(gl.getUniformLocation(skinProg,'uSkin'),hexRgb(look.skin));
-   gl.uniform1f(gl.getUniformLocation(skinProg,'uWomen'),
-    /women/i.test(look.division||'')?1:0);
+   gl.uniform1f(gl.getUniformLocation(skinProg,'uWomen'),0); /* female base wears her real built-in top; painted top retired */
    gl.drawElements(gl.TRIANGLES,idxCount,idxType,0);}}
  requestAnimationFrame(frame);
 }catch(e){try{
@@ -17311,11 +17324,14 @@ function pvpMatchPage(user,m,role){
  const side=role==='red'?0:role==='blue'?1:-1;
  const assetQ='?k='+encodeURIComponent(side>=0?m.corners[side].token:
   role==='watch'?m.watchToken:m.watchToken);
- const cfg={mode:'fight',venue:'octagon',livePvP:true,oneCharacter:true,newBase:true,modelUrls:['/pvp-beta/'+m.id+'/base-fighter.glb'+assetQ],pvpSide:side,pvpRole:role,names,
+ const pvpModelOf=c=>'/pvp-beta/'+m.id+'/'+(isFemaleDivision(c.division||(c.look&&c.look.division))?'female-base.glb':'base-fighter.glb')+assetQ;
+ const cfg={mode:'fight',venue:'octagon',livePvP:true,oneCharacter:true,newBase:true,
+  fighterModels:m.corners.map(pvpModelOf),
+  modelUrls:[...new Set(m.corners.map(pvpModelOf))],pvpSide:side,pvpRole:role,names,
   looks:m.corners.map(c=>c.look),
   corners:m.corners.map(c=>threeDCornerOf(db.fighters.find(f=>f.id===c.fighterId)||c)),
   format:{rounds:m.rounds,roundSec:m.roundSec,title:m.rounds===5},
-  modelUrl:'/pvp-beta/'+m.id+'/base-fighter.glb'+assetQ,
+  modelUrl:pvpModelOf(m.corners[0]),
   venueUrl:'/pvp-beta/'+m.id+'/octagon.glb'+assetQ,
   events:[{round:1,clock:0,clockFmt:Math.floor(m.roundSec/60)+':00',
    state:'distance',side:null,actor:null,kind:'round',move:'reset',
@@ -18410,7 +18426,7 @@ function remasteredClientJs(){
    rec.ready=true;})
   .catch(function(){rec.bad=true;});
   return null;}
- function drawHair(f,bones){
+ function drawHair(f,bones,modelRec){
   if(!f.look)return;
   var rec=ensureHair(f.look.hairStyle);
   if(!rec)return;
@@ -18423,12 +18439,27 @@ function remasteredClientJs(){
   gl.uniform1f(gl.getUniformLocation(skinProg,'uUseTat'),0);
   gl.drawElements(wire?gl.LINES:gl.TRIANGLES,rec.count,rec.type,0);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uHair'),0);
-  gl.bindVertexArray(vao);
-  gl.bindTexture(gl.TEXTURE_2D,tex);}
+  gl.bindVertexArray(modelRec?modelRec.vao:vao);
+  gl.bindTexture(gl.TEXTURE_2D,modelRec?modelRec.tex:tex);}
  var fighters=cfg.mode==='fight'?
   [{clip:'__guard',time:0,tint:[1.1,0.84,0.84],look:(cfg.looks&&cfg.looks[0])||null},
    {clip:'__guard',time:0,tint:[0.84,0.9,1.14],look:(cfg.looks&&cfg.looks[1])||null}]:
   [{clip:'__guard',time:0,tint:[1,1,1],look:cfg.look||null}];
+ /* Female base (Jay Dec 29): each fighter carries her/his own
+    base pack URL; only needed packs download. Both bases share
+    the Mixamo skeleton/node order, so pose code swaps the
+    active model per fighter. */
+ fighters.forEach(function(f,i){f.modelUrl=
+  (cfg.fighterModels&&cfg.fighterModels[i])||cfg.modelUrl||
+  '/3d/new-base.glb';});
+ function withFighterModel(side,fn){
+  var rec=fighters[side]&&fighters[side].modelRec;
+  if(!rec||rec===model)return fn();
+  var pm=model,pn=nodeByName,pg=modelGeo,ph=headJoint;
+  model=rec;nodeByName=rec.nodeByName;modelGeo=rec.geo;
+  headJoint=rec.headJoint;
+  try{return fn();}finally{model=pm;nodeByName=pn;
+   modelGeo=pg;headJoint=ph;}}
  var events=(cfg.events&&cfg.events.length)?cfg.events:[];
  var playing=isV10?false:!(isOfficial&&!cfg.watch),evIdx=0,evTime=0,engageTime=0,clock=0,feedMax=-1,modelGeo=null,headJoint=0;
  /* 3DV14 pre-fight presentation: tale of the tape, faceoff,
@@ -19214,7 +19245,8 @@ function remasteredClientJs(){
   gl.uniform3fv(gl.getUniformLocation(skinProg,'uSkin'),hexRgb(look.skin));
   /* Main base: trunks+gloves built in; Meshy hair layer on top. */
   gl.uniform1f(gl.getUniformLocation(skinProg,'uWomen'),
-   /women/i.test(look.division||'')?1:0);
+   (/women/i.test(look.division||'')&&
+    !/female-base/.test(f.modelUrl||''))?1:0);
   ensureTattooTex(f);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D,f.tatTex||null);
@@ -19222,28 +19254,29 @@ function remasteredClientJs(){
   gl.uniform1f(gl.getUniformLocation(skinProg,'uUseTat'),f.tatTex?1:0);
   gl.activeTexture(gl.TEXTURE0);}
  function ensureTattooTex(f){
-  if(!modelGeo||!f.look)return;
+  var geo=(f.modelRec&&f.modelRec.geo)||modelGeo;
+  if(!geo||!f.look)return;
   var slots=(f.look.tattoos&&f.look.tattoos.length)?f.look.tattoos:
    (f.look.tattoo&&f.look.tattoo!=='none'?
     [{design:f.look.tattoo,placement:f.look.tattoo==='sleeve'?'leftArm':'chest',
       scale:1,rotation:0,color:'#14141e',mirror:false}]:[]);
-  var key=JSON.stringify(slots)+'|'+(f.look.accent||'')+'|art'+(typeof uvcTatArtVersion!=='undefined'?uvcTatArtVersion:0);
+  var key=JSON.stringify(slots)+'|'+(f.look.accent||'')+'|'+(f.modelUrl||'')+'|art'+(typeof uvcTatArtVersion!=='undefined'?uvcTatArtVersion:0);
   if(f.tatKey===key)return;
   f.tatKey=key;
   if(!slots.length){f.tatTex=null;return;}
   /* Paint in Mint-style frame coords (x forward, z lateral):
      transform the main-base rest pose into that frame, the
      remastered frame set in the paint layer does the rest. */
-  var pos=modelGeo.pos,nor=modelGeo.nor;
-  if(!modelGeo.tatPos){
+  var pos=geo.pos,nor=geo.nor;
+  if(!geo.tatPos){
    var tp=new Float32Array(pos.length),tn=new Float32Array(nor.length);
    for(var i=0;i<pos.length;i+=3){
     tp[i]=pos[i+2];tp[i+1]=pos[i+1];tp[i+2]=pos[i];
     tn[i]=nor[i+2];tn[i+1]=nor[i+1];tn[i+2]=nor[i];}
-   modelGeo.tatPos=tp;modelGeo.tatNor=tn;}
+   geo.tatPos=tp;geo.tatNor=tn;}
   try{
-   var cv2=uvcPaintTattooLayer(modelGeo.tatPos,modelGeo.tatNor,
-    modelGeo.idx,modelGeo.uv,slots,f.look.accent||'#f5c542',2048,
+   var cv2=uvcPaintTattooLayer(geo.tatPos,geo.tatNor,
+    geo.idx,geo.uv,slots,f.look.accent||'#f5c542',2048,
     'remastered');
    if(!f.tatTex)f.tatTex=gl.createTexture();
    gl.activeTexture(gl.TEXTURE1);
@@ -19257,10 +19290,11 @@ function remasteredClientJs(){
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
    gl.activeTexture(gl.TEXTURE0);
   }catch(e){f.tatTex=null;}}
- function boneMatrices(over,keepRoot){
-  var world=new Array(model.j.nodes.length);
+ function boneMatrices(over,keepRoot,modelRec){
+  var m=modelRec||model;
+  var world=new Array(m.j.nodes.length);
   function walk(idx,parent){
-   var node=model.j.nodes[idx];var local;
+   var node=m.j.nodes[idx];var local;
    if(node.matrix)local=new Float32Array(node.matrix);
    else{
     var t=(over[idx]&&over[idx].translation)||node.translation||[0,0,0];
@@ -19270,10 +19304,10 @@ function remasteredClientJs(){
     local=compose(t,r,s);}
    world[idx]=parent?mul(parent,local):local;
    (node.children||[]).forEach(function(c){walk(c,world[idx]);});}
-  model.j.scenes[model.j.scene||0].nodes.forEach(function(n){walk(n,null);});
+  m.j.scenes[m.j.scene||0].nodes.forEach(function(n){walk(n,null);});
   var bones=new Float32Array(56*16);
-  model.j.skins[0].joints.forEach(function(jn,i){
-   bones.set(mul(world[jn],model.ibm[i]),i*16);});
+  m.j.skins[0].joints.forEach(function(jn,i){
+   bones.set(mul(world[jn],m.ibm[i]),i*16);});
   return bones;}
  function makeBuffer(data,target){var b=gl.createBuffer();gl.bindBuffer(target||gl.ARRAY_BUFFER,b);gl.bufferData(target||gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b;}
  /* 3DV10 octagon (buildOctagon in the 3DV2/3DV10 pipeline, R=4.6):
@@ -20146,10 +20180,13 @@ function remasteredClientJs(){
   var fightPoses=null,fightProg=0;
   if(cfg.mode==='fight'&&!introActive&&events.length){
    fightProg=clamp(evTime/segDurOf(events[evIdx],evIdx),0,1);
-   fightPoses=[fightPose(0,fightProg),fightPose(1,fightProg)];}
+   fightPoses=[0,1].map(function(sd){return withFighterModel(sd,
+    function(){return fightPose(sd,fightProg);});});}
   var mvp;
   if(isV10){
-   var v10Poses=introActive?[introPose(0),introPose(1)]:fightPoses;
+   var v10Poses=introActive?[0,1].map(function(sd){
+    return withFighterModel(sd,function(){return introPose(sd);});})
+    :fightPoses;
    var evNow=introActive?null:events[evIdx];
    var groundNow=evNow&&['top','mount','back','guard','scramble']
     .indexOf(evNow.state||'')>=0;
@@ -20215,23 +20252,27 @@ function remasteredClientJs(){
   fighters.forEach(function(f,side){
    var pose,modelM;
    if(cfg.mode==='fight'&&introActive){
-    var ip=introPose(side);
+    var ip=withFighterModel(side,function(){return introPose(side);});
     if(ip.visible===false)return;
     pose=ip.pose;
     modelM=mul(trans(ip.pos[0],ip.pos[1]+(pose.root.y||0),ip.pos[2]),
      mul(rotY(ip.yaw),mul(rotX(pose.root.pitch),rotZ(pose.root.roll))));
    }else if(cfg.mode==='fight'){
-    var fp=fightPoses?fightPoses[side]:fightPose(side,0);
+    var fp=fightPoses?fightPoses[side]:withFighterModel(side,
+     function(){return fightPose(side,0);});
     pose=fp.pose;
     modelM=mul(trans(fp.pos[0],fp.pos[1],fp.pos[2]),
      mul(rotY(fp.yaw),mul(rotX(pose.root.pitch),rotZ(pose.root.roll))));
    }else if(f.clip==='__guard'){
-    pose=guardPose(clock,side,1.1);
+    pose=withFighterModel(side,function(){
+     return guardPose(clock,side,1.1);});
     modelM=mul(trans(pose.root.lat,pose.root.y,pose.root.fwd),
      mul(rotY(pose.root.yaw),mul(rotX(pose.root.pitch),rotZ(pose.root.roll))));
    }else{
-    var dur=model.anims[f.clip]?model.anims[f.clip].dur:1;
-    pose={over:sampleClip(f.clip,f.time%dur),root:root0()};
+    var fmodel=f.modelRec||model;
+    var dur=fmodel.anims[f.clip]?fmodel.anims[f.clip].dur:1;
+    pose={over:withFighterModel(side,function(){
+     return sampleClip(f.clip,f.time%dur);}),root:root0()};
     modelM=ident();}
    modelM=mul(modelM,scaleMat(lookScaleOf(f.look)));
    gl.uniformMatrix4fv(gl.getUniformLocation(skinProg,'uMVP'),false,mvp);
@@ -20240,12 +20281,17 @@ function remasteredClientJs(){
     gl.uniform1f(gl.getUniformLocation(skinProg,'uDim'),v10Light().fighter[side]||1);
    setLookUniforms(f);
    gl.uniform1f(gl.getUniformLocation(skinProg,'uHair'),0);
+   var rec=f.modelRec||model;
+   gl.bindVertexArray(rec.vao);
+   gl.activeTexture(gl.TEXTURE0);
+   gl.bindTexture(gl.TEXTURE_2D,rec.tex);
    var bones=boneMatrices(pose.over,
-    cfg.mode==='studio'&&!inPlace&&f.clip!=='__guard');
+    cfg.mode==='studio'&&!inPlace&&f.clip!=='__guard',rec);
    gl.uniformMatrix4fv(gl.getUniformLocation(skinProg,'uBones[0]'),
     false,bones);
-   gl.drawElements(wire?gl.LINES:gl.TRIANGLES,indexCount,indexType,0);
-   drawHair(f,bones);
+   gl.drawElements(wire?gl.LINES:gl.TRIANGLES,
+    rec.indexCount,rec.indexType,0);
+   drawHair(f,bones,rec);
    });
   gl.bindVertexArray(null);
   drawSpotlight(mvp);
@@ -20255,46 +20301,119 @@ function remasteredClientJs(){
    drawGeo(mvp,octBufs.glass,octCounts.glass,gl.TRIANGLES);
    drawGeo(mvp,octBufs.lines,octCounts.lines,gl.LINES);
    gl.depthMask(true);}}
- (function(){var modelUrls=(cfg.modelUrls&&cfg.modelUrls.length)?cfg.modelUrls.slice():[cfg.modelUrl||'/3d/new-base.glb'];
-  function tryModel(i){return fetch(modelUrls[i]+(modelUrls[i].indexOf('?')>=0?'&v=':'?v=')+'${SITE_VERSION}',{credentials:'same-origin',cache:'default'}).then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);return r.arrayBuffer();}).catch(function(e){if(i+1<modelUrls.length&&modelUrls[i+1]!==modelUrls[i])return tryModel(i+1);throw e;});}
-  return tryModel(0);})().then(function(buf){
-  var parsed=parseGLB(buf);var j=parsed.j,bin=parsed.bin;
-  var prim=j.meshes[0].primitives[0];
-  var ibmRaw=accessorData(j,bin,j.skins[0].inverseBindMatrices);var ibm=[];for(var i=0;i<j.skins[0].joints.length;i++)ibm.push(ibmRaw.slice(i*16,i*16+16));
-  var anims={};j.animations.forEach(function(a){var dur=0;var channels=a.channels.map(function(ch){var s=a.samplers[ch.sampler];var input=accessorData(j,bin,s.input);dur=Math.max(dur,input[input.length-1]);return{node:ch.target.node,path:ch.target.path,input:input,output:accessorData(j,bin,s.output)};});anims[a.name]={dur:dur,channels:channels};});
-  model={j:j,bin:bin,ibm:ibm,anims:anims};
-  j.nodes.forEach(function(n,i){if(n.name)nodeByName[n.name]=i;});
-  headJoint=Math.max(0,j.skins[0].joints.indexOf(
-   nodeByName['mixamorig:Head']));
-  modelGeo={pos:accessorData(j,bin,prim.attributes.POSITION),
-   nor:accessorData(j,bin,prim.attributes.NORMAL),
-   uv:accessorData(j,bin,prim.attributes.TEXCOORD_0),
-   idx:accessorData(j,bin,prim.indices)};
-  vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  [['POSITION',0,3],['NORMAL',1,3],['TEXCOORD_0',2,2],['JOINTS_0',3,4],['WEIGHTS_0',4,4],['COLOR_0',5,3]].forEach(function(spec){if(prim.attributes[spec[0]]==null)return;var data=accessorData(j,bin,prim.attributes[spec[0]]);if(spec[0]==='JOINTS_0')data=Float32Array.from(data);makeBuffer(data);gl.enableVertexAttribArray(spec[1]);gl.vertexAttribPointer(spec[1],spec[2],gl.FLOAT,false,0,0);});
-  var idx=accessorData(j,bin,prim.indices);indexCount=idx.length;indexType=idx instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;makeBuffer(idx,gl.ELEMENT_ARRAY_BUFFER);
-  gl.bindVertexArray(null);
-  var geo=octagonGeo();octBufs={opaque:makeBuffer(geo.opaque),glass:makeBuffer(geo.glass),lines:makeBuffer(geo.lines),floor:makeBuffer(geo.floor||new Float32Array(0))};octCounts={opaque:geo.opaque.length/7,glass:geo.glass.length/7,lines:geo.lines.length/7,floor:(geo.floor?geo.floor.length:0)/7};
-  var imgBv=j.bufferViews[j.images[0].bufferView];var imgBytes=new Uint8Array(bin,imgBv.byteOffset||0,imgBv.byteLength);
-  return createImageBitmap(new Blob([imgBytes],{type:j.images[0].mimeType||'image/jpeg'}));
- }).then(function(bitmap){tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);var anisoF=gl.getExtension('EXT_texture_filter_anisotropic');if(anisoF)gl.texParameterf(gl.TEXTURE_2D,anisoF.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(16,gl.getParameter(anisoF.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-  fighterReady=true;
-  if(isV13)venueStatus();
-  else if(isOfficial)status.textContent='✅ Official UVC 3D character loaded';
-  else if(isStudio)status.textContent=cfg.compact?'✅ Drag to rotate':'✅ Official UVC 3D character — drag to rotate';
-  else status.textContent='✅ Main base character loaded — '+Object.keys(model.anims).length+' animations';
-  if(cfg.mode==='fight'){
-   if(isV10){introPhase=-1;setIntroPhase(0);initWatch();}
-   else if(isOfficial&&!cfg.watch){
-    /* Plain replay waits for Play: feed stays sealed, cage
-       holds guard idle, caption keeps the press-play line. */
-    updateFightHud(0);}
-   else{setExchange(0);
-    if(introActive)setIntroPhase(0);
-    initWatch();}}
-  setPlaying(playing);
-  requestAnimationFrame(frame);
- }).catch(function(e){status.textContent='⚠️ Main base character failed to load: '+e.message+' — text broadcast below still runs.';});
+  /* Multi-base loader (Jay Dec 29): download ONLY the base
+     pack(s) this page's fighters need -- male pages never pull
+     the female pack and vice versa; a mixed exhibition pulls
+     both, each corner on her/his own model. Immutable year
+     cache + gzip on the routes keep repeat loads at zero. */
+  var modelCache={};
+  function loadModel(url){
+   if(modelCache[url])return modelCache[url].promise;
+   var rec={url:url,ready:false};modelCache[url]=rec;
+   rec.promise=fetch(url+(url.indexOf('?')>=0?'&v=':'?v=')+
+    '${SITE_VERSION}',{credentials:'same-origin',cache:'default'})
+   .then(function(r){if(!r.ok)throw new Error('GLB HTTP '+r.status);
+    return r.arrayBuffer();})
+   .then(function(buf){
+    var parsed=parseGLB(buf);var j=parsed.j,bin=parsed.bin;
+    var prim=j.meshes[0].primitives[0];
+    var ibmRaw=accessorData(j,bin,j.skins[0].inverseBindMatrices);
+    var ibm=[];for(var i=0;i<j.skins[0].joints.length;i++)
+     ibm.push(ibmRaw.slice(i*16,i*16+16));
+    var anims={};j.animations.forEach(function(a){var dur=0;
+     var channels=a.channels.map(function(ch){
+      var sm=a.samplers[ch.sampler];
+      var input=accessorData(j,bin,sm.input);
+      dur=Math.max(dur,input[input.length-1]);
+      return{node:ch.target.node,path:ch.target.path,input:input,
+       output:accessorData(j,bin,sm.output)};});
+     anims[a.name]={dur:dur,channels:channels};});
+    rec.j=j;rec.bin=bin;rec.ibm=ibm;rec.anims=anims;
+    rec.nodeByName={};
+    j.nodes.forEach(function(n,i){if(n.name)rec.nodeByName[n.name]=i;});
+    rec.headJoint=Math.max(0,j.skins[0].joints.indexOf(
+     rec.nodeByName['mixamorig:Head']));
+    rec.geo={pos:accessorData(j,bin,prim.attributes.POSITION),
+     nor:accessorData(j,bin,prim.attributes.NORMAL),
+     uv:accessorData(j,bin,prim.attributes.TEXCOORD_0),
+     idx:accessorData(j,bin,prim.indices)};
+    rec.vao=gl.createVertexArray();gl.bindVertexArray(rec.vao);
+    [['POSITION',0,3],['NORMAL',1,3],['TEXCOORD_0',2,2],
+     ['JOINTS_0',3,4],['WEIGHTS_0',4,4],['COLOR_0',5,3]]
+    .forEach(function(spec){
+     if(prim.attributes[spec[0]]==null)return;
+     var data=accessorData(j,bin,prim.attributes[spec[0]]);
+     if(spec[0]==='JOINTS_0')data=Float32Array.from(data);
+     makeBuffer(data);gl.enableVertexAttribArray(spec[1]);
+     gl.vertexAttribPointer(spec[1],spec[2],gl.FLOAT,false,0,0);});
+    var idx=accessorData(j,bin,prim.indices);
+    rec.indexCount=idx.length;
+    rec.indexType=idx instanceof Uint32Array?
+     gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;
+    makeBuffer(idx,gl.ELEMENT_ARRAY_BUFFER);
+    gl.bindVertexArray(null);
+    var imgBv=j.bufferViews[j.images[0].bufferView];
+    var imgBytes=new Uint8Array(bin,imgBv.byteOffset||0,
+     imgBv.byteLength);
+    return createImageBitmap(new Blob([imgBytes],
+     {type:j.images[0].mimeType||'image/jpeg'}));})
+   .then(function(bitmap){
+    rec.tex=gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,rec.tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,
+     gl.UNSIGNED_BYTE,bitmap);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,
+     gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    var anisoF=gl.getExtension('EXT_texture_filter_anisotropic');
+    if(anisoF)gl.texParameterf(gl.TEXTURE_2D,
+     anisoF.TEXTURE_MAX_ANISOTROPY_EXT,
+     Math.min(16,gl.getParameter(anisoF.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    rec.ready=true;return rec;})
+   .catch(function(e){rec.bad=true;rec.error=e;return rec;});
+   return rec.promise;}
+  (function(){
+   var needed=[];fighters.forEach(function(f){
+    if(needed.indexOf(f.modelUrl)<0)needed.push(f.modelUrl);});
+   return Promise.all(needed.map(loadModel));})()
+  .then(function(recs){
+   var good=recs.filter(function(r){return r.ready;});
+   if(!good.length)throw (recs[0]&&recs[0].error)||
+    new Error('base pack failed');
+   fighters.forEach(function(f){
+    var own=modelCache[f.modelUrl];
+    f.modelRec=(own&&own.ready)?own:good[0];});
+   model=fighters[0].modelRec;tex=model.tex;vao=model.vao;
+   indexCount=model.indexCount;indexType=model.indexType;
+   nodeByName=model.nodeByName;modelGeo=model.geo;
+   headJoint=model.headJoint;
+   var geo=octagonGeo();
+   octBufs={opaque:makeBuffer(geo.opaque),glass:makeBuffer(geo.glass),
+    lines:makeBuffer(geo.lines),
+    floor:makeBuffer(geo.floor||new Float32Array(0))};
+   octCounts={opaque:geo.opaque.length/7,glass:geo.glass.length/7,
+    lines:geo.lines.length/7,
+    floor:(geo.floor?geo.floor.length:0)/7};
+   fighterReady=true;
+   if(isV13)venueStatus();
+   else if(isOfficial)status.textContent='✅ Official UVC 3D character loaded';
+   else if(isStudio)status.textContent=cfg.compact?'✅ Drag to rotate':'✅ Official UVC 3D character — drag to rotate';
+   else status.textContent='✅ Main base character loaded — '+Object.keys(model.anims).length+' animations';
+   if(cfg.mode==='fight'){
+    if(isV10){introPhase=-1;setIntroPhase(0);initWatch();}
+    else if(isOfficial&&!cfg.watch){
+     /* Plain replay waits for Play: feed stays sealed, cage
+        holds guard idle, caption keeps the press-play line. */
+     updateFightHud(0);}
+    else{setExchange(0);
+     if(introActive)setIntroPhase(0);
+     initWatch();}}
+   setPlaying(playing);
+   requestAnimationFrame(frame);
+  }).catch(function(e){status.textContent='⚠️ Main base character failed to load: '+e.message+' — text broadcast below still runs.';});
  /* Official Watch sync, same contract as the old official
     player: Watch Live maps wall-clock elapsed across the
     55s window (late joiners land at the live exchange, speed
@@ -20363,7 +20482,15 @@ function remasteredClientJs(){
         rotation:parseFloat(opt.dataset.rotation)||0,
         mirror:opt.dataset.mirror==='1'}];})()};};
    var syncStudioLook=function(){
-    fighters[0].look=readStudioLook();};
+    fighters[0].look=readStudioLook();
+    var want=/women/i.test(fighters[0].look.division||'')?
+     (cfg.modelUrlFemale||'/3d/female-base.glb'):
+     (cfg.modelUrlMale||'/3d/new-base.glb');
+    if(want!==fighters[0].modelUrl){
+     fighters[0].modelUrl=want;fighters[0].tatKey=null;
+     loadModel(want).then(function(rec){
+      if(rec.ready&&fighters[0].modelUrl===want)
+       fighters[0].modelRec=rec;});}};
    studioForm.addEventListener('input',syncStudioLook);
    studioForm.addEventListener('change',syncStudioLook);
    syncStudioLook();}}
@@ -20576,7 +20703,7 @@ function remasteredStudioPage(user){
  <h2 style="margin:1rem 0 .2rem">🥊🤼🧲 Three fighter bases — move lists + reactions</h2>
  <p class="muted" style="font-size:.9rem">Every UVC style fights from one of three bases: <b>Striking</b> (Striking, Kickboxing, Counter Fighting), <b>Grappling</b> (Wrestling, BJJ, Sambo/Grappling), <b>Clinch</b> (Clinch, Muay Thai). Hybrid/Counter draws from all three. Meshy animations are grafted onto each move, Meshy reactions answer them, and <b>offense always has a defensive reaction</b> — nobody stands still while the other fighter works.</p>
  ${remasteredBaseHtml()}
- <p class="muted" style="font-size:.88rem;margin-top:.9rem">⭐ <b>Main base character:</b> Meshy flagship, UVC trunks+gloves built in, 49 animations. Hairstyles: Bald, Mullet, Afro, Skullet, Medium wavy, Clean buzz cut. Prior models and assets are removed.</p>
+ <p class="muted" style="font-size:.88rem;margin-top:.9rem">⭐ <b>UVC base characters:</b> Meshy flagship male and female bases, UVC kit+gloves built in, 49 animations each. Hairstyles: Bald, Mullet, Afro, Skullet, Medium wavy, Clean buzz cut. Prior models and assets are removed.</p>
  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/admin/3dv14">🏟️ Open V14 fight preview</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
  </div>
  <script>window.__remastered={mode:'studio',oneCharacter:true,newBase:true,baseLabel:'⭐ Main base character',modelUrl:'/admin/new-base/base-fighter.glb',modelUrls:['/admin/new-base/base-fighter.glb'],names:['Main Base Character'],events:[],looks:[null],corners:[null]};</script>
@@ -20761,7 +20888,7 @@ function remasteredFightPage(user,t,opts){
  <p class="muted" style="font-size:.88rem;margin-top:.9rem">Judge it on your phone: ${v14?'new octagon fit, tale of the tape, HUD/timer, ':''}guard between exchanges, called move matching the caption, reactions, clinch/ground positions, cage travel. Each fighter wears the look saved in their Fighter Studio — skin tone and tattoos on the main base character; standard trunks/gloves built in, Meshy hairstyles on his head.</p>
  ${exhibition?'<p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/exhibitions">🧪 All exhibitions</a><a class="btn ghost" href="/card">🥊 Official card</a></p>':`<p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/admin/beta-studio-remastered">⭐ Main Base Character Studio</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>`}
  </div>
- <script>window.__remastered={mode:'fight',venue:'octagon',${exhibition?"oneCharacter:true,newBase:true,modelUrl:'/3d/new-base.glb',modelUrls:['/3d/new-base.glb'],venueUrl:'/3d/octagon.glb',":"oneCharacter:true,newBase:true,modelUrl:'/admin/new-base/base-fighter.glb',modelUrls:['/admin/new-base/base-fighter.glb'],"}names:${JSON.stringify([aName,bName]).replace(/</g,'\\u003c')},corners:${JSON.stringify([threeDCornerOf(lookA),threeDCornerOf(lookB)]).replace(/</g,'\\u003c')},looks:${JSON.stringify([threeDLookOf(lookA),threeDLookOf(lookB)]).replace(/</g,'\\u003c')},format:${JSON.stringify(fightFormat)},events:${JSON.stringify(fightEvents).replace(/</g,'\\u003c')}};</script>
+ <script>window.__remastered={mode:'fight',venue:'octagon',oneCharacter:true,newBase:true,modelUrl:${JSON.stringify(baseModelUrl(lookA.division,!exhibition))},modelUrls:${JSON.stringify(fighterModelUrls([lookA.division,lookB.division],!exhibition))},fighterModels:${JSON.stringify([baseModelUrl(lookA.division,!exhibition),baseModelUrl(lookB.division,!exhibition)])},${exhibition?"venueUrl:'/3d/octagon.glb',":""}names:${JSON.stringify([aName,bName]).replace(/</g,'\\u003c')},corners:${JSON.stringify([threeDCornerOf(lookA),threeDCornerOf(lookB)]).replace(/</g,'\\u003c')},looks:${JSON.stringify([threeDLookOf(lookA),threeDLookOf(lookB)]).replace(/</g,'\\u003c')},format:${JSON.stringify(fightFormat)},events:${JSON.stringify(fightEvents).replace(/</g,'\\u003c')}};</script>
  ${remasteredClientJs()}`);
 }
 
@@ -20814,8 +20941,10 @@ function threeDV10Page(user,t,opts={}){
  const official=!!opts.official;
  const cfg={mode:'fight',v10:true,official,compressed:official,introPov:official,fullscreenOnly:official,venue:'octagon',oneCharacter:true,newBase:true,
   baseLabel:'⭐ Main base character',
-  modelUrl:official?'/3d/new-base.glb':'/admin/new-base/base-fighter.glb',
-  modelUrls:[official?'/3d/new-base.glb':'/admin/new-base/base-fighter.glb'],
+  modelUrl:baseModelUrl(lookA.division,!official),
+  modelUrls:fighterModelUrls([lookA.division,lookB.division],!official),
+  fighterModels:[baseModelUrl(lookA.division,!official),
+   baseModelUrl(lookB.division,!official)],
   names:[aName,bName],corners,
   looks:[threeDLookOf(lookA),threeDLookOf(lookB)],
   format:fightFormat,events:fightEvents,
@@ -25460,7 +25589,7 @@ const server=http.createServer(async(req,res)=>{
    ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
-   <p><b>Look:</b> plain color names and swatches, no hex codes. Fighter Studio opens on your <b>saved look first</b> on the official UVC 3D character — pick a change and it shows on him live, no apply step. Nothing is kept until you press <b>Save look</b> (it sticks to the bottom of the screen and pulses when you have unsaved changes). Skin tone and Jay's tattoo library on the main base character — the only fighter model in UVC, standard trunks and gloves built into him. <b>Hairstyles:</b> Bald, Mullet, Afro, Skullet, Medium wavy and Clean buzz cut — Jay's saved Meshy styles fitted to the main base head, recolored by the hair color swatches, showing live in Studio and everywhere your fighter fights.  <b>Standard UVC trunks and standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on trunks or gloves. More 3D assets are coming; nothing 2D is hosted on your fighter. Long pages keep your place: chapter bars stick under the header, section headers stay pinned, and the ↑ button takes you back to the top.</p>
+   <p><b>Look:</b> plain color names and swatches, no hex codes. Fighter Studio opens on your <b>saved look first</b> on the official UVC 3D character — pick a change and it shows on him live, no apply step. Nothing is kept until you press <b>Save look</b> (it sticks to the bottom of the screen and pulses when you have unsaved changes). Skin tone and Jay's tattoo library on your division's UVC base character — men's base with standard trunks and gloves built in, women's base with standard UVC top, shorts and gloves built in. <b>Hairstyles:</b> Bald, Mullet, Afro, Skullet, Medium wavy and Clean buzz cut — Jay's saved Meshy styles fitted to the base head, recolored by the hair color swatches, showing live in Studio and everywhere your fighter fights.  <b>Standard UVC kit and standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on kit or gloves. Women fight on the female base character, men on the male base, same 49 animations; only the base your page needs downloads. More 3D assets are coming; nothing 2D is hosted on your fighter. Long pages keep your place: chapter bars stick under the header, section headers stay pinned, and the ↑ button takes you back to the top.</p>
    <p><b>Replay:</b> opens in official 3D — full UVC 3D — with the official text broadcast running under the cage, that feed is the primary call. Text version is one tap away. <b>Awards voting is off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), callouts (<code>!callouts</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
@@ -25471,7 +25600,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
- <p class="muted" style="font-size:.88rem;margin-top:.9rem">⭐ <b>Main base character:</b> Meshy flagship, UVC trunks+gloves built in, 49 animations. Hairstyles: Bald, Mullet, Afro, Skullet, Medium wavy, Clean buzz cut. Prior models and assets are removed.</p>
+ <p class="muted" style="font-size:.88rem;margin-top:.9rem">⭐ <b>UVC base characters:</b> Meshy flagship male and female bases, UVC kit+gloves built in, 49 animations each. Hairstyles: Bald, Mullet, Afro, Skullet, Medium wavy, Clean buzz cut. Prior models and assets are removed.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
@@ -25574,7 +25703,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>One sponsor per club.</b> When partnerships are open, Sponsor Wars runs a <b>5-minute live market</b> at <a href="/sponsors">/sponsors</a> — probability lines per club, stock-chart style, driven by tendency, Fans, Rep and star rating. Watch them move; when the clock hits zero the partnerships <b>secure</b> one-to-one. 3-fight terms. Every paid Pro appearance counts toward the term and pays $2,500 camp support to the treasury, once per gym per card. Filler fights count. Camp boost for signed fighters. Nobody assigns a sponsor by hand and nobody bids money.</p></div>
    <div class="card"><h3>⭐ Rep &amp; Fans</h3><p>Rep is star power. Fans are audience money. Rankings are Elo. Rep sells the fight, it does not jump the list.</p></div>
    <div class="card"><h3>🏋️ Training right now?</h3><p><b>2.5x for everyone through January 1, 2027.</b> First 3 sessions free daily. Extra sessions use Training Credits if energy allows.</p></div>
-   <div class="card"><h3>🎨 Where is my look?</h3><p>Fighter tab, Studio dropdown. 3D preview on the main base character — the only fighter model — with skin tone and Tattoo Portal tattoos; standard UVC trunks and gloves built in (no color customization). Hairstyles are live: Bald, Mullet, Afro, Skullet, Medium wavy and Clean buzz cut, recolored by your hair color pick. Plain color names, no hex codes.</p></div>
+   <div class="card"><h3>🎨 Where is my look?</h3><p>Fighter tab, Studio dropdown. 3D preview on your division's UVC base character — men's or women's base — with skin tone and Tattoo Portal tattoos; standard UVC kit and gloves built in (no color customization). Hairstyles are live: Bald, Mullet, Afro, Skullet, Medium wavy and Clean buzz cut, recolored by your hair color pick. Plain color names, no hex codes.</p></div>
    <div class="card"><h3>🏅 What are Season Rewards badges?</h3><p>Earned-only honors, mirrored as Discord roles by Mason, zero effect in the cage. Season badges (Champion, Tournament Four, Knockout Artist, Press Star, Headliner...) carry an S-tag and archive; re-earn each season. Lifetime badges (Bag Exploder, Fan Favorite, Sharp Eye, Showdown Shark...) never reset. Your shelf is on your fighter profile and in the <a href="/lifestyle">Lifestyle Arcade</a>; Discord <code>!badges</code>. Full map: <a href="/manual#season-rewards">Manual 7.8</a>. Mason congratulates every new badge in #general.</p></div>
    <div class="card"><h3>🏗️ Gym upgrades and upkeep?</h3>
    <p>Gym owners spend treasury on four facility tracks, levels 0–5: Training Equipment, Recovery Suite, Film Room/Scouting Lab and Branding &amp; Fan Zone. Costs ${money(GYM_UPGRADE_COSTS[0])} / ${money(GYM_UPGRADE_COSTS[1])} / ${money(GYM_UPGRADE_COSTS[2])} / 👑 ELITE Lv4 ${money(GYM_UPGRADE_COSTS[3])} / 💎 ICONIC Lv5 ${money(GYM_UPGRADE_COSTS[4])} per track, exact price with no discount or free-credit shortcut. Weekly upkeep is $500 base + $250 per upgrade level + $100 per roster spot over 2, assessed on week rollover. Miss upkeep and facility boosts suspend until arrears are paid. Buy and pay from your dashboard.</p></div>
@@ -25763,6 +25892,9 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'public, max-age=31536000, immutable','Content-Length':raw.length});
       return res.end(raw);
      }catch(e){return send(res,404,'main base pack missing');}}
+   if((p==='/admin/female-base/base-fighter.glb'||p==='/3d/female-base.glb')&&req.method==='GET'){
+     if(p.startsWith('/admin')&&(!user?.isAdmin||!isAdminUser(user)))return send(res,403,'Admin/Founder only');
+     return sendFilePack(req,res,'female-base-fighter.glb',p.startsWith('/admin')?'private':'public','model/gltf-binary');}
    const hairPack=p.match(/^\/3d\/hair-(mullet|afro|skullet|wavy|buzz)\.glb$/);
    if(hairPack&&req.method==='GET')
      return sendFilePack(req,res,'hair-'+hairPack[1]+'.glb','public','model/gltf-binary');
@@ -27024,7 +27156,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     return errPage(res,user,'That is a live OFFICIAL card bout — open the match and use End + settle so the card settles clean.','/admin/pvp-beta');
    if(m){for(const r of m.clients)try{r.end();}catch{}PVP_MATCHES.delete(m.id);}
    return redirect(res,'/admin/pvp-beta');}
-  const pvpMatchRoute=p.match(/^\/pvp-beta\/([a-f0-9]{8})(?:\/(stream|input|ready|ping|ping-report|admin-action|base-fighter\.glb|octagon\.glb))?$/);
+  const pvpMatchRoute=p.match(/^\/pvp-beta\/([a-f0-9]{8})(?:\/(stream|input|ready|ping|ping-report|admin-action|base-fighter\.glb|female-base\.glb|octagon\.glb))?$/);
   if(pvpMatchRoute){
    const m=PVP_MATCHES.get(pvpMatchRoute[1]);
    if(!m)return send(res,404,layout('PvP beta',user,'<div class="card narrow"><h1>Match not found</h1><p class="muted">It may have ended or expired. Jay can create a new one in the Control Room.</p></div>'));
@@ -27033,10 +27165,10 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     const role=pvpRoleOf(m,url.searchParams.get('k')||'',user);
     if(!role)return send(res,403,layout('PvP beta',user,'<div class="card narrow"><h1>Corner or broadcast link needed</h1><p class="muted">Use the exact link Jay gave you.</p></div>'));
     return send(res,200,pvpMatchPage(user,m,role));}
-   if(req.method==='GET'&&(sub==='base-fighter.glb'||sub==='octagon.glb')){
+    if(req.method==='GET'&&(sub==='base-fighter.glb'||sub==='female-base.glb'||sub==='octagon.glb')){
     const role=pvpRoleOf(m,url.searchParams.get('k')||'',user);
     if(!role)return send(res,403,'Link needed');
-    return sub==='octagon.glb'?sendFilePack(req,res,'meshy-octagon-hifi.glb','private','model/gltf-binary'):sendFilePack(req,res,'new-base-fighter.glb','private','model/gltf-binary');}
+     return sub==='octagon.glb'?sendFilePack(req,res,'meshy-octagon-hifi.glb','private','model/gltf-binary'):sendFilePack(req,res,sub==='female-base.glb'?'female-base-fighter.glb':'new-base-fighter.glb','private','model/gltf-binary');}
    if(req.method==='GET'&&sub==='ping'){
     const role=pvpRoleOf(m,url.searchParams.get('k')||'',user);
     if(!role)return json(res,403,{error:'Link needed.'});
