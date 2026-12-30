@@ -8617,7 +8617,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-one-character-clean-mat';
+const SITE_VERSION='2026-12-29-v10-walkout-octagon';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -19388,9 +19388,19 @@ function remasteredClientJs(){
     only the stage assets changed) ---- */
  function escT(x){return String(x==null?'':x).replace(/[&<>"]/g,
   function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
- var V10_TUN=[[-8.8,4.8],[8.8,-4.8]],V10_GATEOUT=[[-5.35,3.16],[5.35,-3.16]],
-  V10_ENTRY=[[-3.42,2.02],[3.42,-2.02]],V10_CORNER=[[-3.05,1.85],[3.05,-1.85]],
+ /* Walkout restaged around the actual Meshy octagon (Jay Dec 29
+    6:16 PM CT): fence corners R~4.6, platform edge ~5. The old
+    procedural-arena path started at R~10 in a black void with no
+    ramp/floor loaded in V10. Now: apron just outside the gate ->
+    through the gate -> signature spot inside the cage -> corner.
+    Every point stays within sight of the cage. */
+ var V10_TUN=[[-4.24,2.45],[4.24,-2.45]],V10_GATEOUT=[[-4.11,2.38],[4.11,-2.38]],
+  V10_ENTRY=[[-3.08,1.78],[3.08,-1.78]],V10_SIG=[[-2.04,1.18],[2.04,-1.18]],
+  V10_CORNER=[[-2.68,1.55],[2.68,-1.55]],
   V10_MARK=[[-1.3,0],[1.3,0]],V10_FACE=[[-0.55,0],[0.55,0]];
+ function v10Name(side){
+  var n=(cfg.names||[])[side]||((cfg.intro||[])[side]||{}).name;
+  return n&&String(n).trim()?String(n):(side===0?'Red corner':'Blue corner');}
  function v10WalkPhase(prog){
   if(prog<0.34)return 'tunnel';if(prog<0.46)return 'gate';
   if(prog<0.52)return 'close';if(prog<0.74)return 'signature';
@@ -19398,7 +19408,7 @@ function remasteredClientJs(){
  function v10WalkCaption(){
   var at=introAt(introT);
   if(!isV10||at.k!=='walk')return null;
-  var nm=escT((cfg.names||[])[at.side]||'Fighter'),ph=v10WalkPhase(at.prog);
+  var nm=escT(v10Name(at.side)),ph=v10WalkPhase(at.prog);
   var key=(cfg.walkout&&cfg.walkout.styles[at.side])||'shadowbox';
   if(ph==='tunnel')return '<b>🚶 '+nm+' walks.</b> Crowd on their feet.';
   if(ph==='gate')return '<b>🚪 The cage gate opens.</b> '+nm+' steps through.';
@@ -19424,7 +19434,7 @@ function remasteredClientJs(){
     +'<div style="font-size:.75rem;letter-spacing:.25em;color:#f5c542;font-weight:800">'
     +(at.side===0?'🔴 RED CORNER':'🔵 BLUE CORNER')+' · '+escT(f.walkout||'Walkout')+'</div>'
     +'<div style="font-size:clamp(1.15rem,5vw,1.7rem);font-weight:900;line-height:1.1">'
-    +escT(f.name||names[at.side])+'</div>'
+    +escT(f.name||v10Name(at.side))+'</div>'
     +'<div style="font-weight:700;font-size:.92rem">'+escT(f.gym||'')+' · 🎵 '+escT(f.song||'')+'</div>'
     +(f.walkoutLabel?'<div style="font-size:.82rem;color:#f5c542;font-weight:800">'
      +escT(f.walkoutLabel)+' walkout</div>':'')
@@ -19482,8 +19492,9 @@ function remasteredClientJs(){
   if(inset){
    if(at.k==='walk'){inset.hidden=false;
     var inN=q('v2WalkInsetName'),inS=q('v2WalkInsetSub');
-    if(inN)inN.textContent=names[at.side];
-    if(inS)inS.textContent=(((cfg.intro||[])[at.side]||{}).gym||'')+' · '
+    if(inN)inN.textContent=v10Name(at.side);
+    if(inS)inS.textContent=((((cfg.intro||[])[at.side]||{}).gym)
+     ||(at.side===0?'🔴 Red corner':'🔵 Blue corner'))+' · '
      +((cfg.walkout&&cfg.walkout.labels[at.side])||'Walkout');
    }else inset.hidden=true;}
   var hud=q('v2Hud');if(hud)hud.hidden=true;
@@ -19494,14 +19505,14 @@ function remasteredClientJs(){
    if(at.k==='tape')v10FitTape();}
   var dc=q('d3Clock');
   if(dc)dc.textContent=at.k==='arena'?'🏟️ ARENA'
-   :at.k==='walk'?'🚶 WALKOUT — '+names[at.side]
+   :at.k==='walk'?'🚶 WALKOUT — '+v10Name(at.side)
    :at.k==='tape'?'📏 TALE OF THE TAPE':'🥊 FACEOFF';
   setHudClock(at.k==='arena'?'ARENA':at.k==='walk'?'WALKOUT'
    :at.k==='tape'?'TALE OF THE TAPE':'FACEOFF',
-   at.k==='walk'?names[at.side]:'—',at.k.toUpperCase());
+   at.k==='walk'?v10Name(at.side):'—',at.k.toUpperCase());
   if(caption)caption.innerHTML=at.k==='arena'
    ?'<b>🏟️ Lights down.</b> Walkouts next.'
-   :at.k==='walk'?(v10WalkCaption()||'<b>🚶 '+escT(names[at.side])+' walks.</b>')
+   :at.k==='walk'?(v10WalkCaption()||'<b>🚶 '+escT(v10Name(at.side))+' walks.</b>')
    :at.k==='tape'?'<b>📏 Tale of the tape.</b> Gold dot is the edge.'
    :'<b>🥊 Faceoff.</b> Then back to the marks for the bell.';
   var capFs=q('rmCaptionFs');
@@ -19574,24 +19585,29 @@ function remasteredClientJs(){
    pitch+=(wantPitch-pitch)*0.04;}}
  function v10IntroCam(poses){
   var at=introAt(introT),e=smooth(at.prog);
-  if(at.k==='arena')return{yaw:0.95-e*0.45,pitch:0.62-e*0.12,
-   dist:19-e*4,target:[0,1.3,0]};
+  var asp=canvas.width/Math.max(1,canvas.height);
+  var port=asp<1?1.18:1; /* portrait phone: pull back, cage stays in frame */
+  if(at.k==='arena')return{yaw:0.65-e*0.2,pitch:0.5-e*0.08,
+   dist:(13.5-e*2)*port,target:[0,1.0,0]};
   if(at.k==='walk'){var fp=poses[at.side];
-   var baseYaw=fp.yaw+0.7,ph=v10WalkPhase(at.prog);
-   if(ph==='tunnel')return{yaw:baseYaw+Math.sin(e*Math.PI)*0.35,
-    pitch:0.3,dist:7.6-e*1.4,target:[fp.pos[0],1.05,fp.pos[2]]};
-   if(ph==='gate')return{yaw:baseYaw+0.3,pitch:0.42,dist:9.2,
-    target:[fp.pos[0]*0.7,1.0,fp.pos[2]*0.7]};
-   if(ph==='close')return{yaw:baseYaw+0.5,pitch:0.3,dist:6.4,
-    target:[fp.pos[0],1.1,fp.pos[2]]};
-   if(ph==='signature'){
-    var qq=clamp((at.prog-0.52)/0.22,0,1);
-    return{yaw:baseYaw+qq*2.1,pitch:0.26,dist:4.6-qq*0.5,
-     target:[fp.pos[0],1.05,fp.pos[2]]};}
-   return{yaw:baseYaw,pitch:0.34,dist:6.2,
-    target:[fp.pos[0],1.05,fp.pos[2]]};}
-  if(at.k==='tape')return{yaw:0.5,pitch:0.42,dist:11.5,target:[0,1.0,0]};
-  return{yaw:0.15,pitch:0.2,dist:at.prog<0.75?6.4-e*0.8:5.6+e*1.6,
+   /* Camera sits opposite the gate the fighter enters through,
+      looking across the cage at him: octagon in frame the whole
+      walk, fence sector on the camera side hides, and the shot
+      never orbits through fence/platform geometry (the old
+      signature orbit + R10 tunnel path was the black void). */
+   var gateYaw=at.side===0?2.09:-1.05,ph=v10WalkPhase(at.prog);
+   var blend=function(k){return[fp.pos[0]*k,1.0,fp.pos[2]*k];};
+   if(ph==='tunnel')return{yaw:gateYaw,pitch:0.42,
+    dist:11.2*port,target:blend(0.45)};
+   if(ph==='gate')return{yaw:gateYaw,pitch:0.4,
+    dist:10.4*port,target:blend(0.55)};
+   if(ph==='close')return{yaw:gateYaw,pitch:0.36,
+    dist:9.2*port,target:blend(0.65)};
+   if(ph==='signature')return{yaw:gateYaw+(at.side?-0.35:0.35),
+    pitch:0.32,dist:7.8*port,target:blend(0.78)};
+   return{yaw:gateYaw,pitch:0.38,dist:9.6*port,target:blend(0.6)};}
+  if(at.k==='tape')return{yaw:0.5,pitch:0.42,dist:11*port,target:[0,1.0,0]};
+  return{yaw:0.15,pitch:0.24,dist:(at.prog<0.75?7.4-e*0.8:6.6+e*1.2)*port,
    target:[0,1.05,0]};}
  function v10PostLoad(){
   if(!isV10||v10PostLoaded)return;v10PostLoaded=true;
@@ -19641,7 +19657,8 @@ function remasteredClientJs(){
   if(idx===introPhase)return;
   introPhase=idx;
   var ph=INTRO[idx];if(!ph)return;
-  if(isV10){v10ShowIntroStage();return;}
+  if(isV10){camYawS=null;camPitchS=null;camDistS=null;camTargetS=null;
+   v10ShowIntroStage();return;}
   var names=cfg.names||['Fighter A','Fighter B'];
   if(ph.k==='tape'){
    if(tapeEl)tapeEl.style.display='flex';
@@ -19716,7 +19733,10 @@ function remasteredClientJs(){
     var key=(cfg.walkout&&cfg.walkout.styles[side])||'shadowbox';
     var amt=smooth(clamp((at.prog-0.52)/0.22,0,1)/0.3)
      *(1-smooth(clamp(((at.prog-0.52)/0.22-0.72)/0.28,0,1)));
-    var sp=v10Stance(side,V10_ENTRY[side],1.25);
+    var sigT=smooth(clamp((at.prog-0.52)/0.22,0,1));
+    var sigPos=[lerp(V10_ENTRY[side][0],V10_SIG[side][0],sigT),
+     lerp(V10_ENTRY[side][1],V10_SIG[side][1],sigT)];
+    var sp=v10Stance(side,sigPos,1.25);
     if(key==='kneel'){sp.pose.root.y=-0.44*amt;sp.pose.root.pitch=0.34*amt;
      addDelta(sp.pose.over,'mixamorig:RightUpLeg',[1,0,0],0.9*amt);
      addDelta(sp.pose.over,'mixamorig:RightLeg',[1,0,0],-1.5*amt);
@@ -19729,7 +19749,7 @@ function remasteredClientJs(){
      sp.pose=blendPose(sp.pose,clipPose('jab',
       cyc<0.32?Math.sin(cyc/0.32*Math.PI):0,clock,side),0.55*amt);}
     return sp;}
-   return v10WalkPose(side,V10_ENTRY[side],V10_CORNER[side],
+   return v10WalkPose(side,V10_SIG[side],V10_CORNER[side],
     clamp((at.prog-0.74)/0.26/0.72,0,1));}
   var corner=cornerPos(side);
   if(at.k==='tape'){
@@ -20419,7 +20439,7 @@ function remasteredClientJs(){
     panels, chain-link diamonds, red/blue corner pads, cage door.
     Same dimensions/colors; Meshy Remastered fighter stays. */
  function octagonGeo(){
-  var opaque=[],glass=[],lines=[],R=4.6;
+  var opaque=[],glass=[],lines=[],floor=[],R=4.6;
   function P(i,r,y){var a=Math.PI/8+i*Math.PI/4;return[Math.cos(a)*r,y,Math.sin(a)*r];}
   function push(arr,pt,col,alpha,shade){arr.push(pt[0],pt[1],pt[2],col[0]*shade,col[1]*shade,col[2]*shade,alpha);}
   function tri(arr,a,b,c,col,alpha){
@@ -20455,6 +20475,12 @@ function remasteredClientJs(){
     line(P(si,1.55,0.01),P(si+1,1.55,0.01),[0.96,0.77,0.26],0.9);}
    return{opaque:new Float32Array(opaque),glass:new Float32Array(glass),lines:new Float32Array(lines)};}
   var i,k;
+  /* Arena floor: the walkout apron and everything around the
+     cage sits on a lit arena floor, never a black void. */
+  for(i=0;i<24;i++){
+   var fa0=i/24*Math.PI*2,fa1=(i+1)/24*Math.PI*2;
+   tri(floor,[0,-0.56,0],[Math.cos(fa0)*11,-0.56,Math.sin(fa0)*11],
+    [Math.cos(fa1)*11,-0.56,Math.sin(fa1)*11],[0.10,0.11,0.17],1);}
   for(i=0;i<8;i++){
    quad(opaque,P(i,R+0.85,-0.5),P(i+1,R+0.85,-0.5),P(i+1,R+0.85,0),P(i,R+0.85,0),[0.07,0.07,0.12],1);
    quad(opaque,P(i,R+0.85,0),P(i+1,R+0.85,0),P(i+1,R,0.02),P(i,R,0.02),[0.13,0.13,0.2],1);
@@ -20486,7 +20512,7 @@ function remasteredClientJs(){
   cyl([dm[0],0.05,dm[2]],[dm[0],1.8,dm[2]],0.035,[0.3,0.3,0.38],6);
   cyl([dn[0],0.05,dn[2]],[dn[0],1.8,dn[2]],0.035,[0.3,0.3,0.38],6);
   cyl([dm[0],1.8,dm[2]],[dn[0],1.8,dn[2]],0.035,[0.3,0.3,0.38],6);
-  return{opaque:new Float32Array(opaque),glass:new Float32Array(glass),lines:new Float32Array(lines)};}
+  return{opaque:new Float32Array(opaque),glass:new Float32Array(glass),lines:new Float32Array(lines),floor:new Float32Array(floor)};}
  var octBufs=null,octCounts=null;
  function resize(){var r=canvas.getBoundingClientRect();
   var qEl=isV10?q('d3Quality'):null;
@@ -20850,7 +20876,7 @@ function remasteredClientJs(){
        sector centers match the GLB panel split; eye direction
        in model space follows the orbit yaw. */
     var secAng=-Math.PI+(Number(part.sector)+0.5)*Math.PI/4;
-    var eyeAng=Math.atan2(Math.cos(yaw),Math.sin(yaw));
+    var eyeAng=Math.atan2(Math.cos(camYawS==null?yaw:camYawS),Math.sin(camYawS==null?yaw:camYawS));
     if(Math.cos(secAng-eyeAng)>0.55)return;}
    gl.bindVertexArray(part.vao);
    gl.bindTexture(gl.TEXTURE_2D,part.tex);
@@ -20909,7 +20935,7 @@ function remasteredClientJs(){
   if(isV10&&playing){
    if(camMode==='orbit')yaw+=dt*0.25;
    v10DirectorTick(introActive?null:events[evIdx],now);}
-  gl.clearColor(0.02,0.03,0.07,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0.05,0.06,0.11,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   if(skipBtn&&!introActive&&skipBtn.style.display!=='none')skipBtn.style.display='none';
   var asp=canvas.width/canvas.height;
   /* Vertical mobile framing (Jay Dec 29): portrait fullscreen
@@ -20970,6 +20996,7 @@ function remasteredClientJs(){
     mul(persp(0.98,asp,0.05,isV13?90:60),
      fpCameraMatrix(dt,fightPoses,events[evIdx],fightProg)):
     mul(persp(asp>=1?0.72:0.98,asp,0.1,isV13?90:60),viewMat(yaw,pitch,frameDist,cfg.mode==='fight'?1.02:0.92));}
+  if(isV10&&introActive)drawGeo(mvp,octBufs.floor,octCounts.floor,gl.TRIANGLES);
   if(isV13&&venueReady)drawVenue(mvp,false);
   else drawGeo(mvp,octBufs.opaque,octCounts.opaque,gl.TRIANGLES);
   gl.useProgram(skinProg);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(skinProg,'uTex'),0);gl.uniform1f(gl.getUniformLocation(skinProg,'uWire'),wire?1:0);
@@ -21034,7 +21061,7 @@ function remasteredClientJs(){
   [['POSITION',0,3],['NORMAL',1,3],['TEXCOORD_0',2,2],['JOINTS_0',3,4],['WEIGHTS_0',4,4],['COLOR_0',5,3]].forEach(function(spec){if(prim.attributes[spec[0]]==null)return;var data=accessorData(j,bin,prim.attributes[spec[0]]);if(spec[0]==='JOINTS_0')data=Float32Array.from(data);makeBuffer(data);gl.enableVertexAttribArray(spec[1]);gl.vertexAttribPointer(spec[1],spec[2],gl.FLOAT,false,0,0);});
   var idx=accessorData(j,bin,prim.indices);indexCount=idx.length;indexType=idx instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;makeBuffer(idx,gl.ELEMENT_ARRAY_BUFFER);
   gl.bindVertexArray(null);
-  var geo=octagonGeo();octBufs={opaque:makeBuffer(geo.opaque),glass:makeBuffer(geo.glass),lines:makeBuffer(geo.lines)};octCounts={opaque:geo.opaque.length/7,glass:geo.glass.length/7,lines:geo.lines.length/7};
+  var geo=octagonGeo();octBufs={opaque:makeBuffer(geo.opaque),glass:makeBuffer(geo.glass),lines:makeBuffer(geo.lines),floor:makeBuffer(geo.floor||new Float32Array(0))};octCounts={opaque:geo.opaque.length/7,glass:geo.glass.length/7,lines:geo.lines.length/7,floor:(geo.floor?geo.floor.length:0)/7};
   var imgBv=j.bufferViews[j.images[0].bufferView];var imgBytes=new Uint8Array(bin,imgBv.byteOffset||0,imgBv.byteLength);
   return createImageBitmap(new Blob([imgBytes],{type:j.images[0].mimeType||'image/jpeg'}));
  }).then(function(bitmap){tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);var anisoF=gl.getExtension('EXT_texture_filter_anisotropic');if(anisoF)gl.texParameterf(gl.TEXTURE_2D,anisoF.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(16,gl.getParameter(anisoF.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
@@ -22181,6 +22208,11 @@ function threeDV10Page(user,t,opts={}){
  .v10 details{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:.6rem .8rem}
  .v10 #rmCaptionFs{display:none}
  .v10 .rm-stage:fullscreen #rmCaptionFs,.v10 .rm-stage.rm-theater #rmCaptionFs{display:block;position:absolute;left:.7rem;right:8.2rem;bottom:calc(.7rem + env(safe-area-inset-bottom,0px));z-index:7;margin:0;background:rgba(0,0,0,.66);border:1px solid rgba(245,197,66,.45);border-radius:12px;padding:.55rem .75rem;color:#fff;font-size:.95rem;pointer-events:none}
+ .v10 #rmStatus{top:.6rem;bottom:auto!important;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .v10 .rm-stage:fullscreen #rmStatus,.v10 .rm-stage.rm-theater #rmStatus{display:none!important}
+ .v10 .rm-stage:fullscreen #d3IntroOverlay,.v10 .rm-stage.rm-theater #d3IntroOverlay{left:.7rem;right:auto;bottom:calc(8.4rem + env(safe-area-inset-bottom,0px));max-width:min(72%,560px);padding:0;background:none}
+ .v10 #d3IntroOverlay{bottom:3.1rem}
+ @media(orientation:portrait){.v10 .nv-walk{font-size:.9rem;padding:.45rem .6rem}}
  .v10 .rm-screen-controls{position:absolute;right:.7rem;bottom:calc(.7rem + env(safe-area-inset-bottom,0px));z-index:8;display:flex;gap:.55rem}
  .v10 .rm-screen-controls button{width:52px;height:52px;border-radius:50%;border:1px solid rgba(245,197,66,.75);background:rgba(0,0,0,.68);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;touch-action:manipulation}
  @media(orientation:portrait){
@@ -30765,7 +30797,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>⚖️ Weight cut / bulk is a training selection.</b> Pick <b>Weight Cut</b> or <b>Weight Bulk</b> on its training card and one session moves you <b>2 lb</b>. The tradeoff is intense and per pound, measured against your base weight: every pound over base is <b>+0.35 strength</b> (Punch Power, Kick Power, Top Control, Clinch Control, Clinch Striking) and <b>−0.30 cardio</b> (Endurance, Energy Efficiency, Footwork, Recovery) in every fight; every pound under flips it. Caps: strength ±7, cardio ±6 — about 20 lb is the whole swing, derived from where your weight IS so yo-yo farming gains nothing. Division ceilings: <b>Men Flyweight 140 · Lightweight 170 · Heavyweight 285; Women 130 · 160 · 250</b>. Fight over your ceiling and it is a missed weight — half show money to your opponent, half win bonus lost. Walking weight can cross into the next class to qualify for a move, but <b>divisions change once per season, after the season wraps</b>: queue it on your dashboard any time during the season, it lands after the Week 6 Wednesday Grind only if your weight is inside the target class then, and expires if you did not make the weight. No catchweight, ever — change between seasons or stay.</p><p><b>Energy is your camp tank, and fatigue is real.</b> Training and sparring spend energy; it comes back <b>+5% per hour</b> (gym Recovery Suite +2%/hr per level), capped at 100% — rest past the top is wasted. At the bell your energy locks a <b>fatigue tier</b>, and the tier cuts your <b>base attributes</b> for the whole fight (weight cut/bulk modifiers ride after at full value): <b>Fresh 90-100 no penalty · Sharp 80-89 -2% · Ready 70-79 -5% · Worn 60-69 -10% · Tired 50-59 -15% · Drained 40-49 -20% · Fatigued 30-39 -25% · Exhausted 15-29 -35% · Running on empty 0-14 -50%</b>. In-fight <b>stamina is separate</b> — everybody starts at 100 stamina, it drains by pace and your Endurance/Energy Efficiency, corners restore some between rounds, and gassing late cuts your output on top of the tier. An official card bout also costs energy after the fight (<b>15, plus up to 20 more</b> the emptier your stamina ends), so grind right up to the bell and you fight tired — taper like a real camp. No recovery block, no instant refill, no injuries, no suspensions — fatigue only.</p><p><b>🧬 Living Athlete (Meta Phase 2).</b> Your Fighter tab and profile now show one derived athlete view: <b>Energy</b> (tonight's tank), <b>Fatigue strain</b> (accumulated recent training/bout load, eased by Recovery and rest), and a <b>Readiness</b> index blending energy, fatigue, weight readiness and preparation. Readiness is decision support, never a promised result and never a hidden sim modifier. The same panel shows career stage, archetype tendencies bent by your approach, Mic Check personality, training program from camp focus, training history/streak, career mileage from stored bouts, availability, and the competitive vs commercial split inside Market Value. Everything is calculated from records that already exist — no new currency, no manual counters.</p><p><b>🏆 Competitive Universe (Meta Phase 3).</b> Fighter profiles show <b>contender qualification</b> (top-4 ranking, Pro-vs-Pro bouts, form, activity, quality wins — Jay keeps final championship matchmaking authority) and <b>matchmaking intelligence</b>: recommended next opponents with reasons (ranking distance, Ranking Elo, fresh pairing, availability, contract, title path). The system recommends; the matchmaker decides, and callouts still run through the winner mic. Scouting reports show public tendencies/form/status to everyone; weakness remains gym-only Film Room intel. Seasonal honors are <b>earned badges only, never voting</b>. The universal tournament engine is an admin config preview — it books nobody. <b>🔥 Monday Mania</b> is the live weekly tournament: Mondays 2:00 PM CT in Weeks 1-3 only, every eligible human Pro seeded by Ranking Elo plus the Independent Pro bot placeholder below the humans (Mania only), top seeds bye where the bracket needs it, winners advance same day in official 3D, standard contract per bout, Elo/Rep move, fatigue carries round to round, all rounds count as one contracted Fight Card. On a Mania Monday it is the main card of the day on Home, the Hub and the Card tab; Wednesday's prescheduled bouts stay exactly as booked underneath and one tap away. It ends when Week 4 individual playoffs begin and never transfers into Gym Wars Week 6. Wednesday cards and Week 4-6 are unchanged.</p><p><b>💼 Business Universe (Meta Phase 4).</b> Fighter profiles show a transparent <b>negotiation profile</b>: Market Value floor, suggested offer range, leverage, ambitions, career stage, gym affiliation, Rep/Fans pull, gyms with an open spot and open offers. No hidden refusal roll and no silent salary rewrite — real offers still decide. <b>Free Agency</b> lists every Pro free agent with value, minimum and suggested range, while renewal windows stay owner-first-say for 12 hours off the open market. <b>Sponsor demand</b> explains each sponsor's category, fit and term value; Sponsor Wars still secures one sponsor per club in the live market, $2,500 per counted paid Pro appearance. Gym owners see a <b>financial report</b> on the Gyms page: treasury, net position, upkeep runway, sponsor remaining value, roster salary per card, arrears and signing capacity — derived from records, no manual bookkeeping.</p><p><b>📰 Media Universe (Meta Phase 5).</b> The <b>UVC Wire</b> is the official newsroom: headlines only, one line plus link, categorized as Breaking News, Fight Announcements, Fight Results, Rankings, Championship Updates, Contract News, Free Agency, Gym Wars, Tournament Coverage, Rivalries, Fighter Milestones and Historical Features. Autonomous triggers fire only from actual stored events — results, bookings, callouts, press stakes, titles, contracts, milestones — while routine money and upkeep detail stays in the Sunday digest and card-order shifts never announce. The <b>rivalry engine</b> tracks real pairs through Emerging tension, Competitive, Active and Personal rivalry, Scheduled confrontation, Resolved and Historical states, with intensity from meetings, split series, finishes, callouts, press stakes and top-4 status; rivalries create interest, never forced matchmaking. <b>Member media</b> — Mic Check interviews, press-conference lines, callouts, predictions and Meet &amp; Greet autographs — is labeled member-generated and kept distinct from official news. The system never invents quotes, results, injuries, contracts or achievements.</p><p><b>🏛️ Legacy Universe (Meta Phase 7 — Phase 6 skipped).</b> UVC history is permanent at <a href="/legacy">/legacy</a>: Hall of Fame categories (Greatest Champions, Fighters, Knockout Artists, Grapplers, Tournament Runs, Comebacks, Rivalries, Gyms), a transparent <b>legacy score</b> built from championships, title finals, Tournament Four seeds, tournament wins, career wins, finishes, best streak, main events, seasons active, earned legacy points and badges — a track, not an auto-induction; Jay inducts. The <b>records department</b> tracks division records (wins, KOs, submissions, streaks, titles), event records (fastest finish, most finishes on a card, biggest Pro Elo upset) and gym records, all derived from stored results. <b>Retired fighters stay searchable forever</b> with full records and milestones, and multi-season archives live in the <a href="/archive">Archive</a>. No title defense is claimed before it is recorded.</p>
    <p><b>Regional circuit:</b> 1 walk-on bout per day, resets 5:00 PM CT, against subpar journeymen. Newcomers complete <b>3 Regional bouts and 1 Regional win</b>, then apply to turn Pro. Camp focus (Striking/Grappling/Conditioning/Media) boosts matching work each week; Media pays +25 Fans and +1 Rep.</p>`)}
    ${ch('fight','3 · Fight Night',`<p><b>League schedule: 4 seasons × 6 weeks = 24 fight weeks, 48 cards</b> inside the 6-month career. <b>Season 1 is live</b> — accounts and founding credit carry through the six-month career. Each season is a career phase (Climb, Peak, Craft, Farewell): Weeks 1–3 regular/callout climb, Week 4 division tournament semifinals, Week 5 Championship Week finals, Week 6 Gym Wars (Season 1: Gym Wars I). Full table: <a href="/schedule">/schedule</a>.</p><p><b>Wednesday + Saturday, every week.</b> Five minutes before first bell, <b>IT'S ALMOOOOST TIME!</b> pings everyone in Discord — get in before the opener. <b>Regional undercard on every card</b> (Regional record, no purse), <b>Pro fights are the meat</b>. <b>Records are split everywhere on the cards:</b> every bout shows both corners' <b>Pro</b> and <b>Regional</b> records separate — never a mixed total. The <b>Pro record only counts Pro fights</b> (Wed/Sat Pro meat, lonely-Pro bouts for the Pro); the <b>Regional record counts Regional fights only</b> (daily walk-on bouts, Regional undercard, lonely-Pro bouts for the Regional) — and the <b>walk-on gatekeepers carry a tracked Regional W-L-D</b> of their own, updated every time they fight. ⚙️ <b>Wednesday Grind:</b> Draftee vs Draftee focus, half bonuses, <b>burns one contract fight</b>. 🔥 <b>Saturday Beef:</b> Owner vs Owner focus, full bonuses, owners have no contract to burn. <b>Standard contract:</b> every Pro gets the same base purse, <b>$10,000 show / $10,000 win</b>, Wednesday, Saturday, Lonely Pro, catch-up and filler alike. Owner or signed, any division, any Rep tier, any Fan count: base is identical. Bonuses, main/co-main money, star draw boost, gate money, sponsor money and merch sit on top as separate lines, never part of base. Missed weight still forfeits half show and half win money. Independent Pros fill the meat when a group is short. Fight week runs Saturday → Wednesday → Saturday. Cards run <b>fight by fight</b>, never all at once: approaches lock 6:00 PM CT, first bell 8:00 PM CT both nights, <b>one official card bout per fighter per week</b>. Admin <b>submits the card — that is the final approve</b> — then it auto-runs on schedule, 2 minutes between fights, result announced only after each fight wraps. <b>Callouts sync with rankings and standings:</b> only winners from the previous card get one post-fight callout with a guaranteed +2 Rep mic bonus and those callouts make the initial schedule of the next card: a completed card wraps into the Archive, the next card opens forming, and every accepted winner's callout seeds a bout on it immediately — the rest stays TBD until the fill is built and submitted, burning a contract fight like any official Pro card bout. <b>Matchups TBD. Rematches are high-stakes only: 50+ Rep total (25+ each) or no repeat.</b> <b>No catchweight bouts — every fight is same gender, same division.</b> When a Pro is left without a Pro opponent on a card, a <b>bot fighter moves up to Pro to fill the lonely slot</b>: Independent Gym, standard contract ($10,000/$10,000, bonuses on top), Pro record and Pro-vs-Pro Elo move normally. The bot build stays exactly as it came in — no training, no changes between bouts — and the bot ranks below every human Pro, cannot enter the tournament or hold a title, and is removed when a synced member joins that division as a human Pro. Never a cross-division fill-in. <b>Catch-up bout:</b> a signed Pro left off a card can be added vs a same-division Regional walk-on on the standard contract, one contract fight burns. <b>Lonely Pro Filler Fight:</b> a signed Pro who never got their shot on a card can run one standalone filler fight vs a same-division Regional walk-on on the standard contract. Not a card, result archived under that label, a win does not earn a callout mic by itself (only previous-card winners call out), and because purse money is paid it counts toward the gym sponsor term.</p>
-   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, or Meshy mullet, skullet, buzz cut, medium wavy or afro), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. <b>3DV10 (Dec 29):</b> Jay's favorite presentation stays 3DV10 — poster, glass HUD, lower-third caption, sticky dock, camera director, arena/walkouts/tape/faceoff intro and true clock — now inside our UVC Meshy octagon with the official Remastered fighters in their saved Studio looks (skin, hair, tattoos, Meshy shorts/gloves). Control Room beta only. Finishes by KO. Defensive reactions land on a natural beat, not matched to the offense: a block or slip reads fast (about 0.18s), ducking under, weaving out or sprawling starts slower (about 0.35s), and a clean hit absorbs before the body reacts (about 0.46s). Visual only; live PvP input and its 2-second defense window are unchanged. Finishes by KO, TKO, submission or doctor stoppage. <b>Interactive PvP (Dec 29):</b> both fighters tap big mobile buttons in real time — not turn-for-turn — with two big sequence buttons: tap 🥊 ATTACK, pick a move, and the defender gets a full 2-second window — 🛡️ DEFENSE opens by itself with a countdown — to Block, Slip, Sprawl or Counter before it lands or misses (locked defense resolves in a beat); then a short reset and whoever just defended answers first, so nobody gets stuck defending and nobody can mash attacks through. <b>PvP stamina is drained by actions input:</b> every accepted attack/defense tap pays its printed cost (Jab −2 up to Takedown/Submission −8; Block −1, Slip −2, Sprawl −3, Counter −4), no passive refill while exchanging and no free stamina for defending. Recovery is breathing — 2 seconds with no inputs, then stamina ticks back at a rate bent by Endurance/Recovery — plus a partial corner restore between rounds (never a full refill unless you paced yourself). Below 35 stamina a fighter is gassed and throws/defends weaker; Jab, Block, Break and Escape always fire even at 0 so nobody soft-locks. Per-move cooldowns apply, and ping compensation rides on top of the 2 seconds so the slower phone still gets its whole window. The league watches the same synced 3D fighters, octagon, HUD, animations and commentary live. 👁️ First person camera: corners fight through their fighter's eyes — opponent right in front standing/clinching, below them on their takedowns and top ride, looming over them from bottom; drag to look around. Broadcast can cycle Red POV → Blue POV → broadcast. <b>Every PvP round is 1:00 real time; round count comes from match type — exhibition 1 round, regular 3 rounds, title 5 rounds.</b> Jay can run beta matches from the Control Room (no record, purse, Rep or FXP moves). <b>Public exhibitions (Dec 29):</b> Jay books exhibition bouts in the Control Room and tosses them to the public at /exhibitions (UVC Hub → Exhibitions) as a beta test everybody can watch — sim exhibitions (3 or 5 rounds x 5:00, public 3D + text replay) or interactive PvP exhibitions (1/3/5 rounds x 1:00, corners tap live, league watches the broadcast; a signed-in booked fighter gets their corner buttons). Booked-for-later exhibitions list as upcoming until Jay opens/runs them, and a League Wire headline posts when one opens. Exhibitions pay <b>no purse</b> and move <b>no record</b>, Elo, Rep, Fans, FXP, energy or contracts. <b>Reference loops (Dec 29):</b> sim exhibitions can roll a reference loop — original fight choreography built from the language of fight videos (pressure wrestler vs counter striker, backyard slugfest, fairground haymakers, leg-kick attrition, clinch knee war, guard submission trap, comeback counter, championship pace), never scraped or copied from any real fight or fighter. The loop is drawn at random behind the scenes and the two corners are cast into its roles at random, so whoever falls on the card becomes that role and whatever happens happens; the loop and roles reveal after the fight. Jay can also pick a specific loop in the Control Room to test it. Reference loops are exhibition beta only — official cards keep the attribute sim until Jay launches them there. <b>Interactive is also an option on every official card:</b> both booked fighters opt in on the Card tab and it locks. At the bell a 90-second check-in window opens — <b>both check in and the live PvP settles the bout for real</b> (record, Elo, purse, press stakes, FXP bets, all of it); <b>one checks in and the other is a no-show forfeit: loss on the record, no purse, -10 Rep</b> (Rep floors at 0), winner takes show + win money; <b>neither checks in and the sim runs it</b> exactly as always. Nobody opts in, nothing changes — booked cards stand. Bot and walk-on corners cannot opt in. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
+   <p><b>Fight engine:</b> dynamic exchange-by-exchange — distance, pocket, clinch, takedown chains, top control, guard submissions, scrambles, corner adjustments. <b>Commentary matches the animation identically:</b> one called move, one called defensive reaction, every offense exchange (full move lists in 3.5 below). <b>True timer: regular bouts are 3 rounds x 5:00, title fights 5 rounds x 5:00, clock at original real-time speed — a 5:00 round takes five real minutes and the round-end call lands exactly at 0:00.</b> Action is nonstop, with short guard breaks between flurries instead of stalls; passive top/clinch time gets broken back to guard. <b>Official 3D character:</b> the Remastered base fighter is our official 3D character in Fighter Studio, on profiles and in official replay / Watch Live, wearing each fighter's Studio look, at the official exchange pace with fullscreen vertical and on-screen play/pause. <b>Beta presentation:</b> the new octagon (topology-preserving simplification, camera-side fence panels fade out, higher broadcast camera) and true timer at original clock speed (walkouts cancelled; regular 3x5:00, title 5x5:00, animations/commentary action 1.3x) stay in the Control Room beta until launched. In 3DV14 each fighter wears the look saved in their Fighter Studio — skin tone, hairstyle (bald, or Meshy mullet, skullet, buzz cut, medium wavy or afro), hair color and their selected named tattoo, in the standard UVC fight kit with standard gloves, on their saved build. <b>3DV10 (Dec 29):</b> Jay's favorite presentation stays 3DV10 — poster, glass HUD, lower-third caption, sticky dock, camera director, arena/walkouts/tape/faceoff intro and true clock — now inside our UVC Meshy octagon with the official Remastered fighters in their saved Studio looks (skin, hair, tattoos, Meshy shorts/gloves). Control Room beta only. Walkouts are staged around our octagon: each fighter enters from the apron through his gate, signature moment inside the cage, then to his corner, with the broadcast camera keeping fighter and cage in frame. Finishes by KO. Defensive reactions land on a natural beat, not matched to the offense: a block or slip reads fast (about 0.18s), ducking under, weaving out or sprawling starts slower (about 0.35s), and a clean hit absorbs before the body reacts (about 0.46s). Visual only; live PvP input and its 2-second defense window are unchanged. Finishes by KO, TKO, submission or doctor stoppage. <b>Interactive PvP (Dec 29):</b> both fighters tap big mobile buttons in real time — not turn-for-turn — with two big sequence buttons: tap 🥊 ATTACK, pick a move, and the defender gets a full 2-second window — 🛡️ DEFENSE opens by itself with a countdown — to Block, Slip, Sprawl or Counter before it lands or misses (locked defense resolves in a beat); then a short reset and whoever just defended answers first, so nobody gets stuck defending and nobody can mash attacks through. <b>PvP stamina is drained by actions input:</b> every accepted attack/defense tap pays its printed cost (Jab −2 up to Takedown/Submission −8; Block −1, Slip −2, Sprawl −3, Counter −4), no passive refill while exchanging and no free stamina for defending. Recovery is breathing — 2 seconds with no inputs, then stamina ticks back at a rate bent by Endurance/Recovery — plus a partial corner restore between rounds (never a full refill unless you paced yourself). Below 35 stamina a fighter is gassed and throws/defends weaker; Jab, Block, Break and Escape always fire even at 0 so nobody soft-locks. Per-move cooldowns apply, and ping compensation rides on top of the 2 seconds so the slower phone still gets its whole window. The league watches the same synced 3D fighters, octagon, HUD, animations and commentary live. 👁️ First person camera: corners fight through their fighter's eyes — opponent right in front standing/clinching, below them on their takedowns and top ride, looming over them from bottom; drag to look around. Broadcast can cycle Red POV → Blue POV → broadcast. <b>Every PvP round is 1:00 real time; round count comes from match type — exhibition 1 round, regular 3 rounds, title 5 rounds.</b> Jay can run beta matches from the Control Room (no record, purse, Rep or FXP moves). <b>Public exhibitions (Dec 29):</b> Jay books exhibition bouts in the Control Room and tosses them to the public at /exhibitions (UVC Hub → Exhibitions) as a beta test everybody can watch — sim exhibitions (3 or 5 rounds x 5:00, public 3D + text replay) or interactive PvP exhibitions (1/3/5 rounds x 1:00, corners tap live, league watches the broadcast; a signed-in booked fighter gets their corner buttons). Booked-for-later exhibitions list as upcoming until Jay opens/runs them, and a League Wire headline posts when one opens. Exhibitions pay <b>no purse</b> and move <b>no record</b>, Elo, Rep, Fans, FXP, energy or contracts. <b>Reference loops (Dec 29):</b> sim exhibitions can roll a reference loop — original fight choreography built from the language of fight videos (pressure wrestler vs counter striker, backyard slugfest, fairground haymakers, leg-kick attrition, clinch knee war, guard submission trap, comeback counter, championship pace), never scraped or copied from any real fight or fighter. The loop is drawn at random behind the scenes and the two corners are cast into its roles at random, so whoever falls on the card becomes that role and whatever happens happens; the loop and roles reveal after the fight. Jay can also pick a specific loop in the Control Room to test it. Reference loops are exhibition beta only — official cards keep the attribute sim until Jay launches them there. <b>Interactive is also an option on every official card:</b> both booked fighters opt in on the Card tab and it locks. At the bell a 90-second check-in window opens — <b>both check in and the live PvP settles the bout for real</b> (record, Elo, purse, press stakes, FXP bets, all of it); <b>one checks in and the other is a no-show forfeit: loss on the record, no purse, -10 Rep</b> (Rep floors at 0), winner takes show + win money; <b>neither checks in and the sim runs it</b> exactly as always. Nobody opts in, nothing changes — booked cards stand. Bot and walk-on corners cannot opt in. Miss weight and you still fight: half your show money goes to your opponent and you lose half your win bonus.</p>
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/rankings">Rankings</a>.</p>
