@@ -9144,7 +9144,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-promotion-auto-card';
+const SITE_VERSION='2026-12-30-payment-confirmations';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
@@ -24671,6 +24671,11 @@ function grantSupport(userId,tier,days,provider,subId,opts={}){
  const f=(db.fighters||[]).find(x=>x.userId===u.id&&!x.retired);
  if(f&&supportActive(u,'allaccess'))maybeDailyAllAccessCredits(f); /* settle +2 credits at purchase, not next page load */
  if(f)discordEvent('support_tier',f,`${f.name} is now ${supportLabel(u)} — thank you for keeping UVC running.`,supportRolesFor(u));
+ /* Private payment confirmation to Jay (Dec 30): every settled
+    provider payment DMs the Founder via the bot; never public. */
+ if(f&&['stripe','paypal'].includes(provider)){
+  const amt=opts.amountCents?('$'+(opts.amountCents/100).toFixed(2)):supportTiers()[tier].price;
+  discordEvent('payment_confirmation',f,`💰 PAYMENT CONFIRMED — ${f.name} (@${u.discord||'?'}) paid ${amt} via ${provider} for ${supportTiers()[tier].name}. Perks settled on site${s.expiresAt?(', through '+String(s.expiresAt).slice(0,10)):''}. Ledger: /admin/support`,[],{private:true});}
  audit('billing','grant '+tier+' to '+(u.discord||u.id)+' via '+(provider||'manual'));
  saveDB();return s;}
 function billingLedgerPush(u,action,provider,subId,reason,opts={}){
@@ -25784,7 +25789,9 @@ const server=http.createServer(async(req,res)=>{
    if(!user?.isAdmin)return send(res,403,layout('Support admin',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    const rows=(db.users||[]).map(u=>{const f=(db.fighters||[]).find(x=>x.userId===u.id&&!x.retired);
     return `<tr><td>${esc(f?f.name:'-')}</td><td>@${esc(u.discord||'')}</td><td>${esc(supportLabel(u)||'Free')}</td><td>${esc(u.support&&u.support.expiresAt?String(u.support.expiresAt).slice(0,10):'')}</td><td>${esc(u.support&&u.support.provider||'')}</td></tr>`;}).join('');
+   const ledger=[...(db.billingLedger||[])].slice(-30).reverse().map(e=>{const lu=(db.users||[]).find(x=>x.id===e.userId);const lf=lu&&(db.fighters||[]).find(x=>x.userId===lu.id&&!x.retired);return `<tr><td>${esc(String(e.at||'').slice(0,16).replace('T',' '))}</td><td>${esc(lf?lf.name:(lu?('@'+(lu.discord||'')):'?'))}</td><td>${esc(e.tier||'')}</td><td>${esc(e.provider||'')}</td><td>${e.amountCents?('$'+(e.amountCents/100).toFixed(2)):''}</td><td>${esc(e.action||'')}</td></tr>`;}).join('');
    return send(res,200,layout('Support admin',user,`<h1 class="page-title">💛 Supporter tiers</h1>
+   <div class="card"><h2>💰 Recent payments</h2><p class="muted">Every settled provider payment also DMs you privately on Discord. Provider receipt emails come from Stripe/PayPal directly.</p><div class="tablewrap"><table><tr><th>When (UTC)</th><th>Fighter</th><th>Tier</th><th>Provider</th><th>Amount</th><th>Action</th></tr>${ledger||'<tr><td colspan="6">No payments recorded yet.</td></tr>'}</table></div></div>
    <div class="card"><h2>Manual grant / revoke</h2>
    <form method="post" action="/admin/support/grant" class="form">
    <label>Discord username <input name="discord" required></label>
