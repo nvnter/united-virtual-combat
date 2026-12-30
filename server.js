@@ -2037,6 +2037,18 @@ function pressInteractiveHtml(c,me,open){
    Top of Control Room, admin only. Pure preview/simulator:
    client-side only, no POST, no DB write, no live Rep/Fans/
    transcript changes. Mirrors live PRESS_TONES/bottle math. */
+/* Press schedule rows (Jay Dec 30 phone screenshot): the generic
+   two-column slotrow let the long times span claim the auto grid
+   column at max-content, crushing "Wednesday Wreckage" to one
+   letter per line at phone width. Dedicated stacked row, same
+   pattern as pack-row/sched-row: name full width, times under it
+   on phones; capped two columns only from 700px up. Shared by
+   the Control Room beta and the live press conference page. */
+function pressScheduleRowsHtml(){
+ const rows=[['Wednesday Wreckage','Tue 8:00 PM CT \u2192 Wed 6:00 PM lock \u00b7 bell Wed 8:00 PM'],
+  ['Saturday Slugfest','Fri 8:00 PM CT \u2192 Sat 6:00 PM lock \u00b7 bell Sat 8:00 PM'],
+  ['Monday Mania (exception)','Mon 11:00 AM CT \u2192 1:45 PM lock \u00b7 bell Mon 2:00 PM']];
+ return rows.map(([name,times])=>`<div class="slotrow press-sched-row"><span class="press-sched-name">${name}</span><span class="press-sched-times">${times}</span></div>`).join('');}
 function pressBetaPanelHtml(){
  const toneBtns=Object.entries(PRESS_TONES).map(([k,t])=>{
   const label=k==='D'?'D · Obnoxious — coin flip +3 / −2 Rep':k==='C'?'C · Funny — +1 Rep, +25 Fans':k+' · '+t.tone+' — +'+t.rep+' Rep';
@@ -2056,14 +2068,12 @@ function pressBetaPanelHtml(){
   <div class="mini"><b>+6 / −4</b><span>Rep cap per fighter/card</span></div>
  </div>
  <h3>🗓️ Schedule windows</h3>
- <div class="slotrow"><span><b>Wednesday Wreckage</b></span><span>Tue 8:00 PM CT → Wed 6:00 PM lock · bell Wed 8:00 PM</span></div>
- <div class="slotrow"><span><b>Saturday Slugfest</b></span><span>Fri 8:00 PM CT → Sat 6:00 PM lock · bell Sat 8:00 PM</span></div>
- <div class="slotrow"><span><b>Monday Mania</b> (exception)</span><span>Mon 11:00 AM CT → 1:45 PM lock · bell Mon 2:00 PM</span></div>
+ ${pressScheduleRowsHtml()}
  <p class="muted">24 hours before bell, day-before presser. Replaces pre-fight callouts; winner post-fight callout stays. Missed answers cost nothing. Bots skip.</p>
  <h3>🎤 Interview — pick a prompt, answer A-D</h3>
  <label>Prompt<select id="pbPrompt">${PRESS_QUESTIONS.map((q,i)=>`<option value="${i}">${esc(q)}</option>`).join('')}<option value="opp">Opponent response: they had their say. Your answer?</option></select></label>
  <p><b id="pbQuestion">🎤 ${esc(PRESS_QUESTIONS[0])}</b></p>
- <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${toneBtns}</div>
+ <div class="press-abcd-grid">${toneBtns}</div>
  <p class="muted">Same tone twice pays 0 the second time — crowd heard it. Obnoxious is a real coin flip in this beta too.</p>
  <p id="pbAnswerOut" aria-live="polite"></p>
  <h3>💧 Water bottles — Tee Bonez rule</h3>
@@ -2071,7 +2081,7 @@ function pressBetaPanelHtml(){
  <label>Throw at<select id="pbTarget"><option value="B">Fighter B — your opponent</option><option value="C">Cardmate — anybody on the card</option></select></label>
  <p><button type="button" class="btn red" id="pbThrow" style="width:100%;min-height:52px">💧 Throw water bottle</button></p>
  <p id="pbBottleOut" aria-live="polite"></p>
- <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${reactBtns}</div>
+ <div class="press-abcd-grid">${reactBtns}</div>
  <p><button type="button" class="btn red" id="pbThrowBack" disabled style="width:100%;min-height:52px">💧 Throw one back (uses a bottle, no cooldown)</button></p>
  <h3>📜 Transcript (mock)</h3>
  <div id="pbTranscript">
@@ -9395,7 +9405,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-press-conference-beta';
+const SITE_VERSION='2026-12-30-press-schedule-mobile';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
@@ -10295,6 +10305,18 @@ details.dash-fold>summary{position:sticky;top:var(--head-h);z-index:20;backgroun
 .pack-name{display:block;font-weight:800;line-height:1.3;overflow-wrap:normal;word-break:normal;hyphens:none}
 .pack-status{display:block;margin-top:.1rem;font-size:.88rem;line-height:1.35;color:#ffd34d;overflow-wrap:normal;word-break:normal;hyphens:none}
 @media(min-width:700px){.slotrow.pack-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:.2rem .9rem;align-items:center}.pack-status{margin-top:0;text-align:right}}
+/* Press conference schedule rows (Jay Dec 30): stacked block on
+   phones so the card name can never be squeezed into a vertical
+   letter column by the long times text; capped columns >=700px. */
+.slotrow.press-sched-row{display:block;width:100%;max-width:100%;min-width:0;padding:.65rem .85rem;margin:.4rem 0}
+.press-sched-name{display:block;font-weight:900;line-height:1.3;overflow-wrap:break-word;word-break:normal;hyphens:none}
+.press-sched-times{display:block;margin-top:.15rem;line-height:1.45;color:var(--muted,#b9b9c9);overflow-wrap:break-word;word-break:normal;hyphens:none}
+@media(min-width:700px){.slotrow.press-sched-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:.2rem .9rem;align-items:center}.press-sched-times{margin-top:0;text-align:right}}
+/* Press A-D answer/reaction buttons: one column on phones so the
+   tone label + line wrap as words, two columns from 640px up. */
+.press-abcd-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.press-abcd-grid .btn{min-width:0;overflow-wrap:break-word;word-break:normal}
+@media(min-width:640px){.press-abcd-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 </style>`;
 
 function layout(title,user,body,opts={}){
@@ -26482,7 +26504,7 @@ const server=http.createServer(async(req,res)=>{
    <p>⭐ <b>${calloutEscrowFrom(c)} Rep in escrow</b>${' — accept, stake '+calloutEscrowFrom(c)+' Rep'+(coachAnswer?' from '+esc(targetName):'')+' and the match books. Duck a fair one: -1 Rep'+(coachAnswer?' to '+esc(targetName):'')+'.'}${coachAnswer?' You are answering as coach — the Rep, the booking and any penalty are '+esc(targetName)+"'s, same as if they tapped it.":''}${c.expiresAt?' Expires '+esc(new Date(c.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'}))+' CT.':''}</p>
    ${c.message?`<p>${esc(c.message)}</p>`:''}
    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:60px;font-size:1.05em">✅ Accept${coachAnswer?' for '+esc(targetName):''} — ${'stake '+calloutEscrowFrom(c)+' Rep and book it'}</button></form><form method="post" action="/callouts/respond" style="flex:1 1 170px;margin:0" onsubmit="return confirm('Decline this callout? '+('A fair winner callout costs 1 Rep and refunds their stake.')+' Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:60px">🦆 Decline${coachAnswer?' for '+esc(targetName):''}${' (-1 Rep if fair)'}</button></form></div></div>`;}).join('');
-   return send(res,200,layout('Press Conference',user,`<h1 class="page-title">🎤 Press Conference</h1>${answerHtml}<div class="card gold"><h2>🎙️ Booked? This is your spot now.</h2><p>The press conference <b>replaces pre-fight callouts</b>. It opens <b>24 hours before the bell</b> — Tuesday 8:00 PM CT for Wednesday Wreckage, Friday 8:00 PM CT for Saturday Slugfest, Monday 11:00 AM CT for Monday Mania — and closes at lock. Stake Rep, answer A-D, throw your 3 water bottles. <b>Only winners from the previous card can call someone out</b> after the fight: guaranteed <b>+${WINNER_MIC_BONUS_REP} Rep</b> for posting, they accept and stake Rep, the match books; duck a fair one, −1 Rep.</p><p class="sub-tight">Rep and rankings make the matches. Best man wins.</p></div>
+   return send(res,200,layout('Press Conference',user,`<h1 class="page-title">🎤 Press Conference</h1>${answerHtml}<div class="card gold"><h2>🎙️ Booked? This is your spot now.</h2><p>The press conference <b>replaces pre-fight callouts</b>. It opens <b>24 hours before the bell</b> and closes at lock.</p>${pressScheduleRowsHtml()}<p> Stake Rep, answer A-D, throw your 3 water bottles. <b>Only winners from the previous card can call someone out</b> after the fight: guaranteed <b>+${WINNER_MIC_BONUS_REP} Rep</b> for posting, they accept and stake Rep, the match books; duck a fair one, −1 Rep.</p><p class="sub-tight">Rep and rankings make the matches. Best man wins.</p></div>
    ${leagueSyncHtml()}<p class="lead">Booked pairs sell it at the press conference. Previous-card winners hold the post-fight mic.</p>
    ${me?pressHtml+(openMine?`<div class="card"><h3>📣 Your open winner callout</h3><p><b>${esc(openMine.fromName)}</b> vs <b>${esc(openMine.toName)}</b> · ⭐ ${esc(calloutPotText(openMine))} · expires ${openMine.expiresAt?esc(new Date(openMine.expiresAt).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'})+' CT'):'soon'}. One at a time — it resolves on accept, decline or expiry.</p></div>`:'')+winnerHtml
      :'<div class="card"><p>Sign in and create a fighter to earn the mic.</p></div>'}
