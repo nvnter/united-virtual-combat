@@ -2882,13 +2882,25 @@ function maybeCloseFreeAgencyDec30(){db.settings=db.settings||{};
      (0-20%) and signing bonus (brand cap + treasury). A fighter may
      accept a bid early; otherwise the highest bid wins at round close
      (salary, then signing bonus, then lower cut, then earliest).
-   Phase 4 Auto-place ONLY if absolutely needed for newcomers: after
-     Round 2, a newcomer is stranded with zero bids while a roster spot
-     is open, or unsigned newcomers outnumber open spots. Admin previews
-     and confirms; veterans are never auto-placed and no trigger means
-     the cycle simply closes. Owners fill their own rosters to three. */
+   Phase 4 Win-and-Own-a-Gym Tournament (Jay Dec 30 1:25 AM CT):
+     10 unsigned, 7 spots, so the 3 with no team face each other.
+     Leftover unsigned real Pros after Round 2 enter: 3 = round-robin
+     (everybody faces everybody), 2 = one final, 4+ = seeded single-
+     elimination bracket with top-seed byes. Official bouts (purse,
+     Pro record, Rep, Elo move). Founder previews, confirms scheduling
+     and runs bouts from Control Room. Winner earns a new gym's keys
+     (owner, roster cap 3, may offer the other entrants); losers stay
+     unsigned free agents. Cross-division leftovers fight only inside
+     this tournament, only on Founder confirm — the one posted
+     catchweight exception, for keys.
+   Phase 5 Auto-place ONLY if still absolutely needed after the
+     tournament: a non-entrant newcomer stranded with zero bids while
+     a spot is open, or unsigned non-entrant newcomers outnumber open
+     spots. Tournament entrants are never auto-placed. Founder
+     previews and confirms; no trigger means the cycle closes.
+     Owners fill their own rosters to three. */
 const FA_PHASE_MS=12*3600e3;
-const FA_PHASE_LABELS={0:'Phase 0 · Closed',1:'Phase 1 · Private Negotiation',2:'Phase 2 · Frenzy Auction Draft — Round 1',3:'Phase 3 · Frenzy Auction Draft — Round 2',4:'Phase 4 · League Auto-Place (only if needed)',5:'Free Agency cycle complete'};
+const FA_PHASE_LABELS={0:'Phase 0 · Closed',1:'Phase 1 · Private Negotiation',2:'Phase 2 · Frenzy Auction Draft — Round 1',3:'Phase 3 · Frenzy Auction Draft — Round 2',4:'Phase 4 · Win-and-Own-a-Gym Tournament',5:'Phase 5 · League Auto-Place (only if still needed)',6:'Free Agency cycle complete'};
 function faTargetCardSnapshot(){
  const c=db.wednesdayCard;if(!c)return null;
  return{kind:'wednesday',overallWeek:c.overallWeek||null,season:c.season||null,week:c.week||null,
@@ -2899,8 +2911,10 @@ function faState(){
  if(!db.settings.freeAgencyPhases){
   db.settings.freeAgencyPhases={phase:0,phaseStartedAt:new Date().toISOString(),phaseEndsAt:null,
    targetCard:faTargetCardSnapshot(),history:[{phase:0,at:new Date().toISOString(),by:'system',reason:'closed until tonight Wednesday card wraps'}],
-   autoPlacePreview:null,autoPlaceAppliedAt:null};}
+   autoPlacePreview:null,autoPlaceAppliedAt:null,tournament:null};}
  const st=db.settings.freeAgencyPhases;
+ if(st.tournament===undefined){st.tournament=null;
+  if(st.phase===5)st.phase=6; /* pre-tournament cycles: 5 meant complete */ }
  if(st.phase===0&&!st.targetCard)st.targetCard=faTargetCardSnapshot();
  return st;}
 const faPhase=()=>faState().phase;
@@ -2970,7 +2984,8 @@ function faIsNewcomer(f){
  const proBouts=(db.bouts||[]).filter(b=>b.fighterId===f.id&&contractBoutEligible(b)).length;
  return created>=Date.parse('2026-12-29T00:00:00-06:00')||(proBouts===0&&(f.reputation||0)===0);}
 function faAutoPlacePreview(){
- const pool=faPool(),newcomers=pool.filter(faIsNewcomer),gyms=faOpenGyms();
+ const entrants=new Set(faState().tournament?.entrantIds||[]);
+ const pool=faPool().filter(f=>!entrants.has(f.id)),newcomers=pool.filter(faIsNewcomer),gyms=faOpenGyms();
  const openSpots=gyms.reduce((a,g)=>a+gymOpenSpots(g),0);
  const bidFighterIds=new Set((db.offers||[]).filter(o=>o.kind==='frenzy-bid').map(o=>o.fighterId));
  const stranded=newcomers.filter(f=>!bidFighterIds.has(f.id));
@@ -2997,7 +3012,7 @@ function faAutoPlacePreview(){
  return{needed,reason,openSpots,unsigned:pool.length,newcomers:newcomers.length,
   stranded:stranded.map(f=>f.name),assignments,at:new Date().toISOString()};}
 function faApplyAutoPlace(by){
- const st=faState();if(st.phase!==4)return{error:'Auto-place only runs in Phase 4.'};
+ const st=faState();if(st.phase!==5)return{error:'Auto-place only runs in Phase 5, after the Win-and-Own-a-Gym Tournament.'};
  const preview=faAutoPlacePreview();st.autoPlacePreview=preview;
  if(!preview.needed)return{error:'Auto-place is not needed: '+preview.reason};
  const placed=[];
@@ -3010,8 +3025,160 @@ function faApplyAutoPlace(by){
  st.autoPlaceAppliedAt=new Date().toISOString();
  audit(by||'admin','free agency auto-place applied: '+(placed.join(' · ')||'none'));
  if(placed.length)wire(`🤝 LEAGUE AUTO-PLACE — ${placed.join(' · ')}. Newcomers placed only because the Frenzy left them stranded with spots open. /free-agency`,{headline:true});
- faEnterPhase(5,by,'auto-place complete');
+ faEnterPhase(6,by,'auto-place complete');
  return{placed,preview};}
+
+/* ---------- Win-and-Own-a-Gym Tournament (Phase 4) ---------- */
+function faWinOwnEntrants(){
+ return faPool().filter(f=>!f.cpu&&!f.botPlaceholder)
+  .sort((a,b)=>((b.elo||1000)-(a.elo||1000))||((b.ovr||0)-(a.ovr||0))||a.id-b.id);}
+function faWinOwnBout(aId,bId,label,round){
+ return{id:nid(),aId,bId,label,round:round||1,result:null,winnerId:null,
+  method:null,finish:false,finishSec:null,at:null,boutId:null};}
+function faWinOwnPreview(){
+ const entrants=faWinOwnEntrants(),ids=entrants.map(f=>f.id);
+ const divisions=[...new Set(entrants.map(f=>f.division))];
+ const format=ids.length<2?'none':ids.length===2?'final':ids.length===3?'round-robin':'bracket';
+ const t={status:'preview',format,entrantIds:ids,seedIds:ids.slice(),
+  entrants:entrants.map((f,i)=>({id:f.id,name:f.name,division:f.division,ovr:f.ovr,rep:f.reputation||0,seed:i+1})),
+  crossDivision:divisions.length>1,divisions,bouts:[],byeIds:[],round:1,
+  scheduledAt:null,confirmedAt:null,winnerId:null,gymId:null,completedAt:null,
+  at:new Date().toISOString()};
+ if(format==='final')t.bouts=[faWinOwnBout(ids[0],ids[1],'Win-and-Own Final',1)];
+ else if(format==='round-robin')
+  t.bouts=[faWinOwnBout(ids[0],ids[2],'Round-robin 1',1),
+   faWinOwnBout(ids[1],ids[2],'Round-robin 2',1),
+   faWinOwnBout(ids[0],ids[1],'Round-robin 3',1)];
+ else if(format==='bracket'){
+  let slots=1;while(slots<ids.length)slots*=2;
+  const byes=slots-ids.length;t.byeIds=ids.slice(0,byes);
+  const rest=ids.slice(byes);
+  for(let i=0;i<rest.length/2;i++)
+   t.bouts.push(faWinOwnBout(rest[i],rest[rest.length-1-i],'Bracket Round 1',1));}
+ return t;}
+function faWinOwnStandings(t){
+ const seed=id=>t.seedIds.indexOf(id)+1;
+ const rows=t.entrantIds.map(id=>({id,seed:seed(id),wins:0,losses:0,draws:0,
+  finishes:0,fastestFinishSec:null}));
+ const by=id=>rows.find(r=>r.id===id);
+ for(const bt of t.bouts){if(!bt.result)continue;
+  const A=by(bt.aId),B=by(bt.bId);if(!A||!B)continue;
+  if(!bt.winnerId){A.draws++;B.draws++;continue;}
+  const W=by(bt.winnerId),L=bt.winnerId===bt.aId?B:A;
+  W.wins++;L.losses++;
+  if(bt.finish){W.finishes++;
+   if(bt.finishSec!=null&&(W.fastestFinishSec==null||bt.finishSec<W.fastestFinishSec))
+    W.fastestFinishSec=bt.finishSec;}}
+ rows.sort((x,y)=>(y.wins-x.wins)||(y.finishes-x.finishes)
+  ||((x.fastestFinishSec??Infinity)-(y.fastestFinishSec??Infinity))||(x.seed-y.seed));
+ /* Exact tie on top: head-to-head decides before seed. */
+ if(rows.length>1){const[x,y]=rows;
+  if(x.wins===y.wins&&x.finishes===y.finishes
+   &&(x.fastestFinishSec??Infinity)===(y.fastestFinishSec??Infinity)){
+   const h=t.bouts.find(bt=>bt.result&&bt.winnerId
+    &&((bt.aId===x.id&&bt.bId===y.id)||(bt.aId===y.id&&bt.bId===x.id)));
+   if(h&&h.winnerId===y.id){rows[0]=y;rows[1]=x;}}}
+ return rows;}
+function faWinOwnComplete(by){
+ const st=faState(),t=st.tournament;
+ if(!t||t.status==='complete')return t;
+ let winnerId=null;
+ if(t.format==='round-robin')winnerId=faWinOwnStandings(t)[0]?.id;
+ else{const last=[...t.bouts].reverse().find(bt=>bt.result);
+  winnerId=last?.winnerId||last?.aId||null;}
+ const winner=db.fighters.find(f=>f.id===winnerId);
+ if(!winner)return{error:'Tournament winner not found.'};
+ t.winnerId=winner.id;t.status='complete';t.completedAt=new Date().toISOString();
+ for(const id of t.entrantIds){const f=db.fighters.find(x=>x.id===id);
+  if(f&&f.id!==winner.id){f.freeAgent=true;delete f.independentPro;}}
+ let gym=db.gyms.find(g=>!g.local&&g.ownerFighterId===winner.id);
+ if(!gym){
+  winner.winOwnGymAt=t.completedAt;winner.gymEligible=true;
+  gym=launchGymFromTemplate(winner,{name:winner.name+' Gym',gifted:true,
+   specialty:GYM_SPECIALTIES.includes(winner.style)?winner.style:'Striking',
+   detail:'Won the Win-and-Own-a-Gym Tournament against the other unsigned leftovers',
+   tail:'Tournament winner keys: roster cap 3 — the new owner may offer the other tournament entrants right from Free Agency. Losers stay unsigned until they accept a deal.'});
+  t.gymId=gym.id;}
+ audit(by||'system','win-and-own-a-gym tournament complete: '+winner.name+' wins keys to '+gym.name);
+ wire(`🔑🏆 WIN AND OWN A GYM — ${winner.name} takes the tournament and the keys to ${gym.logo||'🏟️'} ${gym.name}! Owner plus two signed spots to fill. The other entrants stay unsigned free agents — the new owner may offer them first from /free-agency.`,{headline:true});
+ saveDB();
+ faEnterPhase(5,by||'system','win-and-own tournament complete — auto-place review');
+ return t;}
+function faWinOwnAdvance(by){
+ const st=faState(),t=st.tournament;if(!t)return null;
+ if(t.bouts.some(bt=>!bt.result))return t;
+ if(t.format!=='bracket')return faWinOwnComplete(by);
+ const seed=id=>t.seedIds.indexOf(id);
+ const advancers=[...(t.byeIds||[]),
+  ...t.bouts.filter(bt=>bt.round===t.round).map(bt=>bt.winnerId||bt.aId)]
+  .sort((a,b)=>seed(a)-seed(b));
+ if(advancers.length<=1)return faWinOwnComplete(by);
+ t.round++;t.byeIds=advancers.length%2?[advancers[0]]:[];
+ const rest=t.byeIds.length?advancers.slice(1):advancers;
+ for(let i=0;i<rest.length/2;i++)
+  t.bouts.push(faWinOwnBout(rest[i],rest[rest.length-1-i],
+   rest.length===2?'Win-and-Own Final':'Bracket Round '+t.round,t.round));
+ wire(`🔑 WIN-AND-OWN-A-GYM — bracket advances: ${advancers.map(id=>db.fighters.find(f=>f.id===id)?.name||'Fighter').join(' · ')} still alive for the keys. /free-agency`,{headline:true});
+ saveDB();return t;}
+function faWinOwnRunNext(by){
+ const st=faState(),t=st.tournament;
+ if(st.phase!==4||!t)return{error:'Win-and-Own-a-Gym Tournament only runs in Phase 4.'};
+ if(t.status==='preview')return{error:'Founder confirms scheduling first — preview is not a booking.'};
+ if(t.status==='complete')return{error:'Tournament already complete.'};
+ const bt=t.bouts.find(x=>!x.result);
+ if(!bt)return{error:'No tournament bout left to run.'};
+ const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
+ if(!A||!B||A.retired||B.retired)return{error:'Tournament fighter not found.'};
+ if(ownsGym(A)||ownsGym(B)||hasActiveContract(A)||hasActiveContract(B))
+  return{error:'An entrant signed or took keys outside the tournament — Founder review before running. Nothing changed.'};
+ refreshEnergy(A);refreshEnergy(B);
+ const r=simBout(A,B),fightKey='winown-'+t.at+'-'+bt.id+'-'+Date.now();
+ const winner=r.winner==='me'?A:r.winner==='opp'?B:null;
+ const purseA=contractSalary(A)+(r.winner==='me'?contractSalary(A):0);
+ const purseB=contractSalary(B)+(r.winner==='opp'?contractSalary(B):0);
+ recordBout(A,B.name,r,'win-own-gym-tournament',purseA,{opponent:B,announce:false,
+  fightKey,recordClass:'pro',basePurse:purseA,bonusPurse:0});
+ recordBout(B,A.name,mirroredResult(r),'win-own-gym-tournament',purseB,{opponent:A,
+  announce:false,fightKey,recordClass:'pro',basePurse:purseB,bonusPurse:0});
+ bt.result=announceFightResult(A,B,r,'win-own-gym-tournament');
+ bt.winnerId=winner?winner.id:null;
+ bt.method=r.method||(r.finish?r.finish.method:'Decision');
+ bt.finish=!!r.finish;
+ bt.finishSec=r.finish?((r.finish.round-1)*300+(300-(r.finish.clock??300))):null;
+ bt.boutId=db.bouts.find(x=>x.fightKey===fightKey&&x.fighterId===A.id)?.id||null;
+ bt.at=new Date().toISOString();t.status='running';
+ audit(by||'admin','win-and-own bout '+A.name+' vs '+B.name+': '+(winner?winner.name+' wins':'draw')+' ('+bt.method+')');
+ wire(`🔑 ${bt.label.toUpperCase()} — ${A.name} vs ${B.name}: ${winner?winner.name+' wins':'draw'} (${bt.method}). Keys still on the line. /free-agency`,{headline:true});
+ saveDB();
+ faWinOwnAdvance(by);
+ return{tournament:t,bout:bt};}
+function faWinOwnConfirm(by,scheduledAt){
+ const st=faState();
+ if(st.phase!==4)return{error:'Tournament scheduling only confirms in Phase 4.'};
+ if(!st.tournament||st.tournament.status==='preview')
+  st.tournament=faWinOwnPreview();
+ const t=st.tournament;
+ if(t.entrantIds.length<2)return{error:'Fewer than two unsigned leftovers — no tournament to schedule.'};
+ if(t.status==='complete')return{error:'Tournament already complete.'};
+ t.status='scheduled';t.confirmedAt=new Date().toISOString();
+ t.scheduledAt=scheduledAt&&!Number.isNaN(Date.parse(scheduledAt))
+  ?new Date(scheduledAt).toISOString():t.confirmedAt;
+ audit(by||'admin','win-and-own-a-gym tournament scheduled: '
+  +t.entrants.map(e=>e.name).join(' · ')+' ('+t.format+')');
+ wire(`🔑🏆 WIN AND OWN A GYM — ${t.entrants.map(e=>e.name).join(' · ')} face each other for a gym of their own. ${t.format==='round-robin'?'Round-robin: everybody fights everybody, wins, then finishes, then fastest finish decides.':t.format==='final'?'One final. Winner takes the keys.':'Seeded bracket, winner takes the keys.'} Official bouts: purse, record and Rep count. Losers stay unsigned. /free-agency`,{headline:true});
+ saveDB();return{tournament:t};}
+function faWinOwnHtml(){
+ const t=faState().tournament;if(!t||!t.entrantIds?.length)return'';
+ const name=id=>esc(db.fighters.find(f=>f.id===id)?.name||'TBA');
+ const standings=t.format==='round-robin'?faWinOwnStandings(t):[];
+ return `<section class="card gold"><h3>🔑🏆 Win-and-Own-a-Gym Tournament — ${esc(t.status)}</h3>
+ <p class="muted">${t.entrantIds.length} unsigned leftover(s) · ${esc(t.format)}${t.crossDivision?' · cross-division inside this tournament only, Founder-confirmed, for keys':''}. Official bouts: purse, Pro record, Rep and Elo count. Winner earns the new gym keys, roster cap 3, and may offer the other entrants. Losers remain unsigned free agents.</p>
+ <p>${t.entrants.map(e=>`<b>#${e.seed} ${esc(e.name)}</b> <span class="muted">${esc(e.division)} · ${e.ovr} OVR</span>`).join(' · ')}</p>
+ ${t.bouts.map(bt=>`<div class="slotrow"><span>${esc(bt.label)}: ${name(bt.aId)} vs ${name(bt.bId)}</span><b>${bt.result?esc(bt.winnerId?name(bt.winnerId)+' · '+bt.method:'Draw · '+bt.method):'Not run yet'}</b></div>`).join('')}
+ ${standings.length?`<p class="muted">Standings (wins → finishes → fastest finish): ${standings.map(r=>esc(name(r.id))+' '+r.wins+'W · '+r.finishes+' fin'+(r.fastestFinishSec!=null?' · fastest '+r.fastestFinishSec+'s':'')).join(' · ')}</p>`:''}
+ ${t.winnerId?`<p>🔑 <b>${name(t.winnerId)}</b> won the keys${t.gymId?' to <b>'+esc(db.gyms.find(g=>g.id===t.gymId)?.name||'their gym')+'</b>':''}.</p>`:''}
+ </section>`;}
+
 function faEnterPhase(next,by,reason,now=Date.now()){
  const st=faState(),prev=st.phase;
  if(prev===next){faSyncLegacyFlags();return st;}
@@ -3025,17 +3192,27 @@ function faEnterPhase(next,by,reason,now=Date.now()){
  faSyncLegacyFlags();
  audit(by||'system','free agency '+faPhaseLabel(prev)+' -> '+faPhaseLabel(next)+(reason?' — '+reason:''));
  if(next===4){
+  st.tournament=faWinOwnPreview();
+  if(st.tournament.entrantIds.length<2){
+   wire(`🔑 FREE AGENCY — Frenzy Auction Draft complete with ${st.tournament.entrantIds.length} unsigned leftover(s). No Win-and-Own-a-Gym Tournament needed. /free-agency`,{headline:true});
+   return faEnterPhase(5,by,'fewer than two leftovers — no tournament',now);}}
+ if(next===5){
   st.autoPlacePreview=faAutoPlacePreview();
-  if(!st.autoPlacePreview.needed){
-   wire(`🤝 FREE AGENCY — Frenzy Auction Draft complete. League auto-place is not needed: ${st.autoPlacePreview.reason} /free-agency`,{headline:true});
-   return faEnterPhase(5,by,'auto-place not needed',now);}}
+  const t=st.tournament,winnerGym=t?.gymId?db.gyms.find(g=>g.id===t.gymId):null;
+  const winnerCanOffer=!!(t?.status==='complete'&&winnerGym&&gymOpenSpots(winnerGym)>0
+   &&t.entrantIds.some(id=>id!==t.winnerId
+    &&isProFreeAgent(db.fighters.find(f=>f.id===id))));
+  if(!st.autoPlacePreview.needed&&!winnerCanOffer){
+   wire(`🤝 FREE AGENCY — League auto-place is not needed after the tournament: ${st.autoPlacePreview.reason} /free-agency`,{headline:true});
+   return faEnterPhase(6,by,'auto-place not needed after tournament',now);}}
  const ends=st.phaseEndsAt?' Ends '+fmtCT(Date.parse(st.phaseEndsAt))+' CT (12 hours).':'';
  const copy={0:'Free agency is closed until the Founder opens it.',
   1:'Private Negotiation is open. Existing gym owners may privately offer only their current signed fighter a configured contract. Owners are not draftees.',
   2:'FREE AGENCY FRENZY Auction Draft Round 1 is open. Unsigned Pros only, bids start at each fighter Market Value minimum, rosters fill to three.',
   3:'FREE AGENCY FRENZY Auction Draft Round 2 is open for the remaining pool and roster spots.',
-  4:'Frenzy rounds are complete. League auto-place will run only if newcomers were left stranded — Founder preview and confirm in Control Room.',
-  5:'This Free Agency cycle is complete. Rosters are capped at three.'}[next];
+  4:'Frenzy rounds are complete. The unsigned leftovers face each other in the Win-and-Own-a-Gym Tournament — Founder previews and confirms scheduling in Control Room.',
+  5:'Tournament complete. League auto-place will run only if still absolutely needed for non-entrant newcomers — Founder preview and confirm in Control Room. The tournament winner may offer the other entrants.',
+  6:'This Free Agency cycle is complete. Rosters are capped at three.'}[next];
  wire(`🤝 ${faPhaseLabel(next).toUpperCase()} — ${copy}${ends} /free-agency`,{headline:true});
  saveDB();return st;}
 function faTargetCardWrapped(){
@@ -8922,7 +9099,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-card-renames-fighters-hub';
+const SITE_VERSION='2026-12-30-win-and-own-a-gym';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
@@ -11256,7 +11433,7 @@ function simBout(me,opp,opts={}){
 function announceFightResult(f,opp,r,kind,opts={}){
  const recordClass=boutRecordClass(kind,opts);
  const level=recordClass==='amateur'?'regional':'pro';
- const baseLabel=recordClass==='amateur'&&(kind==='saturday'||kind==='wednesday')?'Regional Undercard (Amateur)':({regional:'Regional (Amateur)',invitational:'Invitational',bracket:'Christmas Card',saturday:'Saturday Slugfest',wednesday:'Wednesday Wreckage',callout:'Midweek Smoke',pro:'Pro','gym-draft':'Gym Draft',filler:'Lonely Pro Filler Fight'}[kind]||'Pro');
+ const baseLabel=recordClass==='amateur'&&(kind==='saturday'||kind==='wednesday')?'Regional Undercard (Amateur)':({regional:'Regional (Amateur)',invitational:'Invitational',bracket:'Christmas Card',saturday:'Saturday Slugfest',wednesday:'Wednesday Wreckage',callout:'Midweek Smoke',pro:'Pro','gym-draft':'Gym Draft','win-own-gym-tournament':'Win-and-Own-a-Gym Tournament',filler:'Lonely Pro Filler Fight'}[kind]||'Pro');
  const label=kind==='filler'?baseLabel:opts.proRegional?baseLabel+' — Lonely Pro vs Regional (no catchweight)':baseLabel;
  /* Each corner shows their own path's record: Pro corner Pro,
     Regional corner Regional, walk-on their Regional line. */
@@ -26033,7 +26210,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Discord roles re-verify every 5 minutes</b> against the fighter log (light cached check — unchanged state costs almost nothing, manual role drift gets corrected). Retired fighters wear <b>Retired / Legacy</b> (plus Founding Class, and Gym Owner + gym role if they still own their gym); Pro/Regional/division/phase and signed-gym roles come off. Remake a next-generation fighter and the new fighter's roles take over the same Discord.</p>
    <p><b>Discord gym role + logos:</b> on gym approval / keys handover, every gym gets its own Discord role created — <b>logo + gym name</b>, in the gym color (existing gyms were backdated). The owner and signed fighter wear it, and the sync refreshes on every new approval, signing or transfer. Owners upload their real logo image in the private <b>#league-reps</b> Discord channel (gym Owners, Referees + Founder only — the league-reps communication channel; square PNG, transparent if you have it): the bot syncs it to the gym role icon (where Discord allows role icons), a custom gym emoji, the site, and the <b>logo icon next to the owner and signed fighter's Discord nickname</b> (VGSL-style, refreshed on the 5-minute re-verify). Re-upload anytime to replace it. Leave a gym and the role comes off.</p>
    <p><b>Contracts:</b> signed Pros are tied for <b>3 fights</b>, gym takes <b>10% of purse</b> to treasury (contract cut can override in free agency), then re-sign or hit the market. <b>Fighter Market Value:</b> original term is the standard $10,000 show / $10,000 win for every Pro and current pay never changes mid-term. When a 3-fight contract completes, Market Value = $10,000 baseline + 350 × √Rep + ranking money (#1 $4,000, #2 $3,000, #3 $2,200, #4 $1,600, #5 $1,000, #6 $600, #7 $350, #8 $200) + $2,500 if champion. That sets the minimum show/win offer for the next 3-fight term, capped at +60% per term and $50,000, floored at 85% of previous salary so a ranking drop does not erase earned value; inactive fighters get no increase. Star draw, sponsor, bonuses and gate stay separate outside base. <b>Renewal window:</b> when the final contract fight wraps, the current gym owner has <b>first say for 12 hours</b> — owner submits the renewal offer (at or above the Market Value minimum) and the fighter accepts or declines inside that <b>same</b> 12 hours. No offer, a decline, or an offer still unaccepted at the deadline sends the fighter to <b>free agency</b> automatically and frees the roster spot. Gyms stay <b>max 3</b> (owner + two signed) for every signing and renewal. <b>No contract:</b> the fighter stays Pro at the <b>Independent Gym with reduced benefits</b> — Market Value minimum purse still pays with 0% gym cut, ranking and tournament eligibility stay, card and Lonely Pro booking still work, but there is no gym specialty or equipment training boost, no sponsor camp boost or sponsor appearance pay, no gym sparring partner benefit, and no owner coach view.</p>
-    <p><b>Free Agency phases:</b> free agency is <b>closed until tonight's Wednesday card wraps and archives</b>, and existing offers stay frozen until the Founder opens it. Then <b>Phase 1 — Private Negotiation (12 hours):</b> each existing gym owner may privately offer <b>only their current signed fighter</b> a configured contract (salary at or above Market Value minimum, 1-6 Fight Cards, 0-20% gym cut, signing bonus within brand cap and treasury). The fighter accepts or declines inside the same 12 hours. Accepting during an active term banks the next term and never breaks the current contract; declining never releases an active contract. <b>Phase 2 — FREE AGENCY FRENZY Auction Draft Round 1 (12 hours)</b> and <b>Phase 3 — Round 2 (12 hours):</b> unsigned Pros only. <b>Gym owners sign the contracts, so owners do not participate as draftees.</b> Owners are responsible for configuring contracts to fill their roster to <b>three</b>. Bids start at each fighter's <b>Fighter Market Value minimum</b> salary; a fighter may accept a bid early, otherwise the highest bid wins at round close. <b>Phase 4 — league auto-place only if absolutely needed based on newcomers:</b> after Round 2, the Founder previews and confirms placement only when a newcomer got zero bids while a spot remains open, or unsigned newcomers outnumber open spots. Veterans are never auto-placed, and if auto-place is not needed the cycle closes with nobody forced anywhere.</p>
+    <p><b>Free Agency phases:</b> free agency is <b>closed until tonight's Wednesday card wraps and archives</b>, and existing offers stay frozen until the Founder opens it. Then <b>Phase 1 — Private Negotiation (12 hours):</b> each existing gym owner may privately offer <b>only their current signed fighter</b> a configured contract (salary at or above Market Value minimum, 1-6 Fight Cards, 0-20% gym cut, signing bonus within brand cap and treasury). The fighter accepts or declines inside the same 12 hours. Accepting during an active term banks the next term and never breaks the current contract; declining never releases an active contract. <b>Phase 2 — FREE AGENCY FRENZY Auction Draft Round 1 (12 hours)</b> and <b>Phase 3 — Round 2 (12 hours):</b> unsigned Pros only. <b>Gym owners sign the contracts, so owners do not participate as draftees.</b> Owners are responsible for configuring contracts to fill their roster to <b>three</b>. Bids start at each fighter's <b>Fighter Market Value minimum</b> salary; a fighter may accept a bid early, otherwise the highest bid wins at round close. <b>Phase 4 — Win-and-Own-a-Gym Tournament:</b> 10 unsigned, 7 spots — the 3 with no team face each other. Leftover unsigned real Pros after Round 2 enter: exactly 3 is a round-robin (everybody faces everybody; wins, then finishes, then fastest finish decides), 2 is one final, 4 or more is a seeded single-elimination bracket with top-seed byes, and fewer than 2 means no tournament. Bouts are official: purse, Pro record, Rep and Elo count. The Founder previews, confirms scheduling and runs the bouts from Control Room. Cross-division leftovers fight only inside this tournament, only on Founder confirm — the one posted catchweight exception, for keys. The winner earns a new gym's keys (owner, roster cap 3) and may offer the other entrants; losers remain unsigned free agents. <b>Phase 5 — league auto-place only if still absolutely needed based on newcomers:</b> after the tournament, the Founder previews and confirms placement only when a non-entrant newcomer got zero bids while a spot remains open, or unsigned non-entrant newcomers outnumber open spots. Tournament entrants and veterans are never auto-placed, and if auto-place is not needed the cycle closes with nobody forced anywhere.</p>
    <p><b>Upgrades:</b> four tracks, levels 0–5, costing $5,000 / $12,500 / $25,000 / <b>👑 ELITE Lv4 $2,500,000</b> / <b>💎 ICONIC Lv5 $20,000,000</b> per track — Training Equipment (training energy 12→10→8→6→5, specialty gain, double equipment gain at ICONIC), Recovery Suite (+2% energy/hr per level, +10% at ICONIC), Film Room (scouting depth, lowest 5 at ELITE, full attribute sheet at ICONIC), Branding &amp; Fan Zone (+15 Sponsor Wars score and +25% Fans-to-sponsors per level). ELITE and ICONIC are exact price: no brand discount, no free-credit shortcut. Weekly upkeep $500 base + $250 per upgrade level + $100 per roster spot over 2; miss it and boosts suspend until paid. A 🎁 free upgrade credit (when granted) builds any one track below Lv3 for $0 treasury — upkeep still rises with the level; it never covers ELITE or ICONIC. <b>Owner purse deposit:</b> a gym owner can roll any amount of their personal purse into their own gym treasury (dashboard → My Gym → Put your purse into the gym, or the Gyms page) — one way, treasury money stays in the gym. Signed fighters cannot deposit; their 10% purse cut already feeds the treasury.</p>
    <p><b>Gym Rep (0.5–5 stars)</b> is earned from wins, roster Rep/Fans, facilities, treasury, sponsor and retention; arrears, departures and 3+ winless weeks cool it. Brand pays: sponsor score, up to 20% equipment discount, +1 scouting film level at 4+ stars, bigger signing caps, free-agent pull. <b>🥊 Gym sparring:</b> signed Pros and Owners turn daily practice into sparring with their own members (3 sessions/day, 8 energy, small banked gains both sides, gym-only watchable replays, no record — see Daily Grind). Recent sessions live on your dashboard and the Gyms page; nobody outside the gym can open them. <b>Weakness scouting is gym-only</b> — owners and signed members peek, the public never sees it. <b>🧑‍🏫 Coach view:</b> gym owners see their roster's energy, training sessions, sparring and last session on their dashboard and the Gyms page — owner eyes only, so a coach never has to ask how a fighter's energy is. <b>🧑‍🏫 Cornerman (AHC):</b> the coach elects one signed roster fighter as Assistant Head Coach; coach + cornerman both gain +0.50 core / +0.25 non-core progress whenever either runs a regular training session (see Daily Grind).</p>`)}
    ${ch('standings','5.5 · Gym Wars Final Four',`<p><b>📊 Gym standings order:</b> 1) <b>winning percentage</b>, 2) <b>head-to-head record</b>, 3) <b>total wins</b>, 4) <b>total finishes</b>, 5) <b>finish percentage</b> (finishes per win), 6) <b>average bout time</b> (lower wins — final tiebreaker, shown on the table as ⏱️ avg bout). A 3–2 gym (60%) ranks above a 3–3 gym (50%) no matter the finishes — finishes break ties, they are not bonus points. Draws count half a win in win %.</p>
@@ -26657,8 +26834,8 @@ const server=http.createServer(async(req,res)=>{
     .map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}">${esc(f.name)}</a> · ${esc(f.division)}<br><span class="muted">${esc(proStatusLabel(f))}${f.pro&&!f.cpu?' · Market Value '+money(computeMarketValue(f).value)+' · minimum '+money(marketMinimumOffer(f))+' show/win':''}</span></span><b>${esc(gymOf(f).name)} · ${f.wins}-${f.losses}-${f.draws}</b></div>`).join('');
    const visibleOffers=db.offers.filter(o=>faOfferVisible(o,me,user));
    const offers=visibleOffers.slice().reverse().map(o=>{const f=db.fighters.find(x=>x.id===o.fighterId),g=db.gyms.find(x=>x.id===o.gymId);
-     const kindLabel=o.kind==='private-negotiation'?'🔒 Private negotiation offer':o.kind==='frenzy-bid'?`🔨 Frenzy bid · Round ${o.round}${faLeaderBid(o.fighterId,o.round)?.id===o.id?' · current high bid':''}`:o.kind==='league-auto-place'?'🤝 League auto-place':'Offer';
-     const canRespond=me&&o.fighterId===me.id&&o.status==='open'&&((o.kind==='private-negotiation'&&phase===1)||(o.kind==='frenzy-bid'&&phase===o.round+1));
+     const kindLabel=o.kind==='private-negotiation'?'🔒 Private negotiation offer':o.kind==='frenzy-bid'?`🔨 Frenzy bid · Round ${o.round}${faLeaderBid(o.fighterId,o.round)?.id===o.id?' · current high bid':''}`:o.kind==='league-auto-place'?'🤝 League auto-place':o.kind==='win-own-offer'?'🔑 Win-and-Own winner offer':'Offer';
+     const canRespond=me&&o.fighterId===me.id&&o.status==='open'&&((o.kind==='private-negotiation'&&phase===1)||(o.kind==='frenzy-bid'&&phase===o.round+1)||(o.kind==='win-own-offer'&&phase===5));
      return `<div class="card"><b>${kindLabel}</b><br><b>${esc(g?.name||'Gym')}</b> offered <b>${esc(f?.name||'Fighter')}</b> <span class="muted">${esc(o.status)} · ${o.cards||o.fights||PRO_CONTRACT_CARDS}-Fight-Card contract · gym cut ${o.cut??PRO_GYM_CUT}% of purse to treasury · salary ${money(o.salary||STANDARD_SHOW_MONEY)} show/win · signing ${money(o.signing||0)}${g&&!g.local?' · gym brand '+stars(gymBrand(g).stars)+' · free-agent pull '+gymBrand(g).attraction:''}</span>
      ${canRespond?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:52px">✅ Accept ${o.kind==='frenzy-bid'?'bid':'offer'}</button></form><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0" onsubmit="return confirm('Decline this? Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:52px">Decline</button></form></div>`:''}</div>`;}).join('');
    const openGyms=faOpenGyms();
@@ -26667,16 +26844,26 @@ const server=http.createServer(async(req,res)=>{
     1:'🔒 <b>Private Negotiation.</b> Existing gym owners may offer <b>only their current signed fighter</b> a configured contract. Offers are private to that owner and fighter. Gym owners sign contracts — they are not draftees.',
     2:'🔥 <b>Frenzy Auction Draft Round 1.</b> Unsigned Pros only. Bids start at each fighter\'s Market Value minimum. Owners configure salary, Fight Cards, gym cut and signing bonus to fill their roster to three. A fighter may accept early; otherwise the highest bid wins at round close.',
     3:'🔥 <b>Frenzy Auction Draft Round 2.</b> Remaining unsigned Pros and remaining roster spots, same Market Value minimum and configured-contract rules.',
-    4:'🤝 <b>League auto-place review.</b> Auto-place runs only if absolutely needed for newcomers left stranded while spots remain open. The Founder previews and confirms in Control Room.',
-    5:'✅ <b>This Free Agency cycle is complete.</b> Rosters stay capped at three until the Founder opens the next cycle.'}[phase];
+    4:'🔑🏆 <b>Win-and-Own-a-Gym Tournament.</b> The unsigned leftovers face each other for a gym of their own. Official bouts — purse, record and Rep count. Founder confirms scheduling and runs the bouts.',
+    5:'🤝 <b>League auto-place review.</b> Auto-place runs only if still absolutely needed for non-entrant newcomers. Tournament entrants are never auto-placed. The tournament winner may offer the other entrants below.',
+    6:'✅ <b>This Free Agency cycle is complete.</b> Rosters stay capped at three until the Founder opens the next cycle.'}[phase];
    const countdown=st.phaseEndsAt?` · ends <b>${esc(fmtCT(Date.parse(st.phaseEndsAt)))} CT</b> — <b><span data-countdown-to="${Date.parse(st.phaseEndsAt)}">${fmtCountdownMs(Date.parse(st.phaseEndsAt)-Date.now())}</span></b> left`:'';
-   const frenzyHtml=`<section class="card gold"><h3>🔥 FREE AGENCY — ${esc(faPhaseLabel(phase))}</h3><p>${phaseCopy}${countdown}</p><p><b>${freeAgents.length}</b> unsigned Pros in the pool · <b>${openGyms.length}</b> gyms with an open spot · rosters max <b>3</b> (owner + two signed).</p>${openGyms.length?`<p class="muted">Open doors: ${openGyms.map(g=>esc(g.name)+' ('+gymActiveRoster(g).length+'/'+GYM_ROSTER_MAX+', '+gymOpenSpots(g)+' spot'+(gymOpenSpots(g)===1?'':'s')+' open)').join(' · ')}</p>`:''}<div>${freeAgents.map(f=>{const leader=[2,3].includes(phase)?faLeaderBid(f.id,phase-1):null;return `<div class="slotrow"><span><a href="/fighter/${f.id}"><b>${esc(f.name)}</b></a> · ${esc(f.division)}<br><span class="muted">OVR ${f.ovr} · ${f.reputation||0} Rep · ${f.wins}-${f.losses}-${f.draws} Pro · Market Value ${money(computeMarketValue(f).value)} · minimum bid ${money(marketMinimumOffer(f))} show/win</span></span><b>${leader?'High bid '+money(leader.salary)+' · '+esc(db.gyms.find(g=>g.id===leader.gymId)?.name||'Gym'):(db.offers||[]).filter(o=>o.fighterId===f.id&&o.status==='open'&&o.kind==='frenzy-bid').length+' bid(s)'}</b></div>`;}).join('')||'<p class="muted">Pool is empty — everybody signed.</p>'}</div><p class="muted">Timeline: closed until tonight's card wraps → 12 hours Private Negotiation → 12 hours Frenzy Round 1 → 12 hours Round 2 → league auto-place only if absolutely needed for newcomers.</p></section>`;
+   const frenzyHtml=`<section class="card gold"><h3>🔥 FREE AGENCY — ${esc(faPhaseLabel(phase))}</h3><p>${phaseCopy}${countdown}</p><p><b>${freeAgents.length}</b> unsigned Pros in the pool · <b>${openGyms.length}</b> gyms with an open spot · rosters max <b>3</b> (owner + two signed).</p>${openGyms.length?`<p class="muted">Open doors: ${openGyms.map(g=>esc(g.name)+' ('+gymActiveRoster(g).length+'/'+GYM_ROSTER_MAX+', '+gymOpenSpots(g)+' spot'+(gymOpenSpots(g)===1?'':'s')+' open)').join(' · ')}</p>`:''}<div>${freeAgents.map(f=>{const leader=[2,3].includes(phase)?faLeaderBid(f.id,phase-1):null;return `<div class="slotrow"><span><a href="/fighter/${f.id}"><b>${esc(f.name)}</b></a> · ${esc(f.division)}<br><span class="muted">OVR ${f.ovr} · ${f.reputation||0} Rep · ${f.wins}-${f.losses}-${f.draws} Pro · Market Value ${money(computeMarketValue(f).value)} · minimum bid ${money(marketMinimumOffer(f))} show/win</span></span><b>${leader?'High bid '+money(leader.salary)+' · '+esc(db.gyms.find(g=>g.id===leader.gymId)?.name||'Gym'):(db.offers||[]).filter(o=>o.fighterId===f.id&&o.status==='open'&&o.kind==='frenzy-bid').length+' bid(s)'}</b></div>`;}).join('')||'<p class="muted">Pool is empty — everybody signed.</p>'}</div><p class="muted">Timeline: closed until tonight's card wraps → 12 hours Private Negotiation → 12 hours Frenzy Round 1 → 12 hours Round 2 → Win-and-Own-a-Gym Tournament for the leftovers → league auto-place only if still absolutely needed for newcomers.</p></section>`;
    const termsFields=(salaryValue,signingCap)=>`<label>Salary / bid $ show / $ win<input name="salary" type="number" value="${salaryValue}" min="10000" step="250" required></label>
     <label>Contract length (Fight Cards, 1-6)<input name="cards" type="number" value="${PRO_CONTRACT_CARDS}" min="1" max="6" required></label>
     <label>Gym cut % (0-20)<input name="cut" type="number" value="${PRO_GYM_CUT}" min="0" max="20" required></label>
     <label>Signing bonus $ (brand cap ${money(signingCap)})<input name="signing" type="number" value="0" min="0"></label>`;
    let actionHtml='';
-   if(phase===0||phase===4||phase===5)actionHtml=`<div class="card"><h3>${phase===0?'⛔ Free agency closed':esc(faPhaseLabel(phase))}</h3><p class="muted">${phase===0?'No new offers and no acceptances right now. Existing open offers stay frozen until the Founder opens it after tonight\'s card wraps.':phase===4?'No new bids. The Founder reviews whether auto-place is absolutely needed for newcomers.':'No new offers in this cycle.'}</p></div>`;
+   if(phase===0||phase===4||phase===6)actionHtml=`<div class="card"><h3>${phase===0?'⛔ Free agency closed':esc(faPhaseLabel(phase))}</h3><p class="muted">${phase===0?'No new offers and no acceptances right now. Existing open offers stay frozen until the Founder opens it after tonight\'s card wraps.':phase===4?'No new bids. The leftovers fight for the keys — Founder confirms scheduling and runs the tournament bouts from Control Room.':'No new offers in this cycle.'}</p></div>`;
+   else if(phase===5){const t=st.tournament;
+    const losers=t&&myGym&&t.gymId===myGym.id?t.entrantIds.filter(id=>id!==t.winnerId)
+     .map(id=>db.fighters.find(f=>f.id===id)).filter(f=>f&&isProFreeAgent(f)):[];
+    actionHtml=losers.length&&gymOpenSpots(myGym)>0?`<form method="post" action="/free-agency/offer" class="card form"><h3>🔑 Tournament winner offers (${esc(myGym.name)})</h3>
+    <p class="muted">You won the keys. Offer the other tournament entrants a configured contract to fill your roster to three. They accept or decline — nobody is forced.</p>
+    <label>Tournament entrant<select name="fighterId">${losers.map(f=>`<option value="${f.id}">${esc(f.name)} · ${esc(f.division)} · minimum ${money(marketMinimumOffer(f))} show/win</option>`).join('')}</select></label>
+    ${termsFields(10000,gymBrand(myGym).signingCap)}
+    <button class="btn">Send contract offer</button></form>`
+    :'<div class="card"><p class="muted">No new bids. The Founder reviews whether auto-place is still absolutely needed for non-entrant newcomers. Tournament losers stay unsigned until they accept a deal.</p></div>';}
    else if(myGym&&phase===1){const current=faCurrentSigned(myGym);
     actionHtml=current.length?`<form method="post" action="/free-agency/offer" class="card form"><h3>🔒 Private negotiation (${esc(myGym.name)})</h3>
     <p class="muted">Offer only your current signed fighter. This offer is private to you and that fighter. Accepting during an active term banks it as the next term; declining never breaks the active contract.</p>
@@ -26692,13 +26879,13 @@ const server=http.createServer(async(req,res)=>{
     <button class="btn" ${freeAgents.length?'':'disabled'}>Place / raise Frenzy bid</button></form>`
     :'<div class="card"><p class="muted">Your roster is full at 3. No Frenzy bids from a full gym.</p></div>';}
    else actionHtml='<div class="card"><p class="muted">Gym owners configure offers and bids here. Fighters accept or decline their own offers and bids here. Gym owners do not participate as draftees.</p></div>';
-   return send(res,200,layout('Free Agency',user,`<h1 class="page-title">🤝 Free Agency</h1><p class="lead">${esc(faPhaseLabel(phase))}. Rosters max <b>3</b> — owner + two signed. Owners sign the contracts and fill their own roster.</p>${frenzyHtml}${renewalHtml}${me?renewalWindowHtml(me):''}${actionHtml}
+   return send(res,200,layout('Free Agency',user,`<h1 class="page-title">🤝 Free Agency</h1><p class="lead">${esc(faPhaseLabel(phase))}. Rosters max <b>3</b> — owner + two signed. Owners sign the contracts and fill their own roster.</p>${frenzyHtml}${faWinOwnHtml()}${renewalHtml}${me?renewalWindowHtml(me):''}${actionHtml}
     ${(()=>{const m=freeAgencyMarket();return `<section class="card gold"><h3>💼 Market listings — minimums &amp; demand</h3>${m.listings.length?m.listings.map(l=>`<div class="slotrow"><span><a href="/fighter/${l.fighterId}"><b>${esc(l.name)}</b></a> · ${esc(l.division)}${l.rank?' #'+l.rank:''} · leverage ${esc(l.leverage)} · ${l.openOffers} open offer(s)<br><span class="muted">Suggested range ${money(l.suggestedRange[0])}–${money(l.suggestedRange[1])} show/win</span></span><b>${money(l.marketValue)} value<br>${money(l.minimumOffer)} minimum</b></div>`).join(''):'<p class="muted">No Pro free agents listed right now.</p>'}<p class="muted">${esc(m.note)} Gyms with an open spot: ${m.gymsWithSpot.map(g=>esc(g.name)+' ('+money(g.treasury)+' treasury, signing cap '+money(g.signingCap)+')').join(' · ')||'none'}.</p></section>`;})()}
     <section class="grid"><div class="card"><h3>Market board — Pro free agents first (${freeAgents.length})</h3>${board}</div><div>${offers||empty('🤝','No visible offers','Private offers show only to the owner and fighter involved.')}</div></section>`));
   }
   if(p==='/free-agency/offer'&&req.method==='POST'){const me=fighterOf(user);const b=await body(req);faTick();
    const phase=faPhase();
-   if(![1,2,3].includes(phase))return errPage(res,user,'⛔ Free agency is closed for now — no new offers until the Founder opens it. Nothing changed.','/free-agency');
+   if(![1,2,3,5].includes(phase))return errPage(res,user,'⛔ Free agency is closed for now — no new offers until the Founder opens it. Nothing changed.','/free-agency');
    const myGym=db.gyms.find(g=>g.ownerFighterId===me?.id&&!g.local);
    const gym=myGym||(user.isAdmin?db.gyms.find(g=>g.id===+b.gymId&&!g.local&&!g.independentGym):null);
    if(!gym||!gym.ownerFighterId)return errPage(res,user,'Existing gym owner only — owners sign the contracts.','/free-agency');
@@ -26707,6 +26894,17 @@ const server=http.createServer(async(req,res)=>{
    const terms=faValidateTerms(b,f,gym);
    if(terms.error)return errPage(res,user,terms.error,'/free-agency');
    db.offers=db.offers||[];
+   if(phase===5){
+    const t=faState().tournament;
+    if(!t||t.status!=='complete'||t.gymId!==gym.id||!t.entrantIds.includes(f.id)||f.id===t.winnerId)
+     return errPage(res,user,'Phase 5 offers are only the tournament winner offering the other entrants. Nothing changed.','/free-agency');
+    if(!isProFreeAgent(f))return errPage(res,user,f.name+' is not an unsigned Pro right now. Nothing changed.','/free-agency');
+    if(gymRosterFull(gym))return errPage(res,user,gym.name+' roster is FULL ('+GYM_ROSTER_MAX+' max — owner + two signed). No open spot.','/free-agency');
+    let o=db.offers.find(x=>x.kind==='win-own-offer'&&x.status==='open'&&x.gymId===gym.id&&x.fighterId===f.id);
+    if(o)Object.assign(o,terms,{updatedAt:new Date().toISOString()});
+    else{o={id:nid(),kind:'win-own-offer',phase:5,gymId:gym.id,fighterId:f.id,...terms,status:'open',at:new Date().toISOString()};db.offers.push(o);}
+    audit(me?.name||user.email,'win-and-own winner offer '+gym.name+' -> '+f.name+' '+money(terms.salary)+' show/win, '+terms.cards+' cards, '+terms.cut+'% cut');
+    await saveCritical();return redirect(res,'/free-agency');}
    if(phase===1){
     if(!faCurrentSigned(gym).some(x=>x.id===f.id))
      return errPage(res,user,'Private Negotiation is only for your current signed fighter. '+f.name+' is not signed to '+gym.name+'. Nothing changed.','/free-agency');
@@ -26767,6 +26965,16 @@ const server=http.createServer(async(req,res)=>{
     if(!gym||gymRosterFull(gym,me.id))return errPage(res,user,(gym?.name||'That gym')+' roster is FULL ('+GYM_ROSTER_MAX+' max — owner + two signed). Nothing changed.','/free-agency');
     if(!faSignFromOffer(o,'free-agency-frenzy-round-'+o.round,'Accepted Frenzy bid early at '+money(o.salary)+' show/win'))
      return errPage(res,user,'Frenzy bid could not sign — roster full, treasury short, or salary below Market Value minimum. Nothing changed.','/free-agency');
+    await saveCritical();return redirect(res,'/celebration/'+me.contract.celebrationId);}
+   if(o.kind==='win-own-offer'){
+    if(phase!==5)return errPage(res,user,'⛔ Winner offers are not open right now. Nothing changed.','/free-agency');
+    if(b.action==='decline'){o.status='declined';
+     audit(me.name,'declined win-and-own winner offer from '+(gym?.name||'gym'));
+     await saveCritical();return redirect(res,'/free-agency');}
+    if(!isProFreeAgent(me)||ownsGym(me))return errPage(res,user,'You are not an unsigned Pro right now. Nothing changed.','/free-agency');
+    if(!gym||gymRosterFull(gym,me.id))return errPage(res,user,(gym?.name||'That gym')+' roster is FULL ('+GYM_ROSTER_MAX+' max — owner + two signed). Nothing changed.','/free-agency');
+    if(!faSignFromOffer(o,'win-and-own-winner-offer','Accepted tournament winner contract at '+money(o.salary)+' show/win'))
+     return errPage(res,user,'Offer could not sign — roster full, treasury short, or salary below Market Value minimum. Nothing changed.','/free-agency');
     await saveCritical();return redirect(res,'/celebration/'+me.contract.celebrationId);}
    return errPage(res,user,'⛔ Free agency is closed for now — this legacy offer is frozen until the Founder opens it. Nothing changed.','/free-agency');}
   if(p==='/schedule'){return send(res,200,layout('League Schedule',user,schedulePageHtml(user)));}
@@ -27631,18 +27839,28 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     const out=faApplyAutoPlace(user.email);
     if(out.error)return errPage(res,user,out.error,'/admin');
     await saveCritical();return redirect(res,'/admin');}
+   if(b.action==='tournament-confirm'){
+    const out=faWinOwnConfirm(user.email,b.scheduledAt);
+    if(out.error)return errPage(res,user,out.error,'/admin');
+    await saveCritical();return redirect(res,'/admin');}
+   if(b.action==='tournament-run-next'||b.action==='tournament-run-all'){
+    let guard=0,out=null;
+    do{out=faWinOwnRunNext(user.email);guard++;}
+    while(b.action==='tournament-run-all'&&!out.error&&faPhase()===4&&guard<20);
+    if(out.error&&guard===1)return errPage(res,user,out.error,'/admin');
+    await saveCritical();return redirect(res,'/admin');}
    if(b.action==='reset'){
     db.settings.freeAgencyPhases={phase:0,phaseStartedAt:new Date().toISOString(),phaseEndsAt:null,
      targetCard:faTargetCardSnapshot(),history:[{phase:0,at:new Date().toISOString(),by:user.email,reason:'Founder reset cycle'}],
-     autoPlacePreview:null,autoPlaceAppliedAt:null};
-    for(const o of db.offers||[])if(o.status==='open'&&(o.kind==='private-negotiation'||o.kind==='frenzy-bid'))o.status='closed';
+     autoPlacePreview:null,autoPlaceAppliedAt:null,tournament:null};
+    for(const o of db.offers||[])if(o.status==='open'&&(o.kind==='private-negotiation'||o.kind==='frenzy-bid'||o.kind==='win-own-offer'))o.status='closed';
     faSyncLegacyFlags();audit(user.email,'reset free agency cycle to Phase 0 Closed');
     wire('🤝 PHASE 0 · CLOSED — Free agency is closed until the Founder opens it. /free-agency',{headline:true});
     await saveCritical();return redirect(res,'/admin');}
    let next=null;
-   if(b.action==='advance')next=Math.min(5,faPhase()+1);
+   if(b.action==='advance')next=Math.min(6,faPhase()+1);
    else if(b.action==='close')next=0;
-   else if(b.phase!=null&&b.phase!=='')next=Math.max(0,Math.min(5,Math.round(+b.phase)));
+   else if(b.phase!=null&&b.phase!=='')next=Math.max(0,Math.min(6,Math.round(+b.phase)));
    else if(b.open==='1')next=faPhase()===0?1:faPhase();
    else if(b.open==='0')next=0;
    if(next==null)return errPage(res,user,'Pick a Free Agency phase action.','/admin');
@@ -27892,17 +28110,20 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
        <div class="card gold"><h3>🖋️ Tattoo Portal</h3><p class="muted">Upload your own PNGs, title them, place each on a body location. Members select by name in Fighter Studio. ${tattooAssets().length} in the library.</p><p><a class="btn" href="/admin/tattoo-portal">Open Tattoo Portal</a></p></div>
     <div class="card gold"><h3>🌀 UVC 4D Beta V1 — Muse's game</h3><p class="muted">Time is the fourth corner. A real-time timeline bout: rewind a mistake, echo your best strike as a ghost, fast-forward into a burst, freeze them mid-swing. The CPU learns your habits and counters spam; draft a mutation between rounds. Three modes: Timeline Trial, Ghost Of You, Sudden Death. Control Room only, writes nothing, official cards untouched.</p><p><a class="btn red" href="/admin/4d-beta-v1">🌀 Enter UVC 4D Beta V1</a></p></div>
     <div class="card gold"><h3>🔥 Free Agency phases</h3>
-    ${(()=>{faTick();const st=faState(),preview=st.phase===4?faAutoPlacePreview():st.autoPlacePreview;
+    ${(()=>{faTick();const st=faState(),preview=st.phase===5?faAutoPlacePreview():st.autoPlacePreview;
      return `<p class="muted"><b>${esc(faPhaseLabel(st.phase))}</b>${st.phaseEndsAt?' · ends '+esc(fmtCT(Date.parse(st.phaseEndsAt)))+' CT · <span data-countdown-to="'+Date.parse(st.phaseEndsAt)+'">'+fmtCountdownMs(Date.parse(st.phaseEndsAt)-Date.now())+'</span> left':''}<br>
-     Phase 0 closed until tonight Wednesday card wraps · Phase 1 Private Negotiation 12h · Phase 2 Frenzy Round 1 12h · Phase 3 Round 2 12h · Phase 4 auto-place only if absolutely needed for newcomers. Owners are not draftees and fill rosters to 3.</p>
+     Phase 0 closed until tonight Wednesday card wraps · Phase 1 Private Negotiation 12h · Phase 2 Frenzy Round 1 12h · Phase 3 Round 2 12h · Phase 4 Win-and-Own-a-Gym Tournament for the leftovers · Phase 5 auto-place only if still absolutely needed for non-entrant newcomers. Owners are not draftees and fill rosters to 3.</p>
+     ${st.tournament?`<p class="muted"><b>🔑 Win-and-Own-a-Gym Tournament (${esc(st.tournament.status)} · ${esc(st.tournament.format)}):</b> ${st.tournament.entrants.map(e=>esc(e.name)+' ('+esc(e.division)+')').join(' · ')}${st.tournament.crossDivision?' · ⚠️ cross-division leftovers — confirming schedules the one posted catchweight exception, for keys':''}<br>${st.tournament.bouts.map(bt=>esc(bt.label)+': '+esc(db.fighters.find(f=>f.id===bt.aId)?.name||'TBA')+' vs '+esc(db.fighters.find(f=>f.id===bt.bId)?.name||'TBA')+(bt.result?' — '+esc(bt.winnerId?db.fighters.find(f=>f.id===bt.winnerId)?.name+' · '+bt.method:'Draw · '+bt.method):' — not run')).join('<br>')}${st.tournament.winnerId?'<br>🔑 Winner: <b>'+esc(db.fighters.find(f=>f.id===st.tournament.winnerId)?.name||'')+'</b>':''}</p>`:''}
      ${preview?`<p class="muted"><b>Auto-place preview:</b> ${preview.needed?'NEEDED':'not needed'} — ${esc(preview.reason)}${preview.assignments?.length?'<br>'+preview.assignments.map(a=>esc(a.fighterName)+' → '+esc(a.gymName)+' ('+esc(a.why)+', '+money(a.salary)+' show/win)').join('<br>'):''}</p>`:''}
      <form method="post" action="/admin/free-agency-frenzy" class="form">
-      <label>Phase override<select name="phase">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${st.phase===n?'selected':''}>${esc(faPhaseLabel(n))}</option>`).join('')}</select></label>
+      <label>Phase override<select name="phase">${[0,1,2,3,4,5,6].map(n=>`<option value="${n}" ${st.phase===n?'selected':''}>${esc(faPhaseLabel(n))}</option>`).join('')}</select></label>
       <button class="btn small">Set phase (12h timer for Phases 1-3)</button></form>
      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px">
       <form method="post" action="/admin/free-agency-frenzy"><input type="hidden" name="action" value="advance"><button class="btn small">Advance phase now</button></form>
       <form method="post" action="/admin/free-agency-frenzy"><input type="hidden" name="action" value="close"><button class="btn small ghost">Close free agency</button></form>
-      ${st.phase===4&&preview?.needed?'<form method="post" action="/admin/free-agency-frenzy"><input type="hidden" name="action" value="auto-place"><button class="btn small red">Confirm league auto-place</button></form>':''}
+      ${st.phase===4&&st.tournament?.status==='preview'?'<form method="post" action="/admin/free-agency-frenzy" class="form"><input type="hidden" name="action" value="tournament-confirm"><label>Tournament start (CT)<input type="datetime-local" name="scheduledAt"></label><button class="btn small red">🔑 Confirm tournament scheduling</button></form>':''}
+      ${st.phase===4&&st.tournament&&st.tournament.status!=='preview'&&st.tournament.status!=='complete'?'<form method="post" action="/admin/free-agency-frenzy"><input type="hidden" name="action" value="tournament-run-next"><button class="btn small red">▶ Run next tournament bout</button></form><form method="post" action="/admin/free-agency-frenzy"><input type="hidden" name="action" value="tournament-run-all"><button class="btn small">▶▶ Run all tournament bouts</button></form>':''}
+      ${st.phase===5&&preview?.needed?'<form method="post" action="/admin/free-agency-frenzy"><input type="hidden" name="action" value="auto-place"><button class="btn small red">Confirm league auto-place</button></form>':''}
       <form method="post" action="/admin/free-agency-frenzy" onsubmit="return confirm('Reset the whole Free Agency cycle to Phase 0? Open phase offers/bids close.')"><input type="hidden" name="action" value="reset"><button class="btn small ghost">Reset cycle</button></form>
      </div>`;})()}
     <p><a class="btn ghost" href="/free-agency">🤝 Open Free Agency</a></p></div>
