@@ -556,7 +556,7 @@ function studioPreviewHtml(division,opts){
  <div style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.55rem">
  <button class="btn small ghost" type="button" data-studio-cancel>${opts.look?'Back to saved look':'Cancel changes'}</button>
  <button class="btn small ghost" type="button" data-studio-reset>Reset appearance</button></div>
- <p class="muted" style="font-size:.82rem">Drag to rotate. ${opts.look?'This is your saved look first — pick a change and it shows on him live. Nothing is kept until you press <b>Save look</b>.':'Pick a change and it shows on him live. Nothing is kept until you press <b>Sign fighter</b>.'} Skin tone customizes your UVC base character live, in the built-in standard UVC kit and gloves. Hairstyle and hair color show live. Pick a women's division and she steps in; men's division, he does.</p>`}
+ <p class="muted" style="font-size:.82rem">Drag to rotate. ${opts.look?'This is your saved look first — pick a change and it shows live. Nothing is kept until you press <b>Save look</b>.':'Pick a change and it shows live. Nothing is kept until you press <b>Sign fighter</b>.'} Skin tone customizes your UVC base character live, in the built-in standard UVC kit and gloves. Hairstyle and hair color show live. Pick a women's division and she steps in; men's division, he does.</p>`}
  <script>window.__remastered=${JSON.stringify(cfg).replace(/</g,'\\u003c')};</script>
  ${remasteredClientJs()}
  ${compact?'':`<script>(function(){
@@ -8690,7 +8690,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-tattoo-zones';
+const SITE_VERSION='2026-12-30-womens-beta-channel';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -15917,6 +15917,74 @@ function exhibitionAdminPage(user){
  <p><a class="btn ghost" href="/exhibitions">🧪 Public exhibitions page</a> <a class="btn ghost" href="/admin">👑 Control Room</a></p></div>
  ${list.length?list.map(ex=>exhibitionCardHtml(user,ex,true)).join('')
   :'<div class="card"><p class="muted">No exhibitions yet. Book the first one above.</p></div>'}`);}
+
+
+/* ---------- Women's beta test channel (Jay Dec 30) ----------
+   Control Room only: test her base, women's hairstyles, tattoo
+   zones, and book women's beta bouts through exhibitions.
+   Nothing here is member-facing and no official record moves;
+   booked bouts are exhibitions (no purse, no record) exactly
+   like /admin/exhibitions. */
+function womenFighters(){return db.fighters.filter(f=>!f.retired&&isFemaleDivision(f.division))
+ .sort((a,b)=>a.division.localeCompare(b.division)||a.name.localeCompare(b.name));}
+function womenPickOptions(){const w=womenFighters();
+ return w.length?w.map(f=>`<option value="f:${f.id}">${esc(f.name)} · ${esc(f.division)} · ${esc(f.style||'')} · OVR ${ovrOf(effectiveAttrs(f),f.style)}${f.cpu||f.botPlaceholder?' · placeholder':''}</option>`).join('')
+ :'<option value="">No women fighters yet</option>';}
+function womensBetaPage(user){
+ const women=womenFighters();
+ const divs=DIVISIONS.filter(isFemaleDivision);
+ const counts=divs.map(d=>{const inDiv=women.filter(f=>f.division===d);
+  const real=inDiv.filter(f=>!f.cpu&&!f.botPlaceholder).length;
+  return `<div class="mini"><b>${inDiv.length}</b><span>${esc(d)} · ${real} real · ${inDiv.length-real} placeholder</span></div>`;}).join('');
+ const hairStatus=WOMEN_HAIR_STYLES.map(k=>{
+  const ready=k==='bald'||fs.existsSync(path.join(__dirname,'hair-'+k+'.glb'));
+  return `<div class="slotrow"><span>${esc(LOOK_LABELS.hairStyle[k])}</span><b>${k==='bald'?'✅ base':ready?'✅ pack live':'⏳ pack pending — renders bald'}</b></div>`;}).join('');
+ const womenEx=exhibitions().filter(ex=>{
+  const a=db.fighters.find(f=>f.id===ex.aId),b=db.fighters.find(f=>f.id===ex.bId);
+  return (a&&isFemaleDivision(a.division))||(b&&isFemaleDivision(b.division))
+   ||/women/i.test(ex.title||'');});
+ return layout("Women's beta test — Control Room",user,`<div class="card hero-card">
+ <p class="eyebrow">👑 CONTROL ROOM · WOMEN'S BETA TEST</p>
+ <h1>♀️ Women's beta test channel</h1>
+ <p class="muted">Jay only. Test her base, the women's hairstyles, tattoo zones, skin/build/height — nothing saves to any fighter from this page. Beta bouts book through exhibitions: <b>no purse, no record</b>, official cards untouched.</p>
+ <div class="statgrid">${counts}</div>
+ <p class="muted">${women.length?women.map(f=>esc(f.name)+' ('+esc(f.division)+(f.cpu||f.botPlaceholder?', placeholder':'')+')').join(' · '):'No women fighters yet — Haley and the placeholders land here when they exist.'}</p>
+ </div>
+ <div class="card"><h3>🧍‍♀️ Her base — look tester</h3>
+ <form class="form" onsubmit="return false">
+ <label>Division<select name="division" data-studio-field>${divs.map(d=>`<option ${d==="Women's Heavyweight"?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
+ ${studioPreviewHtml("Women's Heavyweight",{look:{},build:'Athletic',height:70,saveLabel:'Beta only — nothing saves'})}
+ ${studioLookControls({},"Women's Heavyweight")}
+ <label>Build<select name="build" data-studio-field>${BUILDS.map(v=>`<option ${v==='Athletic'?'selected':''}>${v}</option>`).join('')}</select></label>
+ <label>Height (in) <span id="wbHeightOut">70</span><input type="range" name="height" min="58" max="76" step="1" value="70" oninput="document.getElementById('wbHeightOut').textContent=this.value"></label>
+ <p class="muted" style="font-size:.82rem">Drag to rotate. Hairstyle, hair color, skin, build, height and tattoo zones (Arms / Legs / Torso / Stomach, from the Tattoo Portal library) all preview live on her. This form never submits — beta only.</p>
+ </form>
+ <h4>💇‍♀️ Women's hairstyle packs</h4>${hairStatus}
+ <p class="muted" style="font-size:.82rem">Men's styles never show here. A pending pack renders bald gracefully until its model lands — no breakage.</p></div>
+ <div class="card"><h3>🥊 Book a women's beta bout</h3>
+ <p class="muted">Pick two women fighters/placeholders. Sim runs on clones and publishes the 3D watch; interactive PvP opens the live room (CPU Blue for solo testing). Exhibition rules: no purse, no record, no Elo/Rep/Fans/FXP.</p>
+ <form method="post" action="/admin/womens-beta/book" class="form">
+  <label>🔴 Red corner<select name="a">${womenPickOptions()}</select></label>
+  <label>🔵 Blue corner<select name="b">${womenPickOptions()}</select></label>
+  <label>Mode<select name="mode">
+   <option value="sim" selected>🤖 Sim beta bout — engine runs it, watch in 3D</option>
+   <option value="pvp">🎮 Interactive PvP — corners tap live</option></select></label>
+  <label>Sim format<select name="rounds"><option value="3" selected>3 rounds x 5:00</option><option value="5">5 rounds x 5:00</option></select></label>
+  <label>PvP format — every round 1:00 real time<select name="pvpType">
+   <option value="exhibition" selected>Exhibition — 1 round x 1:00</option>
+   <option value="regular">Regular — 3 rounds x 1:00</option>
+   <option value="title">Title — 5 rounds x 1:00</option></select></label>
+  <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" name="cpuBlue" value="1"> CPU controls Blue (PvP solo test)</label>
+  <label>When<select name="when">
+   <option value="now" selected>🚀 Run/open now</option>
+   <option value="later">📅 Book for later</option></select></label>
+  <label>Title<input name="title" maxlength="80" value="Women's beta test"></label>
+  <label>Note (optional)<input name="note" maxlength="160" placeholder="What are we beta testing?"></label>
+  <button class="btn red big" style="width:100%">🧪 Book women's beta bout — no purse, no record</button>
+ </form>
+ <p><a class="btn ghost" href="/admin/exhibitions">🥊 All exhibitions</a> <a class="btn ghost" href="/admin">👑 Control Room</a></p></div>
+ ${womenEx.length?`<h3>Recent women's beta bouts</h3>`+womenEx.map(ex=>exhibitionCardHtml(user,ex,true)).join('')
+  :'<div class="card"><p class="muted">No women\'s beta bouts yet. Book the first one above.</p></div>'}`);}
 
 /* ---------- LIVE BETA 7:15 PM CT (Jay, Dec 26) ----------
    One private live run in the Control Room before tonight's
@@ -25684,7 +25752,7 @@ const server=http.createServer(async(req,res)=>{
    ${ch('current','0 · Current UVC',`<p><b>Home shows your Next Move.</b> One real action first: claim keys, answer a callout, set your approach, train, spar, walk on, or hit Showdown. Daily Quest strip tracks Practice/Spar, Train, Talk, Showdown, Card.</p>
    <p><b>Fighter tab folds into dropdowns.</b> Use Manage to jump. Founding Class sits at the bottom of Home. Countdowns read <b>hours:minutes:seconds</b>.</p>
    <p><b>Card:</b> swipe fight to fight. Bet <b>1 / 2 / 5 / 10 FXP</b> from your balance. Win <b>2x</b>. Lose it to the League. Draw or cancel refunds. No balance, no bet. Stake more than you have and it drops to what you can cover — the pick still lands. Deselect any pick for a full refund before that card's approach deadline (6:00 PM CT fight night) — refunds close at the deadline and the pick stands; draw/cancel still refunds. <b>Stacked Predictions:</b> optional — stack winners across 3–9 fights on the same card with the 🧱 Stack buttons, stake once (minimum 2, maximum 10 FXP — 2 / 5 / 10), every pick must hit. Base return by picks: 3/3 = 3x · 4/4 = 3.5x · 5/5 = 4x · 6/6 = 4.5x · 7/7 = 5x · 8/8 = 6x · 9/9 = 7x. Public odds then adjust it — favorites pay less than base, underdogs pay more, off the favorite/underdog % on the card when you submit, and your payout locks there (final multiplier 1.5x minimum, 10x maximum; a fight with only a few picks counts closer to 50/50). Any 1 loss defeats the stack, stake to the League. Draw/cancel on a pick refunds the stack. Clear a placed stack for a full refund before the approach deadline — refunds close at the deadline and the stack stands. One stack per card.</p>
-   <p><b>Look:</b> plain color names and swatches, no hex codes. Fighter Studio opens on your <b>saved look first</b> on the official UVC 3D character — pick a change and it shows on him live, no apply step. Nothing is kept until you press <b>Save look</b> (it sticks to the bottom of the screen and pulses when you have unsaved changes). Skin tone and Jay's tattoo library on your division's UVC base character — men's base with standard trunks and gloves built in, women's base with standard UVC top, shorts and gloves built in. <b>Tattoos selectable per zone:</b> one each for Arms, Legs, Torso and Stomach on both bases — Arms and Legs paint both sides mirrored, Torso paints chest and back, Stomach paints your front abdomen, ink never paints over the kit or gloves, and an older saved tattoo stays exactly where it was until you pick a zone tattoo. <b>Hairstyles:</b> men's Studio: Bald, Mullet, Afro, Skullet, Medium wavy, Clean buzz cut. Women's Studio: Bald plus women's styles only — Long straight, Ponytail, Braid, Cornrows, Bob, Bun, Long curly, Pixie, Mohawk, Twin braids. No men's hair in women's Studio, no women's hair in men's Studio; a saved style from the wrong list shows bald until you pick from your list. Recolored by the hair color swatches, live in Studio and everywhere your fighter fights.  <b>Standard UVC kit and standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on kit or gloves. Women fight on the female base character, men on the male base, same 49 animations; only the base your page needs downloads. More 3D assets are coming; nothing 2D is hosted on your fighter. Long pages keep your place: chapter bars stick under the header, section headers stay pinned, and the ↑ button takes you back to the top.</p>
+   <p><b>Look:</b> plain color names and swatches, no hex codes. Fighter Studio opens on your <b>saved look first</b> on the official UVC 3D character — pick a change and it shows live, no apply step. Nothing is kept until you press <b>Save look</b> (it sticks to the bottom of the screen and pulses when you have unsaved changes). Skin tone and Jay's tattoo library on your division's UVC base character — men's base with standard trunks and gloves built in, women's base with standard UVC top, shorts and gloves built in. <b>Tattoos selectable per zone:</b> one each for Arms, Legs, Torso and Stomach on both bases — Arms and Legs paint both sides mirrored, Torso paints chest and back, Stomach paints your front abdomen, ink never paints over the kit or gloves, and an older saved tattoo stays exactly where it was until you pick a zone tattoo. <b>Hairstyles:</b> men's Studio: Bald, Mullet, Afro, Skullet, Medium wavy, Clean buzz cut. Women's Studio: Bald plus women's styles only — Long straight, Ponytail, Braid, Cornrows, Bob, Bun, Long curly, Pixie, Mohawk, Twin braids. No men's hair in women's Studio, no women's hair in men's Studio; a saved style from the wrong list shows bald until you pick from your list. Recolored by the hair color swatches, live in Studio and everywhere your fighter fights.  <b>Standard UVC kit and standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on kit or gloves. Women fight on the female base character, men on the male base, same 49 animations; only the base your page needs downloads. More 3D assets are coming; nothing 2D is hosted on your fighter. Long pages keep your place: chapter bars stick under the header, section headers stay pinned, and the ↑ button takes you back to the top.</p>
    <p><b>Replay:</b> opens in official 3D — full UVC 3D — with the official text broadcast running under the cage, that feed is the primary call. Text version is one tap away. <b>Awards voting is off.</b> Earned balances and history stay. <b>Mason runs the Discord front desk:</b> <code>!mason help</code> lists every command — fighter lookup, rankings, champions, card, results, schedule, gyms, Gym Wars standings (<code>!standings</code> / <code>!gymwars</code>), callouts (<code>!callouts</code>), rules, join, history, compare, ask, roast. He reads live league data and links the official page; he never invents a record.</p>`)}
    ${ch('start','1 · Start',`<p><b>Free to play. One Discord account, one active fighter.</b> Discord sign-in is mandatory — it is your identity, your roles (turning Pro strips Regional Fighter + Local Gym Independent and adds <b>Pro Fighter</b>; your gym has its own role, logo up front in gym color), and your Discord nickname (<b>Fighter Name + OVR</b>, updated automatically when your OVR rises).</p>
    <p>Pick one of <b>6 divisions</b>: Men's/Women's Flyweight, Lightweight, Heavyweight. Pick an archetype (Hybrid/Counter caps at 92 OVR, most specialists 94, Sambo/Clinch/Counter Fighting 93) and build across <b>25 attributes</b> in 5 groups: Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning. Height, reach and weight are real tradeoffs — longer helps range and submissions, heavier helps power and top control, both cost speed and gas.</p>
@@ -27235,6 +27303,22 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     db.exhibitions=exhibitions().filter(x=>x.id!==ex.id);
     audit(user.email,'deleted exhibition '+ex.aName+' vs '+ex.bName);}
    await saveCritical();return redirect(res,'/admin/exhibitions');}
+  if(p==='/admin/womens-beta'&&req.method==='GET'){
+   if(!user?.isAdmin)return send(res,403,layout("Women's beta test",user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The women\'s beta test channel stays in the Control Room.</p></div>'));
+   return send(res,200,womensBetaPage(user));}
+  if(p==='/admin/womens-beta/book'&&req.method==='POST'){
+   if(!user?.isAdmin)return send(res,403,layout("Women's beta test",user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const b=await body(req);
+   const A=betaResolvePick(b.a),B=betaResolvePick(b.b);
+   if(!A||!B||!isFemaleDivision(A.clone.division)||!isFemaleDivision(B.clone.division))
+    return errPage(res,user,'Pick two women fighters/placeholders for the women\'s beta bout.','/admin/womens-beta');
+   const out=bookExhibition(b.a,b.b,{mode:b.mode,animation:'standard',rounds:b.rounds,
+    pvpType:b.pvpType,cpuBlue:b.cpuBlue==='1',when:b.when,
+    title:b.title||"Women's beta test",note:b.note},user.email);
+   if(out.error)return errPage(res,user,out.error,'/admin/womens-beta');
+   await saveCritical();
+   return redirect(res,out.exhibition.mode==='pvp'&&out.exhibition.matchId
+    ?'/pvp-beta/'+out.exhibition.matchId:'/admin/womens-beta');}
   if(p==='/admin/pvp-beta'&&req.method==='GET'){
    if(!user?.isAdmin)return send(res,403,layout('Interactive PvP Beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    return send(res,200,pvpAdminPage(user,url.searchParams.get('match')||''));}
@@ -27462,6 +27546,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${db.auction?.status==='open'?'<form method="post" action="/auction/close" class="inline" onsubmit="return confirm(\'Close the silent auction early and reveal results?\')"><button class="btn small red">🔨 Close auction early</button></form>':''}</div>
        <div class="card gold"><h3>🖋️ Tattoo Portal</h3><p class="muted">Upload your own PNGs, title them, place each on a body location. Members select by name in Fighter Studio. ${tattooAssets().length} in the library.</p><p><a class="btn" href="/admin/tattoo-portal">Open Tattoo Portal</a></p></div>
     <div class="card gold"><h3>🌀 UVC 4D Beta V1 — Muse's game</h3><p class="muted">Time is the fourth corner. A real-time timeline bout: rewind a mistake, echo your best strike as a ghost, fast-forward into a burst, freeze them mid-swing. The CPU learns your habits and counters spam; draft a mutation between rounds. Three modes: Timeline Trial, Ghost Of You, Sudden Death. Control Room only, writes nothing, official cards untouched.</p><p><a class="btn red" href="/admin/4d-beta-v1">🌀 Enter UVC 4D Beta V1</a></p></div>
+    <div class="card gold"><h3>♀️ Women's beta test channel</h3><p class="muted">Her base, women's hairstyles + pack status, tattoo zones, skin/build/height tester, and women's beta bouts through exhibitions. Control Room only, nothing official moves.</p><p><a class="btn red" href="/admin/womens-beta">♀️ Open women's beta</a></p></div>
     <div class="card gold"><h3>🧪 Public Exhibitions — book a beta bout</h3><p class="muted">Book any two fighters, sim or interactive PvP, toss it to the public at /exhibitions. No purse, no record, nothing official moves. Book for later or open it now; League Wire posts when it opens.</p><p><a class="btn red" href="/admin/exhibitions">🥊 Book an exhibition</a> <a class="btn ghost" href="/exhibitions">🧪 Public page</a></p></div>
     <div class="card gold"><h3>🎮 Interactive PvP Beta</h3><p class="muted">Real-time live PvP — both corners tap big mobile buttons, 🥊 Attack → pick a move → defender gets 2 seconds on 🛡️ Defense → reset, no mashing; league watches the broadcast. Same octagon, HUD, animations and commentary. Every round 1:00 real time — exhibition 1 round, regular 3, title 5. Also an option on every official card: both opt in, both check in = live PvP settles it, one no-show = forfeit -10 Rep, neither = sim.</p><p><a class="btn red" href="/admin/pvp-beta">Open PvP beta room</a></p></div>
     ${betaTestCardHtml()}
