@@ -2033,6 +2033,122 @@ function pressInteractiveHtml(c,me,open){
  ${transcript.length?`<details class="fold" style="margin-top:12px"><summary>📜 Press transcript (${transcript.length})</summary>${transcript.map(t=>`<p class="muted">${esc(t.text)}</p>`).join('')}</details>`:''}
  </div>`;}
 
+/* ---------- Press conference BETA (Jay, Dec 30) ----------
+   Top of Control Room, admin only. Pure preview/simulator:
+   client-side only, no POST, no DB write, no live Rep/Fans/
+   transcript changes. Mirrors live PRESS_TONES/bottle math. */
+function pressBetaPanelHtml(){
+ const toneBtns=Object.entries(PRESS_TONES).map(([k,t])=>{
+  const label=k==='D'?'D · Obnoxious — coin flip +3 / −2 Rep':k==='C'?'C · Funny — +1 Rep, +25 Fans':k+' · '+t.tone+' — +'+t.rep+' Rep';
+  return `<button type="button" class="btn ${k==='D'?'red':'ghost'} pb-answer" data-choice="${k}" style="width:100%;min-height:56px;text-align:left">${label}<br><span style="font-weight:400">“${esc(t.line)}”</span></button>`;}).join('');
+ const reactBtns=Object.entries({A:'Dodge — target +1 Rep',B:'Catch it — target +2, thrower −1, throw-back opens',C:'Laugh it off — both +1 Rep',D:'Get angry — thrower +2, target −1'})
+  .map(([k,label])=>`<button type="button" class="btn ghost pb-react" data-choice="${k}" disabled style="width:100%;min-height:52px;text-align:left">${k} · ${label}</button>`).join('');
+ return `<div class="card gold" id="press-beta" style="border:2px solid #c8102e">
+ <p class="eyebrow">👑 CONTROL ROOM · BETA · JAY ONLY</p>
+ <h2 style="margin:.2em 0">🎙️ Interactive press conference — BETA</h2>
+ <p class="muted"><b>Preview only.</b> Tap everything: answers, bottles, reactions. Nothing here posts, saves, or moves live Rep, Fans, hype, stakes or transcripts. Refresh and it resets. Live room stays on <a href="/callouts">Callouts / Press Conference</a>.</p>
+ <div class="statgrid">
+  <div class="mini"><b id="pbRepA">0</b><span>Fighter A Rep (mock)</span></div>
+  <div class="mini"><b id="pbRepB">0</b><span>Fighter B Rep (mock)</span></div>
+  <div class="mini"><b id="pbRepC">0</b><span>Cardmate Rep (mock)</span></div>
+  <div class="mini"><b id="pbFans">0</b><span>Fighter A Fans (mock)</span></div>
+  <div class="mini"><b id="pbBottles">3 / 3</b><span>Water bottles left</span></div>
+  <div class="mini"><b>+6 / −4</b><span>Rep cap per fighter/card</span></div>
+ </div>
+ <h3>🗓️ Schedule windows</h3>
+ <div class="slotrow"><span><b>Wednesday Wreckage</b></span><span>Tue 8:00 PM CT → Wed 6:00 PM lock · bell Wed 8:00 PM</span></div>
+ <div class="slotrow"><span><b>Saturday Slugfest</b></span><span>Fri 8:00 PM CT → Sat 6:00 PM lock · bell Sat 8:00 PM</span></div>
+ <div class="slotrow"><span><b>Monday Mania</b> (exception)</span><span>Mon 11:00 AM CT → 1:45 PM lock · bell Mon 2:00 PM</span></div>
+ <p class="muted">24 hours before bell, day-before presser. Replaces pre-fight callouts; winner post-fight callout stays. Missed answers cost nothing. Bots skip.</p>
+ <h3>🎤 Interview — pick a prompt, answer A-D</h3>
+ <label>Prompt<select id="pbPrompt">${PRESS_QUESTIONS.map((q,i)=>`<option value="${i}">${esc(q)}</option>`).join('')}<option value="opp">Opponent response: they had their say. Your answer?</option></select></label>
+ <p><b id="pbQuestion">🎤 ${esc(PRESS_QUESTIONS[0])}</b></p>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${toneBtns}</div>
+ <p class="muted">Same tone twice pays 0 the second time — crowd heard it. Obnoxious is a real coin flip in this beta too.</p>
+ <p id="pbAnswerOut" aria-live="polite"></p>
+ <h3>💧 Water bottles — Tee Bonez rule</h3>
+ <p class="muted">3 per fighter per press conference. One throw per target, 10-minute cooldown live (skipped in beta so you can feel it), max 3 incoming per fighter. Catch opens a throw-back with your own bottle, no cooldown. No reaction by lock: nothing moves.</p>
+ <label>Throw at<select id="pbTarget"><option value="B">Fighter B — your opponent</option><option value="C">Cardmate — anybody on the card</option></select></label>
+ <p><button type="button" class="btn red" id="pbThrow" style="width:100%;min-height:52px">💧 Throw water bottle</button></p>
+ <p id="pbBottleOut" aria-live="polite"></p>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${reactBtns}</div>
+ <p><button type="button" class="btn red" id="pbThrowBack" disabled style="width:100%;min-height:52px">💧 Throw one back (uses a bottle, no cooldown)</button></p>
+ <h3>📜 Transcript (mock)</h3>
+ <div id="pbTranscript">
+  <p class="muted">🎙️ Press conference opens — Fighter A vs Fighter B, 24 hours before bell.</p>
+  <p class="muted">🎤 Fighter B went Confident: “I am levels above. Watch the first exchange.” (+2 Rep)</p>
+  <p class="muted">💧 Cardmate is holding 3 water bottles and smiling too much.</p>
+ </div>
+ <p><button type="button" class="btn ghost" id="pbReset">↻ Reset beta</button> <a class="btn" href="/admin/press-beta">🎙️ Open full beta page</a> <a class="btn ghost" href="/callouts">Live press conference</a></p>
+ <script>
+ (function(){
+  var rep={A:0,B:2,C:0},fans=0,bottles=3,used={},thrown={},pending=null;
+  var tones={A:{tone:'Respectful',rep:1,crowd:'Crowd nods. Class sells.',line:'Respect to them. I still take this.'},
+   B:{tone:'Confident',rep:2,crowd:'Crowd pops. That is a headline.',line:'I am levels above. Watch the first exchange.'},
+   C:{tone:'Funny',rep:1,fans:25,crowd:'Room cracks up. Clip it.',line:'I brought a pillow, they are going to need it.'},
+   D:{tone:'Obnoxious',rep:3,repMiss:-2,line:'Write the obituary now, save everybody time.'}};
+  function cap(who,amt){var net=rep[who],applied=amt;
+   if(amt>0)applied=Math.min(amt,Math.max(0,6-net));
+   else applied=-Math.min(-amt,Math.max(0,net+4));
+   rep[who]+=applied;return applied;}
+  function paint(){document.getElementById('pbRepA').textContent=(rep.A>0?'+':'')+rep.A;
+   document.getElementById('pbRepB').textContent=(rep.B>0?'+':'')+rep.B;
+   document.getElementById('pbRepC').textContent=(rep.C>0?'+':'')+rep.C;
+   document.getElementById('pbFans').textContent='+'+fans;
+   document.getElementById('pbBottles').textContent=bottles+' / 3';
+   document.getElementById('pbThrow').disabled=bottles<=0||!!pending;}
+  function log(text){var p=document.createElement('p');p.className='muted';p.textContent=text;
+   document.getElementById('pbTranscript').appendChild(p);}
+  function name(who){return who==='A'?'Fighter A':who==='B'?'Fighter B':'Cardmate';}
+  var prompt=document.getElementById('pbPrompt');
+  prompt.addEventListener('change',function(){
+   document.getElementById('pbQuestion').textContent='🎤 '+prompt.options[prompt.selectedIndex].text;});
+  document.querySelectorAll('.pb-answer').forEach(function(btn){
+   btn.addEventListener('click',function(){
+    var k=btn.getAttribute('data-choice'),t=tones[k],out=document.getElementById('pbAnswerOut');
+    if(used[k]){out.textContent='Same tone twice: crowd heard it. +0 Rep.';
+     log('🎤 Fighter A repeated '+t.tone+' — +0 Rep.');paint();return;}
+    used[k]=true;var amt=t.rep,crowd=t.crowd;
+    if(k==='D'){var hit=Math.random()<0.5;amt=hit?t.rep:t.repMiss;
+     crowd=hit?'Room erupts. Heel heat sells.':'Room groans. That one cost you.';}
+    var applied=cap('A',amt);if(t.fans)fans+=t.fans;
+    out.textContent='You went '+t.tone+': “'+t.line+'” — '+crowd+' '+(applied>=0?'+':'')+applied+' Rep'+(t.fans?', +25 Fans':'')+'.';
+    log('🎤 Fighter A went '+t.tone+': “'+t.line+'” ('+(applied>=0?'+':'')+applied+' Rep'+(t.fans?', +25 Fans':'')+')');
+    paint();});});
+  function setReact(on){document.querySelectorAll('.pb-react').forEach(function(b){b.disabled=!on;});}
+  function throwBottle(target,back){
+   if(bottles<=0){document.getElementById('pbBottleOut').textContent='Bottles empty. Hands down until the bell.';return;}
+   if(!back&&thrown[target]){document.getElementById('pbBottleOut').textContent='Already threw at '+name(target)+' — one throw per target live.';return;}
+   bottles--;thrown[target]=true;pending=target;setReact(true);
+   document.getElementById('pbBottleOut').textContent='💧 Bottle in the air at '+name(target)+'! Pick their reaction A-D.';
+   log('💧 Fighter A threw a water bottle at '+name(target)+(back?' — throw-back!':'.'));
+   paint();}
+  document.getElementById('pbThrow').addEventListener('click',function(){
+   throwBottle(document.getElementById('pbTarget').value,false);});
+  document.getElementById('pbThrowBack').addEventListener('click',function(){
+   this.disabled=true;throwBottle('B',true);});
+  document.querySelectorAll('.pb-react').forEach(function(btn){
+   btn.addEventListener('click',function(){
+    if(!pending)return;var target=pending,k=btn.getAttribute('data-choice'),msg='';
+    if(k==='A'){var a=cap(target,1);msg=name(target)+' dodged clean. +'+a+' Rep.';}
+    if(k==='B'){var t2=cap(target,2),a2=cap('A',-1);
+     msg=name(target)+' caught it one-handed! Target +'+t2+', thrower '+a2+'. Throw-back is open.';
+     document.getElementById('pbThrowBack').disabled=bottles<=0;}
+    if(k==='C'){var t3=cap(target,1),a3=cap('A',1);
+     msg=name(target)+' laughed it off. Both +1 Rep (target +'+t3+', thrower +'+a3+').';}
+    if(k==='D'){var a4=cap('A',2),t4=cap(target,-1);
+     msg=name(target)+' got angry and the room loved it. Thrower +'+a4+', target '+t4+'.';}
+    document.getElementById('pbBottleOut').textContent=msg;log('💧 '+msg);
+    pending=null;setReact(false);paint();});});
+  document.getElementById('pbReset').addEventListener('click',function(){location.reload();});
+  paint();
+ })();
+ </script>
+ </div>`;}
+function pressBetaPage(user){
+ return layout('Press conference beta — Control Room',user,
+  pressBetaPanelHtml()+'<p><a class="btn ghost" href="/admin#press-beta">👑 Back to Control Room</a> <a class="btn ghost" href="/callouts">🎙️ Live press conference</a></p>');}
+
 function bookedPressForFighter(me){
  if(!me||me.cpu||me.botPlaceholder)return null;
  ensureAllBookedPress();
@@ -9279,7 +9395,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-interactive-press-conference';
+const SITE_VERSION='2026-12-30-press-conference-beta';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
@@ -28482,6 +28598,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(next==null)return errPage(res,user,'Pick a Free Agency phase action.','/admin');
    faEnterPhase(next,user.email,b.action==='advance'?'Founder advanced phase':'Founder phase override');
    await saveCritical();return redirect(res,'/admin');}
+  if(p==='/admin/press-beta'&&req.method==='GET'){
+   if(!user?.isAdmin)return send(res,403,layout('Press conference beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The press conference beta stays in the Control Room.</p></div>'));
+   return send(res,200,pressBetaPage(user));}
   if(p==='/admin/womens-beta'&&req.method==='GET'){
    if(!user?.isAdmin)return send(res,403,layout("Women's beta test",user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The women\'s beta test channel stays in the Control Room.</p></div>'));
    return send(res,200,womensBetaPage(user));}
@@ -28663,7 +28782,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    maybeStartLiveBeta();
    const active=db.fighters.filter(f=>!f.retired);
    return send(res,200,layout('Control Room',user,`<h1 class="page-title">👑 Founder Control Room</h1><p class="lead">Admin/Founder · Commissioner. Everywhere else, your account plays like every member's.</p>
-   ${liveBetaPanelHtml()}${metaPhase1AdminHtml()}<div class="card gold"><h3>💛 Supporter tiers</h3><p class="muted">Supporter $1.49 · All-Access $2.99 · Founding $12.99 · Matchmaker $20 (only 4 per calendar month, first come first serve). PayPal + Stripe checkout, webhooks, manual grants.</p><p><a class="btn" href="/admin/support">Open supporter tiers</a> <a class="btn" href="/admin/matchmaker">🎩 Matchmaker approvals${matchmakerSubmissions().some(x=>x.status==='pending')?' ('+matchmakerSubmissions().filter(x=>x.status==='pending').length+' waiting)':''}</a> <a class="btn ghost" href="/admin/survey">📝 Survey results (${surveyResponses().length})</a></p></div>
+   ${pressBetaPanelHtml()}${liveBetaPanelHtml()}${metaPhase1AdminHtml()}<div class="card gold"><h3>💛 Supporter tiers</h3><p class="muted">Supporter $1.49 · All-Access $2.99 · Founding $12.99 · Matchmaker $20 (only 4 per calendar month, first come first serve). PayPal + Stripe checkout, webhooks, manual grants.</p><p><a class="btn" href="/admin/support">Open supporter tiers</a> <a class="btn" href="/admin/matchmaker">🎩 Matchmaker approvals${matchmakerSubmissions().some(x=>x.status==='pending')?' ('+matchmakerSubmissions().filter(x=>x.status==='pending').length+' waiting)':''}</a> <a class="btn ghost" href="/admin/survey">📝 Survey results (${surveyResponses().length})</a></p></div>
    <div class="card gold"><h3>💰 Fighter Market Value</h3><p class="muted">Rep + ranking renewal minimums, valuation config, breakdowns and recalculation history.</p><p><a class="btn" href="/admin/market-value">Open market value</a></p></div>
    <div class="card gold"><h3>🏅 Season Rewards badges</h3><p class="muted">Earned-only honors mirrored as Discord roles by Mason. Badges sync automatically; Mason congratulates every new badge in #general. The ceremony posts itself Week 6 when Gym Wars completes — or fire it here (once per season).</p>
    <form method="post" action="/admin/badges/ceremony" class="form" onsubmit="return confirm('Post the season badge ceremony to Discord announcements? Once per season.')"><label>Season<input name="season" type="number" min="1" max="4" value="${leagueScheduleInfo().season}"></label><label>Type CEREMONY to confirm<input name="confirm" placeholder="CEREMONY" required></label><button class="btn">🏆 Post badge ceremony</button></form></div>
