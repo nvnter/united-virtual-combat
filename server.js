@@ -1137,7 +1137,7 @@ function botRoleRows(){
    roles:rolesFor(f,u),removeRoles:removeRolesFor(f)};}).filter(r=>r.discord);}
 function discordEvent(type,f,text,extraRoles=[],extra={}){
  const u=db.users.find(x=>x.id===f.userId);
- const roles=(type==='fight_result'||type==='ovr_raise')?[]:[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
+ const roles=(type==='fight_result'||type==='ovr_raise'||type==='press_mic_ping')?[]:[...new Set([...(u?rolesFor(f,u):[]),...extraRoles])];
  db.discordEvents=db.discordEvents||[];
  db.discordEvents.push({id:nid(),type,discord:u?.discord||null,fighter:f.name,division:f.division,
   style:f.style,roles,removeRoles:removeRolesFor(f),text,at:new Date().toISOString(),delivered:false,...extra});
@@ -2200,6 +2200,28 @@ function pressShowState(card,kind,label,now=Date.now()){
  for(const s of segs)s.status=(phase==='live'||phase==='interval')&&current===s?'live'
   :now>=s.end?(s.answered===3?'done':s.answered>0?'partial':'skipped')
   :phase==='closed'?'skipped':'waiting';
+ /* Mic warning ping (Jay, Dec 30): track the lineup as it
+    recalculates (early answers move slots up) and ping each
+    fighter once, about 1 minute before their chance to speak.
+    Tick/render both land here; room.show.micPinged is the
+    once-per-fighter-per-show guard, persisted before the
+    event queues so a restart never double-pings. Catch-up:
+    if the deploy/tick lands inside the first question, the
+    ping still fires as "you are up now" instead of being
+    lost. Bot posts the mention in #general, DM fallback. */
+ if(show&&phase!=='closed'&&phase!=='done'){
+  show.micPinged=show.micPinged||{};
+  for(const s of segs){
+   const fid=s.entry.fighter.id;
+   if(show.micPinged[fid]||s.answered>=3)continue;
+   if(s.start-now>60e3||now>=s.start+questionMs)continue;
+   show.micPinged[fid]=new Date(now).toISOString();
+   const secs=Math.max(0,Math.round((s.start-now)/1000));
+   const when=secs>5?`in about ${secs} seconds (${pressFmtClock(s.start)})`:'NOW';
+   discordEvent('press_mic_ping',s.entry.fighter,
+    `🎙️ PRESS CONFERENCE — ${s.entry.fighter.name}, you are up at the mic ${when}. 120 seconds, 3 questions. Check in and be in attendance: https://unitedvirtualcombat.com/callouts/press-live`,
+    [],{slotAt:s.start,showLabel:label,checkinUrl:'https://unitedvirtualcombat.com/callouts/press-live'});
+   saveDB();}}
  return{card,kind,label,room,entries,lineup,segs,phase,current,next,phaseEndsAt,currentQuestion,questionMs,intervalMs,
   opens,deadline,bell,startedAt,scheduledStart,segmentMs,breakMs,showEndsAt:cursor,
   transcript:room.transcript||[]};}
@@ -9745,7 +9767,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-press-question-intervals';
+const SITE_VERSION='2026-12-30-press-mic-ping';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
