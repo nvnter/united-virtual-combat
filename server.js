@@ -1847,7 +1847,10 @@ function pressRoom(c){db.pressConferences=db.pressConferences||{};const k=pressC
  return db.pressConferences[k];}
 const PRESS_REP_CAP_UP=6,PRESS_REP_CAP_DOWN=-4,PRESS_BOTTLES=3,PRESS_BOTTLE_COOLDOWN_MS=10*60e3;
 function pressApplyRep(c,f,amt){
- if(!f||!amt)return 0;const room=pressRoom(c);const net=room.repNet[f.id]||0;
+ /* CPU rule (Jay, Dec 30): CPU/bot placeholders have no Rep at
+    the press conference — no answers, no bottles, no reactions,
+    no stake. This guard is the last line even for legacy throws. */
+ if(!f||!amt||f.cpu||f.botPlaceholder||f.retired||!f.pro)return 0;const room=pressRoom(c);const net=room.repNet[f.id]||0;
  let applied=amt;
  if(amt>0)applied=Math.min(amt,Math.max(0,PRESS_REP_CAP_UP-net));
  else applied=-Math.min(-amt,Math.max(0,net-PRESS_REP_CAP_DOWN));
@@ -1933,9 +1936,12 @@ function grantPressConference(c){
 /* Booked-pair press conference: stored on the bout itself
    (bt.press) so builder/manual/commissioner pairs get the same
    panel accepted callouts always had, with no fake callout and
-   no winner-mic change. Human vs human Pro only — a bot
-   placeholder cannot stake, so the human cannot farm one-sided
-   hype against it. Accepted-callout pairs keep using the
+   no winner-mic change. Human vs human Pro pairs stake as
+   before. Human vs CPU (Jay, Dec 30): the CPU has NO chance
+   to talk and NO Rep — no mic segment, no answers, no stake,
+   no bottles either way — but the human still takes the mic
+   and answers for Rep. Bot vs bot gets no press record at
+   all. Accepted-callout pairs keep using the
    callout record exactly as before (stakes preserved, never a
    second panel). */
 const isHumanPro=f=>!!(f&&f.pro&&!f.cpu&&!f.botPlaceholder&&!f.retired);
@@ -1947,9 +1953,11 @@ function ensureBookedPress(card,kind,bt){
  if(!card||!bt||bt.result)return bt?.press||null;
  const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
  const humanPair=isHumanPro(A)&&isHumanPro(B)&&(bt.level==='pro'||!bt.level);
+ const cpuPair=!humanPair&&(bt.level==='pro'||!bt.level)&&A&&B&&!A.retired&&!B.retired
+  &&((isHumanPro(A)&&(B.cpu||B.botPlaceholder))||(isHumanPro(B)&&(A.cpu||A.botPlaceholder)));
  const callout=(bt.calloutId?(db.callouts||[]).find(x=>x.id===bt.calloutId&&x.status==='accepted'&&!x.settledAt):null)
   ||(A&&B?acceptedPairCallout(A.id,B.id):null);
- if(!humanPair||callout){
+ if((!humanPair&&!cpuPair)||callout){
   if(bt.press&&!bt.press.settledAt){
    /* Pair stopped qualifying (bot/cancelled) or an accepted
       callout took over the panel: merge stakes into the callout
@@ -1963,13 +1971,14 @@ function ensureBookedPress(card,kind,bt){
      else if(e&&e.stake&&!e.refunded){
       const f=db.fighters.find(x=>x.id===(side==='from'?bt.press.fromId:bt.press.toId));
       if(f)addRep(f,e.stake,{legacyAmt:0});e.refunded=true;}}}
-   else refundPressStakes(bt.press,'press pair no longer booked human vs human');}
+   else refundPressStakes(bt.press,'press pair no longer booked with a human Pro');}
   delete bt.press;return callout||null;}
- if(!bt.press)bt.press={bookedPress:true,fromId:A.id,toId:B.id,
+ if(!bt.press)bt.press={bookedPress:true,cpuOpponent:!!cpuPair,fromId:A.id,toId:B.id,
   fromName:A.name,toName:B.name,cardKind:kind||card.kind||null,
   bellAt:card.scheduledAt||null,
   pressConference:{opensAt:new Date().toISOString(),from:null,to:null}};
  if(kind==='monday-mania'&&bt.mondayPressDeadlineAt)bt.press.pressDeadlineAt=bt.mondayPressDeadlineAt;
+ bt.press.cpuOpponent=!!cpuPair;
  bt.press.fromName=A.name;bt.press.toName=B.name;
  bt.press.cardKind=kind||bt.press.cardKind||card.kind||null;
  if(card.scheduledAt)bt.press.bellAt=card.scheduledAt;
@@ -1993,7 +2002,8 @@ function ensureAllBookedPress(){
    random templates, frozen when the show is set so the question
    never changes mid-answer. ABCD answers keep the existing Rep
    rules/caps. Sequence: card order opener to main, A corner then
-   B corner, human-vs-human pairs only (bots skip). 120 seconds
+   B corner, human Pros only — CPU/bot placeholders get NO
+   segment and NO Rep; a human facing a CPU still talks. 120 seconds
    of mic total: 40 seconds per question, a 30-second
    water-bottle interval after EVERY question (Q1 and Q2; after
    Q3 the 60-second between-fighter bottle break takes over),
@@ -2085,9 +2095,11 @@ function pressShowEntries(card,kind){
   if(bt.result)continue;
   const rec=pressRecordForBout(bt);if(!rec)continue;
   const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
-  if(!isHumanPro(A)||!isHumanPro(B))continue;
-  out.push({fighter:A,opp:B,bt,rec,side:rec.fromId===A.id?'from':'to',slot:bt.slot||'Bout'});
-  out.push({fighter:B,opp:A,bt,rec,side:rec.fromId===B.id?'from':'to',slot:bt.slot||'Bout'});}
+  /* CPU rule: only human Pros take the mic. Human vs CPU puts
+     ONE segment in the lineup (the human); the CPU opponent
+     never speaks, answers, checks in, or gets pinged. */
+  if(isHumanPro(A))out.push({fighter:A,opp:B,bt,rec,side:rec.fromId===A.id?'from':'to',slot:bt.slot||'Bout'});
+  if(isHumanPro(B))out.push({fighter:B,opp:A,bt,rec,side:rec.fromId===B.id?'from':'to',slot:bt.slot||'Bout'});}
  return out;}
 function pressAnswersOf(entry){
  const a=entry.rec.interactive?.answers?.[entry.side]||{};
@@ -2105,7 +2117,7 @@ function pressSetShowStart(kind,epoch){
  const found=pressShowCardList().find(([,k])=>k===kind);
  if(!found)return{error:'No booked card for that press conference yet.'};
  const[card,k,label]=found,entries=pressShowEntries(card,k);
- if(!entries.length)return{error:'No human-vs-human pairs booked for that press conference yet.'};
+ if(!entries.length)return{error:'No human Pro fighters booked for that press conference yet.'};
  const room=pressRoom(entries[0].rec);
  if(epoch){room.showStartOverrideAt=new Date(epoch).toISOString();
   if(room.show&&Date.now()<epoch){room.show.startedAt=room.showStartOverrideAt;room.show.announcedAt=null;}}
@@ -2335,7 +2347,7 @@ function pressInteractiveHtml(c,me,open){
  const qs=mySeg?mySeg.questions:[];
  const liveQi=show&&show.phase==='live'&&show.current&&show.current.entry.fighter.id===me.id
   ?show.currentQuestion:-1;
- const slotNote=!mySeg?'You are not in this presser lineup (human-vs-human pairs only).'
+ const slotNote=!mySeg?'You are not in this presser lineup (human Pros only — CPU fighters do not talk).'
   :mySeg.status==='live'?'🔴 You are AT THE MIC now — 120 seconds total, mic closes '+fmtT(mySeg.end)+(mySeg.checkedInAt?'. ✅ In attendance.':'. ⚠️ Check in now — answering counts as attendance.')
   :mySeg.status==='waiting'?'🕐 Your mic slot: '+fmtT(mySeg.start)+' (fighter '+(mySeg.index+1)+' of '+show.segs.length+'). Check in from 10 minutes before — not in attendance when your 120 seconds end and the show moves on, no penalty.'
   :mySeg.status==='done'?'✅ You answered all 3. Watch the rest live.'
@@ -9767,7 +9779,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-press-mic-ping';
+const SITE_VERSION='2026-12-30-press-cpu-no-mic';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
@@ -26901,6 +26913,8 @@ const server=http.createServer(async(req,res)=>{
    ].filter((c,i,arr)=>arr.findIndex(x=>x===c||(x.fromId===c.fromId&&x.toId===c.toId))===i):[];
    const pressHtml=myPressPairs.map(c=>{
      const oppName=c.fromId===me.id?c.toName:c.fromName;
+     const oppF=db.fighters.find(f=>f.id===(c.fromId===me.id?c.toId:c.fromId));
+     const cpuOpp=!!(oppF&&(oppF.cpu||oppF.botPlaceholder));
      const mine=pressStakeOf(c,me.id),theirs=pressStakeOf(c,c.fromId===me.id?c.toId:c.fromId);
      const dl=pressDeadline(c),open=pressWindowOpen(c);
      const left=dl?Math.max(0,dl-Date.now()):0;
@@ -26911,7 +26925,8 @@ const server=http.createServer(async(req,res)=>{
      return `<div class="card gold"><h3>🎤 Press conference — you vs ${esc(oppName)}</h3>
      <p class="muted">${c.bookedPress?'You are <b>booked</b> against each other, so this pair gets a <b>pre-fight press conference</b>: one Rep stake each to sell the hype. This is separate from the post-fight winner mic — no callout needed.':'Your callout was accepted, so this pair gets <b>one more Rep stake each</b> before the fight.'} Sell the hype: <b>+1 hype point per Rep staked, cap +10</b> on the card meter, +10 Fans per Rep. Press pot is live only if <b>both</b> stake — winner takes both press stakes${c.bookedPress?'':' on top of the callout pot'}, draw refunds each. If only one stakes by the lock, that stake refunds and the hype stays. No-show costs no Rep.</p>
      <p>${c.bookedPress?'':`⭐ Callout pot <b>${calloutPot(c)} Rep</b> · `}Press stakes: you <b>${mine}</b> · ${esc(oppName)} <b>${theirs}</b> · 🎤 +${pressHypeOfCallout(c)} hype${dl?' · closes at approach lock in <b data-countdown-to="'+dl+'">'+cd+'</b> (6:00 PM CT fight day)':''}</p>${lines}
-     ${mine?'<p class="muted">Your press stake is locked in. One stake each — now sell it.</p>'
+     ${cpuOpp?'<p class="muted">🤖 CPU opponent: they have no chance to talk and no Rep — no mic segment, no stake, no bottles. You still take the mic below and answer for Rep.</p>'
+       :mine?'<p class="muted">Your press stake is locked in. One stake each — now sell it.</p>'
        :open?`<form method="post" action="/callouts/press-conference" class="form"><input type="hidden" name="id" value="${c.bookedPress?'booked:'+c.cardKind+':'+c.fromId+'-'+c.toId:c.id}">
      <label>Stake Rep (1-${cap} by tier and Rep held)<input type="number" name="stake" min="1" max="${cap}" value="1" required></label>
      <label>Line<input name="message" maxlength="180" placeholder="Say it with your chest."></label>
@@ -27057,7 +27072,9 @@ const server=http.createServer(async(req,res)=>{
     c=bt?bt.press:null;}
    if(!c||(c.fromId!==me.id&&c.toId!==me.id))
     return errPage(res,user,'Press conference is only for the two fighters booked against each other. Nothing was staked.','/callouts');
-   if(me.cpu)return errPage(res,user,'CPU fighters do not stake Rep. Nothing was staked.','/callouts');
+   if(!isHumanPro(me))return errPage(res,user,'CPU fighters have no chance to talk and no Rep to stake. Nothing was staked.','/callouts');
+   const _oppF=db.fighters.find(f=>f.id===(c.fromId===me.id?c.toId:c.fromId));
+   if(!_oppF||_oppF.cpu||_oppF.botPlaceholder)return errPage(res,user,'Your opponent is CPU — they do not talk and have no Rep, so there is no press stake in this matchup. You still take the mic and answer for Rep. Nothing was staked.','/callouts');
    if(!pressWindowOpen(c))
     return errPage(res,user,'Press conference window is closed — it runs until approach lock. Nothing was staked.','/callouts');
    if(!c.bookedPress)grantPressConference(c);
@@ -27085,6 +27102,7 @@ const server=http.createServer(async(req,res)=>{
    await saveCritical();return redirect(res,'/callouts');}
 
   if(p==='/callouts/press-checkin'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   if(!isHumanPro(me))return errPage(res,user,'CPU fighters do not talk at the press conference. Nothing changed.','/callouts/press-live');
    const c=resolvePressRecord(b.id);
    if(!c||(c.fromId!==me.id&&c.toId!==me.id))return errPage(res,user,'Press conference is only for the two booked fighters. Nothing changed.','/callouts/press-live');
    const show=pressShowForRecord(c);
@@ -27097,6 +27115,7 @@ const server=http.createServer(async(req,res)=>{
     pressTranscript(c,`✅ PRESS — ${me.name} checked in and is in attendance for the mic. /callouts/press-live`);}
    await saveCritical();return redirect(res,'/callouts/press-live');}
   if(p==='/callouts/press-answer'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   if(!isHumanPro(me))return errPage(res,user,'CPU fighters have no chance to talk and no Rep. Nothing changed.','/callouts');
    const c=resolvePressRecord(b.id);
    if(!c||(c.fromId!==me.id&&c.toId!==me.id))return errPage(res,user,'Press conference is only for the two booked fighters. Nothing changed.','/callouts');
    if(!pressWindowOpen(c))return errPage(res,user,'Press conference is not open. It opens 24 hours before the bell (Monday Mania: Monday 11:00 AM CT) and closes at lock. Nothing changed.','/callouts');
@@ -27133,6 +27152,7 @@ const server=http.createServer(async(req,res)=>{
    logCallout({direct:true,kind:'press',fromId:me.id,toId:side==='from'?c.toId:c.fromId,fromName:me.name,toName:side==='from'?c.toName:c.fromName,message:t.line,status:'press conference',stake:0,detail:`${t.tone} answer. ${crowd} ${applied>=0?'+':''}${applied} Rep (interactive cap +${PRESS_REP_CAP_UP}/${PRESS_REP_CAP_DOWN} per card).`});
    syncAllDynamicCardOrders();await saveCritical();return redirect(res,'/callouts');}
   if(p==='/callouts/press-bottle'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   if(!isHumanPro(me))return errPage(res,user,'CPU fighters do not throw bottles and have no Rep. Nothing thrown.','/callouts');
    const c=resolvePressRecord(b.id);
    if(!c||(c.fromId!==me.id&&c.toId!==me.id))return errPage(res,user,'Water bottles are for fighters at this press conference. Nothing thrown.','/callouts');
    if(!pressWindowOpen(c))return errPage(res,user,'Press conference is not open. It opens 24 hours before the bell (Monday Mania: Monday 11:00 AM CT) and closes at lock. Nothing thrown.','/callouts');
@@ -27158,6 +27178,7 @@ const server=http.createServer(async(req,res)=>{
    pressTranscript(c,text);wire(text);discordEvent('press_conference',target,text,[]);
    await saveCritical();return redirect(res,'/callouts');}
   if(p==='/callouts/press-bottle-react'&&req.method==='POST'){const me=fighterOf(user);if(!me)return redirect(res,'/create-fighter');const b=await body(req);
+   if(!isHumanPro(me))return errPage(res,user,'CPU fighters do not react and have no Rep. Nothing changed.','/callouts');
    const c=resolvePressRecord(b.id);
    if(!c)return errPage(res,user,'Press conference not found. Nothing changed.','/callouts');
    if(!pressWindowOpen(c))return errPage(res,user,'Press conference window closed at lock. No reaction, no penalty. Nothing changed.','/callouts');
@@ -27417,7 +27438,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fight-night words.</b> <b>Walkout music/gear</b>, the <b>cage announcer</b>, <b>weigh-in</b> (miss and it costs show money — see Daily Grind), the <b>fight card</b> and its <b>main card / main event</b>, <b>matchmaker</b> booking, <b>open workouts</b>, <b>press conference</b> trash talk and <b>call outs</b>, the <b>cutman</b> working between rounds, <b>post-fight interview</b> promo stakes, and <b>Fight Night bonuses</b> for the standout performances. Our pay-per-view is viewer FXP: the crowd watching pays both fighters.</p>
    <p><b>Rules words, UVC edition.</b> Unified Rules judging (Plan A/B/C, 10-9/10-8/10-7, never 10-10) is in Fight Night. <b>Rankings</b> are Elo; a <b>title contender</b> earns it through the top-4 Week 4 tournament; a <b>title defense</b> only exists once a championship is won in the Week 5 final — interim belts and champion clauses are not UVC systems, belts stay vacant until somebody takes one. A <b>doctor stoppage</b> is a TKO, a <b>decision</b> is the judges, a <b>no contest</b> is not in our engine — fouls warn, then deduct. <b>Fish hooks</b> and eye pokes are fouls, never moves. <b>Free agents</b> sign where they fit; contracts run 3 fights. Divisions are UVC's own: <b>Flyweight, Lightweight, Heavyweight — men and women</b>, ceilings in Daily Grind, and <b>no catchweight, ever</b>: same gender, same division, or the division change waits for the season wrap. Nobody wears a gi in the cage; fight camp is your training week, and pound-for-pound talk is for the Discord.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, star draw boost, poster price, sponsor score.</p>
-   <p><b>Rankings, standings and callouts sync together</b> — one live board on the site and in Mason (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>); every card wrap moves all three at once. <b>Every day at 5:00 AM CT, Mason posts the fresh board to #rankings in Discord — Gym Wars standings plus every Pro division with active fighters.</b> <b>Post-fight winner's callout:</b> only winners from the previous card can call someone out — win on the card, take the mic, post one callout — <b>guaranteed +2 Rep for the moment</b>, paid on posting whatever the answer (one per win, so it cannot farm). Same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Opponent <b>accepts = stakes Rep in escrow and the match books</b> straight onto the next card's initial schedule; winner takes both escrows, draw refunds both. <b>Declining a fair winner's callout costs 1 Rep.</b> Unanswered winner's callouts expire in 48 hours with escrow refunded (the +2 mic Rep stays). Lose, draw, or spend it and the mic is gone until you win again. <b>Press conference:</b> if the callout is accepted, those two fighters — and only those two — get one more Rep stake each in the days before their fight. Chosen amount, 1 up to tier cap and Rep held, escrowed and locked once submitted, window closes at approach lock (6:00 PM CT fight day). Selling hype: <b>+1 hype point per Rep staked, cap +10 per fighter</b> on that card's hype meter, +10 Fans per Rep to the staker. The press pot is live only if <b>both</b> stake: winner takes both press stakes on top of the callout pot, draw refunds each. If only one stakes by the lock, that stake refunds at settlement and the hype already sold stays; no-show costs no Rep. Builder, manual and tournament bouts get no press stake. Accepted callouts seed by Rep on the line first, then combined Ranking Elo, then acceptance time; card order keeps shifting by the dynamic formula until approach lock. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. Cooldown: 48 hours same pair after a decline or expiry. Rep is selling the fight. Best man wins. <b>Called out?</b> Your Accept / Decline buttons sit at the very top of the Callouts page — tap ANSWER THE CALLOUT on Home and you land right on them. <b>Coaches can answer too:</b> a gym owner can Accept or Decline a callout aimed at their signed fighter — the Rep escrow, booking and any duck penalty land on the fighter, same as if the fighter tapped it. <b>Interactive press conference (Dec 30) replaces pre-fight callouts:</b> opens exactly 24 hours before the bell — Tuesday 8:00 PM CT for Wednesday Wreckage, Friday 8:00 PM CT for Saturday Slugfest — closes at 6:00 PM CT lock; Monday Mania exception Monday 11:00 AM CT to 1:45 PM lock. Every booked human-vs-human pair stakes Rep as before (existing stakes stand, legacy booked gambles migrate to press stakes), then the LIVE show runs one fighter at a time in card order at /callouts/press-live: a journalist asks each fighter 3 questions generated from the matchup (opponent, style, record, gym, rank, Rep stakes, title path, free agency, future), answered A-D in 120 seconds at the mic total (40 seconds per question), with a 30-second water-bottle interval after every question and a 60-second bottle break between fighters; fighters must be in attendance (check in from 10 minutes before your slot, answering counts), not here when the 120 seconds end and the show moves to the next fighter, no penalty; audience watches the transcript update live and the archive replays after. Answer lines shuffle into A-D slots fresh every question (stable for that fighter/question on reload, tone and Rep hidden until you tap): Respectful +1 Rep, Confident +2, Funny +1 and +25 Fans, Obnoxious coin flip +3 or −2; same tone twice pays 0 second time; missed answers cost nothing; bots skip. <b>Water bottles (Tee Bonez):</b> 3 per fighter per press conference, thrown during the 30-second intervals after every question and the 60-second breaks between fighters (and after the show until lock) at any human booked on the card, one per target, 10-minute cooldown, max 3 incoming per fighter; target reaction lines shuffle per bottle: Dodge (target +1), Catch (target +2, thrower −1, may throw one back with own bottle, no cooldown), Laugh (both +1), Angry (thrower +2, target −1); no reaction by lock, nothing moves. Tonight Dec 30, 2026 the first live press conference starts exactly 3:00 PM CT (countdown and lineup slots on the page, start headline at 3:00, done before 6:00 PM lock); the Founder can override future show starts in the Control Room. Interactive Rep caps +6/−4 per fighter per card combined. Answers and bottles sell hype only — never fight outcome, purse, Elo, record or energy. Transcript archives on Callouts.</p>
+   <p><b>Rankings, standings and callouts sync together</b> — one live board on the site and in Mason (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>); every card wrap moves all three at once. <b>Every day at 5:00 AM CT, Mason posts the fresh board to #rankings in Discord — Gym Wars standings plus every Pro division with active fighters.</b> <b>Post-fight winner's callout:</b> only winners from the previous card can call someone out — win on the card, take the mic, post one callout — <b>guaranteed +2 Rep for the moment</b>, paid on posting whatever the answer (one per win, so it cannot farm). Same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Opponent <b>accepts = stakes Rep in escrow and the match books</b> straight onto the next card's initial schedule; winner takes both escrows, draw refunds both. <b>Declining a fair winner's callout costs 1 Rep.</b> Unanswered winner's callouts expire in 48 hours with escrow refunded (the +2 mic Rep stays). Lose, draw, or spend it and the mic is gone until you win again. <b>Press conference:</b> if the callout is accepted, those two fighters — and only those two — get one more Rep stake each in the days before their fight. Chosen amount, 1 up to tier cap and Rep held, escrowed and locked once submitted, window closes at approach lock (6:00 PM CT fight day). Selling hype: <b>+1 hype point per Rep staked, cap +10 per fighter</b> on that card's hype meter, +10 Fans per Rep to the staker. The press pot is live only if <b>both</b> stake: winner takes both press stakes on top of the callout pot, draw refunds each. If only one stakes by the lock, that stake refunds at settlement and the hype already sold stays; no-show costs no Rep. Builder, manual and tournament bouts get no press stake. Accepted callouts seed by Rep on the line first, then combined Ranking Elo, then acceptance time; card order keeps shifting by the dynamic formula until approach lock. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. Cooldown: 48 hours same pair after a decline or expiry. Rep is selling the fight. Best man wins. <b>Called out?</b> Your Accept / Decline buttons sit at the very top of the Callouts page — tap ANSWER THE CALLOUT on Home and you land right on them. <b>Coaches can answer too:</b> a gym owner can Accept or Decline a callout aimed at their signed fighter — the Rep escrow, booking and any duck penalty land on the fighter, same as if the fighter tapped it. <b>Interactive press conference (Dec 30) replaces pre-fight callouts:</b> opens exactly 24 hours before the bell — Tuesday 8:00 PM CT for Wednesday Wreckage, Friday 8:00 PM CT for Saturday Slugfest — closes at 6:00 PM CT lock; Monday Mania exception Monday 11:00 AM CT to 1:45 PM lock. Every booked human-vs-human pair stakes Rep as before (existing stakes stand, legacy booked gambles migrate to press stakes), then the LIVE show runs one fighter at a time in card order at /callouts/press-live: a journalist asks each fighter 3 questions generated from the matchup (opponent, style, record, gym, rank, Rep stakes, title path, free agency, future), answered A-D in 120 seconds at the mic total (40 seconds per question), with a 30-second water-bottle interval after every question and a 60-second bottle break between fighters; fighters must be in attendance (check in from 10 minutes before your slot, answering counts), not here when the 120 seconds end and the show moves to the next fighter, no penalty; audience watches the transcript update live and the archive replays after. Answer lines shuffle into A-D slots fresh every question (stable for that fighter/question on reload, tone and Rep hidden until you tap): Respectful +1 Rep, Confident +2, Funny +1 and +25 Fans, Obnoxious coin flip +3 or −2; same tone twice pays 0 second time; missed answers cost nothing. CPU/bot placeholders have no chance to talk and no Rep: no mic segment, no answers, no press stake, no bottles thrown at or by them — a human booked against a CPU still takes the mic alone and answers for Rep, but cannot stake against the CPU. <b>Water bottles (Tee Bonez):</b> 3 per fighter per press conference, thrown during the 30-second intervals after every question and the 60-second breaks between fighters (and after the show until lock) at any human booked on the card, one per target, 10-minute cooldown, max 3 incoming per fighter; target reaction lines shuffle per bottle: Dodge (target +1), Catch (target +2, thrower −1, may throw one back with own bottle, no cooldown), Laugh (both +1), Angry (thrower +2, target −1); no reaction by lock, nothing moves. Tonight Dec 30, 2026 the first live press conference starts exactly 3:00 PM CT (countdown and lineup slots on the page, start headline at 3:00, done before 6:00 PM lock); the Founder can override future show starts in the Control Room. Interactive Rep caps +6/−4 per fighter per card combined. Answers and bottles sell hype only — never fight outcome, purse, Elo, record or energy. Transcript archives on Callouts.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% star draw boost) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). The star draw boost sits on top of the standard contract. Base purse never changes by tier. Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning, Counter Fighting or Submission. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
