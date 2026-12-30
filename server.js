@@ -326,7 +326,7 @@ function studioTattooSlot(look,i){
 function studioLookControls(look){
  const L=normalizeLook(look),assets=tattooAssets();
  return `<h4>🧊 3D assets only</h4>
- <p class="muted">Your fighter is the official UVC 3D character. Swap-in assets are real 3D hair meshes — <b>Mullet</b>, <b>Skullet</b>, <b>Buzz cut</b>, <b>Medium wavy</b> and <b>Afro</b> — on the clean bald base, plus Jay's tattoo library below. <b>Standard UVC trunks + standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on trunks or gloves. Maximum-quality textures: 4096 octagon mat/logo (clean canvas, no cracks), 2048 trunks, gloves and fighter. In 3DV10 beta the fighter is one character with trunks and gloves built into the mesh.</p>
+ <p class="muted">Your fighter is the official UVC 3D character. Swap-in assets are real 3D hair meshes — <b>Mullet</b>, <b>Skullet</b>, <b>Buzz cut</b>, <b>Medium wavy</b> and <b>Afro</b> — on the clean bald base, plus Jay's tattoo library below. <b>Standard UVC trunks + standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on trunks or gloves. Maximum-quality textures: 4096 octagon smooth clean canvas mat (no cracks, veins or stone pattern) with crisp logo, stadium seating bowl with crowd and LED ring, warm broadcast lighting, 2048 trunks, gloves and fighter. In 3DV10 beta the fighter is one character with trunks and gloves built into the mesh.</p>
  <label>Hair style<select name="hairStyle" data-studio-field>${['bald','mullet','skullet','buzz','wavy','afro'].map(v=>`<option value="${v}" ${L.hairStyle===v?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
  <label>Tattoo<select name="tattooAssetId" data-studio-field>
  <option value="" ${!L.tattooAssetId?'selected':''}>None</option>
@@ -8617,7 +8617,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-caption-above-hud-gym-headline';
+const SITE_VERSION='2026-12-29-smooth-mat-stadium-lighting';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -19223,14 +19223,14 @@ function remasteredClientJs(){
     the Meshy texture keeps the shading detail; Meshy tattoos
     paint into a UV layer on the same body. Beta pages without
     a look keep the red/blue corner tints. */
- var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;in vec3 vCol;uniform sampler2D uTex;uniform sampler2D uTat;uniform sampler2D uGearTex;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;uniform float uGearOn;uniform float uShortsOn;uniform float uGlovesOn;uniform float uOneChar;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uOneChar>0.5&&vCol.g>0.5){base=tex;}else if(uFlat>3.5){base=texture(uGearTex,vUv).rgb;}else if(uFlat>2.5){base=vCol;}else if(uFlat>1.5){float strand=0.70+0.30*sin(vP.x*270.0+vP.y*95.0+vP.z*190.0);float strand2=0.84+0.16*sin(vP.y*430.0+vP.x*150.0);base=uTint*strand*strand2;}else if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.42,0.38,1.45);base=uSkin*detail;bool shorts=vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){if(uOneChar>0.5){base=uSkin*detail*0.45;}else if(uShortsOn>0.5){base=tex;}else{float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){if(uOneChar>0.5){base=uSkin*detail*0.45;}else if(uGlovesOn>0.5){base=tex;}else{base=uGloves*clamp(lum/0.30,0.35,1.40);}}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.55,0.35,-0.45))),0.0);float rim=pow(1.0-abs(nn.z),3.0)*0.16;vec3 col=uFlat>2.5?base*(0.74+0.36*dif+0.12*fill):base*(0.54+0.66*dif+0.24*fill)+vec3(0.06,0.05,0.03)+rim*vec3(0.35,0.42,0.55);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
+ var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;in vec3 vCol;uniform sampler2D uTex;uniform sampler2D uTat;uniform sampler2D uGearTex;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;uniform float uGearOn;uniform float uShortsOn;uniform float uGlovesOn;uniform float uOneChar;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uOneChar>0.5&&vCol.g>0.5){base=tex;}else if(uFlat>3.5){base=texture(uGearTex,vUv).rgb;}else if(uFlat>2.5){base=vCol;}else if(uFlat>1.5){float strand=0.70+0.30*sin(vP.x*270.0+vP.y*95.0+vP.z*190.0);float strand2=0.84+0.16*sin(vP.y*430.0+vP.x*150.0);base=uTint*strand*strand2;}else if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.46,0.42,1.22);base=uSkin*detail;bool shorts=vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){if(uOneChar>0.5){base=uSkin*detail*0.45;}else if(uShortsOn>0.5){base=tex;}else{float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){if(uOneChar>0.5){base=uSkin*detail*0.45;}else if(uGlovesOn>0.5){base=tex;}else{base=uGloves*clamp(lum/0.30,0.35,1.40);}}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.55,0.35,-0.45))),0.0);float rim=pow(1.0-abs(nn.z),3.0)*0.16;vec3 col=uFlat>2.5?base*(0.72+0.38*dif+0.12*fill)*vec3(1.05,0.99,0.90):base*(0.40+0.82*dif+0.20*fill)*vec3(1.07,0.99,0.88)+vec3(0.045,0.032,0.018)+rim*vec3(0.22,0.20,0.16);col=mix(col,vec3(0.94,0.90,0.84),smoothstep(1.02,1.45,dot(col,vec3(0.299,0.587,0.114)))*0.30);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
  var FVS='#version 300 es\\nlayout(location=0) in vec3 p;layout(location=1) in vec4 c;uniform mat4 uMVP;out vec4 vC;void main(){vC=c;gl_Position=uMVP*vec4(p,1.0);}';
  var FFS='#version 300 es\\nprecision mediump float;in vec4 vC;out vec4 o;void main(){o=vC;}';
  var skinProg=prog(VS,FS),flatProg=prog(FVS,FFS);
  /* Static textured venue shader for the official Meshy octagon +
     walkout ramp/portal in 3DV13 (same look as Meshy Venue beta). */
  var SVS='#version 300 es\\nlayout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec2 uv;uniform mat4 uMVP;uniform mat4 uModel;out vec2 vUv;out vec3 vN;void main(){vUv=uv;vN=normalize(mat3(uModel)*n);gl_Position=uMVP*uModel*vec4(p,1.0);}';
- var SFS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;uniform sampler2D uTex;uniform float uWire;uniform float uAlpha;out vec4 o;void main(){vec3 base=texture(uTex,vUv).rgb;float lum2=dot(base,vec3(0.299,0.587,0.114));base=mix(vec3(lum2),base,1.14);vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.5,0.4,-0.5))),0.0);vec3 col=base*(0.66+0.58*dif+0.20*fill)+vec3(0.05,0.045,0.03);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
+ var SFS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;uniform sampler2D uTex;uniform float uWire;uniform float uAlpha;out vec4 o;void main(){vec3 base=texture(uTex,vUv).rgb;float lum2=dot(base,vec3(0.299,0.587,0.114));base=mix(vec3(lum2),base,1.08);vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.5,0.4,-0.5))),0.0);vec3 col=base*(0.58+0.60*dif+0.18*fill)*vec3(1.06,1.0,0.91)+vec3(0.035,0.028,0.018);col=mix(col,vec3(0.92,0.90,0.86),smoothstep(0.92,1.30,dot(col,vec3(0.299,0.587,0.114)))*0.38);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
  var staticProg=(isV13||cfg.mode==='fight')?prog(SVS,SFS):null;
  function ident(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);}
  function mul(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++){var s=0;for(var k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
@@ -21054,6 +21054,116 @@ function remasteredClientJs(){
     gl.bindTexture(gl.TEXTURE_2D,part.tex);
     gl.drawArrays(wire?gl.LINES:gl.TRIANGLES,0,6);});
    gl.bindVertexArray(null);}
+
+ /* Stadium bowl (Jay Dec 29 6:38 PM CT, fan request: stadium
+    seats etc): tiered seating ring + crowd + LED ring around
+    our Meshy octagon. Merged flat-color geometry, deterministic
+    crowd variation, inner radius 7.2 so it never blocks cage,
+    banners (5.45) or apron boards (5.12). Camera broadcast
+    dist ~7.6 sits inside the bowl looking across at far seats;
+    wide/top cameras rise above it. ~7k tris, phone-safe. */
+ function stadiumGeo(){
+  var arr=[],SEG=48;
+  function push(pt,col,sh){arr.push(pt[0],pt[1],pt[2],
+   col[0]*sh,col[1]*sh,col[2]*sh,1);}
+  function quad(a,b,c,d,col,sh){
+   push(a,col,sh);push(b,col,sh);push(c,col,sh);
+   push(a,col,sh);push(c,col,sh);push(d,col,sh);}
+  function ringPt(i,r,y){var a=i/SEG*Math.PI*2;
+   return[Math.cos(a)*r,y,Math.sin(a)*r];}
+  function rnd(n){var x=Math.sin(n*127.1+311.7)*43758.5453;
+   return x-Math.floor(x);}
+  var seatCols=[[0.10,0.13,0.28],[0.13,0.16,0.34],
+   [0.16,0.10,0.16],[0.09,0.11,0.24]];
+  var crowdCols=[[0.72,0.55,0.42],[0.55,0.38,0.28],
+   [0.82,0.66,0.52],[0.45,0.30,0.22],[0.65,0.20,0.18],
+   [0.18,0.28,0.55],[0.75,0.72,0.68],[0.20,0.42,0.30],
+   [0.85,0.62,0.15],[0.30,0.30,0.34]];
+  /* tiers: [innerR, innerY, rows, rowDepth, rowRise] */
+  var tiers=[[7.2,-0.35,6,0.55,0.46],[11.0,2.95,6,0.58,0.50]];
+  tiers.forEach(function(tier,ti){
+   for(var row=0;row<tier[2];row++){
+    var r0=tier[0]+row*tier[3],r1=r0+tier[3];
+    var y0=tier[1]+row*tier[4],y1=y0+tier[4];
+    for(var i=0;i<SEG;i++){
+     var aisle=(i%8===0);
+     var sc=aisle?[0.22,0.23,0.28]:seatCols[(i+row)%4];
+     var sh=0.55+0.45*(row/tier[2])*(ti?1:0.8);
+     /* tread + riser */
+     quad(ringPt(i,r0,y0),ringPt(i+1,r0,y0),
+      ringPt(i+1,r1,y0),ringPt(i,r1,y0),sc,sh*0.8);
+     quad(ringPt(i,r1,y0),ringPt(i+1,r1,y0),
+      ringPt(i+1,r1,y1),ringPt(i,r1,y1),sc,sh);
+     if(aisle)continue;
+     /* crowd: 3 heads/bodies per segment-row, varied */
+     for(var h=0;h<3;h++){
+      var seed=ti*10000+row*1000+i*10+h;
+      if(rnd(seed)<0.16)continue; /* empty seats */
+      var a=(i+(h+0.5)/3)/SEG*Math.PI*2;
+      var cr=r0+tier[3]*0.55,cy=y0+0.30+rnd(seed+1)*0.06;
+      var cx=Math.cos(a)*cr,cz=Math.sin(a)*cr;
+      var tx=-Math.sin(a),tz=Math.cos(a);
+      var w=0.11,hh=0.34+rnd(seed+2)*0.08;
+      var cc=crowdCols[Math.floor(rnd(seed+3)*crowdCols.length)];
+      var csh=(0.5+0.5*rnd(seed+4))*(0.75+0.45*row/tier[2]);
+      quad([cx-tx*w,cy,cz-tz*w],[cx+tx*w,cy,cz+tz*w],
+       [cx+tx*w,cy+hh,cz+tz*w],[cx-tx*w,cy+hh,cz-tz*w],cc,csh);
+      var hw=0.065,hy=cy+hh;
+      var skin=crowdCols[Math.floor(rnd(seed+5)*4)];
+      quad([cx-tx*hw,hy,cz-tz*hw],[cx+tx*hw,hy,cz+tz*hw],
+       [cx+tx*hw,hy+0.13,cz+tz*hw],[cx-tx*hw,hy+0.13,cz-tz*hw],
+       skin,csh*1.05);}}}});
+  /* walkway + LED ring band between tiers */
+  for(var i2=0;i2<SEG;i2++){
+   quad(ringPt(i2,10.5,2.42),ringPt(i2+1,10.5,2.42),
+    ringPt(i2+1,11.0,2.95),ringPt(i2,11.0,2.95),
+    [0.08,0.09,0.14],0.9);
+   var led=(i2%2===0)?[0.55,0.08,0.10]:[0.45,0.34,0.08];
+   quad(ringPt(i2,10.62,2.48),ringPt(i2+1,10.62,2.48),
+    ringPt(i2+1,10.62,2.86),ringPt(i2,10.62,2.86),led,1.15);
+   /* upper rim + darkness wall above bowl */
+   quad(ringPt(i2,14.48,5.95),ringPt(i2+1,14.48,5.95),
+    ringPt(i2+1,14.9,8.6),ringPt(i2,14.9,8.6),
+    [0.03,0.035,0.07],1);
+   /* arena floor out to seats */
+   quad(ringPt(i2,5.4,-0.56),ringPt(i2+1,5.4,-0.56),
+    ringPt(i2+1,7.25,-0.56),ringPt(i2,7.25,-0.56),
+    [0.09,0.10,0.16],1);}
+  return new Float32Array(arr);}
+ var stadiumBuf=null,stadiumCount=0,stadiumLedParts=[];
+ function buildStadium(){
+  if(cfg.mode!=='fight'||stadiumBuf)return;
+  var geo=stadiumGeo();
+  stadiumBuf=makeBuffer(geo);stadiumCount=geo.length/7;
+  /* LED ring text boards facing the cage (UVC + matchup) */
+  if(staticProg){
+   var tex2=bannerTexMake(2048,384,ledBoardDraw());
+   for(var i=0;i<8;i++){
+    var a=i/8*Math.PI*2+Math.PI/8;
+    var out=[Math.cos(a),0,Math.sin(a)];
+    var tan=[-out[2],0,out[0]];
+    var before=bannerParts.length;
+    bannerQuad(tex2,[out[0]*10.58,2.67,out[2]*10.58],
+     tan,4.6,0.42,[-out[0],0,-out[2]],null);
+    stadiumLedParts.push.apply(stadiumLedParts,
+     bannerParts.splice(before));}}}
+ function drawStadium(mvp){
+  if(cfg.mode!=='fight')return;
+  buildStadium();
+  if(stadiumBuf)drawGeo(mvp,stadiumBuf,stadiumCount,gl.TRIANGLES);
+  if(stadiumLedParts.length&&staticProg){
+   gl.useProgram(staticProg);
+   gl.uniformMatrix4fv(gl.getUniformLocation(staticProg,'uMVP'),false,mvp);
+   gl.uniformMatrix4fv(gl.getUniformLocation(staticProg,'uModel'),false,ident());
+   gl.uniform1f(gl.getUniformLocation(staticProg,'uWire'),wire?1:0);
+   gl.uniform1f(gl.getUniformLocation(staticProg,'uAlpha'),1);
+   gl.activeTexture(gl.TEXTURE0);
+   gl.uniform1i(gl.getUniformLocation(staticProg,'uTex'),0);
+   stadiumLedParts.forEach(function(part){
+    gl.bindVertexArray(part.vao);
+    gl.bindTexture(gl.TEXTURE_2D,part.tex);
+    gl.drawArrays(wire?gl.LINES:gl.TRIANGLES,0,6);});
+   gl.bindVertexArray(null);}}
  function drawVenue(mvp,fencePass){
   gl.useProgram(staticProg);
   gl.uniformMatrix4fv(gl.getUniformLocation(staticProg,'uMVP'),false,mvp);
@@ -21128,7 +21238,7 @@ function remasteredClientJs(){
   if(isV10&&playing){
    if(camMode==='orbit')yaw+=dt*0.25;
    v10DirectorTick(introActive?null:events[evIdx],now);}
-  gl.clearColor(0.05,0.06,0.11,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0.02,0.025,0.05,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   if(skipBtn&&!introActive&&skipBtn.style.display!=='none')skipBtn.style.display='none';
   var asp=canvas.width/canvas.height;
   /* Vertical mobile framing (Jay Dec 29): portrait fullscreen
@@ -21189,6 +21299,7 @@ function remasteredClientJs(){
     mul(persp(0.98,asp,0.05,isV13?90:60),
      fpCameraMatrix(dt,fightPoses,events[evIdx],fightProg)):
     mul(persp(asp>=1?0.72:0.98,asp,0.1,isV13?90:60),viewMat(yaw,pitch,frameDist,cfg.mode==='fight'?1.02:0.92));}
+  drawStadium(mvp);
   if(isV10&&introActive)drawGeo(mvp,octBufs.floor,octCounts.floor,gl.TRIANGLES);
    if(isV13&&venueReady)drawVenue(mvp,false);
   else drawGeo(mvp,octBufs.opaque,octCounts.opaque,gl.TRIANGLES);
