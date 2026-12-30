@@ -10063,7 +10063,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-fatigue-strain-decay';
+const SITE_VERSION='2026-12-30-roster-mobile-rows';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
@@ -11105,6 +11105,18 @@ details.dash-fold>summary{position:sticky;top:var(--head-h);z-index:20;backgroun
 .press-abcd-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .press-abcd-grid .btn{min-width:0;overflow-wrap:break-word;word-break:normal;padding:.85rem 1rem;font-size:1.02rem;line-height:1.35;border-radius:14px}
 @media(min-width:900px){.press-abcd-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+/* All Fighters roster rows (Jay Dec 30 phone screenshot): the
+   generic two-column slotrow let the OVR/record/Rep stats claim
+   the auto grid column, squeezing the fighter name into a vertical
+   letter column. Stacked block on phones: name full width wrapping
+   as words, division/style/gym underneath, stats underneath that.
+   Desktop keeps the two-column row with capped stats column. */
+.slotrow.roster-row{display:block;width:100%;max-width:100%;min-width:0;padding:.65rem .85rem;margin:.4rem 0}
+.roster-main{display:block;min-width:0;width:100%}
+.roster-name{display:block;font-weight:900;line-height:1.3;overflow-wrap:break-word;word-break:normal;hyphens:none}
+.roster-meta{display:block;margin-top:.1rem;line-height:1.4;overflow-wrap:break-word;word-break:normal;hyphens:none}
+.roster-stats{display:block;margin-top:.25rem;line-height:1.4;overflow-wrap:break-word;word-break:normal;hyphens:none}
+@media(min-width:700px){.slotrow.roster-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);gap:.2rem .9rem;align-items:center}.roster-name{display:inline}.roster-meta{display:inline;margin-top:0}.roster-stats{margin-top:0;text-align:right}}
 </style>`;
 
 function layout(title,user,body,opts={}){
@@ -28000,7 +28012,7 @@ const server=http.createServer(async(req,res)=>{
    const gymOf=f=>db.gyms.find(g=>g.id===f.gymId);
    const isUnsigned=f=>!!(f.freeAgent||f.independentPro||!gymOf(f)||gymOf(f).local||gymOf(f).independentGym);
    const roster=db.fighters.filter(f=>!f.retired&&(!f.cpu||f.botPlaceholder)&&(!divFilter||f.division===divFilter)&&(!q||f.name.toLowerCase().includes(q))&&(!gymFilter||String(f.gymId)===gymFilter)&&(statusFilter==='all'||(statusFilter==='unsigned'?isUnsigned(f):statusFilter==='signed'?!isUnsigned(f):statusFilter==='champions'?(championshipOf(f.division)?.fighterId===f.id||mondayManiaChampionOf(f.division)?.fighterId===f.id):true))).sort((a,b)=>(b.ovr||0)-(a.ovr||0));
-   const rosterHtml=`<section class="card" id="all-fighters"><h2>📋 All Fighters (${roster.length})</h2><form method="get" action="/hub/fighters" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0"><input type="hidden" name="level" value="${level}">${divFilter?`<input type="hidden" name="division" value="${esc(divFilter)}">`:''}<input name="q" value="${esc(url.searchParams.get('q')||'')}" placeholder="Search fighter"><select name="gym"><option value="">All gyms</option>${db.gyms.filter(g=>!g.local&&!g.independentGym).map(g=>`<option value="${g.id}"${String(g.id)===gymFilter?' selected':''}>${esc(g.name)}</option>`).join('')}</select><select name="status">${[['all','All status'],['signed','Signed'],['unsigned','Unsigned / free agent'],['champions','Champions']].map(([v,l])=>`<option value="${v}"${statusFilter===v?' selected':''}>${l}</option>`).join('')}</select><button class="btn small" type="submit">Filter</button><a class="btn small ghost" href="/hub/fighters">Reset</a></form>${roster.length?roster.map(f=>`<div class="slotrow"><span><a href="/fighter/${f.id}"><b>${esc(f.name)}</b></a> <span class="muted">${esc(f.division)} · ${esc(f.style)} · ${gymOf(f)&&!gymOf(f).local&&!gymOf(f).independentGym?esc(gymOf(f).name):'Unsigned'}${isUnsigned(f)?' · 🤝 Free agent':''}${championshipOf(f.division)?.fighterId===f.id?' · 👑 Champion':''}${mondayManiaChampionOf(f.division)?.fighterId===f.id?' · 🔥 Monday Mania Champion':''}</span></span><b>${f.ovr} OVR · ${splitRecordText(f)} · ⭐ ${f.reputation||0}</b></div>`).join(''):'<p class="muted">No fighters match that filter.</p>'}</section>`;
+   const rosterHtml=`<section class="card" id="all-fighters"><h2>📋 All Fighters (${roster.length})</h2><form method="get" action="/hub/fighters" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0"><input type="hidden" name="level" value="${level}">${divFilter?`<input type="hidden" name="division" value="${esc(divFilter)}">`:''}<input name="q" value="${esc(url.searchParams.get('q')||'')}" placeholder="Search fighter"><select name="gym"><option value="">All gyms</option>${db.gyms.filter(g=>!g.local&&!g.independentGym).map(g=>`<option value="${g.id}"${String(g.id)===gymFilter?' selected':''}>${esc(g.name)}</option>`).join('')}</select><select name="status">${[['all','All status'],['signed','Signed'],['unsigned','Unsigned / free agent'],['champions','Champions']].map(([v,l])=>`<option value="${v}"${statusFilter===v?' selected':''}>${l}</option>`).join('')}</select><button class="btn small" type="submit">Filter</button><a class="btn small ghost" href="/hub/fighters">Reset</a></form>${roster.length?roster.map(f=>`<div class="slotrow roster-row"><span class="roster-main"><a class="roster-name" href="/fighter/${f.id}"><b>${esc(f.name)}</b></a> <span class="muted roster-meta">${esc(f.division)} · ${esc(f.style)} · ${gymOf(f)&&!gymOf(f).local&&!gymOf(f).independentGym?esc(gymOf(f).name):'Unsigned'}${isUnsigned(f)?' · 🤝 Free agent':''}${championshipOf(f.division)?.fighterId===f.id?' · 👑 Champion':''}${mondayManiaChampionOf(f.division)?.fighterId===f.id?' · 🔥 Monday Mania Champion':''}</span></span><b class="roster-stats">${f.ovr} OVR · ${splitRecordText(f)} · ⭐ ${f.reputation||0}</b></div>`).join(''):'<p class="muted">No fighters match that filter.</p>'}</section>`;
    const champHtml=`<section id="champions">${mondayManiaChampionsHtml()}</section>`;
    return send(res,200,layout('Fighters',user,`<h1 class="page-title">🥊 Fighters</h1><p class="lead">One channel in the UVC Hub: rankings, every fighter, champions, and who is unsigned. <a href="#rankings">Rankings</a> · <a href="#all-fighters">All Fighters</a> · <a href="#champions">Champions</a> · <a href="/free-agency">Free Agency</a></p>${champHtml}
    ${leagueSyncHtml()}
