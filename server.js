@@ -8059,6 +8059,42 @@ function recordSurfaceView(o,surface,vk){
  o.totalViews=v.pageViews;o.viewers=v.unique;
  o.uniqueViewers=Object.keys(v.unique).length;
  return viewershipCounts(o);}
+
+/* ---------- Site analytics (Jay, Dec 30): lightweight privacy counter.
+   Aggregates only: page views + unique visitors per day/path/referrer
+   host. Visitor key is a daily-salted hash, raw IP/UA never stored.
+   Persisted at most every 5 minutes so page loads never hammer Drive. */
+let analyticsDirtyAt=0;
+function analyticsDay(){return new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'});}
+function recordPageView(req,p){
+ try{
+  if(req.method!=='GET')return;
+  if(p.startsWith('/api/')||p.startsWith('/admin')||p.startsWith('/auth/')||p.startsWith('/webhooks/'))return;
+  if(/\.(css|js|glb|png|jpg|jpeg|svg|ico|woff2?|map|txt|xml)$/i.test(p))return;
+  if(p==='/health'||p==='/version'||p==='/favicon.ico')return;
+  const ua=String(req.headers['user-agent']||'');
+  if(/bot|crawler|spider|preview|headless|curl|wget/i.test(ua))return;
+  db.analytics=db.analytics||{startedAt:new Date().toISOString(),totalViews:0,days:{}};
+  const a=db.analytics,day=analyticsDay();
+  const d=a.days[day]=a.days[day]||{views:0,visitors:{},paths:{},referrers:{}};
+  const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
+  const vk=require('crypto').createHash('sha256').update(day+'|'+ip+'|'+ua).digest('hex').slice(0,16);
+  const pathKey=p.replace(/\/\d+/g,'/:id').slice(0,80);
+  let ref='direct';try{const r=new URL(String(req.headers.referer||''));if(r.hostname&&!r.hostname.endsWith('unitedvirtualcombat.com'))ref=r.hostname;}catch(e){}
+  a.totalViews++;d.views++;d.visitors[vk]=1;
+  d.paths[pathKey]=(d.paths[pathKey]||0)+1;
+  d.referrers[ref]=(d.referrers[ref]||0)+1;
+  const days=Object.keys(a.days).sort();
+  while(days.length>90)delete a.days[days.shift()];
+  if(Date.now()-analyticsDirtyAt>5*60*1000){analyticsDirtyAt=Date.now();saveDB();}
+ }catch(e){}}
+function analyticsSummary(){
+ const a=db.analytics||{startedAt:null,totalViews:0,days:{}};
+ const days=Object.entries(a.days||{}).sort().map(([day,d])=>({day,views:d.views||0,unique:Object.keys(d.visitors||{}).length,
+  topPaths:Object.entries(d.paths||{}).sort((x,y)=>y[1]-x[1]).slice(0,10),
+  referrers:Object.entries(d.referrers||{}).sort((x,y)=>y[1]-x[1]).slice(0,10)}));
+ return{startedAt:a.startedAt,totalViews:a.totalViews||0,days};}
+
 function resetViewership(o){
  if(!o)return;
  o.viewership={surfaces:{},unique:{},pageViews:0};
@@ -9107,7 +9143,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-every-fighter-every-card';
+const SITE_VERSION='2026-12-30-site-analytics';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
@@ -25326,6 +25362,7 @@ const server=http.createServer(async(req,res)=>{
  if(host.startsWith('www.')||((req.method==='GET'||req.method==='HEAD')&&LEGACY_HOSTS.has(host)&&!req.url.startsWith('/api/')&&!req.url.startsWith('/webhooks/')&&!req.url.startsWith('/auth/')&&req.url!=='/health'&&req.url!=='/version')){
   res.writeHead(301,{Location:CANONICAL_BASE_URL+req.url});return res.end();}
  const url=new URL(req.url,'http://x'),p=url.pathname,user=readSession(req);if(user)user.isAdmin=isAdminUser(user);
+ recordPageView(req,p);
  try{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}checkAuctionExpiry();try{applyRepFanDecay();}catch(e){console.error('rep decay',e.message);}
   if(req.method==='GET'&&url.searchParams.get('ref')&&!p.startsWith('/api/')){
    const ref=url.searchParams.get('ref').trim().replace(/^@/,'').slice(0,40);url.searchParams.delete('ref');
@@ -28282,6 +28319,15 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    audit(user.email,'saved tattoo '+title+' ('+placement+')');
    await saveCritical();
    return json(res,200,{ok:true,id:asset.id,title:asset.title});}
+  if(p==='/admin/metrics'){
+   if(!user?.isAdmin)return send(res,403,layout('Admin only',user,'<div class="card"><h1>Admin only</h1></div>'));
+   const m=analyticsSummary();
+   const rows=m.days.slice().reverse().map(d=>`<tr><td>${esc(d.day)}</td><td>${d.views}</td><td>${d.unique}</td><td>${d.topPaths.map(([k,v])=>esc(k)+' ('+v+')').join('<br>')||'—'}</td><td>${d.referrers.map(([k,v])=>esc(k)+' ('+v+')').join('<br>')||'—'}</td></tr>`).join('');
+   return send(res,200,layout('Site metrics',user,`<div class="card"><h1>📊 Site metrics</h1>
+   <p>Counting since <b>${esc(m.startedAt||'not started')}</b> · total page views <b>${m.totalViews}</b></p>
+   <p class="muted">Aggregates only. Unique visitors are daily-salted hashes, no raw IP or browser stored. Admin/API/asset/bot traffic excluded. Site-wide views before this counter were never tracked; card unique viewers live on the Card tab.</p>
+   <p>Registered users <b>${db.users.length}</b> · active fighters <b>${db.fighters.filter(f=>!f.retired&&!f.bot).length}</b> · gyms <b>${db.gyms.length}</b></p>
+   <div style="overflow-x:auto"><table><tr><th>Day (CT)</th><th>Views</th><th>Unique</th><th>Top pages</th><th>Referrers</th></tr>${rows||'<tr><td colspan="5">No views counted yet</td></tr>'}</table></div></div>`));}
   if(p==='/admin'){
    if(!user.isAdmin)return send(res,403,layout('Control Room',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    maybeStartLiveBeta();
