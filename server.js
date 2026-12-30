@@ -8690,7 +8690,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-womens-beta-channel';
+const SITE_VERSION='2026-12-30-womens-beta-pack-rows';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -9577,6 +9577,10 @@ details.dash-fold>summary{position:sticky;top:var(--head-h);z-index:20;backgroun
  /* last week clears the fixed back-to-top button + bottom nav */
  .sched-wrap{margin-bottom:4.5rem}
 }
+.slotrow.pack-row{display:block;width:100%;max-width:100%;min-width:0;padding:.55rem .8rem;margin:.35rem 0}
+.pack-name{display:block;font-weight:800;line-height:1.3;overflow-wrap:normal;word-break:normal;hyphens:none}
+.pack-status{display:block;margin-top:.1rem;font-size:.88rem;line-height:1.35;color:#ffd34d;overflow-wrap:normal;word-break:normal;hyphens:none}
+@media(min-width:700px){.slotrow.pack-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:.2rem .9rem;align-items:center}.pack-status{margin-top:0;text-align:right}}
 </style>`;
 
 function layout(title,user,body,opts={}){
@@ -15938,7 +15942,7 @@ function womensBetaPage(user){
   return `<div class="mini"><b>${inDiv.length}</b><span>${esc(d)} · ${real} real · ${inDiv.length-real} placeholder</span></div>`;}).join('');
  const hairStatus=WOMEN_HAIR_STYLES.map(k=>{
   const ready=k==='bald'||fs.existsSync(path.join(__dirname,'hair-'+k+'.glb'));
-  return `<div class="slotrow"><span>${esc(LOOK_LABELS.hairStyle[k])}</span><b>${k==='bald'?'✅ base':ready?'✅ pack live':'⏳ pack pending — renders bald'}</b></div>`;}).join('');
+  return `<div class="slotrow pack-row"><span class="pack-name">${esc(LOOK_LABELS.hairStyle[k])}</span><b class="pack-status">${k==='bald'?'✅ base':ready?'✅ pack live':'⏳ pack pending — renders bald'}</b></div>`;}).join('');
  const womenEx=exhibitions().filter(ex=>{
   const a=db.fighters.find(f=>f.id===ex.aId),b=db.fighters.find(f=>f.id===ex.bId);
   return (a&&isFemaleDivision(a.division))||(b&&isFemaleDivision(b.division))
