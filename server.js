@@ -5910,7 +5910,7 @@ function livingAthlete(f){
  const tier=fatigueTier(energy);
  const bouts=fighterBoutsDeduped(f);
  const now=Date.now();
- let rounds=0,kdAbsorbed=0,sigAbsorbed=0,finishesAbsorbed=0,recentBouts=0;
+ let rounds=0,kdAbsorbed=0,sigAbsorbed=0,finishesAbsorbed=0,recentBouts=0,boutLoad=0;
  for(const b of bouts){
   const done=Array.isArray(b.rounds)?b.rounds.filter(x=>x&&x.completed!==false).length:0;
   rounds+=done||(b.finish?.round||0);
@@ -5919,17 +5919,30 @@ function livingAthlete(f){
    sigAbsorbed+=b.stats[1].sigLand||0;}
   if(b.result==='L'&&b.finish)finishesAbsorbed++;
   const at=Date.parse(b.at||0);
-  if(at&&now-at<14*864e5)recentBouts++;}
+  if(at&&now-at<14*864e5){recentBouts++;
+   /* Age-weighted: a bout today strains most, then eases to zero
+      over 14 days instead of counting full until it falls off. */
+   boutLoad+=8*Math.max(0,1-(now-at)/(14*864e5));}}
  const lastBoutAt=bouts.length?Date.parse(bouts[bouts.length-1].at||0)||null:null;
  const inactiveDays=lastBoutAt?Math.max(0,Math.floor((now-lastBoutAt)/864e5)):null;
  const history=(f.trainingHistory||[]).filter(h=>h&&h.at);
  const recentSessions=history.filter(h=>now-Date.parse(h.at)<7*864e5).length;
+ /* Age-weighted session load (Dec 30 Steve Schaefer audit): the old
+    flat 6/session saturated at 100 for anyone training the normal
+    3 free sessions a day (21/week = 126 before bouts), so Fatigue
+    strain pinned at 100 and never visibly recovered. Now each
+    session adds 2 at full freshness easing to 0 over 7 days:
+    a normal week lands mid-range, a 40-session grind week reads
+    high, and a rest day visibly brings it down. */
+ const sessionLoad=history.reduce((sum,h)=>{
+  const age=now-Date.parse(h.at);
+  return age>=0&&age<7*864e5?sum+2*(1-age/(7*864e5)):sum;},0);
  const recoveryAttr=f.attrs?.Recovery??30;
  /* Accumulated strain: recent load pushes it up, Recovery and
     rest pull it down. Bounded 0-100, estimate only. */
- let fatigue=Math.round(recentSessions*6+recentBouts*14
+ let fatigue=Math.round(sessionLoad+boutLoad
   +Math.max(0,60-energy)*0.35-(recoveryAttr-30)*0.25
-  -(inactiveDays==null?0:Math.min(20,inactiveDays*2)));
+  -(inactiveDays==null?0:Math.min(10,inactiveDays*2)));
  fatigue=Math.max(0,Math.min(100,fatigue));
  const ceiling=divisionLimit(f.division);
  const overBy=ceiling?Math.max(0,(f.weight||0)-ceiling):0;
@@ -10050,7 +10063,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-press-next-show';
+const SITE_VERSION='2026-12-30-fatigue-strain-decay';
 /* Card renames (Jay Dec 30): Saturday Slugfest, Monday Mania,
    Wednesday Wreckage. Stored display labels rename in place;
    IDs/kinds/data untouched, archive shows new names too. */
