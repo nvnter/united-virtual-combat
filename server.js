@@ -326,7 +326,7 @@ function studioTattooSlot(look,i){
 function studioLookControls(look){
  const L=normalizeLook(look),assets=tattooAssets();
  return `<h4>🧊 3D assets only</h4>
- <p class="muted">Your fighter is the official UVC 3D character. Swap-in assets are real 3D hair meshes — <b>Mullet</b>, <b>Skullet</b>, <b>Buzz cut</b>, <b>Medium wavy</b> and <b>Afro</b> — on the clean bald base, plus Jay's tattoo library below. <b>Standard UVC trunks + standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on trunks or gloves. Maximum-quality textures: 4096 octagon mat/logo, 2048 trunks, gloves and fighter.</p>
+ <p class="muted">Your fighter is the official UVC 3D character. Swap-in assets are real 3D hair meshes — <b>Mullet</b>, <b>Skullet</b>, <b>Buzz cut</b>, <b>Medium wavy</b> and <b>Afro</b> — on the clean bald base, plus Jay's tattoo library below. <b>Standard UVC trunks + standard UVC gloves for everyone</b> — true black/red Meshy texture, no color customization on trunks or gloves. Maximum-quality textures: 4096 octagon mat/logo (clean canvas, no cracks), 2048 trunks, gloves and fighter. In 3DV10 beta the fighter is one character with trunks and gloves built into the mesh.</p>
  <label>Hair style<select name="hairStyle" data-studio-field>${['bald','mullet','skullet','buzz','wavy','afro'].map(v=>`<option value="${v}" ${L.hairStyle===v?'selected':''}>${LOOK_LABELS.hairStyle[v]||v}</option>`).join('')}</select></label>
  <label>Tattoo<select name="tattooAssetId" data-studio-field>
  <option value="" ${!L.tattooAssetId?'selected':''}>None</option>
@@ -8617,7 +8617,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-29-maximum-quality-textures';
+const SITE_VERSION='2026-12-29-one-character-clean-mat';
 /* Jay Dec 26: Awards cancelled for now — page + voting removed, hub tile gone. db.awardVotes history stays in storage untouched for if it returns. */
 /* Jay Dec 26: every countdown reads hours:minutes:seconds — never total minutes (1053:35) or seconds alone. */
 const fmtCountdownMs=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -19222,7 +19222,7 @@ function remasteredClientJs(){
     the Meshy texture keeps the shading detail; Meshy tattoos
     paint into a UV layer on the same body. Beta pages without
     a look keep the red/blue corner tints. */
- var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;in vec3 vCol;uniform sampler2D uTex;uniform sampler2D uTat;uniform sampler2D uGearTex;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;uniform float uGearOn;uniform float uShortsOn;uniform float uGlovesOn;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uFlat>3.5){base=texture(uGearTex,vUv).rgb;}else if(uFlat>2.5){base=vCol;}else if(uFlat>1.5){float strand=0.70+0.30*sin(vP.x*270.0+vP.y*95.0+vP.z*190.0);float strand2=0.84+0.16*sin(vP.y*430.0+vP.x*150.0);base=uTint*strand*strand2;}else if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.42,0.38,1.45);base=uSkin*detail;bool shorts=vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){if(uShortsOn>0.5){base=tex;}else{float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){if(uGlovesOn>0.5){base=tex;}else{base=uGloves*clamp(lum/0.30,0.35,1.40);}}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.55,0.35,-0.45))),0.0);float rim=pow(1.0-abs(nn.z),3.0)*0.16;vec3 col=uFlat>2.5?base*(0.74+0.36*dif+0.12*fill):base*(0.54+0.66*dif+0.24*fill)+vec3(0.06,0.05,0.03)+rim*vec3(0.35,0.42,0.55);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
+ var FS='#version 300 es\\nprecision mediump float;in vec2 vUv;in vec3 vN;in vec3 vP;in vec3 vCol;uniform sampler2D uTex;uniform sampler2D uTat;uniform sampler2D uGearTex;uniform vec3 uTint;uniform float uWire;uniform float uLookOn;uniform float uFlat;uniform float uAlpha;uniform float uUseTat;uniform vec3 uSkin;uniform vec3 uKit;uniform vec3 uAccent;uniform vec3 uGloves;uniform vec3 uHair;uniform float uScalpHair;uniform float uFacialMode;uniform float uWomen;uniform float uGearOn;uniform float uShortsOn;uniform float uGlovesOn;uniform float uOneChar;out vec4 o;void main(){vec3 tex=texture(uTex,vUv).rgb;float lum=dot(tex,vec3(0.299,0.587,0.114));vec3 base=tex*uTint;if(uOneChar>0.5&&vCol.g>0.5){base=tex;}else if(uFlat>3.5){base=texture(uGearTex,vUv).rgb;}else if(uFlat>2.5){base=vCol;}else if(uFlat>1.5){float strand=0.70+0.30*sin(vP.x*270.0+vP.y*95.0+vP.z*190.0);float strand2=0.84+0.16*sin(vP.y*430.0+vP.x*150.0);base=uTint*strand*strand2;}else if(uFlat>0.5){base=uTint;}else if(uLookOn>0.5){float detail=clamp(lum/0.42,0.38,1.45);base=uSkin*detail;bool shorts=vP.y>0.60&&vP.y<1.04&&abs(vP.x)<0.27;bool gloves=abs(vP.x)>0.32&&vP.y>0.68&&vP.y<0.99;bool top=uWomen>0.5&&vP.y>1.17&&vP.y<1.47&&abs(vP.x)<0.24;if(shorts){if(uOneChar>0.5){base=uSkin*detail*0.45;}else if(uShortsOn>0.5){base=tex;}else{float kd=clamp(lum/0.16,0.35,1.35);base=(vP.y>0.965||abs(vP.x)>0.205)?uAccent*kd:uKit*kd;}}if(top){base=(vP.y>1.415)?uAccent*detail:uKit*detail;}if(gloves){if(uOneChar>0.5){base=uSkin*detail*0.45;}else if(uGlovesOn>0.5){base=tex;}else{base=uGloves*clamp(lum/0.30,0.35,1.40);}}bool scalp=uScalpHair>0.5&&vP.y>1.695&&(vP.z<0.035||vP.y>1.785);if(scalp)base=uHair*clamp(lum/0.20,0.40,1.30);float fm=0.0;if(uFacialMode>0.5&&vP.z>0.055&&abs(vP.x)<0.098){if(uFacialMode<1.5&&vP.y>1.50&&vP.y<1.665)fm=0.38;else if(uFacialMode<2.5&&vP.y>1.50&&vP.y<1.615&&abs(vP.x)<0.05)fm=0.92;else if(uFacialMode<3.5&&vP.y>1.595&&vP.y<1.655&&abs(vP.x)<0.062)fm=0.92;else if(uFacialMode<4.5&&vP.y>1.495&&vP.y<1.66)fm=0.78;else if(uFacialMode>4.5&&vP.y>1.48&&vP.y<1.67)fm=0.96;}if(fm>0.0)base=mix(base,uHair*clamp(lum/0.25,0.45,1.25),fm);if(uUseTat>0.5){vec4 tt=texture(uTat,vUv);base=mix(base,tt.rgb,smoothstep(0.30,0.70,tt.a));}}vec3 nn=normalize(vN);float dif=max(dot(nn,normalize(vec3(0.4,0.85,0.55))),0.0);float fill=max(dot(nn,normalize(vec3(-0.55,0.35,-0.45))),0.0);float rim=pow(1.0-abs(nn.z),3.0)*0.16;vec3 col=uFlat>2.5?base*(0.74+0.36*dif+0.12*fill):base*(0.54+0.66*dif+0.24*fill)+vec3(0.06,0.05,0.03)+rim*vec3(0.35,0.42,0.55);if(uWire>0.5)col=vec3(0.96,0.77,0.26);o=vec4(col,uAlpha);}';
  var FVS='#version 300 es\\nlayout(location=0) in vec3 p;layout(location=1) in vec4 c;uniform mat4 uMVP;out vec4 vC;void main(){vC=c;gl_Position=uMVP*vec4(p,1.0);}';
  var FFS='#version 300 es\\nprecision mediump float;in vec4 vC;out vec4 o;void main(){o=vC;}';
  var skinProg=prog(VS,FS),flatProg=prog(FVS,FFS);
@@ -20096,12 +20096,14 @@ function remasteredClientJs(){
      the one style exempted -- that band was the bug. */
   gl.uniform1f(gl.getUniformLocation(skinProg,'uScalpHair'),0);
   var gearReady=(typeof gearMeshCache!=='undefined')?gearMeshCache:{};
+  gl.uniform1f(gl.getUniformLocation(skinProg,'uOneChar'),
+   cfg.oneCharacter?1:0);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uGearOn'),
-   (gearReady.shorts&&gearReady.gloves)?1:0);
+   cfg.oneCharacter||(gearReady.shorts&&gearReady.gloves)?1:0);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uShortsOn'),
-   gearReady.shorts?1:0);
+   cfg.oneCharacter||gearReady.shorts?1:0);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uGlovesOn'),
-   gearReady.gloves?1:0);
+   cfg.oneCharacter||gearReady.gloves?1:0);
   gl.uniform1f(gl.getUniformLocation(skinProg,'uFacialMode'),
    facialModeOf(look));
   gl.uniform1f(gl.getUniformLocation(skinProg,'uWomen'),
@@ -20134,7 +20136,7 @@ function remasteredClientJs(){
    modelGeo.tatPos=tp;modelGeo.tatNor=tn;}
   try{
    var cv2=uvcPaintTattooLayer(modelGeo.tatPos,modelGeo.tatNor,
-    modelGeo.idx,modelGeo.uv,slots,f.look.accent||'#f5c542',1024,
+    modelGeo.idx,modelGeo.uv,slots,f.look.accent||'#f5c542',cfg.oneCharacter?2048:1024,
     'remastered');
    if(!f.tatTex)f.tatTex=gl.createTexture();
    gl.activeTexture(gl.TEXTURE1);
@@ -20368,6 +20370,7 @@ function remasteredClientJs(){
      mesh.tex=t;}).catch(function(){});
   }).catch(function(){gearMeshLoading[name]=0;});}
  function drawGear(f){
+  if(cfg.oneCharacter)return; /* trunks+gloves are built into the one-character mesh */
   if(!f.look)return;
   loadGearMesh('shorts');loadGearMesh('gloves');
   if(!gearMeshCache.shorts&&!gearMeshCache.gloves)return;
@@ -21008,7 +21011,7 @@ function remasteredClientJs(){
    drawGeo(mvp,octBufs.glass,octCounts.glass,gl.TRIANGLES);
    drawGeo(mvp,octBufs.lines,octCounts.lines,gl.LINES);
    gl.depthMask(true);}}
- (function(){var modelUrls=[cfg.modelUrl||(isV14?'/admin/3dv14/base-fighter.glb':isV13?'/admin/3dv13/base-fighter.glb':'/admin/3dv11/base-fighter.glb'),'/studio/base-fighter.glb'];
+ (function(){var modelUrls=(cfg.modelUrls&&cfg.modelUrls.length)?cfg.modelUrls.slice():[cfg.modelUrl||(isV14?'/admin/3dv14/base-fighter.glb':isV13?'/admin/3dv13/base-fighter.glb':'/admin/3dv11/base-fighter.glb')];if(modelUrls.indexOf('/studio/base-fighter.glb')<0)modelUrls.push('/studio/base-fighter.glb');
   /* Mason Dec 29: public exhibition pointed at the admin-only
      GLB, so members got GLB HTTP 403 and an empty cage. The
      public studio GLB is the same Remastered fighter — always
@@ -21028,7 +21031,7 @@ function remasteredClientJs(){
    uv:accessorData(j,bin,prim.attributes.TEXCOORD_0),
    idx:accessorData(j,bin,prim.indices)};
   vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  [['POSITION',0,3],['NORMAL',1,3],['TEXCOORD_0',2,2],['JOINTS_0',3,4],['WEIGHTS_0',4,4]].forEach(function(spec){var data=accessorData(j,bin,prim.attributes[spec[0]]);if(spec[0]==='JOINTS_0')data=Float32Array.from(data);makeBuffer(data);gl.enableVertexAttribArray(spec[1]);gl.vertexAttribPointer(spec[1],spec[2],gl.FLOAT,false,0,0);});
+  [['POSITION',0,3],['NORMAL',1,3],['TEXCOORD_0',2,2],['JOINTS_0',3,4],['WEIGHTS_0',4,4],['COLOR_0',5,3]].forEach(function(spec){if(prim.attributes[spec[0]]==null)return;var data=accessorData(j,bin,prim.attributes[spec[0]]);if(spec[0]==='JOINTS_0')data=Float32Array.from(data);makeBuffer(data);gl.enableVertexAttribArray(spec[1]);gl.vertexAttribPointer(spec[1],spec[2],gl.FLOAT,false,0,0);});
   var idx=accessorData(j,bin,prim.indices);indexCount=idx.length;indexType=idx instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;makeBuffer(idx,gl.ELEMENT_ARRAY_BUFFER);
   gl.bindVertexArray(null);
   var geo=octagonGeo();octBufs={opaque:makeBuffer(geo.opaque),glass:makeBuffer(geo.glass),lines:makeBuffer(geo.lines)};octCounts={opaque:geo.opaque.length/7,glass:geo.glass.length/7,lines:geo.lines.length/7};
@@ -21522,7 +21525,7 @@ function officialRemasteredFightPage(user,t,opts={}){
  <script>window.__remastered=${JSON.stringify(cfg).replace(/</g,'\\u003c')};</script>
  ${remasteredClientJs()}`);
 }
-function remasteredStudioPage(user){
+function remasteredStudioPage(user,baseMode){baseMode=['one','family','remastered'].includes(baseMode)?baseMode:'one';const oneCharacter=baseMode==='one';
  return layout('UVC Remastered — Beta Studio — 3DV11',user,`<div class="card hero-card">
  <p class="eyebrow">🧬 UVC REMASTERED · BETA STUDIO · 3DV11 BASE FIGHTER · CONTROL ROOM ONLY</p>
  <h1>Remastered Beta Studio</h1>
@@ -21554,7 +21557,8 @@ function remasteredStudioPage(user){
  <p class="muted" style="font-size:.88rem;margin-top:.9rem">🧬 <b>Meshy base family specs (beta Studio + 3DV10):</b> one base rig for every fighter, skin/hair/tattoos/shorts/gloves layered on top · 13,172 vertices · 1.85 m · 54-joint Mixamo rig · one textured mesh (UVC shorts) · 27 animations incl. Meshy Striking / Grappling / Clinch bases + reactions (hit, kicked, taken down, knocked out) · animations: fight guard idle (procedural, between exchanges), warmup (pre-fight only), punch combo, hook, uppercut, knee, roundhouse, high kick, double kick, leg sweep, 360 spin, walk, run, push-up, crunch. Texture optimized for web; rig and animation data unchanged. <a href="/admin/3dv11/base-fighter.glb">Download the base fighter GLB</a> (Admin only).</p>
  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn red" href="/admin/3dv11">🥊 Open 3DV11 — UVC Remastered fight</a><a class="btn ghost" href="/admin/beta-studio">🧬 Old Beta Studio (pack mold)</a><a class="btn ghost" href="/admin">👑 Control Room</a></p>
  </div>
- <script>window.__remastered={mode:'studio',baseFamily:true,baseLabel:'Meshy base family (one rig, layered looks)',modelUrl:'/admin/base-family/base-fighter.glb',names:['Base Fighter']};</script>
+ <p style="display:flex;flex-wrap:wrap;gap:.5rem"><a class="btn small ${oneCharacter?'gold':'ghost'}" href="/admin/beta-studio-remastered?base=one">🧬 One character</a> <a class="btn small ${baseMode==='family'?'gold':'ghost'}" href="/admin/beta-studio-remastered?base=family">🧩 Layered base family</a> <a class="btn small ${baseMode==='remastered'?'gold':'ghost'}" href="/admin/beta-studio-remastered?base=remastered">🥊 Remastered base</a></p>
+ <script>window.__remastered={mode:'studio',baseFamily:true,oneCharacter:${oneCharacter},baseLabel:'${oneCharacter?'One character (trunks+gloves built in)':'Meshy base family (one rig, layered looks)'}',modelUrl:'${oneCharacter?'/admin/one-character/base-fighter.glb':baseMode==='family'?'/admin/base-family/base-fighter.glb':'/studio/base-fighter.glb'}',modelUrls:${oneCharacter?"['/admin/one-character/base-fighter.glb','/admin/base-family/base-fighter.glb']":'null'},names:['Base Fighter']};</script>
  ${remasteredClientJs()}`);
 }
 function remasteredFightPage(user,t,opts){
@@ -22126,10 +22130,13 @@ function threeDV10Page(user,t,opts={}){
     actor:(e.actor===0||e.actor===1)?e.actor:null,move:e.move||null,
     react:e.react||null,base:e.base||null,fighterBase:e.fighterBase||null,
     text:String(e.text||''),hud:e.hud||null};});
- const baseFamily=opts.baseFamily!==false;
- const cfg={mode:'fight',v10:true,venue:'octagon',baseFamily,
-  baseLabel:baseFamily?'Meshy base family (one rig, layered looks)':'Remastered base (current official)',
-  modelUrl:baseFamily?'/admin/base-family/base-fighter.glb':'/studio/base-fighter.glb',venueUrl:'/3d/octagon.glb',
+ const baseMode=opts.baseMode||(opts.baseFamily===false?'remastered':'one');
+ const baseFamily=baseMode!=='remastered';
+ const oneCharacter=baseMode==='one';
+ const cfg={mode:'fight',v10:true,venue:'octagon',baseFamily,oneCharacter,
+  baseLabel:oneCharacter?'One character (trunks+gloves built in)':baseFamily?'Meshy base family (one rig, layered looks)':'Remastered base (current official)',
+  modelUrl:oneCharacter?'/admin/one-character/base-fighter.glb':baseFamily?'/admin/base-family/base-fighter.glb':'/studio/base-fighter.glb',
+  modelUrls:oneCharacter?['/admin/one-character/base-fighter.glb','/admin/base-family/base-fighter.glb']:null,venueUrl:'/3d/octagon.glb',
   names:[aName,bName],
   looks:[threeDLookOf(lookA),threeDLookOf(lookB)],
   format:fightFormat,events:fightEvents,
@@ -22143,8 +22150,8 @@ function threeDV10Page(user,t,opts={}){
  return layout('3DV10 BETA — modern fight experience — Control Room beta',user,`<div class="card hero-card v10">
  <p class="eyebrow">🚀 3DV10 BETA · MODERN FIGHT EXPERIENCE · CONTROL ROOM ONLY · OFFICIAL VIEWING UNTOUCHED</p>
  <h1>${esc(aName)} vs ${esc(bName)}</h1>
- <p class="v10-pill" style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">🚀 3DV10 — poster header · glass HUD · control dock · broadcast lower-third · our UVC octagon · ${baseFamily?'Meshy BASE FAMILY fighters':'Remastered fighters'} · Jay only · result sealed until the ending</b></p>
- <p style="text-align:center"><span role="group" aria-label="Base fighter"><a class="btn small ${baseFamily?'gold':'ghost'}" href="/admin/3dv10${opts.title5?'?rounds=5&':''}${opts.title5?'':'?'}base=family">🧬 Meshy base family</a> <a class="btn small ${baseFamily?'ghost':'gold'}" href="/admin/3dv10${opts.title5?'?rounds=5&':''}${opts.title5?'':'?'}base=remastered">🥊 Remastered base</a></span><br><span class="muted">One base rig for every fighter — skin, hair, tattoos, shorts and gloves layer on top. Beta only; official cards keep the Remastered base until you approve.</span></p>
+ <p class="v10-pill" style="text-align:center"><b style="background:#c8102e;color:#fff;padding:.35rem .8rem;border-radius:999px">🚀 3DV10 — poster header · glass HUD · control dock · broadcast lower-third · our UVC octagon · ${oneCharacter?'ONE-CHARACTER fighters (trunks+gloves built in)':baseFamily?'Meshy BASE FAMILY fighters':'Remastered fighters'} · Jay only · result sealed until the ending</b></p>
+ <p style="text-align:center"><span role="group" aria-label="Base fighter"><a class="btn small ${oneCharacter?'gold':'ghost'}" href="/admin/3dv10${opts.title5?'?rounds=5&':''}${opts.title5?'':'?'}base=one">🧬 One character</a> <a class="btn small ${baseMode==='family'?'gold':'ghost'}" href="/admin/3dv10${opts.title5?'?rounds=5&':''}${opts.title5?'':'?'}base=family">🧩 Layered base family</a> <a class="btn small ${baseMode==='remastered'?'gold':'ghost'}" href="/admin/3dv10${opts.title5?'?rounds=5&':''}${opts.title5?'':'?'}base=remastered">🥊 Remastered base</a></span><br><span class="muted">One character: trunks and gloves built into the fighter, one mesh, one rig — skin, hair and tattoos layer on top. Beta only; official cards keep the current base until you approve.</span></p>
  <p class="v10-intro-copy" style="text-align:center" class="muted">Press <b>▶ Play</b> — arena lights, equal walkouts, tale of the tape, faceoff, then the bell. <b>⏩ Skip intro</b> jumps straight to exchange 1; Restart replays the intro. This 3D view animates the exact exchanges this private beta sim produced — the sim decides, 3D shows it. Nothing official moves. Drag to orbit · scroll/pinch to zoom. Same 3DV10 fight night, now inside <b>our UVC octagon</b> with the <b>official Remastered fighters</b> wearing each fighter's saved Studio look.</p>
  <style>
  .v10{--v10gold:#f5c542}
@@ -22188,7 +22195,7 @@ function threeDV10Page(user,t,opts={}){
  <div class="v10-poster" aria-label="Fight poster"><div class="v10-corner red"><span>🔴 RED CORNER</span><b>${esc(aName)}</b></div><div class="v10-vs">VS</div><div class="v10-corner blue"><span>BLUE CORNER 🔵</span><b>${esc(bName)}</b></div></div>
  <div id="rmStage" class="rm-stage v2-stage">
   <canvas id="rmCanvas" role="img" aria-label="3DV10 UVC octagon with Remastered fighters"></canvas>
-  <span id="rmStatus" style="position:absolute;left:.6rem;bottom:.55rem;color:#f5c542;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.12rem .55rem;font-size:.78rem;font-weight:700;pointer-events:none;z-index:6">🧊 Loading 3DV10 — UVC octagon + ${baseFamily?'Meshy base family':'Remastered'} fighters…</span>
+  <span id="rmStatus" style="position:absolute;left:.6rem;bottom:.55rem;color:#f5c542;background:rgba(0,0,0,.55);border:1px solid rgba(245,197,66,.45);border-radius:999px;padding:.12rem .55rem;font-size:.78rem;font-weight:700;pointer-events:none;z-index:6">🧊 Loading 3DV10 — UVC octagon + ${oneCharacter?'one-character':baseFamily?'Meshy base family':'Remastered'} fighters…</span>
   <div id="v2WalkInset" hidden style="position:absolute;top:.6rem;right:.6rem;z-index:25;pointer-events:none;background:rgba(5,6,12,.82);border:1px solid rgba(245,197,66,.65);border-radius:12px;padding:.45rem .65rem;color:#fff;text-align:right;max-width:62%"><div style="font-size:.66rem;letter-spacing:.28em;color:#ff5a5a;font-weight:900">🔴 LIVE WALKOUT</div><div id="v2WalkInsetName" style="font-weight:900;line-height:1.15"></div><div id="v2WalkInsetSub" style="font-size:.74rem;color:#f5c542;font-weight:700"></div></div>
   <div id="d3IntroOverlay" hidden style="position:absolute;left:0;right:0;bottom:0;padding:.6rem .7rem .6rem;pointer-events:none;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent);z-index:5"></div>
   <div id="v2Hud" class="v2-hud" hidden role="status" aria-label="Fight HUD"><div class="v2-bars"><div class="v2-side"><div class="v2-name red" id="v2Name0" title="${esc(aName)}">${esc(aName)}</div><div class="v2-bar hp"><i id="v2Hp0" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St0" style="width:100%"></i></div></div><div class="v2-clock"><div id="v2Round" class="v2-round">ROUND 1</div><div id="v2Time" class="v2-time">5:00</div><div id="v2Loc" class="v2-loc">CENTER</div><div class="v2-balance"><i id="v2Bal"></i></div></div><div class="v2-side flip"><div class="v2-name blue" id="v2Name1" title="${esc(bName)}">${esc(bName)}</div><div class="v2-bar hp"><i id="v2Hp1" style="width:100%"></i></div><div class="v2-bar st"><i id="v2St1" style="width:100%"></i></div></div></div></div>
@@ -31083,6 +31090,19 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=31536000, immutable','Content-Length':raw.length});
       return res.end(raw);
      }catch(e){return sendPack(req,res,REMASTERED_GLB_B64,true,'private','model/gltf-binary');}}
+   if(p==='/admin/one-character/base-fighter.glb'&&req.method==='GET'){
+     if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
+     try{
+      if(!global.__oneCharGz){const raw=fs.readFileSync(path.join(__dirname,'one-character-fighter.glb'));
+       global.__oneCharGz=require('zlib').gzipSync(raw,{level:9});}
+      const buf=global.__oneCharGz;
+      if(/gzip/.test(req.headers['accept-encoding']||'')){
+       res.writeHead(200,{'Content-Type':'model/gltf-binary','Content-Encoding':'gzip','Cache-Control':'private, max-age=31536000, immutable','Content-Length':buf.length});
+       return res.end(buf);}
+      const raw=require('zlib').gunzipSync(buf);
+      res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=31536000, immutable','Content-Length':raw.length});
+      return res.end(raw);
+     }catch(e){return send(res,404,'one-character pack missing');}}
    if((p==='/admin/3dv11/base-fighter.glb'||p==='/admin/3dv13/base-fighter.glb'||p==='/admin/3dv14/base-fighter.glb')&&req.method==='GET'){
      if(!user?.isAdmin||!isAdminUser(user))return send(res,403,'Admin/Founder only');
      return sendPack(req,res,REMASTERED_GLB_B64,true,'private','model/gltf-binary');}
@@ -31100,7 +31120,7 @@ const server=http.createServer(async(req,res)=>{
      return send(res,200,meshyVenuePage(user));}
    if(p==='/admin/beta-studio-remastered'&&req.method==='GET'){
      if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('Remastered Beta Studio',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">The Remastered Beta Studio stays in the Control Room and is never shared public.</p></div>'));
-     return send(res,200,remasteredStudioPage(user));}
+     return send(res,200,remasteredStudioPage(user,url.searchParams.get('base')));}
     if(p==='/admin/3dv14'&&req.method==='GET'){
      if(!user?.isAdmin||!isAdminUser(user))return send(res,403,layout('3DV14 Our Octagon',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">3DV14 our octagon stays in the Control Room and is never shared public.</p></div>'));
      return send(res,200,remasteredFightPage(user,null,{v14:true}));}
@@ -31129,7 +31149,7 @@ const server=http.createServer(async(req,res)=>{
    const title5=url.searchParams.get('rounds')==='5';
    const slice=infinitySlice(title5?5:3);
    if(!slice.t)return errPage(res,user,'No bout available for the 3DV10 slice yet. Run a private beta test first.','/admin');
-   return send(res,200,threeDV10Page(user,slice.t,{title5,baseFamily:url.searchParams.get('base')!=='remastered',
+   return send(res,200,threeDV10Page(user,slice.t,{title5,baseMode:['one','family','remastered'].includes(url.searchParams.get('base'))?url.searchParams.get('base'):'one',
     classification:slice.classification,source:slice.source,
     resultUrl:'/admin/3dv2/result?key='+encodeURIComponent(slice.key)}));}
   if(p==='/admin/3d'&&req.method==='GET'){
@@ -31142,7 +31162,7 @@ const server=http.createServer(async(req,res)=>{
    if(p.split('/')[4]==='3dv14')return send(res,200,remasteredFightPage(user,t,{v14:true}));
    if(p.split('/')[4]==='3dv13')return send(res,200,remasteredFightPage(user,t,{v13:true}));
    if(p.split('/')[4]==='3dv11')return send(res,200,remasteredFightPage(user,t));
-   if(p.split('/')[4]==='3dv10')return send(res,200,threeDV10Page(user,t,{baseFamily:url.searchParams.get('base')!=='remastered',
+   if(p.split('/')[4]==='3dv10')return send(res,200,threeDV10Page(user,t,{baseMode:['one','family','remastered'].includes(url.searchParams.get('base'))?url.searchParams.get('base'):'one',
      classification:'3DV10 Beta · beta sim bout',source:'quarantined beta test #'+t.id,
      resultUrl:'/admin/3dv2/result?key='+encodeURIComponent('beta:'+t.id)}));
    if(p.split('/')[4]==='3dv2')return send(res,200,threeDBetaPage(user,t,{v2:true,
