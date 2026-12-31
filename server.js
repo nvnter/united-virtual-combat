@@ -10225,7 +10225,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-rankings-established-tier';
+const SITE_VERSION='2026-12-30-hub-fighter-skinning';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
@@ -15993,15 +15993,25 @@ function heavybag3DScript(me){
    parseInt(h.slice(4,6),16)/255];}
  var model=null,tex=null,tatTex=null,vao=null,idxCount=0,idxType=0;
  function accessor(j,bin,i){var a=j.accessors[i],bv=j.bufferViews[a.bufferView];
-  var comp={5126:Float32Array,5123:Uint16Array,5125:Uint32Array,5121:Uint8Array}[a.componentType];
+  var comp={5126:Float32Array,5123:Uint16Array,5125:Uint32Array,5121:Uint8Array,5120:Int8Array}[a.componentType];
   var n={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16}[a.type];
-  var off=(bv.byteOffset||0)+(a.byteOffset||0);
+  var off=(bv.byteOffset||0)+(a.byteOffset||0),raw;
   if(bv.byteStride&&bv.byteStride!==n*comp.BYTES_PER_ELEMENT){
-   var out=new comp(a.count*n),src=new comp(bin,off);
+   raw=new comp(a.count*n);var src=new comp(bin,off);
    var stride=bv.byteStride/comp.BYTES_PER_ELEMENT;
-   for(var k=0;k<a.count;k++)for(var m=0;m<n;m++)out[k*n+m]=src[k*stride+m];
-   return out;}
-  return new comp(bin,off,a.count*n);}
+   for(var k=0;k<a.count;k++)for(var m=0;m<n;m++)raw[k*n+m]=src[k*stride+m];}
+  else raw=new comp(bin,off,a.count*n);
+  /* WEIGHTS_0/COLOR_0 ship normalized uint8: decode to 0..1
+     floats like the official renderer, else buf() uploads raw
+     bytes that the FLOAT attribute reinterprets as garbage
+     weights and the fighter shatters (Jay Dec 30 Hub shot). */
+  if(a.normalized){var out2=new Float32Array(raw.length);
+   var div=a.componentType===5123?65535:a.componentType===5120?127:255;
+   for(var k2=0;k2<raw.length;k2++){var v=raw[k2]/div;
+    if(a.min&&a.max){var c2=k2%n;v=a.min[c2]+v*(a.max[c2]-a.min[c2]);}
+    out2[k2]=v;}
+   return out2;}
+  return raw;}
  function buf(data,loc,size){var b=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
   gl.enableVertexAttribArray(loc);
