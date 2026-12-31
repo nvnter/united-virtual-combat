@@ -4772,7 +4772,7 @@ function boutDurationSim(b){
  return{duration,full,broadcast:disp(duration)};}
 function rankingComponents(f){
  const base=proEloOf(f);
- const empty={base,finishAdj:0,timeAdj:0,rankingElo:base,finishWins:0,
+ const empty={base,finishAdj:0,timeAdj:0,rankingElo:base,weightedScore:1000,finishWins:0,
   finishLosses:0,bouts:0,wins:0,losses:0,draws:0,winRate:0,
   avgDurationSim:null,avgDurationBroadcast:null,speedScore:0};
  if(!f||(f.cpu&&!f.botPlaceholder))return empty;
@@ -4789,16 +4789,25 @@ function rankingComponents(f){
  const speedScore=Math.max(0,Math.min(1,1-ratio/bouts));
  const timeAdj=Math.max(0,Math.min(20,Math.round(20*speedScore*winRate)));
  const avg=dur/bouts;
- return{base,finishAdj,timeAdj,rankingElo:base+finishAdj+timeAdj,
+ const rankingElo=base+finishAdj+timeAdj;
+ /* Experience weighting (Jay, Dec 30): one win must not leapfrog
+    established fighters. Ranking Score shrinks Ranking Elo toward
+    1000 by Pro-vs-Pro bouts (weight bouts/(bouts+2): 1 bout counts
+    1/3, 3 bouts 60%, 6 bouts 75%) plus +2 per ranking bout up to
+    +12 for showing up and staying. Raw Ranking Elo unchanged. */
+ const weightedScore=Math.round(1000+(rankingElo-1000)*(bouts/(bouts+2))+Math.min(bouts,6)*2);
+ return{base,finishAdj,timeAdj,rankingElo,weightedScore,
   finishWins:fw,finishLosses:fl,bouts,wins:w,losses:l,draws:d,winRate,
   avgDurationSim:Math.round(avg),avgDurationBroadcast:Math.round(bdur/bouts),
   speedScore:Math.round(speedScore*1000)/1000};}
 const rankingEloOf=f=>rankingComponents(f).rankingElo;
 const fmtDur=sec=>sec==null?'—':Math.floor(sec/60)+':'+String(Math.floor(sec%60)).padStart(2,'0');
 const rankingBreakdownTxt=f=>{const c=rankingComponents(f);
- return `Base ${c.base} · Finish ${c.finishAdj>=0?'+':''}${c.finishAdj} (${c.finishWins} finish win${c.finishWins===1?'':'s'}) · Time +${c.timeAdj} · avg bout ${fmtDur(c.avgDurationBroadcast)}`;};
+ return `Score ${c.weightedScore} (${c.bouts} ranking bout${c.bouts===1?'':'s'}, experience-weighted) · Base ${c.base} · Finish ${c.finishAdj>=0?'+':''}${c.finishAdj} (${c.finishWins} finish win${c.finishWins===1?'':'s'}) · Time +${c.timeAdj} · avg bout ${fmtDur(c.avgDurationBroadcast)}`;};
 const eloSort=(a,b)=>{const ca=rankingComponents(a),cb=rankingComponents(b);
- return (cb.rankingElo-ca.rankingElo)
+ return (cb.weightedScore-ca.weightedScore)
+ ||(cb.bouts-ca.bouts)
+ ||(cb.rankingElo-ca.rankingElo)
  ||((b.proWins||0)-(a.proWins||0))||((a.proLosses||0)-(b.proLosses||0))
  ||(cb.finishWins-ca.finishWins)
  ||((ca.avgDurationSim??1e9)-(cb.avgDurationSim??1e9))
@@ -10206,7 +10215,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-frenzy-auction-830';
+const SITE_VERSION='2026-12-30-rankings-experience';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
@@ -13519,18 +13528,18 @@ function frontdeskPayload(){
     top-4 cut — plus Final Four bracket state when seeded. No
     order: win%, head-to-head, wins, finishes, finish%, avg bout time (lower wins). */
  const standingsRows=gymStandings();
- const cutWinPct=standingsRows.length>3?standingsRows[3].winPct:null;
+ const cutWinPct=standingsRows.length>3?standingsRows[3].adjWinPct:null;
  const standings={url:SITE_URL+'/standings',cut:4,
   prizes:GYM_TOURNAMENT_PRIZES.map(pz=>({place:pz.place,label:pz.label,total:pz.total})),
   rows:standingsRows.map((r,i)=>({rank:i+1,gymId:r.g.id,name:r.g.name,
-   logo:r.g.logo||'🏟️',winPct:Math.round(r.winPct*100),
+   logo:r.g.logo||'🏟️',winPct:Math.round(r.winPct*100),adjWinPct:Math.round(r.adjWinPct*100),games:r.games,
    finishPct:Math.round(r.finishPct*100),h2h:r.h2h,avgBoutTime:r.avgBoutTime,avgBoutTimeSec:r.avgBoutTimeSec,avgBoutBouts:r.avgBoutBouts,
    wins:r.season.wins||0,losses:r.season.losses||0,draws:r.season.draws||0,
    finishes:r.season.finishes||0,mainWins:r.season.mainWins||0,
    smokeWins:r.season.smokeWins||0,rep:r.rep,fans:r.fans,stars:r.stars,
    owner:r.team.owner?.name||null,signed:r.team.signed?.name||null,
    specialty:r.g.specialty||null,sponsor:r.g.sponsor||null,
-   top4:i<4,gapToCut:(i>=4&&cutWinPct!=null)?Math.max(0,Math.round((cutWinPct-r.winPct)*100)):0})),
+   top4:i<4,gapToCut:(i>=4&&cutWinPct!=null)?Math.max(0,Math.round((cutWinPct-r.adjWinPct)*100)):0})),
   tournament:(()=>{const t=db.gymTournament;if(!t)return null;
    const gname=id=>db.gyms.find(g=>g.id===id)?.name||'TBA';
    const fname=id=>db.fighters.find(f=>f.id===id)?.name||'TBA';
@@ -23540,6 +23549,10 @@ function gymStandings(){
   const games=(se.wins||0)+(se.losses||0)+(se.draws||0);
   return{g,season:se,roster,team:gymTeam(g),games,
    winPct:games?((se.wins||0)+0.5*(se.draws||0))/games:0,
+   /* Experience-weighted win% (Jay, Dec 30): 4-game .500 prior, so
+      a 1-0 gym (60% adj) cannot leapfrog an established 5-2 gym
+      (64% adj) on raw 100%. Raw record still displayed. */
+   adjWinPct:(((se.wins||0)+0.5*(se.draws||0))+2)/(games+4),
    finishPct:(se.wins||0)?(se.finishes||0)/(se.wins||0):0,
    rep:roster.reduce((a,f)=>a+(f.reputation||0),0),
    fans:roster.reduce((a,f)=>a+(f.fans||0),0),
@@ -23566,13 +23579,14 @@ function gymStandings(){
   r.avgBoutTime=r.avgBoutTimeSec==null?'—':fmtDur(r.avgBoutTimeSec);}
  /* Head-to-head mini-league inside each win%-tied group. */
  for(const r of rows){
-  const tied=rows.filter(x=>x!==r&&Math.abs(x.winPct-r.winPct)<1e-9);
+  const tied=rows.filter(x=>x!==r&&Math.abs(x.adjWinPct-r.adjWinPct)<1e-9);
   let w=0,l=0,d=0;
   for(const t of tied){const rec=h2h.get(r.g.id+'|'+t.g.id);
    if(rec){w+=rec.w;l+=rec.l;d+=rec.d;}}
   const played=w+l+d;
   r.h2h={w,l,d,played,pct:played?(w+0.5*d)/played:0};}
- return rows.sort((a,b)=>(b.winPct-a.winPct)
+ return rows.sort((a,b)=>(b.adjWinPct-a.adjWinPct)
+  ||(b.games-a.games)||(b.winPct-a.winPct)
   ||(b.h2h.pct-a.h2h.pct)||(b.h2h.w-a.h2h.w)
   ||((b.season.wins||0)-(a.season.wins||0))
   ||((b.season.finishes||0)-(a.season.finishes||0))
@@ -23760,7 +23774,7 @@ function standingsPageHtml(user){
  const table=rows.length?rows.map((r,i)=>`<div class="slotrow gym-row" style="${i<4?'border-left:4px solid #f5c542;padding-left:.5rem':''}">
   <span class="gym-main"><b>#${i+1} ${esc(r.g.logo||'🏟️')} ${esc(r.g.name)}</b> ${i<4?'<span class="chip gold">TOP 4</span>':''}<br>
   <span class="muted">${stars(r.stars)} · Owner ${esc(r.team.owner?.name||'—')} · Signed ${esc(r.team.signed?.name||'—')} · ⭐ ${r.rep} Rep · 👥 ${r.fans} Fans</span></span>
-  <b class="gym-stats">${r.season.wins}–${r.season.losses}${r.season.draws?'–'+r.season.draws:''} · ${Math.round(r.winPct*100)}% win<br><span class="muted">${r.season.finishes} finishes · ${Math.round(r.finishPct*100)}% finish rate · ⏱️ ${r.avgBoutTime} avg bout</span></b></div>`).join('')
+  <b class="gym-stats">${r.season.wins}–${r.season.losses}${r.season.draws?'–'+r.season.draws:''} · ${Math.round(r.winPct*100)}% win · ${Math.round(r.adjWinPct*100)}% weighted<br><span class="muted">${r.season.finishes} finishes · ${Math.round(r.finishPct*100)}% finish rate · ⏱️ ${r.avgBoutTime} avg bout</span></b></div>`).join('')
   :empty('🏟️','No pro gyms yet','Standings light up when the first gym keys hand over.');
  const admin=''; /* tournament control lives in the Control Room */
  const bracket=t?`<h2 class="page-title">🏆 Gym Wars Final Four — Season ${t.season} playoffs</h2>
@@ -23774,7 +23788,7 @@ function standingsPageHtml(user){
  <div class="card gold"><h2>💰 Gym Wars Final Four prize money</h2>${prizeRows}
  <p class="muted">Split 60/20/20 — treasury / owner / signed.</p></div>
  <div class="card"><h2>📊 Gym table</h2>${table}
- <p class="muted">Gold line = playoff cut. Ranked by win %, then head-to-head, total wins, total finishes, finish %, and average bout time (lower wins) as the final tiebreaker. A 3–2 gym ranks above a 3–3 gym — finishes break ties, they do not buy spots.</p></div>
+ <p class="muted">Gold line = playoff cut. Ranked by experience-weighted win % (small records pulled toward 50% until a gym has the games to prove it), then head-to-head, total wins, total finishes, finish %, and average bout time (lower wins) as the final tiebreaker. A 3–2 gym ranks above a 3–3 gym — finishes break ties, they do not buy spots.</p></div>
  ${bracket}${admin}`;}
 
 
@@ -28095,7 +28109,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Judging — Unified Rules, 10-Point Must, three independent judges.</b> Every completed round is <b>10-9, 10-8 or 10-7 only</b>. No 10-10, ever; each judge names a winner. Plan A effective striking/grappling decides first; Plan B aggressiveness only if A is even; Plan C area control only if both are even. <b>Control time is locked into Plan A:</b> active control — top or clinch time spent landing damage, advancing position (mount/back weighs heaviest) or threatening submissions — scores real points, about 0.8 per minute. Passive holding (riding top, pinning without offense) scores almost nothing, about 0.15 per minute, so laying on somebody cannot steal a round. A takedown scores, sustained active control scores more, and an immediate escape claws back some of it — never all. Replays split control time into active vs passive so you can see exactly what the judges rewarded. A knockdown is damage, not an automatic 10-8 — it usually wins a close round 10-9 and can lose to heavier sustained offense. 10-8 needs impact + dominance + duration together; 10-7 is overwhelming and extremely rare. Point deductions are documented and taken off the card total — never the round score, so no round can end even. Decisions: Unanimous, Split or Majority, always matching the three scorecards in the replay. Replays are a broadcast: walkouts, tale of the tape, round clock counting down, health/stamina bars, knockdown lights, live strike/takedown/submission/control counters, momentum and crowd meters, corner breaks, commentary exchange by exchange, slow-mo finish replay, and scorecards sealed until the final bell — no spoilers. Bet FXP on the Card tab: swipe fights, stake 1/2/5/10 from your balance, win 2x, lose the stake to the League, draw/cancel refunds. Crowd reactions and viewers earn both fighters PPV FXP.</p>
    <p><b>🗄️ Archive:</b> past cards and every result live in their own section at <a href="/archive">/archive</a> — Past Cards (finished Monday/Wednesday/Saturday cards) and All Results with Pro/Amateur/Saturday/Wednesday/Regional filters and replays. The Card tab is the <b>next card only</b>; finished cards snapshot into the Archive on completion and before any rebuild, so history is never overwritten. The Hub is grouped (Fight · Gyms &amp; Market · Play &amp; Earn · Learn) so phone and desktop nav stay clean.</p>
    <p><b>Two Elo paths, never mixed.</b> <b>Regional Elo</b> is the rating on the Regional road — it stays Regional Elo, preserved as your amateur legacy, and it does <b>not</b> carry into Pro. <b>Pro Elo</b> is a brand-new path that began with the first Pro card: new record, new rankings, everybody starts at 1000, and it moves <b>only in Pro-vs-Pro bouts</b> as a straight transfer — <b>what the winner gains, the loser loses</b>, same number both ways. Beat somebody ranked above you and it jumps big (<b>up to +32</b> with a finish); farm somebody far below and it barely moves (<b>+8 floor</b>); equal Pro Elo with a finish is <b>+22 / −22</b>; a draw nudges toward the underdog. <b>Paid purse = Pro bout:</b> Lonely Pro, catch-up and filler fights vs a Regional or walk-on pay purse money, so they <b>count on the Pro record</b> for the Pro corner (the Regional corner stays on their Regional line) — but there is no Pro opponent to take Elo from, so <b>Pro Elo holds</b>. A Pro with no Pro-vs-Pro bout yet is <b>provisional</b> and sits below ranked Pros until they fight one. <b>Top 4 in each division enter the Week 4 division tournament:</b> semifinals #1 vs #4 and #2 vs #3, then the <b>Week 5 Championship Week final</b> headlines and crowns the division champion. <b>Week 6 is Gym Wars.</b> A division with fewer than 4 eligible human Pros signs one <b>Regional Journeyman CPU</b> to the Independent Gym for the tournament only — the CPU can win fights but can never be champion, and if the CPU wins the final the championship stays <b>vacant</b>, never handed to the runner-up. Tournament bouts pay the standard contract and count as paid Pro appearances for sponsor terms. Bracket pairings are exempt from the 50+ Rep rematch rule. No protected pairings — anybody can meet anybody in-division, any week. Seeds show live on <a href="/titles">Titles</a> and <a href="/hub/fighters">Rankings</a>.</p>
-   <p><b>Ranking Elo formula (finishes + bout time).</b> The number that ranks you and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 15:00 for a regular fight (3 x 5:00), 25:00 for a title fight (5 x 5:00); a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
+   <p><b>Ranking Score (experience-weighted, Dec 30).</b> One win does not leapfrog established fighters: your Ranking Elo is pulled toward 1000 by Pro-vs-Pro bouts — 1 bout counts one-third of the gap, 3 bouts 60%, 6 bouts 75% — plus +2 per ranking bout up to +12. Gym standings use the same idea: win % is pulled toward 50% with a 4-game prior until a gym has the games to prove it, so a 1-0 gym cannot jump an established winning gym. <b>Ranking Elo formula (finishes + bout time).</b> The number that feeds your score and seeds the Week 4 tournament is <b>Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment</b>, from Pro-vs-Pro bouts only. <b>Finish:</b> +6 for every KO/TKO/Submission win, -6 for every finish loss, capped at +24 / -24. Decisions add 0. <b>Bout time:</b> up to +20 for a low average bout time, scaled by your win rate — lowest average time with the highest win rate earns the most, and getting finished fast while losing earns nothing. Full distance is the benchmark: 15:00 for a regular fight (3 x 5:00), 25:00 for a title fight (5 x 5:00); a decision or draw counts as full distance. Example: base 1020, two finish wins (+12), average bout 4:30 at a 100% win rate (+10) = <b>1042 Ranking Elo</b>. Every rankings row and fighter profile shows the breakdown. Paid filler vs a Regional and CPU journeyman bouts feed no component. Regional Elo is unchanged and separate.</p>
    <p><b>Dynamic card order:</b> every forming/scheduled card keeps shifting until <b>approach lock (6:00 PM CT fight day)</b>, then the order freezes for the bell sequence, bets, stacks and archive. Importance score = <b>1,000 × Rep on the line</b> (callout pot + press conference stakes) <b>+ 250</b> for an accepted callout (the mic chance) + combined Ranking Elo edge capped at ±150 + rank points (7 × max(0, 13 − rank) per fighter) + record points (12 per combined relevant win capped 96, up to 60 for win rate, 10 per finish win capped 60) + division points (Heavyweight 30, Lightweight 20, Flyweight 10; gender adds nothing). Regional undercard opens, Pros run above it. Championship finals are protected at the top, tournament semifinals above regular bouts, and Jay can pin one main event in the Control Room before lock. Highest score runs last as the main event. Bets and stacks are keyed to the matchup, so a shift never breaks a pick.</p>
    <p><b>Bonuses (extra money, never base):</b> Fight of the Night $5,000 each, KO/Sub of the Night $5,000 + $2,500 finish money, win streak $1,000 per prior win (cap $5,000), Main Event +$5,000 each, Co-Main +$2,500 each. Wednesday pays half bonus money. Your Rep tier adds a <b>star draw boost</b> of 0 to 30% on the standard contract as its own line. It never changes the base purse, which is the same for every Pro. Viewers pay both fighters FXP win or lose: 1 under 25 effective views, 5 at 25+, 10 at 100+ (unique viewers + combined Fans draw). <b>Every surface counts</b> — Card tab and fight Replays — deduped per viewer, so refreshing never inflates a tier and replay watchers are never skipped; replay views after a card archives pay nothing extra. <b>Every card is its own individual card</b> — Monday Mania, Wednesday Wreckage and Saturday Slugfest each start at zero: <b>hype meter, live viewers, replay viewers, predictions/bets and crowd reactions all reset per card</b>, PPV/viewer FXP deploys once only, when THAT card ends and archives, from its final unique viewers and tier (under 25 effective views pays 1 FXP, 25+ pays 5, 100+ pays 10, effective views = unique viewers + combined Fans/50), to both fighters win or lose, then viewership resets for the next card; no per-bout pay and no top-ups from later replay views — purse, bonuses, promo Rep, FXP bets and gate settle at fight end too, no claiming, audited in a payout ledger so nobody is ever double-paid, then the whole bucket archives and resets — watching an old replay never inflates the next card, and a rematch starts with zero bets.</p><p><b>🧊 3D is the official viewing experience</b> for every replay and card: full-octagon movement, your Studio look in the cage, drag to orbit, full screen one tap. The <b>official text broadcast is the primary call and runs inside the 3D channel</b>, exchange by exchange under the cage, sealed ahead of the bell so Watch Live never spoils; result and scorecards land in the feed at the final exchange. Full UVC 3D only — no 2D pixel version. <b>Exchanges run at the new official pace: 1x is twice as fast as the old broadcast</b> in 3D and the text replay; 0.5x is the old pace and 0.25x is slow-mo for studying a finish. Walkouts, tale of the tape, faceoff and ceremony keep their clocks, and Watch Live runs the same faster pace inside its 55-second live window. Future visual builds preview privately in the Control Room and only go official when Jay approves them. <b>🎤 Promo staking:</b> before approaches lock, set your Rep stake (0/1/2/3/5, default 2) on your dashboard. Win and you take the mic, gain your stake in Rep, and earn your one winner's callout on Callouts; lose and there is no promo and you drop your stake; draw and nobody moves. No callout is set before the fight. Real Rep, every official card bout. <b>⭐ Rep distribution:</b> when the card wraps, a final Rep sweep distributes all fight and promo Rep and settles every callout stake from that card — winner takes both escrows, the loser's deduction is final, draws and unanswered booked callouts refund, and one REP SETTLED post shows the totals. Winner's callouts for the next card stay escrowed until that fight runs.</p>`)}
    ${ch('moves','3.5 · Commentary, Moves & Reactions',`<p><b>The commentary calls the identical move and reaction you see.</b> Every offense exchange is stored with one move and one defensive reaction. The text call names that exact move, then names that exact reaction — no multi-move sequence is called when one move is animated, and no reaction is animated that the commentary did not call. Offense always has a defensive reaction: block, slip, check, head-punch reaction, waist-fold kick reaction, wobble, back up, sprawl, bottom guard, frame, top defense, top release, clinch pummel/frame, tap, knockdown or KO. Round, reset, foul, corner and energy lines are not offense and carry no move. <b>Approach, skill set and base all matter to the move list:</b> the engine weights every move by the fighter's base (off-base signatures are rare, universal basics stay open to every pro), the exact attributes that move runs on — train Kick Technique and the kicks come, train Submissions and the subs come — style signature inside the base, and the saved approach: Pressure / Patient, Outside / Clinch range, Avoid / Wrestle-heavy (corner adjustments included) bend which moves get thrown, and the defender's Blocking, Head Movement, Footwork and Counter Timing bend the reaction. The chosen move's own technique and power resolve the exchange, so gameplan and training show up in the fight you watch. New bouts are born canonical; older beta tests are canonicalized when opened in the Remastered beta so their call matches too.</p>
@@ -28248,7 +28262,7 @@ const server=http.createServer(async(req,res)=>{
    const sections=(divFilter?[divFilter]:DIVISIONS).map(d=>{const list=db.fighters.filter(f=>!f.retired&&(!f.cpu||f.botPlaceholder)&&f.division===d&&inLevel(f)).sort(level==='pro'?proRankSort:level==='amateur'?regionalEloSort:proRankSort);
     const proj=level==='pro'?projectedTitleMatch(d):null;
     return `<div class="card"><h3>${d}</h3>${proj?`<p class="muted">🏆 <b>Week 4 tournament seeds today:</b> top ${TITLE_PATH_SIZE} enter the division tournament, Week 5 final crowns the champion.</p>`:''}${list.length?list.map((f,i)=>`<div class="slotrow rank-row"><span class="rank-main"><span class="rank-name">#${i+1} <a href="/fighter/${f.id}">${esc(f.name)}</a></span>${level==='pro'&&championshipOf(d)?.fighterId===f.id?' <span class="chip gold">👑 Champion</span>':''}${level==='pro'&&!f.cpu&&i<TITLE_PATH_SIZE?' <span class="chip gold">🏆 Tournament seed</span>':''}${f.botPlaceholder?' <span class="chip">🤖 Bot placeholder Pro — Independent Gym, no training, removed when a synced member joins the division</span>':''}${level==='pro'&&!hasRankingBout(f)?' <span class="chip">Provisional — no Pro-vs-Pro bout yet</span>':''}<span class="muted rank-meta">${esc(f.style)} · ⭐ ${f.reputation||0} Rep · 👥 ${f.fans||0} Fans</span></span><b class="rank-stats">${recFor(f)} · ${level==='amateur'?'Regional Elo '+regionalEloOf(f):'Ranking Elo '+rankingEloOf(f)+' · Regional Elo '+regionalEloOf(f)}${level!=='amateur'?`<br><span class="muted" style="font-size:.78em;font-weight:400">${rankingBreakdownTxt(f)}</span>`:''}</b></div>`).join(''):empty('🥊','Nobody here yet',level==='pro'?'No Pro fighters in this division yet.':level==='amateur'?'No Amateur fighters in this division yet — Regional spots are open.':'No fighters signed in this division yet.')}</div>`;}).join('');
-   const lead=level==='pro'?'Pros only. Ranking Elo = Base Pro Elo + Finish adjustment + Bout-time adjustment. Base moves only Pro vs Pro, winner gains what loser loses. Finish: +6 per finish win, -6 per finish loss, capped at +/-24. Bout time: up to +20 for a low average bout time, scaled by win rate, so fast losing earns nothing. Paid filler bouts vs a Regional count on the Pro record but feed no Elo component. A Lonely Pro instead faces a bot placeholder moved up to Pro, and that Pro-vs-Pro Elo moves normally; bots rank below every human Pro and cannot enter the tournament or hold a title. Provisional Pros sit below ranked Pros. Regional Elo stays separate. Top 4 = Week 4 tournament seeds.':level==='amateur'?'Regional only. Regional Elo ranks the road to Pro — its own rating, never carried into Pro Elo.':'Everybody. Both records, both Elo paths, side by side.';
+   const lead=level==='pro'?'Pros only. Ranked by experience-weighted Ranking Score: Ranking Elo (Base Pro Elo + Finish + Bout-time) pulled toward 1000 until you have the Pro-vs-Pro bouts to prove it — one win counts one-third, three bouts 60%, six bouts 75%, plus +2 per ranking bout up to +12. A 1-0 newcomer cannot leapfrog established fighters on one result. Base moves only Pro vs Pro, winner gains what loser loses. Finish: +6 per finish win, -6 per finish loss, capped at +/-24. Bout time: up to +20 for a low average bout time, scaled by win rate, so fast losing earns nothing. Paid filler bouts vs a Regional count on the Pro record but feed no Elo component. A Lonely Pro instead faces a bot placeholder moved up to Pro, and that Pro-vs-Pro Elo moves normally; bots rank below every human Pro and cannot enter the tournament or hold a title. Provisional Pros sit below ranked Pros. Regional Elo stays separate. Top 4 = Week 4 tournament seeds.':level==='amateur'?'Regional only. Regional Elo ranks the road to Pro — its own rating, never carried into Pro Elo.':'Everybody. Both records, both Elo paths, side by side.';
    const q=(url.searchParams.get('q')||'').toLowerCase(),gymFilter=url.searchParams.get('gym')||'',statusFilter=url.searchParams.get('status')||'all';
    const gymOf=f=>db.gyms.find(g=>g.id===f.gymId);
    const isUnsigned=f=>!!(f.freeAgent||f.independentPro||!gymOf(f)||gymOf(f).local||gymOf(f).independentGym);
