@@ -10256,7 +10256,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-earned-finishes';
+const SITE_VERSION='2026-12-30-ground-horizontal';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
@@ -20424,7 +20424,7 @@ function remasteredClientJs(){
   spinwheel:{clip:'Lunge_Spin_Kick',start:0.35,end:1.35},
   hurt:{clip:'Fighter_Hit_Reaction',start:0.15,end:1.45,rootFwd:-0.3},
   kickreact:{clip:'Fighter_Kicked_Reaction',start:0.10,end:1.35,rootFwd:-0.32},
-  down:{clip:'Fighter_Taken_Down',start:0.15,end:2.85,rootFwd:-0.35,hold:true},
+  down:{clip:'Fighter_Taken_Down',start:0.15,end:1.25,rootFwd:-0.35,hold:true},
   ko:{clip:'Fighter_Knocked_Out',start:0.10,end:2.85,rootFwd:-0.4,hold:true}};
  function clipForAction(act){
   if(cfg.newBase&&CLIP_SEG_NEW[act])return CLIP_SEG_NEW[act];
@@ -21259,12 +21259,16 @@ function remasteredClientJs(){
   else if(prog>0.82&&!seg.hold)pose=blendPose(pose,guardPose(time,side),smooth((prog-0.82)/0.18));
   return pose;}
  function groundBottomPose(time,side,work){
-  var over=sampleClip('circle_crunch',0.4+0.5*Math.sin(time*2.2+side));
+  /* Jay Dec 30 11:45 PM CT: takedown = fighter DOWN, horizontal.
+     circle_crunch does not exist on the new base (empty sample =
+     standing bind pose -- the standing-clinch finish screenshot).
+     Hold the real Fighter_Taken_Down end frame: on the mat. */
+  var over=sampleClip('Fighter_Taken_Down',1.15+0.10*Math.sin(time*2.2+side)*work);
   addDelta(over,'mixamorig:LeftUpLeg',[1,0,0],Math.sin(time*3.4+side)*0.14*work);
   addDelta(over,'mixamorig:RightUpLeg',[1,0,0],-Math.sin(time*3.4+side)*0.14*work);
   addDelta(over,'mixamorig:LeftArm',[0,0,1],Math.sin(time*4.0+side)*0.10*work);
   addDelta(over,'mixamorig:RightArm',[0,0,1],-Math.sin(time*4.0+side)*0.10*work);
-  var root=root0();root.y=-0.18;root.pitch=-0.25;root.roll=Math.sin(time*2.2+side)*0.06*work;
+  var root=root0();root.y=-0.24;root.pitch=0;root.fwd=-0.12;root.roll=Math.sin(time*2.2+side)*0.06*work;
   root.lat=Math.sin(time*1.8+side*2)*0.05*work;
   return{over:over,root:root};}
  function groundTopPose(time,side,work){
@@ -21273,7 +21277,7 @@ function remasteredClientJs(){
      feet planted, hips low over the bottom fighter, torso leaned
      in, hands posting and working -- FK-checked on the rig
      (hips ~0.41, head ~0.96, feet on the mat, hands forward). */
-  var pose=guardPose(time,side,0.35);
+  var pose={over:sampleClip('Grappling___Double_Leg_Takedown',2.72+0.10*Math.sin(time*4.4+side*2)*work),root:root0()};
   var over=pose.over;
   var bob=Math.abs(Math.sin(time*4.4+side*2))*0.035*work;
   addDelta(over,'mixamorig:LeftUpLeg',[1,0,0],1.25);
@@ -21288,7 +21292,7 @@ function remasteredClientJs(){
    0.45+0.30*Math.max(0,-Math.sin(time*4.4+side*2))*work);
   addDelta(over,'mixamorig:Neck',[1,0,0],-0.12);
   var root=root0();
-  root.y=-0.66+bob;root.pitch=0.62;root.fwd=0.34;
+  root.y=-0.20+bob;root.pitch=0.28;root.fwd=0.52;
   root.lat=Math.sin(time*2.2+side*2)*0.05*work;
   root.roll=Math.sin(time*2.2+side)*0.05*work;
   return{over:over,root:root};}
@@ -21868,6 +21872,7 @@ function remasteredClientJs(){
   var tp=smooth(prog);
   var cx=lerp(prev.cx,cur.cx,tp),cz=lerp(prev.cz,cur.cz,tp);
   var ang=lerp(prev.ang,cur.ang,tp),gap=lerp(prev.gap,cur.gap,tp);
+  if(ground||act==='subfinish'||act==='tap'||act==='bottom'||act==='takedown-land')gap=Math.min(gap,0.82);
   var ux=Math.cos(ang),uz=Math.sin(ang);
   var vx=-uz,vz=ux;
   var dir=side===0?-1:1;
