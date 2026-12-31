@@ -602,7 +602,7 @@ function studioPreviewHtml(division,opts){
 }
 
 function emptyDB(){return{users:[],fighters:[],gyms:[{id:1,name:'The Local Gym',ownerId:null,specialty:'Hybrid',reputation:2.5,treasury:0,roster:[],local:true,sponsor:null,sponsorFightsLeft:0,facilities:['Heavy bags','Mats']}],
-bouts:[],mondayMania:null,mondayManiaCard:null,mondayManiaHistory:[],mondayManiaChampions:{},mondayManiaTitleHistory:[],walkonRecords:{},betaTests:[],exhibitions:[],tattooAssets:[],sparSessions:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
+bouts:[],mondayMania:null,mondayManiaCard:null,mondayManiaHistory:[],mondayManiaChampions:{},mondayManiaTitleHistory:[],walkonRecords:{},betaTests:[],exhibitions:[],tagTeamTournaments:[],tattooAssets:[],sparSessions:[],gymTournament:null,applications:[],draftLots:[],callouts:[],wire:[{id:2,text:'United Virtual Combat founding class open: 30 fighters, 5 per division/gender group.',at:new Date().toISOString()}],
 audit:[],viewerFxpLedger:[],botKeys:{},discordEvents:[],bracket:null,offers:[],gymKeyTransfers:[],proApplications:[],gymTemplates:[],auction:null,seq:100,settings:{season:1,week:1,invitationalRun:false,sponsorWarsStatus:'standby',sponsorWarsActivatedAt:null,sponsorWarsReason:null,christmasSubstitution:{outName:'Jay Spacely',inName:'David Pearcy',opponentName:'Bobby Bangers',setBy:'Admin/Founder',setAt:'2026-12-24T18:33:00-06:00'}}};}
 let db=emptyDB(),pgPool=null,saveTimer=null,dbVersion=0;
 const driveSync={configured:driveConfigured(),fileId:null,space:null,lastOk:null,lastAttempt:null,error:null,pending:false,blocked:false,uploads:0,uploadBytes:0,skippedIdentical:0,coalesced:0,lastSnapshotBytes:null,lastCompressedBytes:null};
@@ -10225,7 +10225,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-hub-fighter-skinning';
+const SITE_VERSION='2026-12-30-tag-team-beta';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
@@ -17708,9 +17708,265 @@ function exhibitionAdminPage(user){
   <label>Note for the public (optional)<input name="note" maxlength="160" placeholder="What are we beta testing?"></label>
   <button class="btn red big" style="width:100%">🧪 Book exhibition — no purse, no record</button>
  </form>
- <p><a class="btn ghost" href="/exhibitions">🧪 Public exhibitions page</a> <a class="btn ghost" href="/admin">👑 Control Room</a></p></div>
+ <p><a class="btn gold" href="/admin/tag-team-beta">🤝 Tag Team Tournaments — exhibition beta</a> <a class="btn ghost" href="/exhibitions">🧪 Public exhibitions page</a> <a class="btn ghost" href="/admin">👑 Control Room</a></p></div>
  ${list.length?list.map(ex=>exhibitionCardHtml(user,ex,true)).join('')
   :'<div class="card"><p class="muted">No exhibitions yet. Book the first one above.</p></div>'}`);}
+
+
+/* ---------- TAG TEAM TOURNAMENTS — EXHIBITION BETA (Jay Dec 30) ----------
+   Control Room only. Jay tests 2-vs-2 tag team MMA tournaments
+   before anything public exists: 4 or 8 teams, single elimination,
+   one legal fighter per team in the cage, partners on the apron.
+   Legal fighters tag in/out, a fresh partner is a real weapon,
+   the apron partner can make ONE save per round (break up a
+   finish, take a warning, legal fighter must tag out), double-team
+   spots after a tag earn warnings, and a team wins by finishing
+   the legal fighter or on the team scorecards. QUARANTINED like
+   every beta: clones only, stored only in db.tagTeamTournaments,
+   NO purse, record, Elo, Rep, Fans, FXP, energy or contract burn,
+   no League Wire, no Discord, no public page. Text broadcast beta
+   for now -- the 3D renderer is a 2-fighter stage, tag 3D comes
+   only if Jay launches it past beta. */
+function tagTeamTournaments(){db.tagTeamTournaments=Array.isArray(db.tagTeamTournaments)?db.tagTeamTournaments:[];return db.tagTeamTournaments;}
+function tagTeamById(id){return tagTeamTournaments().find(x=>x.id===+id)||null;}
+function tagMemberSnapshot(f){return{id:f.id||null,name:f.name,division:f.division||'',style:f.style||'',
+ ovr:ovrOf(effectiveAttrs(f),f.style),attrs:effectiveAttrs(f),
+ placeholder:!!(f.cpu||f.botPlaceholder)};}
+function tagTeamName(members){return members.map(m=>String(m.name).split(' ').slice(-1)[0]).join(' & ');}
+function tagBracketOrder(size){return size===8?[1,8,4,5,2,7,3,6]:[1,4,2,3];}
+function tagRoundLabel(size,round){const left=size/Math.pow(2,round-1);
+ return left===2?'Final':left===4?'Semifinal':left===8?'Quarterfinal':'Round '+round;}
+function createTagTeamTournament(opts={},actor){
+ const size=+opts.size===8?8:4;
+ let teams=[];
+ if(opts.mode==='manual'){
+  const seen=new Set();
+  for(let i=0;i<size;i++){
+   const members=[];
+   for(const key of['t'+i+'a','t'+i+'b']){
+    const pick=betaResolvePick(opts[key]);
+    if(!pick||!pick.fighterId)return{error:'Team '+(i+1)+' needs two real fighters picked.'};
+    if(seen.has(pick.fighterId))return{error:pick.clone.name+' is picked twice. Every fighter can only be on one team.'};
+    seen.add(pick.fighterId);members.push(tagMemberSnapshot(pick.clone));}
+   teams.push({id:nid(),members});}
+ }else{
+  const division=DIVISIONS.includes(opts.division)?opts.division:'';
+  let pool=db.fighters.filter(f=>!f.retired&&(!division||f.division===division));
+  if(pool.length<size*2)return{error:'Only '+pool.length+' active fighters'+(division?' in '+division:'')+' — a '+size+'-team bracket needs '+(size*2)+'. Pick a smaller bracket or another division.'};
+  /* Snake draft by OVR so teams land even: strongest pairs with
+     a weaker partner, seeds come from team rating after. */
+  pool=pool.slice().sort((a,b)=>ovrOf(effectiveAttrs(b),b.style)-ovrOf(effectiveAttrs(a),a.style)).slice(0,size*2);
+  const order=[];for(let i=0;i<size;i++)order.push(i);for(let i=size-1;i>=0;i--)order.push(i);
+  teams=Array.from({length:size},()=>({id:nid(),members:[]}));
+  pool.forEach((f,i)=>teams[order[i]].members.push(tagMemberSnapshot(f)));}
+ teams.forEach(t=>{t.rating=Math.round(t.members.reduce((s,m)=>s+m.ovr,0)/2*10)/10;
+  t.name=tagTeamName(t.members);});
+ teams.sort((a,b)=>b.rating-a.rating);
+ teams.forEach((t,i)=>t.seed=i+1);
+ const bySeed=s=>teams.find(t=>t.seed===s);
+ const rounds=Math.log2(size),bouts=[];
+ for(let round=1;round<=rounds;round++){
+  const count=size/Math.pow(2,round);
+  for(let slot=0;slot<count;slot++){
+   const bout={id:nid(),round,slot,label:tagRoundLabel(size,round)+(count>1?' '+(slot+1):''),
+    aTeamId:null,bTeamId:null,status:'pending',winnerTeamId:null,method:null,
+    summary:null,events:[],stats:null,feeds:null};
+   if(round===1){const ord=tagBracketOrder(size);
+    bout.aTeamId=bySeed(ord[slot*2]).id;bout.bTeamId=bySeed(ord[slot*2+1]).id;}
+   bouts.push(bout);}}
+ bouts.forEach(b=>{if(b.round<rounds){
+  const next=bouts.find(x=>x.round===b.round+1&&x.slot===Math.floor(b.slot/2));
+  b.feeds={boutId:next.id,side:b.slot%2===0?'aTeamId':'bTeamId'};}});
+ const t={id:nid(),beta:true,private:true,
+  title:String(opts.title||'').trim().slice(0,80)||'Tag Team Tournament — Exhibition Beta',
+  size,division:opts.mode==='manual'?'Hand-picked teams':(DIVISIONS.includes(opts.division)?opts.division:'Open division'),
+  mode:opts.mode==='manual'?'manual':'auto',rounds:+opts.rounds===5?5:3,
+  teams,bouts,status:'open',championTeamId:null,
+  createdBy:actor||'Admin/Founder',at:new Date().toISOString(),finishedAt:null};
+ tagTeamTournaments().unshift(t);
+ db.tagTeamTournaments=tagTeamTournaments().slice(0,20);
+ audit(actor||'admin','created tag team tournament beta ('+size+' teams, private, no record)');
+ return{tournament:t};}
+function tagAttr(m,name){return m.attrs?.[name]??30;}
+function tagOffense(m){return(tagAttr(m,'Punch Technique')+tagAttr(m,'Punch Power')
+ +tagAttr(m,'Kick Technique')+tagAttr(m,'Takedowns')+tagAttr(m,'Submissions')
+ +tagAttr(m,'Clinch Striking'))/6;}
+function tagDefense(m){return(tagAttr(m,'Blocking')+tagAttr(m,'Head Movement')
+ +tagAttr(m,'Takedown Defense')+tagAttr(m,'Submission Defense')
+ +tagAttr(m,'Head Resilience'))/5;}
+const TAG_LINES={
+ strike:['{A} snaps a jab-cross through the guard of {B}.','{A} digs a body kick into {B} and circles off.','{A} cracks {B} with a clean hook in the pocket.','{A} pieces {B} up with a three-punch combination.'],
+ clinch:['{A} ties {B} up on the fence and grinds knees to the body.','{A} wins the clinch, short elbows over the top on {B}.','{A} drags {B} into the Thai clinch and scores.'],
+ takedown:['{A} changes levels and puts {B} on the mat.','{A} chains the single leg and finishes the takedown on {B}.','{A} trips {B} down and settles into top control.'],
+ ground:['{A} postures up and rains ground and pound on {B}.','{A} advances position and scores heavy shots on {B}.','{A} rides {B} out, scoring from top control.'],
+ sub:['{A} hunts the neck — {B} is fighting the choke!','{A} locks a triangle attempt, {B} stacking to survive!','{A} isolates an arm, {B} defending the submission!'],
+ counter:['{B} counters over the top and stings {A}!','{A} walks onto a counter from {B}!']};
+function tagPick(arr){return arr[Math.floor(Math.random()*arr.length)];}
+function simTagTeamBout(teamA,teamB,roundsWanted){
+ const teams=[teamA,teamB];
+ const state=teams.map(t=>({legal:0,score:0,warnings:0,
+  members:t.members.map(m=>({...m,health:100,stamina:100,damage:0,tags:0,saves:0,legalBeats:0}))}));
+ const events=[];let finish=null;
+ const legalOf=i=>state[i].members[state[i].legal];
+ const apronOf=i=>state[i].members[1-state[i].legal];
+ const ev=(round,clock,text,kind='action')=>events.push({round,
+  clockFmt:clockFmt(clock,300),text,kind});
+ const doTag=(i,round,clock,why)=>{
+  const out=legalOf(i);state[i].legal=1-state[i].legal;const inn=legalOf(i);
+  inn.tags++;out.stamina=Math.min(100,out.stamina+18);
+  ev(round,clock,'🤝 TAG! '+out.name+' reaches the corner — '+inn.name+' is legal now for '+teams[i].name+'.'+(why?' '+why:''),'tag');
+  /* Double-team spot right after the tag: extra damage, warning risk. */
+  if(Math.random()<0.3&&!finish){
+   const def=legalOf(1-i);const dmg=2+Math.random()*3;
+   def.health-=dmg;inn.damage+=dmg;state[i].score+=1;
+   state[i].warnings++;
+   ev(round,Math.min(299,clock+6),'⚠️ DOUBLE TEAM — '+out.name+' holds '+def.name+' for one shot from '+inn.name+' before leaving! Referee warns '+teams[i].name+' (warning '+state[i].warnings+').','double');}};
+ for(let round=1;round<=roundsWanted&&!finish;round++){
+  let clock=0;const savesUsed=[false,false];
+  ev(round,0,'Round '+round+' — '+legalOf(0).name+' ('+teams[0].name+') vs '+legalOf(1).name+' ('+teams[1].name+') are legal. Partners on the apron.','round');
+  const beats=13+Math.floor(Math.random()*5);
+  for(let beat=0;beat<beats&&!finish;beat++){
+   clock=Math.min(296,clock+11+Math.random()*16);
+   state.forEach(s=>{s.members[1-s.legal].stamina=Math.min(100,s.members[1-s.legal].stamina+4);
+    s.members[s.legal].legalBeats++;});
+   const a0=legalOf(0),a1=legalOf(1);
+   const edge=(tagOffense(a0)-tagDefense(a1))-(tagOffense(a1)-tagDefense(a0))
+    +(a0.stamina-a1.stamina)*0.08+(a0.health-a1.health)*0.05;
+   const att=Math.random()<1/(1+Math.exp(-edge/14))?0:1,def=1-att;
+   const A=legalOf(att),B=legalOf(def);
+   const grapple=(tagAttr(A,'Takedowns')+tagAttr(A,'Submissions'))/2;
+   const strike=(tagAttr(A,'Punch Technique')+tagAttr(A,'Kick Technique'))/2;
+   const lane=Math.random()<grapple/(grapple+strike+20)?(Math.random()<0.45?'sub':'takedown')
+    :Math.random()<0.22?'clinch':'strike';
+   const defended=Math.random()<0.30;
+   let dmg=(lane==='strike'?4.4:lane==='clinch'?3.5:lane==='takedown'?2.7:1.9)*(defended?0.12:1)
+    *(0.6+Math.random()*0.9)*(1+(tagOffense(A)-tagDefense(B))/90)
+    *(0.65+A.stamina/220);
+   if(Math.random()<0.14){ /* counter */
+    const cd=1.5+Math.random()*2.5;A.health-=cd;B.damage+=cd;state[def].score+=1;
+    ev(round,clock,tagPick(TAG_LINES.counter).replace('{A}',A.name).replace('{B}',B.name));}
+   B.health-=dmg;A.damage+=dmg;A.stamina=Math.max(4,A.stamina-(3+Math.random()*4));
+   B.stamina=Math.max(4,B.stamina-(2+Math.random()*3));
+   if(!defended)state[att].score+=lane==='takedown'||lane==='sub'?2:1;
+   ev(round,clock,defended?B.name+' defends — '+(lane==='takedown'?'sprawls the shot':lane==='sub'?'fights off the submission':lane==='clinch'?'breaks the clinch':'blocks and slips')+' from '+A.name+'.':tagPick(TAG_LINES[lane]).replace('{A}',A.name).replace('{B}',B.name));
+   /* Finish check on the legal fighter, apron save can break it. */
+   const subFinish=!defended&&lane==='sub'&&B.health<68
+    &&Math.random()<0.22+Math.max(0,tagAttr(A,'Submissions')-tagAttr(B,'Submission Defense'))/130;
+   const koFinish=B.health<=0||(!defended&&B.health<44&&(lane==='strike'||lane==='clinch')&&Math.random()<0.20);
+   if(subFinish||koFinish){
+    const saver=apronOf(def);
+    const saveChance=savesUsed[def]?0:0.35+Math.max(0,tagAttr(saver,'Explosiveness')-40)/120;
+    if(Math.random()<saveChance){
+     savesUsed[def]=true;saver.saves++;state[def].warnings++;
+     B.health=Math.max(B.health,14);
+     ev(round,Math.min(299,clock+5),'🛟 SAVE! '+saver.name+' storms in and breaks it up — '+B.name+' survives! Referee warns '+teams[def].name+' (warning '+state[def].warnings+'), and '+B.name+' must tag out.','save');
+     doTag(def,round,Math.min(299,clock+9),'Fresh legs after the save.');
+    }else{
+     finish={winnerTeam:att,method:subFinish?'Submission':'KO/TKO',round,
+      clockFmt:clockFmt(clock,300),by:A.name,over:B.name};
+     ev(round,clock,'🏁 FINISH — '+A.name+' '+(subFinish?'locks it in and '+B.name+' taps':'puts '+B.name+' down and the referee waves it off')+'! '+teams[att].name+' win by '+finish.method+' in Round '+round+'.','finish');
+     break;}}
+   /* Tag decisions: hurt or gassed legal fighters reach for the corner. */
+   for(const i of[0,1]){if(finish)break;const L=legalOf(i),P=apronOf(i);
+    const need=(L.health<45?0.26:0)+(L.stamina<34?0.24:0)
+     +(P.health>L.health+18&&P.stamina>L.stamina+22?0.10:0)+0.045;
+    if(Math.random()<need)doTag(i,round,Math.min(299,clock+7),
+     L.health<45?'Hurt fighter gets out.':L.stamina<34?'Gassed — fresh partner in.':'Smart rotation.');}}
+  if(!finish)ev(round,300,'End of Round '+round+' — team score '+teams[0].name+' '+state[0].score+', '+teams[1].name+' '+state[1].score+'.','round');}
+ let winnerTeam,method;
+ if(finish){winnerTeam=finish.winnerTeam;method=finish.method+' R'+finish.round+' '+finish.clockFmt;}
+ else{
+  const totalDamage=i=>state[i].members.reduce((s,m)=>s+m.damage,0);
+  const cards=[0,1,2].map(()=>{const n=state[0].score-state[1].score+(Math.random()*6-3);
+   return n>0?0:n<0?1:(totalDamage(0)>=totalDamage(1)?0:1);});
+  winnerTeam=cards.filter(c=>c===0).length>=2?0:1;
+  method='Decision ('+(cards.every(c=>c===winnerTeam)?'unanimous':'split')+', team score '
+   +state[winnerTeam].score+'-'+state[1-winnerTeam].score+')';}
+ const stats=teams.map((t,i)=>({team:t.name,score:state[i].score,warnings:state[i].warnings,
+  members:state[i].members.map(m=>({name:m.name,health:Math.max(0,Math.round(m.health)),
+   damage:Math.round(m.damage*10)/10,tags:m.tags,saves:m.saves,legalBeats:m.legalBeats}))}));
+ return{winnerTeam,method,events,stats,
+  summary:teams[winnerTeam].name+' def. '+teams[1-winnerTeam].name+' — '+method};}
+function runNextTagTeamBout(t,actor){
+ if(!t)return{error:'That tournament is gone.'};
+ if(t.status==='complete')return{error:'That tournament already has a champion.'};
+ const bout=t.bouts.find(b=>b.status==='pending'&&b.aTeamId&&b.bTeamId);
+ if(!bout)return{error:'No bout is ready — a winner has to advance first.'};
+ const teamA=t.teams.find(x=>x.id===bout.aTeamId),teamB=t.teams.find(x=>x.id===bout.bTeamId);
+ const r=simTagTeamBout(teamA,teamB,t.rounds);
+ bout.status='finished';bout.method=r.method;bout.summary=r.summary;
+ bout.events=r.events;bout.stats=r.stats;
+ bout.winnerTeamId=(r.winnerTeam===0?teamA:teamB).id;
+ bout.finishedAt=new Date().toISOString();
+ if(bout.feeds){const next=t.bouts.find(x=>x.id===bout.feeds.boutId);
+  if(next)next[bout.feeds.side]=bout.winnerTeamId;}
+ else{t.status='complete';t.championTeamId=bout.winnerTeamId;
+  t.finishedAt=new Date().toISOString();}
+ audit(actor||'admin','ran tag team beta bout '+bout.label+': '+r.summary+' (private, no record)');
+ return{bout};}
+function resetTagTeamTournament(t,actor){
+ if(!t)return{error:'That tournament is gone.'};
+ t.bouts.forEach(b=>{b.status='pending';b.winnerTeamId=null;b.method=null;
+  b.summary=null;b.events=[];b.stats=null;b.finishedAt=null;
+  if(b.round>1){b.aTeamId=null;b.bTeamId=null;}});
+ t.status='open';t.championTeamId=null;t.finishedAt=null;
+ audit(actor||'admin','reset tag team tournament beta (private, no record)');
+ return{tournament:t};}
+function tagTeamCardHtml(t){
+ const teamById=id=>t.teams.find(x=>x.id===id);
+ const champ=t.championTeamId?teamById(t.championTeamId):null;
+ const ready=t.bouts.some(b=>b.status==='pending'&&b.aTeamId&&b.bTeamId);
+ return `<div class="card gold" id="tt-${t.id}">
+  <p class="eyebrow">🤝 TAG TEAM TOURNAMENT · EXHIBITION BETA · ADMIN ONLY · NO PURSE · NO RECORD</p>
+  <h3 style="margin:.2rem 0">${esc(t.title)}</h3>
+  <p class="muted">${t.size} teams · ${esc(t.division)} · ${t.rounds} rounds x 5:00 · ${t.mode==='manual'?'hand-picked teams':'snake-draft teams'}${champ?' · 🏆 Champions: <b>'+esc(champ.name)+'</b>':''}</p>
+  <p>${t.teams.map(x=>`<span class="chip">#${x.seed} ${esc(x.name)} · ${x.rating} avg OVR</span>`).join(' ')}</p>
+  ${t.bouts.map(b=>{const A=b.aTeamId?teamById(b.aTeamId):null,B=b.bTeamId?teamById(b.bTeamId):null;
+   return `<div class="card" style="margin:.6rem 0"><p class="eyebrow">${esc(b.label).toUpperCase()}</p>
+   <p><b>${A?esc(A.name):'TBA'}</b> <span class="muted">(${A?A.members.map(m=>esc(m.name)).join(' + '):'winner advances'})</span><br>vs<br>
+   <b>${B?esc(B.name):'TBA'}</b> <span class="muted">(${B?B.members.map(m=>esc(m.name)).join(' + '):'winner advances'})</span></p>
+   ${b.status==='finished'?`<p>✅ <b>${esc(b.summary)}</b></p>
+    ${b.stats?`<p class="muted">${b.stats.map(s=>esc(s.team)+': score '+s.score+', warnings '+s.warnings+' · '+s.members.map(m=>esc(m.name)+' (dmg '+m.damage+', tags '+m.tags+', saves '+m.saves+', health '+m.health+'%)').join(' · ')).join('<br>')}</p>`:''}
+    <details><summary>📋 Text broadcast (${b.events.length} beats)</summary>
+    <p class="muted">${b.events.map(e=>'R'+e.round+' '+esc(e.clockFmt)+' — '+esc(e.text)).join('<br>')}</p></details>`
+   :'<p class="muted">'+(A&&B?'Ready to run.':'Waiting on the previous round.')+'</p>'}
+   </div>`;}).join('')}
+  <p style="display:flex;flex-wrap:wrap;gap:.5rem">
+  ${ready?`<form method="post" action="/admin/tag-team-beta/run-next" class="inline"><input type="hidden" name="id" value="${t.id}"><button class="btn red big">▶ Run next bout</button></form>
+  <form method="post" action="/admin/tag-team-beta/run-all" class="inline"><input type="hidden" name="id" value="${t.id}"><button class="btn gold big">▶▶ Run whole bracket</button></form>`:''}
+  <form method="post" action="/admin/tag-team-beta/reset" class="inline" onsubmit="return confirm('Reset this bracket? Beta results clear, nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn ghost">↩️ Reset bracket</button></form>
+  <form method="post" action="/admin/tag-team-beta/delete" class="inline" onsubmit="return confirm('Delete this tag team tournament? Nothing official changes.')"><input type="hidden" name="id" value="${t.id}"><button class="btn ghost">🗑️ Delete</button></form>
+  </p></div>`;}
+function tagTeamBetaPage(user){
+ const list=tagTeamTournaments();
+ const manualSelects=Array.from({length:8},(_,i)=>`
+  <label>Team ${i+1} — Fighter A<select name="t${i}a">${betaPickOptions()}</select></label>
+  <label>Team ${i+1} — Fighter B<select name="t${i}b">${betaPickOptions()}</select></label>`).join('');
+ return layout('Tag Team Tournaments — Exhibition Beta',user,`<div class="card hero-card">
+  <p class="eyebrow">👑 CONTROL ROOM · TAG TEAM EXHIBITION BETA · ADMIN ONLY</p>
+  <h1>🤝 Tag Team Tournaments</h1>
+  <p class="muted">2-vs-2 tag team MMA, tested in private before it ever touches the public. <b>One legal fighter per team</b> in the cage, partner on the apron. Hurt or gassed fighters <b>tag out</b> for fresh legs, the apron partner gets <b>one save per round</b> to break up a finish (warning + forced tag), double-team spots after a tag draw warnings, and a team wins by <b>finishing the legal fighter</b> or on the <b>team scorecards</b>. 4 or 8 teams, single elimination, seeds from team average OVR. <b>No purse, no record, no Elo/Rep/Fans/FXP/energy</b> — clones only, no League Wire, no Discord, no public page. Text broadcast beta; tag 3D only if you launch it past beta.</p>
+  <form method="post" action="/admin/tag-team-beta/create" class="form">
+   <label>Title<input name="title" maxlength="80" placeholder="Tag Team Tournament — Exhibition Beta"></label>
+   <label>Bracket size<select name="size">
+    <option value="4" selected>4 teams — semifinals + final (8 fighters)</option>
+    <option value="8">8 teams — quarterfinals to final (16 fighters)</option></select></label>
+   <label>Team building<select name="mode">
+    <option value="auto" selected>🐍 Auto snake draft — even teams by OVR</option>
+    <option value="manual">✋ Hand-pick every team below</option></select></label>
+   <label>Auto-draft division<select name="division">
+    <option value="" selected>Open — everybody active</option>
+    ${DIVISIONS.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('')}</select></label>
+   <label>Bout format<select name="rounds">
+    <option value="3" selected>3 rounds x 5:00</option>
+    <option value="5">5 rounds x 5:00</option></select></label>
+   <details><summary>✋ Hand-pick teams (only used in hand-pick mode — 4-team bracket uses Teams 1-4)</summary>
+   ${manualSelects}</details>
+   <button class="btn red big" style="width:100%">🤝 Create tag team tournament — beta, no record</button>
+  </form>
+  <p><a class="btn ghost" href="/admin/exhibitions">🧪 Exhibitions</a> <a class="btn ghost" href="/admin">👑 Control Room</a></p></div>
+  ${list.length?list.map(tagTeamCardHtml).join('')
+   :'<div class="card"><p class="muted">No tag team tournaments yet. Create the first bracket above.</p></div>'}`);}
 
 
 /* ---------- Women's beta test channel (Jay Dec 30) ----------
@@ -28143,7 +28399,7 @@ const server=http.createServer(async(req,res)=>{
    <p><b>Fight-night words.</b> <b>Walkout music/gear</b>, the <b>cage announcer</b>, <b>weigh-in</b> (miss and it costs show money — see Daily Grind), the <b>fight card</b> and its <b>main card / main event</b>, <b>matchmaker</b> booking, <b>open workouts</b>, <b>press conference</b> trash talk and <b>call outs</b>, the <b>cutman</b> working between rounds, <b>post-fight interview</b> promo stakes, and <b>Fight Night bonuses</b> for the standout performances. Our pay-per-view is viewer FXP: the crowd watching pays both fighters.</p>
    <p><b>Rules words, UVC edition.</b> Unified Rules judging (Plan A/B/C, 10-9/10-8/10-7, never 10-10) is in Fight Night. <b>Rankings</b> are Elo; a <b>title contender</b> earns it through the top-4 Week 4 tournament; a <b>title defense</b> only exists once a championship is won in the Week 5 final — interim belts and champion clauses are not UVC systems, belts stay vacant until somebody takes one. A <b>doctor stoppage</b> is a TKO, a <b>decision</b> is the judges, a <b>no contest</b> is not in our engine — fouls warn, then deduct. <b>Fish hooks</b> and eye pokes are fouls, never moves. <b>Free agents</b> sign where they fit; contracts run 3 fights. Divisions are UVC's own: <b>Flyweight, Lightweight, Heavyweight — men and women</b>, ceilings in Daily Grind, and <b>no catchweight, ever</b>: same gender, same division, or the division change waits for the season wrap. Nobody wears a gi in the cage; fight camp is your training week, and pound-for-pound talk is for the Discord.</p>`)}
    ${ch('callouts','4 · Callouts & Rep',`<p><b>Skill is OVR + Elo. Fighter Rep is star power. Gym Rep is brand trust. Fans are audience money.</b> Rankings are Elo only — Rep never jumps you up the list. Rep sells the fight: card placement, main-event eligibility, title-shot tiebreaks, star draw boost, poster price, sponsor score.</p>
-   <p><b>Rankings, standings and callouts sync together</b> — one live board on the site and in Mason (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>); every card wrap moves all three at once. <b>Every day at 5:00 AM CT, Mason posts the fresh board to #rankings in Discord — Gym Wars standings plus every Pro division with active fighters.</b> <b>Post-fight winner's callout:</b> only winners from the previous card can call someone out — win on the card, take the mic, post one callout — <b>guaranteed +2 Rep for the moment</b>, paid on posting whatever the answer (one per win, so it cannot farm). Same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Opponent <b>accepts = stakes Rep in escrow and the match books</b> straight onto the next card's initial schedule; winner takes both escrows, draw refunds both. <b>Declining a fair winner's callout costs 1 Rep.</b> Unanswered winner's callouts expire in 48 hours with escrow refunded (the +2 mic Rep stays). Lose, draw, or spend it and the mic is gone until you win again. <b>Press conference:</b> if the callout is accepted, those two fighters — and only those two — get one more Rep stake each in the days before their fight. Chosen amount, 1 up to tier cap and Rep held, escrowed and locked once submitted, window closes at approach lock (6:00 PM CT fight day). Selling hype: <b>+1 hype point per Rep staked, cap +10 per fighter</b> on that card's hype meter, +10 Fans per Rep to the staker. The press pot is live only if <b>both</b> stake: winner takes both press stakes on top of the callout pot, draw refunds each. If only one stakes by the lock, that stake refunds at settlement and the hype already sold stays; no-show costs no Rep. Builder, manual and tournament bouts get no press stake. Accepted callouts seed by Rep on the line first, then combined Ranking Elo, then acceptance time; card order keeps shifting by the dynamic formula until approach lock. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. Cooldown: 48 hours same pair after a decline or expiry. Rep is selling the fight. Best man wins. <b>Called out?</b> Your Accept / Decline buttons sit at the very top of the Callouts page — tap ANSWER THE CALLOUT on Home and you land right on them. <b>Coaches can answer too:</b> a gym owner can Accept or Decline a callout aimed at their signed fighter — the Rep escrow, booking and any duck penalty land on the fighter, same as if the fighter tapped it. <b>Interactive press conference (Dec 30) replaces pre-fight callouts:</b> opens exactly 24 hours before the bell — Tuesday 8:00 PM CT for Wednesday Wreckage, Friday 8:00 PM CT for Saturday Slugfest — closes at 6:00 PM CT lock; Monday Mania exception Monday 11:00 AM CT to 1:45 PM lock. Every booked human-vs-human pair stakes Rep as before (existing stakes stand, legacy booked gambles migrate to press stakes), then the LIVE show runs one fighter at a time in card order at /callouts/press-live: a journalist asks each fighter 3 questions generated from the matchup (opponent, style, record, gym, rank, Rep stakes, title path, free agency, future), answered A-D in 120 seconds at the mic total (40 seconds per question), with a 30-second water-bottle interval after every question and a 60-second bottle break between fighters; fighters must be in attendance (check in from 10 minutes before your slot, answering counts); not checked in and no answer yet and the question timer runs 2x (40s question closes in 20s), checking in or answering stops the acceleration, bottle intervals never accelerate; not here when the mic ends and the show moves to the next fighter, no penalty; audience watches the transcript update live and the archive replays after. Answer lines shuffle into A-D slots fresh every question (stable for that fighter/question on reload, tone and Rep hidden until you tap): Respectful +1 Rep, Confident +2, Funny +1 and +25 Fans, Obnoxious coin flip +3 or −2; same tone twice pays 0 second time; missed answers cost nothing. CPU/bot placeholders have no chance to talk and no Rep: no mic segment, no answers, no press stake, no bottles thrown at or by them — a human booked against a CPU still takes the mic alone and answers for Rep, but cannot stake against the CPU. <b>Water bottles (Tee Bonez):</b> 3 per fighter per press conference, thrown during the 30-second intervals after every question and the 60-second breaks between fighters (and after the show until lock) at any human booked on the card, one per target, 10-minute cooldown, max 3 incoming per fighter; target reaction lines shuffle per bottle: Dodge (target +1), Catch (target +2, thrower −1, may throw one back with own bottle, no cooldown), Laugh (both +1), Angry (thrower +2, target −1); no reaction by lock, nothing moves. Tonight Dec 30, 2026 the first live press conference starts exactly 3:00 PM CT (countdown and lineup slots on the page, start headline at 3:00, done before 6:00 PM lock; the next-event chip counts down to the projected show end at the actual pace, not to the lock; cards always outrank Showdown on the website — inside 24 hours of a card's bell the chip shows press, lock, bell, or the live card, never the hourly Showdown, even when Showdown starts sooner); the Founder can override future show starts in the Control Room. <b>Next show (from Dec 31):</b> check-in opens for everybody 10 minutes before the show starts — checked-in fighters go first in check-in order, opponents pair back to back so both answer live, then non-check-ins auto-run at the 2x pace. Answer lines are written per question category so every A-D line answers the question asked. <b>E · Make your own:</b> write two or three lines (max 280 characters) and pick your tone; Rep follows tone, length and crowd, same tone twice or the same promo twice pays 0. Opponent live response: in the bottle interval after each answer, the paired opponent answers back A-D or in their own words for Rep inside the same cap. <b>Word filter:</b> slurs and vulgarities — including leetspeak, spaced-out, repeated-letter and punctuation workarounds — are asterisked out whole-word immediately and earn no Rep, audit-logged masked-only; the rest of the answer stands. Fight league, not a library. Interactive Rep caps +6/−4 per fighter per card combined. Answers and bottles sell hype only — never fight outcome, purse, Elo, record or energy. Transcript archives on Callouts. <b>Interactive fight PvP is OFF (Dec 30):</b> no opt-in, no check-in, no no-show forfeit or -10 Rep on any official card — every bout sims normal with stakes unchanged. The interactive press conference stays.</p>
+   <p><b>Rankings, standings and callouts sync together</b> — one live board on the site and in Mason (<code>!rankings</code> · <code>!gymwars</code> · <code>!callouts</code>); every card wrap moves all three at once. <b>Every day at 5:00 AM CT, Mason posts the fresh board to #rankings in Discord — Gym Wars standings plus every Pro division with active fighters.</b> <b>Post-fight winner's callout:</b> only winners from the previous card can call someone out — win on the card, take the mic, post one callout — <b>guaranteed +2 Rep for the moment</b>, paid on posting whatever the answer (one per win, so it cannot farm). Same gender, same division, same level only (no catchweight, no Pro calling a Regional), ranking within 5 spots or Rep close, a real reason required (ranking, rematch, gym rivalry, title path, personal), minimum 1 Rep escrowed. Opponent <b>accepts = stakes Rep in escrow and the match books</b> straight onto the next card's initial schedule; winner takes both escrows, draw refunds both. <b>Declining a fair winner's callout costs 1 Rep.</b> Unanswered winner's callouts expire in 48 hours with escrow refunded (the +2 mic Rep stays). Lose, draw, or spend it and the mic is gone until you win again. <b>Press conference:</b> if the callout is accepted, those two fighters — and only those two — get one more Rep stake each in the days before their fight. Chosen amount, 1 up to tier cap and Rep held, escrowed and locked once submitted, window closes at approach lock (6:00 PM CT fight day). Selling hype: <b>+1 hype point per Rep staked, cap +10 per fighter</b> on that card's hype meter, +10 Fans per Rep to the staker. The press pot is live only if <b>both</b> stake: winner takes both press stakes on top of the callout pot, draw refunds each. If only one stakes by the lock, that stake refunds at settlement and the hype already sold stays; no-show costs no Rep. Builder, manual and tournament bouts get no press stake. Accepted callouts seed by Rep on the line first, then combined Ranking Elo, then acceptance time; card order keeps shifting by the dynamic formula until approach lock. <b>Rematches are high-stakes only:</b> a pairing that already fought repeats ONLY with <b>50+ Rep total on the line — 25+ escrowed by each fighter</b> on an accepted winner's callout (tier cap waived, both must have the Rep); under 50, builder, manual editor and callouts all refuse the repeat. 1 open callout per fighter. Cooldown: 48 hours same pair after a decline or expiry. Rep is selling the fight. Best man wins. <b>Called out?</b> Your Accept / Decline buttons sit at the very top of the Callouts page — tap ANSWER THE CALLOUT on Home and you land right on them. <b>Coaches can answer too:</b> a gym owner can Accept or Decline a callout aimed at their signed fighter — the Rep escrow, booking and any duck penalty land on the fighter, same as if the fighter tapped it. <b>Interactive press conference (Dec 30) replaces pre-fight callouts:</b> opens exactly 24 hours before the bell — Tuesday 8:00 PM CT for Wednesday Wreckage, Friday 8:00 PM CT for Saturday Slugfest — closes at 6:00 PM CT lock; Monday Mania exception Monday 11:00 AM CT to 1:45 PM lock. Every booked human-vs-human pair stakes Rep as before (existing stakes stand, legacy booked gambles migrate to press stakes), then the LIVE show runs one fighter at a time in card order at /callouts/press-live: a journalist asks each fighter 3 questions generated from the matchup (opponent, style, record, gym, rank, Rep stakes, title path, free agency, future), answered A-D in 120 seconds at the mic total (40 seconds per question), with a 30-second water-bottle interval after every question and a 60-second bottle break between fighters; fighters must be in attendance (check in from 10 minutes before your slot, answering counts); not checked in and no answer yet and the question timer runs 2x (40s question closes in 20s), checking in or answering stops the acceleration, bottle intervals never accelerate; not here when the mic ends and the show moves to the next fighter, no penalty; audience watches the transcript update live and the archive replays after. Answer lines shuffle into A-D slots fresh every question (stable for that fighter/question on reload, tone and Rep hidden until you tap): Respectful +1 Rep, Confident +2, Funny +1 and +25 Fans, Obnoxious coin flip +3 or −2; same tone twice pays 0 second time; missed answers cost nothing. CPU/bot placeholders have no chance to talk and no Rep: no mic segment, no answers, no press stake, no bottles thrown at or by them — a human booked against a CPU still takes the mic alone and answers for Rep, but cannot stake against the CPU. <b>Water bottles (Tee Bonez):</b> 3 per fighter per press conference, thrown during the 30-second intervals after every question and the 60-second breaks between fighters (and after the show until lock) at any human booked on the card, one per target, 10-minute cooldown, max 3 incoming per fighter; target reaction lines shuffle per bottle: Dodge (target +1), Catch (target +2, thrower −1, may throw one back with own bottle, no cooldown), Laugh (both +1), Angry (thrower +2, target −1); no reaction by lock, nothing moves. Tonight Dec 30, 2026 the first live press conference starts exactly 3:00 PM CT (countdown and lineup slots on the page, start headline at 3:00, done before 6:00 PM lock; the next-event chip counts down to the projected show end at the actual pace, not to the lock; cards always outrank Showdown on the website — inside 24 hours of a card's bell the chip shows press, lock, bell, or the live card, never the hourly Showdown, even when Showdown starts sooner); the Founder can override future show starts in the Control Room. <b>Next show (from Dec 31):</b> check-in opens for everybody 10 minutes before the show starts — checked-in fighters go first in check-in order, opponents pair back to back so both answer live, then non-check-ins auto-run at the 2x pace. Answer lines are written per question category so every A-D line answers the question asked. <b>E · Make your own:</b> write two or three lines (max 280 characters) and pick your tone; Rep follows tone, length and crowd, same tone twice or the same promo twice pays 0. Opponent live response: in the bottle interval after each answer, the paired opponent answers back A-D or in their own words for Rep inside the same cap. <b>Word filter:</b> slurs and vulgarities — including leetspeak, spaced-out, repeated-letter and punctuation workarounds — are asterisked out whole-word immediately and earn no Rep, audit-logged masked-only; the rest of the answer stands. Fight league, not a library. Interactive Rep caps +6/−4 per fighter per card combined. Answers and bottles sell hype only — never fight outcome, purse, Elo, record or energy. Transcript archives on Callouts. <b>Interactive fight PvP is OFF (Dec 30):</b> no opt-in, no check-in, no no-show forfeit or -10 Rep on any official card — every bout sims normal with stakes unchanged. The interactive press conference stays. <b>Tag team tournaments (Dec 30) are an exhibition beta in the Control Room only:</b> 2-vs-2, one legal fighter per team with a partner on the apron, tags for fresh legs, one apron save per round, double-team warnings, win by finishing the legal fighter or on team scorecards, 4 or 8 teams single elimination. Admin only until Jay launches it — no purse, no record, nothing official moves.</p>
    <p><b>Rep tiers:</b> Prospect 0 · Local Name 5 · Rising Star 10 (+5% star draw boost) · Contender 20 (+10%, main-event eligible) · Star 35 (+15%, title-shot eligible) · Headliner 50 (+20%) · Icon 75 (+25%) · Legend 100 (+30%). The star draw boost sits on top of the standard contract. Base purse never changes by tier. Earn: paid win +3 (+1 finish), paid loss +1, main-event/title loss −1, duck −1, stakes you take, media +1. Current Rep is heat: 14 quiet days free, then −1/week. <b>Legacy Rep is permanent</b> — Hall of Fame track. Fans churn 2%/week when quiet, down to a loyal core of half your peak.</p>`)}
    ${ch('gyms','5 · Gyms',`<p><b>Own a gym:</b> win a gifted-gym match, or bank <b>$75,000 earned</b> ($50,000 founding stake into treasury + $25,000 league fee) and apply. Winners submit Name, Logo and Color and <b>elect their own specialty</b> — Striking, Grappling, Clinch, Defense &amp; Movement, Conditioning, Counter Fighting or Submission. Keys hand over instantly with $50,000 treasury. Specialty can change later.</p>
    <p><b>🎉 Signing is a ceremony:</b> signing a professional contract and receiving gym keys each get a full-screen celebration, League Wire + Discord congratulations, a permanent legacy achievement (first pro contract +25 Legacy pts, gym keys +50) with a Rep/Fans bonus, a dashboard badge, and a career milestone timeline entry. Legacy achievements survive retirement and count toward the Hall of Fame.</p>
@@ -29782,6 +30038,38 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     db.exhibitions=exhibitions().filter(x=>x.id!==ex.id);
     audit(user.email,'deleted exhibition '+ex.aName+' vs '+ex.bName);}
    await saveCritical();return redirect(res,'/admin/exhibitions');}
+  /* Tag team tournaments exhibition beta (Jay Dec 30): admin only,
+     private bracket, nothing official moves, never public. */
+  if(p==='/admin/tag-team-beta'&&req.method==='GET'){
+   if(!user?.isAdmin)return send(res,403,layout('Tag Team Beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1><p class="muted">Tag team tournaments are an exhibition beta in the Control Room until Jay launches them.</p></div>'));
+   return send(res,200,tagTeamBetaPage(user));}
+  if(p.startsWith('/admin/tag-team-beta/')&&req.method==='POST'){
+   if(!user?.isAdmin)return send(res,403,layout('Tag Team Beta',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
+   const b=await body(req);
+   if(p==='/admin/tag-team-beta/create'){
+    const out=createTagTeamTournament(b,user.email);
+    if(out.error)return errPage(res,user,out.error,'/admin/tag-team-beta');
+    await saveCritical();return redirect(res,'/admin/tag-team-beta#tt-'+out.tournament.id);}
+   const t=tagTeamById(b.id);
+   if(!t)return errPage(res,user,'That tournament is gone.','/admin/tag-team-beta');
+   if(p==='/admin/tag-team-beta/run-next'){
+    const out=runNextTagTeamBout(t,user.email);
+    if(out.error)return errPage(res,user,out.error,'/admin/tag-team-beta');
+    await saveCritical();return redirect(res,'/admin/tag-team-beta#tt-'+t.id);}
+   if(p==='/admin/tag-team-beta/run-all'){
+    let guard=0,out=null;
+    do{out=runNextTagTeamBout(t,user.email);guard++;}
+    while(!out.error&&t.status!=='complete'&&guard<16);
+    if(out.error&&guard===1)return errPage(res,user,out.error,'/admin/tag-team-beta');
+    await saveCritical();return redirect(res,'/admin/tag-team-beta#tt-'+t.id);}
+   if(p==='/admin/tag-team-beta/reset'){
+    resetTagTeamTournament(t,user.email);
+    await saveCritical();return redirect(res,'/admin/tag-team-beta#tt-'+t.id);}
+   if(p==='/admin/tag-team-beta/delete'){
+    db.tagTeamTournaments=tagTeamTournaments().filter(x=>x.id!==t.id);
+    audit(user.email,'deleted tag team tournament beta');
+    await saveCritical();return redirect(res,'/admin/tag-team-beta');}
+   return errPage(res,user,'Unknown tag team action.','/admin/tag-team-beta');}
   if(p==='/admin/free-agency-frenzy'&&req.method==='POST'){
    if(!user?.isAdmin)return send(res,403,layout('Free Agency',user,'<div class="card narrow"><h1>Admin/Founder only</h1></div>'));
    const b=await body(req);faTick();
@@ -30103,6 +30391,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
     <p><a class="btn ghost" href="/free-agency">🤝 Open Free Agency</a></p></div>
     <div class="card gold"><h3>♀️ Women's beta test channel</h3><p class="muted">Her base, women's hairstyles + pack status, tattoo zones, skin/build/height tester, and women's beta bouts through exhibitions. Control Room only, nothing official moves.</p><p><a class="btn red" href="/admin/womens-beta">♀️ Open women's beta</a></p></div>
     <div class="card gold"><h3>🧪 Public Exhibitions — book a beta bout</h3><p class="muted">Book any two fighters, sim or interactive PvP, toss it to the public at /exhibitions. No purse, no record, nothing official moves. Book for later or open it now; League Wire posts when it opens.</p><p><a class="btn red" href="/admin/exhibitions">🥊 Book an exhibition</a> <a class="btn ghost" href="/exhibitions">🧪 Public page</a></p></div>
+    <div class="card gold"><h3>🤝 Tag Team Tournaments — exhibition beta</h3><p class="muted">2-vs-2 tag team MMA in private: 4 or 8 teams, legal fighter + apron partner, tags, one save per round, double-team warnings, finish the legal fighter or team scorecards. Admin only, no purse, no record, nothing public.</p><p><a class="btn red" href="/admin/tag-team-beta">🤝 Open tag team beta</a></p></div>
     <div class="card gold"><h3>🎮 Interactive PvP Beta</h3><p class="muted">Real-time live PvP — both corners tap big mobile buttons, 🥊 Attack → pick a move → defender gets 2 seconds on 🛡️ Defense → reset, no mashing; league watches the broadcast. Same octagon, HUD, animations and commentary. Every round 1:00 real time — exhibition 1 round, regular 3, title 5. Also an option on every official card: both opt in, both check in = live PvP settles it, one no-show = forfeit -10 Rep, neither = sim.</p><p><a class="btn red" href="/admin/pvp-beta">Open PvP beta room</a></p></div>
     ${betaTestCardHtml()}
    ${revise1010CardHtml()}
