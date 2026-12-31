@@ -10256,7 +10256,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-frontdesk-fast';
+const SITE_VERSION='2026-12-30-earned-finishes';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
@@ -12370,7 +12370,11 @@ function simBout(me,opp,opts={}){
  for(let round=1;round<=maxRounds&&!finish;round++){
   const crit=[blankCriteria(),blankCriteria()];curCrit=crit;let ded=[0,0];const dedEvents=[];
   const lines=[];let state='distance',topSide=null,clock=0;
-  let lastSayClock=-99,passiveStreak=0,clinchPinStreak=0;
+  let lastSayClock=-99,passiveStreak=0,clinchPinStreak=0,groundBeats=0;
+  const boutElapsed=()=>(round-1)*roundSec+clock;
+  /* Earned finishes (Jay Dec 30): no instant finish off the first
+     exchange/ground beat. Ramp by elapsed + setup required. */
+  const finishRamp=()=>{const e=boutElapsed();return e<25?0:e<50?0.22:e<90?0.55:1;};
   const say=(side,text,kind,plan)=>{
    /* Nonstop but readable: offense beats land at least ~2.6s of
       true clock apart so calls never stack and the animated
@@ -12399,13 +12403,13 @@ function simBout(me,opp,opts={}){
    // power vs chin, accumulated head damage and fatigue.
    const power=Math.max(eff(att,'Punch Power'),eff(att,'Kick Power'));
    const chin=eff(def,'Head Resilience');
-   let p=0.025*wf[att]*Math.exp((power-chin)/20)
+   let p=0.015*wf[att]*Math.exp((power-chin)/20)
      *(1+rt[def].head/110)*(1+0.7*fatigue(def))*(powerKind==='counter'?1.35:1);
    if(Math.random()<p){
     crit[att].kd++;crit[att].damage+=4.2;crit[att].impact+=4.2;rt[def].head+=16;rt[def].hurt=2;
     say(att,`💥 ${F[att].name} drops ${F[def].name} — knockdown! ${F[def].name} scrambles back up, legs unsteady.`,'knockdown',planFor(att,move,'down'));
     state='pocket';
-    const koP=clampN(0.085+rt[def].head/260+(power-chin)/220,0.04,0.42);
+    const koP=clampN(0.055+rt[def].head/300+(power-chin)/260,0.02,0.30)*finishRamp()*(rt[def].head>=24||crit[att].kd>=2?1:0.45);
     if(Math.random()<koP){finish={winner:att===0?'me':'opp',method:'KO',round,clock:Math.round(clock),
       text:`${F[att].name} follows up and the referee waves it off — KO!`};
      say(att,finish.text,'finish',planFor(att,move,'ko'));}
@@ -12530,7 +12534,7 @@ function simBout(me,opp,opts={}){
    return false;
   }
   function groundPhase(){
-   const att=topSide,def=1-att;if(att===null){state='distance';return;}
+   const att=topSide,def=1-att;if(att===null){state='distance';return;}groundBeats++;
    const dur=5+Math.random()*7;clock=Math.min(roundSec,clock+dur); /* lively ground beats: work, frame, advance */
    crit[att].controlSec+=dur;
    const active=Math.random()<clampN(0.45+archOf(F[att]).topStrike*0.22+archOf(F[att]).sub*0.1,0.3,0.92);
@@ -12563,12 +12567,12 @@ function simBout(me,opp,opts={}){
     if(landed)crit[att].dominanceSec+=landed;
     if(landed)say(att,`${F[att].name} postures up — ground and pound, ${landed} heavy ground strikes land.`,'power',planFor(att,'groundstrike','bottom'));
     else say(def,`${F[att].name} postures up — ground and pound, ${F[def].name} ties up the arms.`,'defense',planFor(att,'groundstrike','bottom'));
-    if(rt[def].head>95&&Math.random()<0.16){finish={winner:att===0?'me':'opp',method:'TKO',round,clock:Math.round(clock),
+    if(rt[def].head>95&&Math.random()<0.16*finishRamp()){finish={winner:att===0?'me':'opp',method:'TKO',round,clock:Math.round(clock),
      text:`Unanswered ground strikes — referee stops it. TKO for ${F[att].name}!`};say(att,finish.text,'finish',planFor(att,'groundstrike','ko'));}
    }else if(action==='sub'){
     crit[att].subAtt++;crit[att].aggression+=0.8;
     const threat=clampN(logistic((eff(att,'Submissions')*1.2-eff(def,'Submission Defense')*1.15+(state==='back'?9:state==='mount'?5:0)-7)/10),0.03,0.7);
-    if(Math.random()<threat*0.22){crit[att].subThreats++;crit[att].grappling+=4.2;crit[att].damage+=2.4;crit[att].impact+=2.2;
+    if(groundBeats>=2&&Math.random()<threat*0.12*finishRamp()){crit[att].subThreats++;crit[att].grappling+=4.2;crit[att].damage+=2.4;crit[att].impact+=2.2;
      const subName=subNameFor(F[att],state,false);
      finish={winner:att===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
       text:`${F[att].name} locks in the ${subName} — ${F[def].name} taps out! Submission!`};say(att,finish.text,'finish',planFor(att,'subfinish','tap'));}
@@ -12591,7 +12595,7 @@ function simBout(me,opp,opts={}){
    if(!finish&&Math.random()<Math.min(0.55,bottomSubP)){
     crit[def].subAtt++;
     const bt=clampN(logistic((eff(def,'Submissions')*1.15-eff(att,'Submission Defense')*1.1-6)/10),0.03,0.65);
-    if(Math.random()<bt*0.13){crit[def].subThreats++;crit[def].grappling+=4;crit[def].damage+=2.2;crit[def].impact+=2;
+    if(groundBeats>=2&&Math.random()<bt*0.08*finishRamp()){crit[def].subThreats++;crit[def].grappling+=4;crit[def].damage+=2.2;crit[def].impact+=2;
      finish={winner:def===0?'me':'opp',method:'Submission',round,clock:Math.round(clock),
       text:`${F[def].name} catches the ${subNameFor(F[def],state,true)} from the bottom — tap out! Submission!`};say(def,finish.text,'finish',planFor(def,'subfinish','tap'));return;}
     if(Math.random()<bt){crit[def].subThreats++;crit[def].grappling+=2.4;crit[def].impact+=1.1;crit[def].activeControlSec+=10;
@@ -21260,7 +21264,7 @@ function remasteredClientJs(){
   addDelta(over,'mixamorig:RightUpLeg',[1,0,0],-Math.sin(time*3.4+side)*0.14*work);
   addDelta(over,'mixamorig:LeftArm',[0,0,1],Math.sin(time*4.0+side)*0.10*work);
   addDelta(over,'mixamorig:RightArm',[0,0,1],-Math.sin(time*4.0+side)*0.10*work);
-  var root=root0();root.roll=Math.sin(time*2.2+side)*0.06*work;
+  var root=root0();root.y=-0.18;root.pitch=-0.25;root.roll=Math.sin(time*2.2+side)*0.06*work;
   root.lat=Math.sin(time*1.8+side*2)*0.05*work;
   return{over:over,root:root};}
  function groundTopPose(time,side,work){
@@ -21284,7 +21288,7 @@ function remasteredClientJs(){
    0.45+0.30*Math.max(0,-Math.sin(time*4.4+side*2))*work);
   addDelta(over,'mixamorig:Neck',[1,0,0],-0.12);
   var root=root0();
-  root.y=-0.40+bob;root.pitch=0.30;root.fwd=0.12;
+  root.y=-0.66+bob;root.pitch=0.62;root.fwd=0.34;
   root.lat=Math.sin(time*2.2+side*2)*0.05*work;
   root.roll=Math.sin(time*2.2+side)*0.05*work;
   return{over:over,root:root};}
