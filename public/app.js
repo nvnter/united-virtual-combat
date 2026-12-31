@@ -31,6 +31,17 @@
     var v = parseInt(input && input.value, 10);
     return isNaN(v) ? fallback : v;
   }
+  /* Height is stored/submitted in total inches; members always see
+     feet and inches (Jay, Dec 31): 70 -> 5'10" */
+  function heightFmt(inches) {
+    var v = Math.round(+inches || 0);
+    return Math.floor(v / 12) + "'" + (v % 12) + '"';
+  }
+  function syncHeightDisplay() {
+    var hidden = document.getElementById('height');
+    var display = document.getElementById('heightDisplay');
+    if (hidden && display) display.value = heightFmt(intVal(hidden, 70));
+  }
 
   /* ---------------------------------------------------------------
      (b) Frame limits
@@ -81,12 +92,13 @@
     var note = $('#frame-note');
     if (note) {
       note.textContent =
-        division.value + ' limits: height ' + frame.h[0] + '–' + frame.h[1] + ' in · ' +
+        division.value + ' limits: height ' + heightFmt(frame.h[0]) + '–' + heightFmt(frame.h[1]) + ' · ' +
         'reach ' + frame.r[0] + '–' + frame.r[1] + ' in · ' +
         'weight ' + frame.w[0] + '–' + frame.w[1] + ' lb. ' +
         'Taller/longer helps range, costs footwork and gas. ' +
         'Heavier helps power, costs speed.';
     }
+    syncHeightDisplay();
     refreshStepperStates();
   }
 
@@ -177,6 +189,7 @@
 
     if (next === value) { refreshStepperStates(); return; }
     input.value = next;
+    syncHeightDisplay();
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
     updatePoints();
@@ -540,9 +553,15 @@
     document.querySelectorAll('[data-count]').forEach(count);}
   animateBars(document);
   document.querySelectorAll('form').forEach(function(form){
-    form.addEventListener('submit',function(){
-      var btn=form.querySelector('button[type="submit"],button:not([type="button"])');
-      if(btn&&!btn.disabled){btn.dataset.label=btn.textContent;btn.textContent='Working…';btn.disabled=true;
+    form.addEventListener('submit',function(e){
+      /* Disable the tapped button only AFTER form data is built:
+         disabling the submitter inside the submit handler drops its
+         name/value from the submission (Deselect pick=clear, Stack
+         pick=a — HOLD ON, Dec 26). Deferring one tick keeps the
+         Working… state without eating the value. */
+      var btn=e.submitter||form.querySelector('button[type="submit"],button:not([type="button"])');
+      if(btn&&!btn.disabled){btn.dataset.label=btn.textContent;btn.textContent='Working…';
+        setTimeout(function(){btn.disabled=true;},0);
         setTimeout(function(){btn.disabled=false;btn.textContent=btn.dataset.label;},6000);}
     });});
 })();
