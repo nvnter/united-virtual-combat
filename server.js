@@ -10256,7 +10256,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-ground-horizontal';
+const SITE_VERSION='2026-12-30-top-ride-sprawl';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
@@ -20402,8 +20402,12 @@ function remasteredClientJs(){
   flyingknee:{clip:'Boxing_Guard_Step_Knee_Strike',start:0.65,end:1.30,jump:0.34},
   spinwheel:{clip:'_360_Power_Spin_Jump',start:0.85,end:1.85},
   hurt:{clip:'Reaction___Head_Punch_Hit',start:0.2,end:1.5,rootFwd:-0.3},
-  'takedown-shot':{clip:'Grappling___Double_Leg_Takedown',start:0.8,end:2.2,rootFwd:0.45},
-  'takedown-land':{clip:'Grappling___Double_Leg_Takedown',start:1.2,end:2.9,rootFwd:0.4,hold:true},
+  'takedown-shot':{clip:'Grappling___Double_Leg_Takedown',start:0.8,end:1.45,rootFwd:0.45,hold:true},
+  /* takedown-land has NO clip segment on purpose: the double-leg
+     clip ends with the attacker rolled onto his side/back (FK:
+     spine pointing -X, hips 0.23, feet in the air at 2.72s --
+     Jay Dec 30 11:48 PM CT). actionPose blends the drive into
+     groundTopPose instead, so he settles chest-down on top. */
   sprawl:{clip:'Grappling___Sprawl_Defense',start:0.7,end:2.0,rootFwd:-0.3},
   'clinch-break':{clip:'Clinch___Break_Push_Away',start:0.1,end:1.6,rootFwd:0.2},
   'guard-break':{clip:'Clinch___Break_Push_Away',start:0.1,end:1.6,rootFwd:-0.2},
@@ -21272,29 +21276,30 @@ function remasteredClientJs(){
   root.lat=Math.sin(time*1.8+side*2)*0.05*work;
   return{over:over,root:root};}
  function groundTopPose(time,side,work){
-  /* Jay Dec 28 11:48 PM CT: NO push-up follow-up after a takedown
-     (looked weird / non-PG). Top position is a crouched ride:
-     feet planted, hips low over the bottom fighter, torso leaned
-     in, hands posting and working -- FK-checked on the rig
-     (hips ~0.41, head ~0.96, feet on the mat, hands forward). */
-  var pose={over:sampleClip('Grappling___Double_Leg_Takedown',2.72+0.10*Math.sin(time*4.4+side*2)*work),root:root0()};
-  var over=pose.over;
-  var bob=Math.abs(Math.sin(time*4.4+side*2))*0.035*work;
-  addDelta(over,'mixamorig:LeftUpLeg',[1,0,0],1.25);
-  addDelta(over,'mixamorig:RightUpLeg',[1,0,0],0.95);
-  addDelta(over,'mixamorig:LeftLeg',[1,0,0],-1.70);
-  addDelta(over,'mixamorig:RightLeg',[1,0,0],-1.35);
-  addDelta(over,'mixamorig:Spine',[1,0,0],0.18);
-  addDelta(over,'mixamorig:Spine',[0,1,0],Math.sin(time*4.4+side*2)*0.10*work);
+  /* Jay Dec 30 11:48 PM CT: attacker ended on his back. Cause:
+     this sampled the double-leg clip's end frame (2.72s), where
+     FK shows the attacker rolled onto his side/back -- spine
+     pointing sideways (-X), hips 0.23, feet in the air. There is
+     no top-control clip in either base pack (49 clips audited),
+     so the ride now holds the sprawl clip's chest-down frame
+     (1.25-1.50s window, FK: hips ~0.68, head ~0.58 pushed
+     forward over the opponent, spine +Z toward him, feet planted
+     on the mat ~0.09, hands posting low ~0.35). Classic top
+     pressure: chest down, hips back and heavy, head over the
+     bottom fighter -- never on his back, no push-up ride. */
+  var over=sampleClip('Grappling___Sprawl_Defense',
+   1.38+0.08*Math.sin(time*3.6+side*2)*work);
+  var bob=Math.abs(Math.sin(time*4.4+side*2))*0.03*work;
+  addDelta(over,'mixamorig:Spine',[0,1,0],Math.sin(time*4.4+side*2)*0.08*work);
   addDelta(over,'mixamorig:LeftArm',[1,0,0],
-   0.45+0.30*Math.max(0,Math.sin(time*4.4+side*2))*work);
+   0.25*Math.max(0,Math.sin(time*4.4+side*2))*work);
   addDelta(over,'mixamorig:RightArm',[1,0,0],
-   0.45+0.30*Math.max(0,-Math.sin(time*4.4+side*2))*work);
-  addDelta(over,'mixamorig:Neck',[1,0,0],-0.12);
+   0.25*Math.max(0,-Math.sin(time*4.4+side*2))*work);
+  addDelta(over,'mixamorig:Neck',[1,0,0],-0.10);
   var root=root0();
-  root.y=-0.20+bob;root.pitch=0.28;root.fwd=0.52;
+  root.y=-0.06+bob;root.pitch=0.08;root.fwd=0.22;
   root.lat=Math.sin(time*2.2+side*2)*0.05*work;
-  root.roll=Math.sin(time*2.2+side)*0.05*work;
+  root.roll=Math.sin(time*2.2+side)*0.04*work;
   return{over:over,root:root};}
  function actionPose(act,prog,time,side){
   prog=clamp(prog,0,1);
