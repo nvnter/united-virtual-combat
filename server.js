@@ -10256,7 +10256,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-top-ride-sprawl';
+const SITE_VERSION='2026-12-30-side-control-finish';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
@@ -20950,7 +20950,23 @@ function remasteredClientJs(){
   if(ev&&(ev.kind==='finish'||ev.kind==='knockdown')){
    want='close';wantDist=5.6;wantPitch=0.22;}
   else if(ground||camMode==='groundcam'){
-   want='ground';wantDist=7.0;wantPitch=0.62;}
+   /* Jay Dec 30 11:52 PM CT: ground read "vulgarly suggestive"
+      from the high centered angle -- top fighter centered
+      between the bottom fighter's legs. Side-control offset
+      (fightPose) + a lower SIDE camera: eye perpendicular to
+      the pair axis, three-quarter offset, pitch 0.42 not
+      top-down. Reads as side control pressure, broadcast-style. */
+   want='ground';wantDist=6.6;wantPitch=0.42;
+   var trk=(typeof TRACK!=='undefined'&&TRACK[evIdx])||null;
+   if(trk){var sideYaw=-trk.ang+0.38;
+    while(sideYaw-yaw>Math.PI)sideYaw-=Math.PI*2;
+    while(sideYaw-yaw<-Math.PI)sideYaw+=Math.PI*2;
+    /* nearest side (either flank) so camera never swings around */
+    var altYaw=sideYaw+Math.PI;
+    while(altYaw-yaw>Math.PI)altYaw-=Math.PI*2;
+    while(altYaw-yaw<-Math.PI)altYaw+=Math.PI*2;
+    if(Math.abs(altYaw-yaw)<Math.abs(sideYaw-yaw))sideYaw=altYaw;
+    yaw+=(sideYaw-yaw)*0.045;}}
   else if(state==='clinch'||state==='cage'||camMode==='clinchcam'){
    want='clinch';wantDist=6.4;wantPitch=0.34;}
   else if(ev&&ev.kind==='takedown'){want='low';wantDist=6.2;wantPitch=0.16;}
@@ -21886,6 +21902,71 @@ function remasteredClientJs(){
   var px=cx+dir*ux*gap/2+fx*pose.root.fwd+lx*pose.root.lat;
   var pz=cz+dir*uz*gap/2+fz*pose.root.fwd+lz*pose.root.lat;
   var faceYaw=Math.atan2(fx,fz)+pose.root.yaw;
+  /* --- Side control + finish separation (Jay Dec 30 11:52 PM
+     CT, "vulgarly suggestive" + finish standing clinch) ---
+     Old geometry put the top fighter centered on the pair axis
+     between the bottom fighter's raised legs. Real side
+     control: bottom fighter's legs point along the axis, top
+     fighter BESIDE his torso, body perpendicular, chest across
+     him, hips off to the flank -- never centered between legs.
+     Finish summary event ("Finish in round...") carries no
+     move, so it fell back to standing guard for both. Now it
+     holds the finish down, then separates: winner rises and
+     stands clear celebrating, loser sits up on the mat. */
+  var topActs=['groundstrike','control-top','advance','sub',
+   'subfinish','takedown-land','top-defend','top-release'];
+  var botActs=['bottom','frame','tap','sub-bottom'];
+  var prevEv=evIdx>0?events[evIdx-1]:null;
+  var finishSummary=/^Finish in round/.test(String(ev.text||''))||
+   (evIdx===events.length-1&&prevEv&&prevEv.kind==='finish');
+  var groundPair=ground||topActs.indexOf(act)>=0||
+   botActs.indexOf(act)>=0;
+  if(finishSummary&&prevEv){
+   var prevPlan=actionFor(prevEv,evIdx-1);
+   var winner=prevPlan.actor;
+   if(winner===0||winner===1){
+    var sep=smooth(clamp((prog-0.42)/0.38,0,1));
+    var holdTop=groundTopPose(clock,side,0.7);
+    var holdBot=groundBottomPose(clock,side,0.8);
+    if(side===winner){
+     var celeb=actionPose('celebrate',prog,clock,side);
+     pose=blendPose(holdTop,celeb,sep);
+     /* rise beside the torso, then step clear to the flank */
+     px=cx+vx*(0.58+0.85*sep)+ux*0.10;
+     pz=cz+vz*(0.58+0.85*sep)+uz*0.10;
+     faceYaw=lerp(Math.atan2(-vx,-vz),
+      Math.atan2(vx,vz),sep)+pose.root.yaw*sep;
+    }else{
+     /* loser stays down, then sits up -- never stands */
+     var sit=blendPose(holdBot,guardPose(clock,side,0.5),0.38);
+     sit.root.y=-0.30;sit.root.pitch=0.34;
+     addDelta(sit.over,'mixamorig:LeftUpLeg',[1,0,0],0.55);
+     addDelta(sit.over,'mixamorig:RightUpLeg',[1,0,0],0.55);
+     addDelta(sit.over,'mixamorig:LeftLeg',[1,0,0],-0.7);
+     addDelta(sit.over,'mixamorig:RightLeg',[1,0,0],-0.7);
+     addDelta(sit.over,'mixamorig:Neck',[1,0,0],0.30);
+     pose=blendPose(holdBot,sit,sep);
+     px=cx-ux*0.12;pz=cz-uz*0.12;
+     faceYaw=Math.atan2(fx,fz)+pose.root.yaw;}
+    return{pose:pose,pos:[px,pose.root.y,pz],yaw:faceYaw};}}
+  if(groundPair&&plan.actor!==null){
+   var actorTop=topActs.indexOf(plan.act)>=0;
+   var actorBot=botActs.indexOf(plan.act)>=0||
+    plan.act==='sub-bottom';
+   /* sub-bottom: actor is bottom, reactor is top */
+   var topSide=actorTop?plan.actor:actorBot?1-plan.actor:null;
+   if(topSide!==null&&act!=='escape'&&act!=='guard-break'){
+    if(side===topSide){
+     /* beside the torso, perpendicular, chest across */
+     var sideAmt=act==='takedown-land'?
+      smooth(clamp((prog-0.35)/0.4,0,1)):1;
+     px=lerp(px,cx+vx*0.58+ux*0.10+vx*pose.root.lat*0.3,sideAmt);
+     pz=lerp(pz,cz+vz*0.58+uz*0.10+vz*pose.root.lat*0.3,sideAmt);
+     faceYaw=lerp(faceYaw,Math.atan2(-vx,-vz)+pose.root.yaw*0.4,
+      sideAmt);
+    }else{
+     px=cx-ux*0.12;pz=cz-uz*0.12;
+     faceYaw=Math.atan2(fx,fz)+pose.root.yaw;}}}
   return{pose:pose,pos:[px,pose.root.y,pz],yaw:faceYaw};}
  /* 3DV14 our octagon V3 (Jay Dec 29 3:08 AM CT,
     meshy.ai/s/s7Bfib, replaces the Arena Diorama; walkout
