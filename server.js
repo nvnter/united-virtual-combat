@@ -1455,12 +1455,30 @@ function backfillCalloutsFromWire(){let added=0;
 const CALLOUT_REASONS={ranking:'Ranking — I want your spot',rematch:'Rematch — run it back',
  'gym-rivalry':'Gym rivalry', 'title-path':'Title path — through you',personal:'Personal — it is on sight'};
 const CALLOUT_EXPIRY_MS=48*3600e3,CALLOUT_PAIR_COOLDOWN_MS=48*3600e3;
+/* Rank memo (Dec 30 frontdesk timeout): divisionRank sorts the
+   division, and every sort comparison rescans bouts. Frontdesk
+   called it hundreds of times per payload (per fighter, per
+   contender check, per matchmaking opponent) and blew past the
+   bot's timeout, so !compare/!rankings answered "lookup down".
+   2s TTL + bout/fighter counts in the key: a recorded bout
+   invalidates instantly, everything else is at most 2s stale. */
+const _rankMemo=new Map();
+function _memoGet(map,key,ttlMs){
+ const e=map.get(key);
+ return e&&Date.now()-e.at<ttlMs?e.v:undefined;}
+function _memoSet(map,key,v){
+ if(map.size>400)map.clear();
+ map.set(key,{at:Date.now(),v});return v;}
 function divisionRank(f){
  /* Rank inside your own level: Pro rankings and Amateur rankings
     are separate, so a Pro's rank never counts Regional fighters. */
+ if(!f)return null;
+ const key='dr:'+f.id+':'+f.division+':'+(f.pro?1:0)+':'+(db.bouts||[]).length+':'+(db.fighters||[]).length;
+ const hit=_memoGet(_rankMemo,key,2000);if(hit!==undefined)return hit;
  const list=db.fighters.filter(x=>!x.retired&&x.division===f.division&&!!x.pro===!!f.pro)
   .sort(f.pro?proRankSort:regionalEloSort); /* own-path Elo only — Rep/Fans never move them */
- const i=list.findIndex(x=>x.id===f.id);return i<0?null:i+1;}
+ const i=list.findIndex(x=>x.id===f.id);
+ return _memoSet(_rankMemo,key,i<0?null:i+1);}
 function repTierIndex(f){let idx=0;REP_TIERS.forEach((t,i)=>{if((f?.reputation||0)>=t.min)idx=i;});return idx;}
 function calloutFairness(me,target){
  if(!me||!target||me.id===target.id)return{ok:false,why:'Pick another fighter.'};
@@ -4739,8 +4757,12 @@ function titleContender(list,champ){
  const best=cands[0],bestElo=best.elo||1000;
  const pool=cands.slice(0,4).filter(f=>(bestElo-(f.elo||1000))<=25);
  return pool.slice().sort((a,b)=>((b.reputation||0)-(a.reputation||0))||((b.elo||1000)-(a.elo||1000)))[0]||best;}
-const latestRankingWinAt=f=>{let t='';for(const b of db.bouts||[]){
-  if(b.fighterId===f.id&&b.result==='W'&&b.rankingBout&&String(b.at||'')>t)t=String(b.at||'');}return t;};
+const latestRankingWinAt=f=>{
+ const key='lw:'+f.id+':'+(db.bouts||[]).length;
+ const hit=_memoGet(_rankMemo,key,2000);if(hit!==undefined)return hit;
+ let t='';for(const b of db.bouts||[]){
+  if(b.fighterId===f.id&&b.result==='W'&&b.rankingBout&&String(b.at||'')>t)t=String(b.at||'');}
+ return _memoSet(_rankMemo,key,t);};
 const proEloOf=f=>f?.proElo??f?.elo??1000;
 const regionalEloOf=f=>f?.regionalElo??1000;
 /* Ranking Elo (Jay, Dec 27): finishes + bout time join base Pro Elo.
@@ -4771,6 +4793,12 @@ function boutDurationSim(b){
  const duration=done?Math.min(full,done*roundSec):full;
  return{duration,full,broadcast:disp(duration)};}
 function rankingComponents(f){
+ if(f&&f.id!=null){
+  const key='rc:'+f.id+':'+proEloOf(f)+':'+(db.bouts||[]).length;
+  const hit=_memoGet(_rankMemo,key,2000);if(hit!==undefined)return hit;
+  return _memoSet(_rankMemo,key,rankingComponentsRaw(f));}
+ return rankingComponentsRaw(f);}
+function rankingComponentsRaw(f){
  const base=proEloOf(f);
  const empty={base,finishAdj:0,timeAdj:0,rankingElo:base,weightedScore:1000,finishWins:0,
   finishLosses:0,bouts:0,wins:0,losses:0,draws:0,winRate:0,
@@ -6035,12 +6063,15 @@ function trainingProgramOf(f){
   if(prog.focus&&prog.focus===focus)return{name,...prog};
  return{name:'Balanced Camp',...TRAINING_PROGRAMS['Balanced Camp']};}
 function fighterBoutsDeduped(f){
+ const key='fb:'+f.id+':'+(db.bouts||[]).length;
+ const hit=_memoGet(_rankMemo,key,2000);if(hit!==undefined)return hit.slice();
  const seen=new Set(),out=[];
  for(const b of db.bouts||[]){
   if(b.fighterId!==f.id)continue;
   const k=b.fightKey||('bout-'+b.id);
   if(seen.has(k))continue;seen.add(k);out.push(b);}
- return out.sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));}
+ out.sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
+ _memoSet(_rankMemo,key,out);return out.slice();}
 function livingAthlete(f){
  if(!f)return null;
  refreshEnergy(f);
@@ -10225,7 +10256,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-tag-team-beta';
+const SITE_VERSION='2026-12-30-frontdesk-fast';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
@@ -13486,14 +13517,19 @@ function maybeCanonicalDomainUrls(){
  db.settings.canonicalDomainUrlsChanged=changed;
  saveDB();return true;}
 
+let _frontdeskCache={at:0,payload:null};
 function frontdeskPayload(){
+ if(_frontdeskCache.payload&&Date.now()-_frontdeskCache.at<15000)
+  return _frontdeskCache.payload;
+ const payload=frontdeskPayloadRaw();
+ _frontdeskCache={at:Date.now(),payload};return payload;}
+function frontdeskPayloadRaw(){
  syncAllDynamicCardOrders();
  const fighters=db.fighters.filter(f=>!f.retired&&!f.cpu).map(f=>({...poolEntry(f),
   pro:!!f.pro,rank:divisionRank(f),elo:rankingEloOf(f),proElo:proEloOf(f),rankingElo:rankingEloOf(f),ranking:rankingComponents(f),
   regionalElo:regionalEloOf(f),provisional:!!f.pro&&!hasRankingBout(f),rep:f.reputation||0,
   fans:f.fans||0,marketValue:f.pro?computeMarketValue(f):null,
-  contractSalary:contractSalary(f),contractStatus:proStatusLabel(f),contractActivity:(()=>{const a=contractActivity(f);return{status:a.status,termCards:a.termCards,cardsCompleted:a.cardsCompleted,cardsRemaining:a.cardsRemaining,fightsCompleted:a.fightsCompleted,fightsRemaining:a.fightsRemaining,signedAt:a.signedAt,signingEvent:a.signingEvent,nextReview:a.nextReview,flags:a.flags};})(),competitive:(()=>{try{const q=contenderQualification(f);return{status:q.status,rank:q.rank,streak:q.streak,qualityWins:q.qualityWins,criteria:q.criteria,recommendations:matchmakingRecommendations(f,3)};}catch(e){return null;}})(),business:(()=>{try{return negotiationProfile(f);}catch(e){return null;}})(),media:(()=>{try{return mediaProfile(f);}catch(e){return null;}})(),legacy:(()=>{try{return legacyCareer(f);}catch(e){return null;}})(),livingAthlete:(()=>{try{const a=livingAthlete(f);return a?{readiness:a.readiness,condition:a.condition,energy:a.energy,fatigueTier:a.tier.name,fatigue:a.fatigue,availability:a.availability,stage:a.stage,personality:a.personality,program:a.program.name,tendencies:a.tendencies.slice(0,4),mileage:a.mileage,market:a.market}:null;}catch(e){return null;}})(),
-  renewalWindow:f.renewalWindow?.status==='open'?{gymName:f.renewalWindow.gymName,
+  contractSalary:contractSalary(f),contractStatus:proStatusLabel(f),contractActivity:(()=>{const a=contractActivity(f);return{status:a.status,termCards:a.termCards,cardsCompleted:a.cardsCompleted,cardsRemaining:a.cardsRemaining,fightsCompleted:a.fightsCompleted,fightsRemaining:a.fightsRemaining,signedAt:a.signedAt,signingEvent:a.signingEvent,nextReview:a.nextReview,flags:a.flags};})(),renewalWindow:f.renewalWindow?.status==='open'?{gymName:f.renewalWindow.gymName,
    deadlineAt:f.renewalWindow.deadlineAt,minimumOffer:f.renewalWindow.minimumOffer,
    offerSubmitted:!!f.renewalWindow.offer}:null,
   independentNoContract:isIndependentNoContract(f),badges:badgesForFighter(f),
