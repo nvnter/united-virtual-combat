@@ -3120,7 +3120,49 @@ function wrapAndAdvanceCard(card,kind){
  audit('system',label+' wrapped+archived; '+slot.label+' initial schedule opened ('+opened.kept+' seeded bout(s), '+opened.removed+' prescheduled filler(s) removed, engagement refunded/reset)');
  saveDB();
  return{card,next:opened.card,slot,removed:opened.removed,kept:opened.kept};}
+/* Jay, Dec 30 8:21 PM CT: archive tonight's Wednesday Wreckage now,
+   settle FXP bets/stacks + viewer bonuses, start Free Agency.
+   One-time, tonight's card only: run any remaining bouts through
+   the normal runner (pairings/stakes/press/bets/order untouched,
+   spoiler-safe wire), then wrapAndAdvanceCard settles FXP/Rep
+   once (receipt-guarded), archives, opens next schedule, and
+   faTick enters Phase 1 Private Negotiation. Marker-guarded so
+   reboots never re-run or double-pay. */
+function maybeArchiveWednesdayDec30Now(){
+ db.settings=db.settings||{};
+ if(db.settings.archiveWednesdayDec30At)return null;
+ const card=db.wednesdayCard;
+ if(!card||!(card.bouts||[]).length)return null;
+ const bell=card.scheduledAt?Date.parse(card.scheduledAt):0;
+ /* Tonight only: Wed Dec 30, 8:00 PM CT bell = 2026-12-31T02:00Z. */
+ if(!bell||bell<Date.parse('2026-12-31T01:00:00Z')
+  ||bell>Date.parse('2026-12-31T04:00:00Z'))return null;
+ if(Date.now()<bell)return null;
+ let ran=0,guard=0;
+ while((card.bouts||[]).some(bt=>!bt.result)&&guard++<24){
+  const bt=runNextCardFight(card,{kind:'wednesday'});
+  if(!bt||bt.pendingInteractive||!bt.result)break;
+  ran++;}
+ if(!(card.bouts||[]).every(bt=>bt.result))return null;
+ card.status='complete';
+ card.completedAt=card.completedAt||new Date().toISOString();
+ const wrapped=wrapAndAdvanceCard(card,'wednesday');
+ try{faTick();}catch(e){console.error('fa tick archive dec30',e.message);}
+ db.settings.archiveWednesdayDec30At=new Date().toISOString();
+ audit('system','Wednesday Wreckage Dec 30 archived on Founder order: ran '
+  +ran+' remaining bout(s), '+card.bouts.length+'/'+card.bouts.length
+  +' complete, wrapped='+(wrapped?'yes':'already')
+  +', fxpSettlement='+(card.fxpSettlementAt?'yes':'no')
+  +', viewerFxpSettled='+(card.viewerFxpSettledAt?'yes':'no')
+  +', freeAgencyPhase='+faState().phase);
+ saveDB();
+ return{ran,bouts:card.bouts.length,wrapped:!!wrapped,
+  fxpSettlement:card.fxpSettlement||null,
+  viewerFxpSettledAt:card.viewerFxpSettledAt||null,
+  freeAgencyPhase:faState().phase};}
 function maybeWrapCompletedCards(){
+ try{maybeArchiveWednesdayDec30Now();}
+ catch(e){console.error('archive wednesday dec30',e.message);}
  let out=null;
  for(const[kind]of[['saturday'],['wednesday']]){
   const card=cardObjForKind(kind);
@@ -10087,7 +10129,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-card-bell-rescue';
+const SITE_VERSION='2026-12-30-card-archive-settle';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
