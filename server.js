@@ -1202,6 +1202,10 @@ function livingWorldObservations(user){
  else if(me.pro&&rank)out.push({icon:'📈',text:'You are #'+rank+' in '+me.division+'. Top 4 makes the tournament path.',href:'/hub/fighters'});
  const booked=bookedBoutFor(me);
  if(booked)out.push({icon:'🥊',text:'Booked: '+booked.label+' vs '+booked.opp.name+'. Approach locks 6 PM CT fight night.',href:'/card'});
+ const openOffer=(db.offers||[]).find(o=>o.status==='open'&&o.fighterId===me.id
+  &&((o.kind==='private-negotiation'&&faPhase()===1)||(o.kind==='frenzy-bid'&&faPhase()===o.round+1)||(o.kind==='win-own-offer'&&faPhase()===5)));
+ if(openOffer){const g=db.gyms.find(x=>x.id===openOffer.gymId);
+  out.unshift({icon:'📄',text:'Contract offer waiting: '+(g?.name||'A gym')+' offered '+money(openOffer.salary||STANDARD_SHOW_MONEY)+' show/win + '+money(openOffer.signing||0)+' signing bonus. Accept or decline on your dashboard.',href:'/dashboard#contract-offers'});}
  const incoming=incomingCalloutsFor(me)[0];
  if(incoming)out.push({icon:'📣',text:incoming.fromName+' has a callout waiting on '+(+incoming.toId===me.id?'you':incoming.toName)+'.',href:'/callouts#answer-callout'});
  if(me.contract&&!ownsGym(me)){
@@ -5805,6 +5809,29 @@ function renewalWindowHtml(me){
  if(mine)blocks.push(render(mine,mine.renewalWindow.ownerFighterId===me.id));
  for(const f of asOwner)blocks.push(render(f,false));
  return blocks.join('');}
+/* Contract offers panel (Jay, Dec 30): Dylan could not see Chad's
+   Phase 1 private offer — db.offers rendered only at the very
+   bottom of /free-agency under the market board, and the dashboard
+   showed renewal windows only. Open offers to/for this fighter now
+   render at the TOP of the dashboard and Free Agency with
+   accept/decline, salary, signing bonus, cards and cut. */
+function contractOffersHtml(me){
+ if(!me)return '';
+ const phase=faPhase();
+ const mine=(db.offers||[]).filter(o=>o.status==='open'&&o.fighterId===me.id);
+ const myGym=db.gyms.find(g=>g.ownerFighterId===me.id&&!g.local);
+ const sent=myGym?(db.offers||[]).filter(o=>o.status==='open'&&o.gymId===myGym.id&&o.fighterId!==me.id):[];
+ if(!mine.length&&!sent.length)return '';
+ const kindLabel=o=>o.kind==='private-negotiation'?'🔒 Private negotiation offer':o.kind==='frenzy-bid'?`🔨 Frenzy bid · Round ${o.round}`:o.kind==='win-own-offer'?'🔑 Win-and-Own winner offer':'Contract offer';
+ const canRespond=o=>o.fighterId===me.id&&((o.kind==='private-negotiation'&&phase===1)||(o.kind==='frenzy-bid'&&phase===o.round+1)||(o.kind==='win-own-offer'&&phase===5));
+ const render=(o,incoming)=>{
+  const f=db.fighters.find(x=>x.id===o.fighterId),g=db.gyms.find(x=>x.id===o.gymId);
+  return `<div class="card gold"><b>${kindLabel(o)}</b><br><b>${esc(g?.name||'Gym')}</b> offered <b>${esc(f?.name||'Fighter')}</b><br>
+  <span class="muted">Salary <b>${money(o.salary||STANDARD_SHOW_MONEY)} show / ${money(o.salary||STANDARD_SHOW_MONEY)} win</b> · signing bonus <b>${money(o.signing||0)}</b> · ${o.cards||o.fights||PRO_CONTRACT_CARDS}-Fight-Card contract · gym cut ${o.cut??PRO_GYM_CUT}%</span>
+  ${incoming&&canRespond(o)?`<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px"><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="accept"><button type="submit" class="btn" style="width:100%;min-height:52px">✅ Accept offer</button></form><form method="post" action="/free-agency/respond" style="flex:1 1 150px;margin:0" onsubmit="return confirm('Decline this offer? Tap Cancel if you meant Accept.')"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="decline"><button type="submit" class="btn ghost" style="width:100%;min-height:52px">Decline — send it back</button></form></div>`
+   :incoming?'<p class="muted">This offer is frozen until its phase opens.</p>'
+   :'<p class="muted">Waiting on the fighter. Resend from the form below to revise salary or signing bonus — it updates this same offer.</p>'}</div>`;};
+ return `<section id="contract-offers"><h2>📄 Contract offers</h2>${mine.map(o=>render(o,true)).join('')}${sent.map(o=>render(o,false)).join('')}</section>`;}
 
 
 /* ---------- Dynamic Fighter Market Value (Jay, Dec 27) ----------
@@ -10129,7 +10156,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-card-archive-settle';
+const SITE_VERSION='2026-12-30-contract-offers-visible';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
@@ -10753,6 +10780,12 @@ function nextMoveFor(user){
   return{icon:'🤝',title:'Renew '+esc(renewalAsOwner.name)+' — you have first say',
    sub:'12-hour window. Minimum '+money(w.minimumOffer)+' show/win. Time left '+fmtCountdownMs(Date.parse(w.deadlineAt)-Date.now())+'. No offer means free agency.',
    href:'/dashboard#contract-renewal',cta:'Submit renewal offer',urgent:true};}
+ const openOffer=(db.offers||[]).find(o=>o.status==='open'&&o.fighterId===me.id
+  &&((o.kind==='private-negotiation'&&faPhase()===1)||(o.kind==='frenzy-bid'&&faPhase()===o.round+1)||(o.kind==='win-own-offer'&&faPhase()===5)));
+ if(openOffer){const g=db.gyms.find(x=>x.id===openOffer.gymId);
+  return{icon:'📄',title:'Contract offer waiting — accept or decline',
+   sub:esc(g?.name||'A gym')+' offered '+money(openOffer.salary||STANDARD_SHOW_MONEY)+' show/win + '+money(openOffer.signing||0)+' signing bonus, '+(openOffer.cards||PRO_CONTRACT_CARDS)+' Fight Cards, '+(openOffer.cut??PRO_GYM_CUT)+'% gym cut.',
+   href:'/dashboard#contract-offers',cta:'Answer the offer',urgent:true};}
  const incoming=incomingCalloutsFor(me)[0];
  if(incoming){const forFighter=+incoming.toId!==me.id;
   return{icon:'📣',title:esc(incoming.fromName)+(forFighter?' called out your fighter '+esc(incoming.toName):' called you out'),sub:'⭐ '+calloutEscrowFrom(incoming)+' Rep in escrow. '+(forFighter?'Coach answer: ':'')+'Accept, stake Rep and book it, or duck for −1 Rep.',href:'/callouts#answer-callout',cta:forFighter?'Answer for your fighter':'Answer the callout',urgent:true};}
@@ -28702,9 +28735,9 @@ const server=http.createServer(async(req,res)=>{
     <button class="btn" ${freeAgents.length?'':'disabled'}>Place / raise Frenzy bid</button></form>`
     :'<div class="card"><p class="muted">Your roster is full at 3. No Frenzy bids from a full gym.</p></div>';}
    else actionHtml='<div class="card"><p class="muted">Gym owners configure offers and bids here. Fighters accept or decline their own offers and bids here. Gym owners do not participate as draftees.</p></div>';
-   return send(res,200,layout('Free Agency',user,`<h1 class="page-title">🤝 Free Agency</h1><p class="lead">${esc(faPhaseLabel(phase))}. Rosters max <b>3</b> — owner + two signed. Owners sign the contracts and fill their own roster.</p>${frenzyHtml}${faWinOwnHtml()}${renewalHtml}${me?renewalWindowHtml(me):''}${actionHtml}
+   return send(res,200,layout('Free Agency',user,`<h1 class="page-title">🤝 Free Agency</h1><p class="lead">${esc(faPhaseLabel(phase))}. Rosters max <b>3</b> — owner + two signed. Owners sign the contracts and fill their own roster.</p>${me?contractOffersHtml(me):''}${frenzyHtml}${faWinOwnHtml()}${renewalHtml}${me?renewalWindowHtml(me):''}${actionHtml}
     ${(()=>{const m=freeAgencyMarket();return `<section class="card gold"><h3>💼 Market listings — minimums &amp; demand</h3>${m.listings.length?m.listings.map(l=>`<div class="slotrow"><span><a href="/fighter/${l.fighterId}"><b>${esc(l.name)}</b></a> · ${esc(l.division)}${l.rank?' #'+l.rank:''} · leverage ${esc(l.leverage)} · ${l.openOffers} open offer(s)<br><span class="muted">Suggested range ${money(l.suggestedRange[0])}–${money(l.suggestedRange[1])} show/win</span></span><b>${money(l.marketValue)} value<br>${money(l.minimumOffer)} minimum</b></div>`).join(''):'<p class="muted">No Pro free agents listed right now.</p>'}<p class="muted">${esc(m.note)} Gyms with an open spot: ${m.gymsWithSpot.map(g=>esc(g.name)+' ('+money(g.treasury)+' treasury, signing cap '+money(g.signingCap)+')').join(' · ')||'none'}.</p></section>`;})()}
-    <section class="grid"><div class="card"><h3>Market board — Pro free agents first (${freeAgents.length})</h3>${board}</div><div>${offers||empty('🤝','No visible offers','Private offers show only to the owner and fighter involved.')}</div></section>`));
+    <section class="grid"><div class="card"><h3>Market board — Pro free agents first (${freeAgents.length})</h3>${board}</div><div>${offers?'<div class="card"><h3>📄 Your offers</h3><p class="muted">Your contract offers are at the <a href="#contract-offers">top of this page</a> and on your dashboard.</p></div>':empty('🤝','No visible offers','Private offers show only to the owner and fighter involved, at the top of this page and on the dashboard.')}</div></section>`));
   }
   if(p==='/free-agency/offer'&&req.method==='POST'){const me=fighterOf(user);const b=await body(req);faTick();
    const phase=faPhase();
@@ -29010,7 +29043,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const trainUsed=f.trainDay===today?f.trainCount||0:0,trainLeft=Math.max(0,3-trainUsed),trainExtraUsed=Math.max(0,trainUsed-3),gym=gymOf(f),myGym=db.gyms.find(g=>!g.local&&g.ownerFighterId===f.id)||null;
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
    const journey=regionalJourney(f),proApp=(db.proApplications||[]).find(a=>a.fighterId===f.id&&a.status==='pending');
-   return send(res,200,layout('My Fighter',user,`${gymClaimStepsHtml(f)}${unseenCelebrationHtml(f)}${nextMoveHtml(user)}${renewalWindowHtml(f)}${gymKeysTransferHtml(f,true)}${independentBenefitsHtml(f)}${milestoneStripHtml(f)}
+   return send(res,200,layout('My Fighter',user,`${gymClaimStepsHtml(f)}${unseenCelebrationHtml(f)}${nextMoveHtml(user)}${contractOffersHtml(f)}${renewalWindowHtml(f)}${gymKeysTransferHtml(f,true)}${independentBenefitsHtml(f)}${milestoneStripHtml(f)}
    <section class="hero dash"><div class="fighter-hero">${fighterRendersHtml(f)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span>
    <span class="fighter-meta muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(normalizeBuild(f.build))}</span></div>
    <div><p class="eyebrow">${phaseOf(f)} · ${f.founding?'Founding Class · ':''}${esc(gym.name)} ${stars(gym.reputation)}</p>
