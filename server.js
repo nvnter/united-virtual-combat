@@ -9836,8 +9836,32 @@ function maybeAutoRunCards(){
   ensureMidweekCalloutCard();
   if(syncAllDynamicCardOrders())saveDB();
   for(const[card,kind,label]of[[db.card,'saturday','Saturday Slugfest'],[db.wednesdayCard,'wednesday','Wednesday Wreckage'],[db.midweekCard,'callout','Midweek Smoke'],[db.mondayManiaCard,'monday-mania','Monday Mania']]){
-   if(!card||!card.autoRun||!(card.bouts||[]).length||card.status==='complete')continue;
+   if(!card||!(card.bouts||[]).length||card.status==='complete')continue;
    const now=Date.now();
+   /* Bell rescue (Jay, Dec 30): a built/initial-schedule card with a
+      scheduled bell and unrun bouts must never sit at bell 0:00
+      because Submit was missed. At/after bell (within 12h), arm
+      auto-run and start fight-by-fight immediately. Pairings,
+      stakes, press, bets and order are untouched; spoiler-safe. */
+   if(!card.autoRun){
+    const bell0=card.scheduledAt?Date.parse(card.scheduledAt):null;
+    const unrun=(card.bouts||[]).some(x=>!x.result);
+    if(!(bell0&&unrun&&now>=bell0&&now-bell0<12*3600e3))continue;
+    card.autoRun=true;card.status='live';
+    card.nextFightAt=new Date(now).toISOString();
+    card.submittedAt=card.submittedAt||new Date(now).toISOString();
+    card.submittedBy=card.submittedBy||'system bell rescue';
+    card.announcedAt=card.announcedAt||new Date(now).toISOString();
+    const nx0=card.bouts.find(x=>!x.result);
+    const nm0=bt=>`${db.fighters.find(f=>f.id===bt.aId)?.name||bt.aName||'TBA'} vs ${db.fighters.find(f=>f.id===bt.bId)?.name||bt.bName||'TBA'}`;
+    wire(`🚨🔥 ${label.toUpperCase()} IS LIVE NOW — fight by fight, no spoilers. ${nx0?nx0.slot+': '+nm0(nx0)+' opens. ':''}Watch: https://unitedvirtualcombat.com/${kind==='monday-mania'?'monday-mania':'card'}`);
+    const ev0=(db.discordEvents||[])[(db.discordEvents||[]).length-1];
+    if(ev0){ev0.pingEveryone=true;ev0.ping=true;ev0.mention='@everyone';
+     ev0.announcement='card-live-bell-rescue-'+kind;}
+    audit('system','bell rescue armed auto-run for '+kind
+     +' card (was built/unsubmitted at bell '+new Date(bell0).toISOString()
+     +'); pairings/stakes/press/bets/order untouched');
+    saveDB();}
    /* Pre-fight hype ping (Jay, Dec 26): ALWAYS drop
       "IT'S ALMOOOOST TIME!" pinging everyone 1-5 minutes before
       the card begins. Fires on the 5-minute mark; if the server
@@ -10063,7 +10087,7 @@ function onboardSteps(){
    <li><i>2</i><div><h3>Create your fighter</h3><p>Pick a name, division and style. Takes about a minute.</p></div></li>
    <li><i>3</i><div><h3>Train and fight</h3><p>Practice daily, one Regional fight per day (resets 5:00 PM CT), Showdown in Discord.</p></div></li>
   </ol></section>`;}
-const SITE_VERSION='2026-12-30-card-over-showdown';
+const SITE_VERSION='2026-12-30-card-bell-rescue';
 /* Jay Dec 30: fight PvP OFF until further notice. Interactive
    press conferences stay. Existing opt-ins clear, bouts sim. */
 const INTERACTIVE_FIGHT_PVP_ENABLED=false;
