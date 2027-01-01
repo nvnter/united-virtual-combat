@@ -9358,12 +9358,14 @@ const BASE_FAMILIES={'Striking':['Striking','Kickboxing','Muay Thai','Counter Fi
 'Wrestling':['Wrestling','BJJ','Sambo/Grappling'],'BJJ':['Wrestling','BJJ','Sambo/Grappling'],
 'Sambo/Grappling':['Wrestling','BJJ','Sambo/Grappling'],
 'Clinch':['Clinch','Muay Thai','Striking','Kickboxing']};
+const DEFENSE_ATTRS=['Blocking','Head Movement','Footwork','Counter Timing','Takedown Defense','Submission Defense','Clinch Escapes','Ground Escapes'];
+const CONDITIONING_ATTRS=['Endurance','Energy Efficiency','Recovery','Head Resilience','Body Resilience','Leg Resilience','Explosiveness'];
 function familyAttrs(style){const set=new Set();
  for(const st of BASE_FAMILIES[style]||[style])for(const a of ovrCoreAttrs(st))set.add(a);
  return[...set];}
 function ovrCoreAttrs(style){return Object.keys(STYLES[style]?.boost||STYLES['Hybrid/Counter'].boost);}
 function ovrWeightOf(attr,style){
- return (OVR_SHARES[attr]??4)*(ovrCoreAttrs(style).includes(attr)?OVR_CORE_MULT:familyAttrs(style).includes(attr)?1.25:1);}
+ return (OVR_SHARES[attr]??4)*(ovrCoreAttrs(style).includes(attr)?OVR_CORE_MULT:familyAttrs(style).includes(attr)?1.25:(DEFENSE_ATTRS.includes(attr)||CONDITIONING_ATTRS.includes(attr))?1.15:1);}
 function ovrRawOf(attrs,style){
  let num=0,den=0;
  for(const a of ALL_ATTRS){const w=ovrWeightOf(a,style);num+=(attrs?.[a]??30)*w;den+=w;}
@@ -34812,8 +34814,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(cornermanBonus){gain+=cornermanBonus.trainee.gain;
     progress=f.attrs[target]>=cap?0:(f.attrProgress[target]||0);}
    const spillover=[];{const credited=breakdown.creditedPts||0;
-    if(credited>0&&familyAttrs(f.style).includes(target)){
-     for(const a of familyAttrs(f.style)){if(a===target)continue;
+    const spillGroup=familyAttrs(f.style).includes(target)?familyAttrs(f.style):DEFENSE_ATTRS.includes(target)?DEFENSE_ATTRS:CONDITIONING_ATTRS.includes(target)?CONDITIONING_ATTRS:[];
+    if(credited>0&&spillGroup.length){
+     for(const a of spillGroup){if(a===target)continue;
       const amt=Math.round(credited*0.10*100)/100;if(amt<=0)continue;
       f.attrProgress=f.attrProgress||{};const banked=(f.attrProgress[a]||0)+amt;
       const whole=Math.floor(banked+1e-9);const beforeA=f.attrs[a]??30;
