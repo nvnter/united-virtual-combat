@@ -13964,8 +13964,6 @@ details.dash-fold>summary{font-family:var(--uvc-display);font-weight:900;letter-
 .finder-row,.record-row{align-items:flex-start;gap:10px}.finder-actions{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}.record-value{font-size:1.35rem;font-weight:900;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:560px){.tale-table th{white-space:normal}.tale-head a{font-size:1.05rem}.record-value{font-size:1.1rem}.finder-actions{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-.card,.dash-fold{content-visibility:auto;contain-intrinsic-size:auto 300px}
-*{scrollbar-gutter:stable}
 </style>`;
 
 
@@ -34524,7 +34522,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    ${ovrProgressHtml(f)}
    ${weightHtml(f)}
    <p class="muted">Discord @${esc(user.discord)} · 🔥 Practice streak ${f.streak||0} · Training credits ${f.credits||0} (first 3 sessions/day FREE · 1 credit = 1 extra session past 3 if energy allows · free +1 / 6h, Premium 2 / 4h) · Division rank #${Math.max(1,db.fighters.filter(x=>!x.retired&&x.division===f.division&&(x.elo||1000)>(f.elo||1000)).length+1)}</p>
-   <div class="card nextfight" id="next-bout"><p class="eyebrow">Next Bout</p><h3>${esc(leagueScheduleInfo().label)}</h3><p class="muted">Saturday Slugfest bell <b>${esc(fmtCT(nextSaturdayBell()))}</b> · approaches lock <b>6 PM CT</b>. ${f.pro?'Pro card is the meat — check the ${cardTabLabel()} tab.':regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p><p><a class="btn small" href="/card">See the card</a> <a class="btn small ghost" href="#training">🏋️ Train first</a></p></div>
+   <div class="card nextfight" id="next-bout"><p class="eyebrow">Next Bout</p><h3>${esc(leagueScheduleInfo().label)}</h3><p class="muted">Saturday Slugfest bell <b>${esc(fmtCT(nextSaturdayBell()))}</b> · approaches lock <b>6 PM CT</b>. ${f.pro?'Pro card is the meat — check the Card tab.':regUsed?'Regional walk-on used — resets '+regionalResetText()+'.':'One Regional walk-on available now (resets 5:00 PM CT).'}</p><p><a class="btn small" href="/card">See the card</a> <a class="btn small ghost" href="#training">🏋️ Train first</a></p></div>
    ${trophyCaseHtml(f)}
     <div class="dash-module-head"><h2>Career</h2><span>Status, Rep, shops and history</span></div>
     <details class="dash-fold" id="career"><summary>${f.pro?'Pro status':'Regional journey'}</summary><div class="card gold"><h3>${f.pro?'⬆️ Professional Fighter':'🥋 Regional Journey → Apply Pro'}</h3>
