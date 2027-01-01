@@ -13964,6 +13964,8 @@ details.dash-fold>summary{font-family:var(--uvc-display);font-weight:900;letter-
 .finder-row,.record-row{align-items:flex-start;gap:10px}.finder-actions{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}.record-value{font-size:1.35rem;font-weight:900;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:560px){.tale-table th{white-space:normal}.tale-head a{font-size:1.05rem}.record-value{font-size:1.1rem}.finder-actions{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.card,.dash-fold{content-visibility:auto;contain-intrinsic-size:auto 300px}
+*{scrollbar-gutter:stable}
 </style>`;
 
 
