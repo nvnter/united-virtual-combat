@@ -20,7 +20,7 @@ let resetPose=()=>{}
 function fail(e){console.error(e);$('status').textContent='Preview unavailable';$('note').textContent=e.message+' · Reload to retry.';move.disabled=pause.disabled=true}
 async function start(){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(28,1,.01,15),renderer=new T.WebGLRenderer({antialias:true,alpha:true})
- renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<760?1.5:2))
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25))
  stage.append(renderer.domElement)
  const loader=new GLTFLoader(),ctrl=new Controller({rootMotion:false})
  const ready=ctrl.preload()

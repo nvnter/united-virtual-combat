@@ -210,7 +210,7 @@ export async function start(cfg){
  const canvas=$('rmCanvas'),stage=$('rmStage');
  if(!canvas||!stage)throw new Error('fight stage missing');
  const renderer=new T.WebGLRenderer({canvas,antialias:true});
- renderer.setPixelRatio(Math.min(devicePixelRatio||1,innerWidth<760?1.6:2));
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
  const scene=new T.Scene();scene.background=new T.Color(0x05060c);
  scene.fog=new T.Fog(0x05060c,16,34);
  const camera=new T.PerspectiveCamera(42,16/10,.05,80);
