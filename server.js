@@ -13964,6 +13964,15 @@ details.dash-fold>summary{font-family:var(--uvc-display);font-weight:900;letter-
 .finder-row,.record-row{align-items:flex-start;gap:10px}.finder-actions{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}.record-value{font-size:1.35rem;font-weight:900;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:560px){.tale-table th{white-space:normal}.tale-head a{font-size:1.05rem}.record-value{font-size:1.1rem}.finder-actions{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* Desktop dashboard fix Jan 1: no blank left column, no sticky clip */
+@media(min-width:900px){
+ .quest-strip{flex-wrap:wrap;overflow:visible}
+ .dash-rail,.jump-bar,.dash-jump{top:185px}
+ .fighter-renders,.render-panel{position:static!important;max-height:none}
+ .grid,.athlete-grid{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+ main,.wrap{max-width:1180px}
+}
+
 </style>`;
 
 
