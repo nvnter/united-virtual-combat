@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Women’s gear · UVC Fighter Studio</title>
+<style>
+*{box-sizing:border-box}body{background:#0e1114;color:#f4f6f7;font:15px Arial,sans-serif;max-width:1060px;margin:auto;padding:0 18px 32px}
+header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}header{height:72px}b{font:italic 1000 32px Arial;letter-spacing:-2px;color:#d7dde3}a{color:#fff;text-decoration:none}main{display:grid;grid-template-columns:1.35fr 1fr;background:#191e23;border-radius:18px;border:1px solid #384047;overflow:hidden}
+article{background:radial-gradient(ellipse at 45% 40%,#48525b,#20282f 70%,#151a1e);display:flex;flex-direction:column;padding:20px;align-items:center;justify-content:space-between}
+canvas{width:100%;height:510px;object-fit:contain}#head,#fighter3d{height:510px;max-width:100%;touch-action:pan-y}
+aside{padding:24px;max-height:720px;overflow:auto;scrollbar-width:thin}h1{font-size:29px;letter-spacing:-1px;margin:6px 0 14px}small,output{color:#d7dde3;letter-spacing:1.6px;text-transform:uppercase;font-size:11px;font-weight:bold}
+button,select,input{font:600 14px Arial;border:1px solid #48525b;color:#fff;background:#282f36;border-radius:8px;width:100%;padding:11px;cursor:pointer}
+select,input{display:block;margin-top:6px}label{display:block;font-size:13px;font-weight:600;margin-bottom:14px;min-width:0}input[type=color]{height:39px;padding:3px}input[type=file]{font-size:12px}
+nav,.line{width:100%}nav button{padding:10px 2px}button[aria-pressed=true],#download{background:#d7dde3;color:#15191e;border-color:#d7dde3}p{color:#bdc7cd;font-size:13px;line-height:1.45;margin:8px 0 16px}div.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}details{border-top:1px solid #394048;margin:4px 0 12px;padding-top:12px}summary{cursor:pointer;font-weight:bold;margin-bottom:12px}#caption{font-size:13px;text-align:center;color:white;letter-spacing:.5px}#saved{margin:0}button:hover,a:hover{border-color:#d7dde3;text-decoration:underline}
+@media(max-width:760px){main{display:block;overflow:visible}header{height:52px}article{position:sticky;top:0;z-index:1;height:42svh;min-height:235px;padding:10px;border-radius:14px}canvas,#head,#fighter3d{height:calc(100% - 63px)}aside{padding:16px;max-height:none}body{padding:0 8px 18px}select{font-size:16px}h1{font-size:24px}#caption{font-size:11px}}
+[hidden]{display:none!important}
+input[type=checkbox]{width:22px;height:22px;accent-color:#d7dde3}details>summary{padding:6px 0}</style>
+<script type="importmap">{"imports":{"three":"./build/three.module.js","three/":"./"}}</script>
+<header><b>UVC</b><a href="./">← Fighter Studio</a></header>
+<main><article><nav><button id="front">Front</button><button id="back">Back</button><button id="hairView">Hair</button><button id="fitView" aria-pressed="true">3D fit</button></nav>
+<canvas id="kit" width="960" height="1200"></canvas><canvas id="fighter3d" hidden></canvas><div id="caption"></div></article>
+<aside><small>Fighter Studio / Women</small><h1>FIGHT KIT</h1>
+<label>Fighter<select id="slot"><option value="W_Athletic">Athletic · 125 lb</option><option value="W_Muscular">Muscular · 145 lb</option><option value="W_Powerhouse">Powerhouse · 165 lb</option></select></label>
+<p id="intro">Switch to 3D fit to see this kit in motion.</p>
+<section id="fitting" hidden>
+<details><summary>Try a different GLB</summary><label>Local preview only<input type="file" id="modelFile" accept=".glb"></label><button id="restore">Use studio fighter</button></details>
+<p id="rigInfo" role="status">Loading studio fighter…</p>
+<label>Fighting pedigree<select id="ped"><option value="A">Boxing / Counter Striker</option><option value="B">Muay Thai / Kickboxing</option><option value="C">Jiu-Jitsu / Sambo</option></select></label><div id="rigControls" hidden>
+<div class="line"><button id="testMove">Test move</button><button id="stopMove">Pause</button></div>
+<div class="line" style="margin:8px 0 16px"><button id="fullFit">Full</button><button id="torsoFit">Torso</button><button id="faceFit">Face</button></div>
+<p>Drag to rotate. The kit follows the body surface. Gloves and wraps follow the wrists and ankles.</p>
+</div></section>
+<section id="clothes">
+<label>Outfit<select id="suit"></select></label>
+<div id="separates"><label>Top<select id="top"></select></label><label>Bottoms<select id="bottom"></select></label></div>
+<div class="grid"><label>Top color<input type="color" id="upper"></label><label>Bottom color<input type="color" id="lower"></label><label>Panel color<input type="color" id="accent"></label><label>Trim<input type="color" id="trim"></label></div>
+<label id="beltLabel">Belt<input type="color" id="belt"></label>
+<details><summary>Traditional gear</summary>
+<div class="grid"><label>Thai armbands<input type="checkbox" id="armbands"></label><label>Thai headband<input type="checkbox" id="headband"></label><label>Ankle wraps<input type="checkbox" id="wraps"></label><label>Foot protectors<input type="checkbox" id="boots"></label><label>Armband color<input type="color" id="band"></label><label>Headband color<input type="color" id="headColor"></label><label>Wrap color<input type="color" id="wrapColor"></label><label>Foot color<input type="color" id="bootColor"></label></div>
+</details><details><summary>Gloves & gym logo</summary><label>Gloves<select id="glove"></select></label>
+<label>Glove design<select id="gloveIndex"></select></label><div class="grid"><label>Glove color<input type="color" id="gloveColor"></label><label>Cuff<input type="color" id="cuff"></label></div>
+<label>Gym logo<input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label>
+<label>Logo placement<select id="logoAt"><option>Chest</option><option>Waist</option><option>Back</option><option>Left thigh</option><option>Right thigh</option><option>Gloves</option><option>Sleeves</option><option>Armbands</option><option>Headband</option><option>Wraps</option><option>Feet</option></select></label><label>Logo size<input type="range" id="logosize" min=".3" max="1.5" step=".05"></label><label>Logo height<input type="range" id="logoy" min="-.4" max=".4" step=".02"></label><label>Logo angle<input type="range" id="logoangle" min="-180" max="180" step="1"></label><button id="clear">Remove logo</button></details></section>
+<section id="cuts" hidden><label>Hairstyle<select id="hair"></select></label><label>Hair color<input type="color" id="color"></label><p>Drag to rotate. Each style has a fixed fit.</p><button id="turn">Turn 180°</button></section>
+
+<div class="line"><button id="download">Save kit PNG</button><button id="export">Export look</button></div><p id="saved" role="status"></p>
+</aside></main><script type="module" src="./women.js?v=271"></script></html>
