@@ -188,6 +188,24 @@ const STYLES={'Hybrid/Counter':{boost:{'Counter Timing':8,Blocking:6,Combination
 'Sambo/Grappling':{boost:{Takedowns:7,Submissions:7,'Top Control':6},cap:93},
 'Clinch':{boost:{'Clinch Control':9,'Clinch Striking':7,'Body Resilience':5},cap:93},
 'Counter Fighting':{boost:{'Counter Timing':9,'Head Movement':7,Blocking:6},cap:93}};
+
+/* Base families (Jay Jan 1): Striking/Kickboxing/Muay Thai/Counter
+   group, Wrestling/BJJ/Sambo group, Clinch bridges. Core x1.5 OVR,
+   family cousins x1.25. Training spillover 10% to family attrs. */
+const BASE_FAMILIES={'Striking':['Striking','Kickboxing','Muay Thai','Counter Fighting','Hybrid/Counter'],
+'Kickboxing':['Striking','Kickboxing','Muay Thai','Counter Fighting','Hybrid/Counter'],
+'Muay Thai':['Striking','Kickboxing','Muay Thai','Clinch','Counter Fighting','Hybrid/Counter'],
+'Counter Fighting':['Striking','Kickboxing','Muay Thai','Counter Fighting','Hybrid/Counter'],
+'Hybrid/Counter':['Striking','Kickboxing','Muay Thai','Counter Fighting','Hybrid/Counter'],
+'Wrestling':['Wrestling','BJJ','Sambo/Grappling'],'BJJ':['Wrestling','BJJ','Sambo/Grappling'],
+'Sambo/Grappling':['Wrestling','BJJ','Sambo/Grappling'],
+'Clinch':['Clinch','Muay Thai','Striking','Kickboxing']};
+const DEFENSE_ATTRS=['Blocking','Head Movement','Footwork','Counter Timing','Takedown Defense','Submission Defense','Clinch Escapes','Ground Escapes'];
+const CONDITIONING_ATTRS=['Endurance','Energy Efficiency','Recovery','Head Resilience','Body Resilience','Leg Resilience','Explosiveness'];
+function familyAttrs(style){const set=new Set();
+ for(const st of BASE_FAMILIES[style]||[style])for(const a of ovrCoreAttrs(st))set.add(a);
+ return[...set];}
+
 /* Regional walk-on gatekeepers, one lane per gender/division so a
    lonely Pro ALWAYS has a same-gender, same-weight Regional to
    fight (Jay, Dec 25: Mason Jaxon, Men's Heavyweight, had none —
@@ -9347,22 +9365,6 @@ function maybeQueueGymStructureAnnouncement(){
    All attrs at cap still = cap OVR exactly. No attribute values
    were changed by this rebalance — only what each point is worth. */
 
-/* Base families (Jay Jan 1): Striking/Kickboxing/Muay Thai/Counter
-   group, Wrestling/BJJ/Sambo group, Clinch bridges. Core x1.5 OVR,
-   family cousins x1.25. Training spillover 10% to family attrs. */
-const BASE_FAMILIES={'Striking':['Striking','Kickboxing','Muay Thai','Counter Fighting','Hybrid/Counter'],
-'Kickboxing':['Striking','Kickboxing','Muay Thai','Counter Fighting','Hybrid/Counter'],
-'Muay Thai':['Striking','Kickboxing','Muay Thai','Clinch','Counter Fighting','Hybrid/Counter'],
-'Counter Fighting':['Striking','Kickboxing','Muay Thai','Counter Fighting','Hybrid/Counter'],
-'Hybrid/Counter':['Striking','Kickboxing','Muay Thai','Counter Fighting','Hybrid/Counter'],
-'Wrestling':['Wrestling','BJJ','Sambo/Grappling'],'BJJ':['Wrestling','BJJ','Sambo/Grappling'],
-'Sambo/Grappling':['Wrestling','BJJ','Sambo/Grappling'],
-'Clinch':['Clinch','Muay Thai','Striking','Kickboxing']};
-const DEFENSE_ATTRS=['Blocking','Head Movement','Footwork','Counter Timing','Takedown Defense','Submission Defense','Clinch Escapes','Ground Escapes'];
-const CONDITIONING_ATTRS=['Endurance','Energy Efficiency','Recovery','Head Resilience','Body Resilience','Leg Resilience','Explosiveness'];
-function familyAttrs(style){const set=new Set();
- for(const st of BASE_FAMILIES[style]||[style])for(const a of ovrCoreAttrs(st))set.add(a);
- return[...set];}
 function ovrCoreAttrs(style){return Object.keys(STYLES[style]?.boost||STYLES['Hybrid/Counter'].boost);}
 function ovrWeightOf(attr,style){
  return (OVR_SHARES[attr]??4)*(ovrCoreAttrs(style).includes(attr)?OVR_CORE_MULT:familyAttrs(style).includes(attr)?1.25:(DEFENSE_ATTRS.includes(attr)||CONDITIONING_ATTRS.includes(attr))?1.15:1);}
