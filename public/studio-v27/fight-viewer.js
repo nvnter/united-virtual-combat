@@ -29,9 +29,24 @@ function buildOctagon(scene,cfg){
  const ring=new T.Mesh(new T.RingGeometry(3.55,3.72,8),
   new T.MeshBasicMaterial({color:0xc8102e,side:T.DoubleSide}));
  ring.rotation.x=-Math.PI/2;ring.rotation.z=Math.PI/8;ring.position.y=.012;scene.add(ring);
- const logo=textSprite(['UVC','UNITED VIRTUAL COMBAT'],'#c0c6cc');
- logo.rotation.x=-Math.PI/2;logo.position.y=.02;logo.scale.setScalar(.72);scene.add(logo);
- const fenceMat=new T.MeshBasicMaterial({color:0x9aa3ad,wireframe:true,transparent:true,opacity:.22});
+ // Centered round mat logo, readable from the broadcast camera.
+ const lc=document.createElement('canvas');lc.width=lc.height=512;
+ const lx=lc.getContext('2d');lx.fillStyle='#101216';lx.beginPath();
+ lx.arc(256,256,250,0,Math.PI*2);lx.fill();
+ lx.strokeStyle='#c8102e';lx.lineWidth=14;lx.beginPath();
+ lx.arc(256,256,232,0,Math.PI*2);lx.stroke();
+ lx.strokeStyle='#c0c6cc';lx.lineWidth=4;lx.beginPath();
+ lx.arc(256,256,206,0,Math.PI*2);lx.stroke();
+ lx.textAlign='center';lx.fillStyle='#fff';lx.font='900 150px Arial';
+ lx.fillText('UVC',256,278);
+ lx.fillStyle='#c0c6cc';lx.font='700 40px Arial';
+ lx.fillText('UNITED VIRTUAL',256,340);lx.fillText('COMBAT',256,392);
+ const ltex=new T.CanvasTexture(lc);ltex.colorSpace=T.SRGBColorSpace;
+ const logo=new T.Mesh(new T.CircleGeometry(1.15,48),
+  new T.MeshBasicMaterial({map:ltex,transparent:true}));
+ logo.rotation.x=-Math.PI/2;logo.rotation.z=Math.PI;
+ logo.position.y=.02;scene.add(logo);
+ const fenceMat=new T.MeshBasicMaterial({color:0x9aa3ad,wireframe:true,transparent:true,opacity:.34});
  for(let i=0;i<8;i++){
   const a=i*Math.PI/4+Math.PI/8;
   const panel=new T.Mesh(new T.PlaneGeometry(3.32,1.55,12,5),fenceMat);
@@ -58,17 +73,27 @@ async function dressWomen(model,desc){
   m.getVertexPosition(i,p).applyMatrix4(m.matrixWorld);
   if(p.y>box.max.y-.046)cap.expandByPoint(p);}
  const faceYaw=({W_Athletic:.71,W_Muscular:0,W_Powerhouse:.30})[desc.body]||0;
- const profile=headProfile(model,box,{origin:cap.getCenter(new T.Vector3()),yaw:faceYaw});
- profile.head=bones.Head;
  const state=desc.wardrobe||{};
  let logo=null;
  if(state.logoData&&String(state.logoData).startsWith('data:image/')){
-  try{logo=new Image();logo.src=state.logoData;await logo.decode();}catch(e){logo=null;}}
- const kit=cloth(meshes,bones,box,desc.body);
- kit.draw(state,logo);
- let hair=null;
- try{hair=womensCut(profile,state);}catch(e){console.error('V27 women hair',e);}
- return {faceYaw,profile,kit,hair};}
+  try{logo=new Image();logo.src=state.logoData;
+   await Promise.race([logo.decode(),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error('logo decode timeout')),4000))]);
+  }catch(e){logo=null;}}
+ // Kit first: a hair/profile failure must never kill the viewer.
+ let kit=null;
+ try{kit=cloth(meshes,bones,box,desc.body);kit.draw(state,logo);}
+ catch(e){console.error('V27 women kit',e);}
+ let profile=null,hair=null;
+ try{
+  const origin=cap.isEmpty()
+   ?new T.Vector3((box.min.x+box.max.x)/2,box.max.y-.05,(box.min.z+box.max.z)/2)
+   :cap.getCenter(new T.Vector3());
+  profile=headProfile(model,box,{origin,yaw:faceYaw});
+  profile.head=bones.Head;
+  hair=womensCut(profile,state);
+ }catch(e){console.error('V27 women hair',e);profile=null;}
+ return {faceYaw:profile?faceYaw:0,profile,kit,hair};}
 export async function start(cfg){
  const canvas=$('rmCanvas'),stage=$('rmStage');
  if(!canvas||!stage)throw new Error('fight stage missing');
@@ -86,26 +111,44 @@ export async function start(cfg){
  const loader=new GLTFLoader();
  const descs=cfg.v27||[];
  // Preload exactly what this fight needs: driver + two bodies.
- const [gltfs]=await Promise.all([
+ // Hard timeout: never sit on Loading forever.
+ const withTimeout=(p,ms,label)=>Promise.race([p,
+  new Promise((_,rej)=>setTimeout(
+   ()=>rej(new Error('V27 load timeout: '+label)),ms))]);
+ const [gltfs]=await withTimeout(Promise.all([
   Promise.all(descs.map(d=>loader.loadAsync('/studio-v27/assets/'+d.body+'.glb'))),
-  ctrl.preload()]);
+  ctrl.preload()]),30000,'bodies+driver');
  const fighters=[];
  for(let side=0;side<2;side++){
   const desc=descs[side],model=gltfs[side].scene;
-  const h=new T.Box3().setFromObject(model).getSize(new T.Vector3()).y||1;
+  const bounds=new T.Box3().setFromObject(model);
+  const h=bounds.getSize(new T.Vector3()).y||1;
   model.scale.setScalar(1/h);
+  model.position.y=-bounds.min.y/h;
+  // CRITICAL (women W_Athletic 1.7-unit body): refresh world
+  // matrices + SkinnedMesh bindMatrixInverse after scaling, or
+  // getVertexPosition double-scales and headProfile throws.
+  model.updateMatrixWorld(true);
   model.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;
    [].concat(o.material).forEach(m=>m.side=T.DoubleSide);}});
   let women=null;
-  if(desc.gender==='women')women=await dressWomen(model,desc);
-  else await dress(model,{hair:desc.hair,ink:desc.ink||[],gear:desc.gear,arms:desc.arms});
+  if(desc.gender==='women')women=await withTimeout(
+   dressWomen(model,desc),20000,'women dress '+desc.body);
+  else await withTimeout(dress(model,{hair:desc.hair,ink:desc.ink||[],
+   gear:desc.gear,arms:desc.arms}),20000,'men dress '+desc.body);
   const group=new T.Group();
   const scale=1.72*((desc.height||70)/70);
   group.scale.setScalar(scale);group.add(model);scene.add(group);
+  // Face the opponent BEFORE bind(): retarget offsets are captured
+  // from world rotations, so yaw applied after bind is cancelled
+  // and both fighters end up facing the driver direction.
+  const yaw=side?-Math.PI/2:Math.PI/2;
+  group.position.set(side?1:-1,0,0);group.rotation.y=yaw;
+  group.updateMatrixWorld(true);
   const driver=ctrl.spawnFighter({id:'f'+side,pedigree:desc.pedigree||'A'});
   const follow=bind(driver.model,ctrl._template,model);
   fighters.push({side,desc,model,group,driver,follow,women,
-   target:new T.Vector3(side?1:-1,0,0),yaw:side?-Math.PI/2:Math.PI/2});}
+   target:new T.Vector3(side?1:-1,0,0),yaw});}
  // Opponent-POV intro gloves (simple UVC gloves in frame).
  const gloveMat=new T.MeshStandardMaterial({color:0x111318,roughness:.55});
  const trimMat=new T.MeshStandardMaterial({color:0xc8102e,roughness:.5});
@@ -159,8 +202,8 @@ export async function start(cfg){
    const x=(i?1:-1)*gap/2;
    const z=pos.ground?(isTop?lat:-lat*.4):0;
    f.target.set(x,0,z);
-   f.yaw=i?-Math.PI/2:Math.PI/2;
-   if(pos.ground&&!isTop)f.yaw+=.35;});}
+   // Yaw stays fixed facing the opponent (bind offsets capture it).
+   f.yaw=i?-Math.PI/2:Math.PI/2;});}
  function trigger(id,move,opts={}){
   if(!move)return;
   try{ctrl.triggerMove(id,move,{speed:1.05,...opts});}
@@ -262,7 +305,8 @@ export async function start(cfg){
  let last=performance.now(),camAngle=.55;
  function resize(){
   const w=stage.clientWidth||960,h=stage.clientHeight||600;
-  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+  renderer.setSize(w,h,false);camera.aspect=w/h;
+  camera.fov=camera.aspect<1?58:42;camera.updateProjectionMatrix();}
  new ResizeObserver(resize).observe(stage);resize();
  renderer.setAnimationLoop(now=>{
   const dt=Math.min(.07,(now-last)/1000);last=now;
@@ -304,16 +348,21 @@ export async function start(cfg){
      g.position.y=-.28+Math.sin(now/280+i*2)*.025;});}
    else{gloves.visible=false;
     camAngle+=dt*.12;
-    camera.position.set(Math.sin(camAngle)*5.6,2.5,Math.cos(camAngle)*5.6);
+    const idist=camera.aspect<1?7.2:5.6;
+    camera.position.set(Math.sin(camAngle)*idist,2.5,Math.cos(camAngle)*idist);
     camera.lookAt(0,1,0);}}
   else{
    gloves.visible=false;
    const state=events[eventIdx]?.state||'distance';
    const ground=['guard','top','mount','back','ground'].includes(state);
    const clinch=['clinch','cage'].includes(state);
-   camAngle+=dt*(ground?.05:.09);
-   const dist=ground?4.1:clinch?4.4:5.4;
-   camera.position.set(Math.sin(camAngle)*dist,ground?2.7:2.15,Math.cos(camAngle)*dist);
+   // Gentle front arc: fighters face each other across the frame,
+   // readable in portrait instead of a full orbit profile shot.
+   camAngle+=dt*(ground?.04:.06);
+   const arc=Math.sin(camAngle)*.55;
+   const portrait=camera.aspect<1?1.35:1;
+   const dist=(ground?4.1:clinch?4.4:5.2)*portrait;
+   camera.position.set(Math.sin(arc)*dist,ground?2.7:2.0,Math.cos(arc)*dist);
    camera.lookAt(0,ground?.55:1.0,0);}
   renderer.render(scene,camera);});
  return {fighters,ctrl,showEvent,setPlaying};}
