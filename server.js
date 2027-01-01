@@ -9464,7 +9464,7 @@ function trainingMultiplierFor(f,now=Date.now()){
  /* Jay Dec 25 night: "2.5x should be a thing for everyone right
     now" — EVERY active fighter (Owner, signed, Independent Pro,
     Regional) trains at 2.5x until the event wraps Jan 1, 2027. */
- return xmasTrainingActive(now)&&f&&!f.retired?XMAS_TRAINING_MULT:1;}
+ if(!f||f.retired)return 1; if(xmasTrainingActive(now))return XMAS_TRAINING_MULT; return f.pro?1:1.5;}
 /* Jay Dec 31 giveaway: 90 seconds unlimited attribute training
    1:30:00-1:31:30 PM CST. No daily-session, Training Credit, or
    energy cost inside window; sessions do not burn daily count.
