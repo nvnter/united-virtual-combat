@@ -9367,7 +9367,7 @@ function maybeQueueGymStructureAnnouncement(){
 
 function ovrCoreAttrs(style){return Object.keys(STYLES[style]?.boost||STYLES['Hybrid/Counter'].boost);}
 function ovrWeightOf(attr,style){
- return (OVR_SHARES[attr]??4)*(ovrCoreAttrs(style).includes(attr)?OVR_CORE_MULT:familyAttrs(style).includes(attr)?1.25:(DEFENSE_ATTRS.includes(attr)||CONDITIONING_ATTRS.includes(attr))?1.15:1);}
+ return (OVR_SHARES[attr]??4)*(ovrCoreAttrs(style).includes(attr)?OVR_CORE_MULT:familyAttrs(style).includes(attr)?1.5:(DEFENSE_ATTRS.includes(attr)||CONDITIONING_ATTRS.includes(attr))?1.25:1);}
 function ovrRawOf(attrs,style){
  let num=0,den=0;
  for(const a of ALL_ATTRS){const w=ovrWeightOf(a,style);num+=(attrs?.[a]??30)*w;den+=w;}
