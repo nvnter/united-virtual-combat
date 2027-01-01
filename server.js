@@ -12328,7 +12328,7 @@ a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{ou
 .train-tags .core{background:#f5c542;color:#111}
 .train-tags .boost{background:rgba(55,224,139,.18);color:#7df0b2}
 .train-weight .train-card{border-style:dashed}
-.train-action{position:sticky;bottom:.65rem;z-index:60;scroll-margin-bottom:6rem;margin-top:1rem;padding:.72rem;border:1px solid rgba(245,197,66,.38);border-radius:18px;background:rgba(10,10,17,.94);backdrop-filter:blur(12px);box-shadow:0 14px 34px rgba(0,0,0,.42)}
+.train-action{position:sticky;bottom:.65rem;z-index:60;scroll-margin-bottom:6rem;margin-top:1rem;padding:.72rem;border:1px solid rgba(245,197,66,.38);border-radius:18px;background:rgba(10,10,17,.94);backdrop-filter:none;box-shadow:0 14px 34px rgba(0,0,0,.42)}
 /* Mobile: fixed bottom nav (~4.2rem tall + .5rem offset + safe area,
    z-index 70) sat over the sticky Review/Confirm bar. Park the bar
    fully above the nav so Review and second Confirm stay tappable. */
@@ -12367,7 +12367,7 @@ a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{ou
 .mm-vs b{opacity:.65;font-size:.8rem}
 .mm-vs select{width:100%;min-height:48px;border-radius:12px}
 @media(max-width:560px){.mm-vs{grid-template-columns:1fr}.mm-vs b{text-align:center}}
-.mm-check{position:sticky;bottom:calc(5.4rem + env(safe-area-inset-bottom,0px));z-index:60;margin-top:.8rem;padding:.72rem;border:1px solid rgba(245,197,66,.38);border-radius:18px;background:rgba(10,10,17,.95);backdrop-filter:blur(12px);box-shadow:0 14px 34px rgba(0,0,0,.42)}
+.mm-check{position:sticky;bottom:calc(5.4rem + env(safe-area-inset-bottom,0px));z-index:60;margin-top:.8rem;padding:.72rem;border:1px solid rgba(245,197,66,.38);border-radius:18px;background:rgba(10,10,17,.95);backdrop-filter:none;box-shadow:0 14px 34px rgba(0,0,0,.42)}
 @media(min-width:900px){.mm-check{bottom:.65rem}}
 .mm-check .btn{width:100%;min-height:54px;border-radius:14px;font-size:1rem}
 .mm-check .btn:disabled{opacity:.45}
@@ -13487,7 +13487,7 @@ label{display:block;font-weight:800;margin:.7rem 0}label input,label select,labe
 table{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden;border-radius:14px}
 th,td{padding:.7rem .8rem;border-bottom:1px solid rgba(255,255,255,.09);text-align:left}th{color:#f5c542;text-transform:uppercase;font-size:.74rem;letter-spacing:.08em;background:rgba(255,255,255,.05)}
 details.fold>summary,details.dash-fold>summary{border-radius:16px;background:linear-gradient(155deg,rgba(255,255,255,.07),rgba(255,255,255,.025));border-color:rgba(245,197,66,.35)}
-.site-head{background:rgba(7,7,12,.88);backdrop-filter:blur(16px);border-bottom:1px solid rgba(245,197,66,.22)}
+.site-head{background:rgba(7,7,12,.88);backdrop-filter:none;border-bottom:1px solid rgba(245,197,66,.22)}
 header{max-width:1180px;margin:0 auto;padding:.7rem 1rem;background:transparent;border:0}
 .logo{display:flex;align-items:center;gap:.7rem;color:#fff;text-decoration:none;font-weight:950;line-height:1.05}.logo small{display:block;color:var(--muted);font-weight:700;font-size:.72rem;margin-top:.15rem}
 .logo-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#ffd34d,#ff5a2a);color:#160d00;font-weight:950;box-shadow:0 10px 26px rgba(255,90,42,.28)}
@@ -13505,7 +13505,7 @@ nav.topnav a{color:#fff;text-decoration:none;font-weight:850;border-radius:999px
 .wire{padding:.65rem .8rem;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.03);margin:.45rem 0}
 .bar{height:8px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}.bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#ff5a2a,#f5c542)}
 footer{border-top:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.025);padding:1.6rem 1rem}footer .footer-compact{max-width:1180px;margin:0 auto}footer a{color:#fff;font-weight:800;text-decoration:none}
-.bottomnav{background:rgba(10,10,17,.94);backdrop-filter:blur(16px);border:1px solid rgba(245,197,66,.32);border-radius:20px;box-shadow:0 18px 44px rgba(0,0,0,.55)}
+.bottomnav{background:rgba(10,10,17,.94);backdrop-filter:none;border:1px solid rgba(245,197,66,.32);border-radius:20px;box-shadow:0 18px 44px rgba(0,0,0,.55)}
 .bottomnav a{color:#d8d4c8;text-decoration:none;font-weight:850}.bottomnav a.active{background:rgba(245,197,66,.18);color:#ffd34d}
 .onboard-steps{display:grid;gap:.75rem;list-style:none;padding:0}@media(min-width:760px){.onboard-steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .onboard-steps li{display:flex;gap:.8rem;padding:1rem;border:1px solid var(--line);border-radius:18px;background:var(--panel)}.onboard-steps i{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:#f5c542;color:#111;font-style:normal;font-weight:950}
@@ -13520,7 +13520,7 @@ footer{border-top:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.02
 const MODERN_V2_CSS=`<style>
 :root{--v2-gold:#ffc61a;--v2-red:#ff3b1f;--v2-blue:#2f7bff;--v2-line:rgba(255,198,26,.28)}
 body{background:linear-gradient(180deg,#050508,#0b0b12 55%,#050508)}
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;background:repeating-linear-gradient(45deg,transparent 0 34px,rgba(255,255,255,.025) 34px 35px),repeating-linear-gradient(-45deg,transparent 0 34px,rgba(255,255,255,.025) 34px 35px),radial-gradient(900px 480px at 50% -8%,rgba(255,198,26,.20),transparent 62%),radial-gradient(700px 420px at 0% 30%,rgba(255,59,31,.10),transparent 60%),radial-gradient(700px 420px at 100% 45%,rgba(47,123,255,.10),transparent 60%)}
+body::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.5;background:repeating-linear-gradient(45deg,transparent 0 34px,rgba(255,255,255,.025) 34px 35px),repeating-linear-gradient(-45deg,transparent 0 34px,rgba(255,255,255,.025) 34px 35px),radial-gradient(900px 480px at 50% -8%,rgba(255,198,26,.20),transparent 62%),radial-gradient(700px 420px at 0% 30%,rgba(255,59,31,.10),transparent 60%),radial-gradient(700px 420px at 100% 45%,rgba(47,123,255,.10),transparent 60%)}
 h1,h2,.page-title,.card-headline,.hero-copy h1{font-family:"Arial Narrow",Inter,system-ui,sans-serif;font-weight:950;letter-spacing:.01em}
 .page-title{position:relative;display:inline-block;padding:.15rem .9rem .15rem 0;font-size:clamp(2.6rem,9vw,5rem);line-height:.95;text-shadow:0 2px 18px rgba(0,0,0,.45)}
 .page-title::after{content:"";position:absolute;left:0;bottom:-.35rem;width:min(220px,70%);height:7px;background:linear-gradient(90deg,var(--v2-gold),var(--v2-red));transform:skewX(-24deg)}
