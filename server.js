@@ -9367,11 +9367,17 @@ function maybeQueueGymStructureAnnouncement(){
 
 function ovrCoreAttrs(style){return Object.keys(STYLES[style]?.boost||STYLES['Hybrid/Counter'].boost);}
 function ovrWeightOf(attr,style){
- return (OVR_SHARES[attr]??4)*(ovrCoreAttrs(style).includes(attr)?OVR_CORE_MULT:familyAttrs(style).includes(attr)?1.5:(DEFENSE_ATTRS.includes(attr)||CONDITIONING_ATTRS.includes(attr))?1.25:1);}
+ return (OVR_SHARES[attr]??4)*(ovrCoreAttrs(style).includes(attr)?OVR_CORE_MULT:familyAttrs(style).includes(attr)?1:(DEFENSE_ATTRS.includes(attr)||CONDITIONING_ATTRS.includes(attr))?1:1);}
 function ovrRawOf(attrs,style){
  let num=0,den=0;
  for(const a of ALL_ATTRS){const w=ovrWeightOf(a,style);num+=(attrs?.[a]??30)*w;den+=w;}
- return den?num/den:30;}
+ const base=den?num/den:30;
+ const fam=familyAttrs(style).filter(a=>!ovrCoreAttrs(style).includes(a));
+ const famAvg=fam.length?fam.reduce((t,a)=>t+(attrs?.[a]??30),0)/fam.length:30;
+ const defAvg=DEFENSE_ATTRS.reduce((t,a)=>t+(attrs?.[a]??30),0)/DEFENSE_ATTRS.length;
+ const condAvg=CONDITIONING_ATTRS.reduce((t,a)=>t+(attrs?.[a]??30),0)/CONDITIONING_ATTRS.length;
+ const bonus=Math.max(0,Math.min(2,(famAvg-30)*0.04))+Math.max(0,Math.min(0.5,(defAvg-30)*0.01))+Math.max(0,Math.min(0.5,(condAvg-30)*0.01));
+ return base+bonus;}
 function ovrOf(attrs,style){return Math.round(ovrRawOf(attrs,style));}
 /* Progress to next OVR: raw weighted average sits in a 1-point band
    (OVR-0.5 .. OVR+0.5). pct = how far through the band; weightedPts =
