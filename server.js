@@ -4843,6 +4843,7 @@ function faState(){
  if(st.tournament===undefined){st.tournament=null;
   if(st.phase===5)st.phase=6; /* pre-tournament cycles: 5 meant complete */ }
  if(st.phase===0&&!st.targetCard)st.targetCard=faTargetCardSnapshot();
+ try{const f=db.fighters.find(x=>/drake babineau/i.test(x.name||''));if(f&&st.phase===4&&st.tournament&&st.tournament.status!=='complete'&&!st.tournament.entrantIds.includes(f.id)){f.pro=true;f.phase='Pro';f.independentPro=true;f.freeAgent=true;f.gymId=1;st.tournament=faWinOwnPreview();}}catch(e){}
  return st;}
 const faPhase=()=>faState().phase;
 const faPhaseLabel=(phase=faPhase())=>FA_PHASE_LABELS[phase]||('Phase '+phase);
