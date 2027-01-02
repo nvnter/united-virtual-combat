@@ -5285,6 +5285,9 @@ function faWinOwnTick(now=Date.now()){try{purgeWinGymRerun();signKennedySerraDra
   ran=true;
   if(faState().phase!==4)break;}
  return ran;}
+
+function jan16Html(){return `<section class="card gold"><h3>🏆 Jan 16 — Titles Tournament + Gym Wars</h3><p><b>Launch <span data-local-time="2027-01-16T20:00:00Z">Sat, Jan 16, 2:00 PM CT</span></b> your device time shown.</p><p>Order: <b>1) Titles Tournament</b> live card first, division brackets to champions. <b>2) Gym Wars</b> live card after.</p><p>⚡ Energy drain transfers across every fight that day. Tournament carryover applies bout to bout, Titles into Gym Wars included. Same fixed recovery credit, no fresh reset between cards.</p></section>`;}
+
 function faWinOwnHtml(){
  const t=faState().tournament;if(!t||!t.entrantIds?.length)return'';
  const name=id=>esc(db.fighters.find(f=>f.id===id)?.name||'TBA');
@@ -14347,7 +14350,7 @@ root.querySelectorAll('[data-carousel-prev]').forEach(function(b){b.addEventList
 root.querySelectorAll('[data-carousel-next]').forEach(function(b){b.addEventListener('click',function(){go(idx()+1);});});
 track.addEventListener('scroll',function(){requestAnimationFrame(paint);},{passive:true});paint();});
 })();</script>
-</body></html>`;}
+<script>document.querySelectorAll('[data-local-time]').forEach(e=>{const d=new Date(e.dataset.localTime);e.textContent=d.toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})+' ('+e.textContent+')'});</script></body></html>`;}
 function send(res,code,html,headers={}){
  const buf=Buffer.isBuffer(html)?html:Buffer.from(String(html));
  const ae=(res.req&&res.req.headers['accept-encoding'])||'';
@@ -32780,12 +32783,12 @@ const server=http.createServer(async(req,res)=>{
    syncAllDynamicCardOrders();
    const cardView=url.searchParams.get('view');
    if(mondayManiaToday()&&cardView!=='wednesday'&&cardView!=='saturday'){
-    const html=freeAgencyDraftCardHtml(user)+faWinOwnHtml()+mondayManiaMainHtml()+interactivePvPPanelHtml(user)
+    const html=freeAgencyDraftCardHtml(user)+faWinOwnHtml()+jan16Html()+mondayManiaMainHtml()+interactivePvPPanelHtml(user)
      +mondayManiaPageHtml(user,req)
      +wednesdayPrescheduledHtml(user,true);saveDB();
     return send(res,200,layout('Monday Mania — Main Card Today',user,html,{path:'/monday-mania'}));}
    const primNext=primaryNextCard();
-   if(primNext){const html=freeAgencyDraftCardHtml(user)+faWinOwnHtml()+interactivePvPPanelHtml(user)
+   if(primNext){const html=freeAgencyDraftCardHtml(user)+faWinOwnHtml()+jan16Html()+interactivePvPPanelHtml(user)
      +nextCardPageHtml(user,primNext.card,primNext.kind,req);saveDB();
     return send(res,200,layout('Fight Card',user,html,{path:'/card',ogTitle:'UVC Fight Card — United Virtual Combat',ogDescription:'The next UVC fight card: main event, full card, venue trait, press conference, lock and first bell.',jsonLd:seoEventJsonLd()||undefined}));}
    try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore card',e.message);}
@@ -32809,7 +32812,7 @@ const server=http.createServer(async(req,res)=>{
      return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'b'))}${esc(homeRegionTag(b,ensureCardLocation(card,'monday-mania')))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line${bt.pressRepOnLine?' ('+bt.calloutRepOnLine+' callout + '+bt.pressRepOnLine+' press)':''}.</p>`:''}${pressBoutHtml(bt)}${bt.result?spoilerSafeBoutHtml('saturday',bt):watchButtonsHtml('saturday',bt)+predictHtml(a,b,user,'/card',card)}</div></article>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    const schedInfo=leagueScheduleInfo();
-   return send(res,200,layout('Fight Card',user,freeAgencyDraftCardHtml(user)+faWinOwnHtml()+interactivePvPPanelHtml(user)+`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1 class="card-headline">🔥 Saturday Slugfest<br>⚙️ Wednesday Wreckage</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
+   return send(res,200,layout('Fight Card',user,freeAgencyDraftCardHtml(user)+faWinOwnHtml()+jan16Html()+interactivePvPPanelHtml(user)+`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1 class="card-headline">🔥 Saturday Slugfest<br>⚙️ Wednesday Wreckage</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
    ${cardLocationHtml(card,'saturday')}<p class="lead">Regional undercard opens. <b>Pros are the meat.</b> Records split <b>Pro / Regional</b>, both corners.</p>
    <div class="quick-actions"><a class="btn" href="/dashboard#training">🏋️ Train now</a><a class="btn ghost" href="/callouts">🎤 Callouts</a><a class="btn ghost" href="/schedule">🗓️ Schedule</a></div>
    <p>${livePresenceHtml('card:saturday','Saturday Slugfest together')}</p>
