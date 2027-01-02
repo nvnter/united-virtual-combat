@@ -5263,7 +5263,12 @@ function purgeWinGymRerun(){const st=faState(),t=st.tournament;if(!t||t.purgedRe
  wire('🔑 WIN A GYM TOURNAMENT RESET — first semi purged from the record. Rerunning live on the Card. /card',{headline:true});
  audit('jay','win gym purged rerun removed '+(before-db.bouts.length)+' bouts');saveDB();}
 
-function faWinOwnTick(now=Date.now()){try{purgeWinGymRerun()}catch(e){console.error(e)}
+
+function signKennedySerraDrake(){const drake=db.fighters.find(f=>/drake babineau/i.test(f.name));if(!drake||drake.drakeSigningsDone)return;const gym=db.gyms.find(g=>!g.local&&g.ownerFighterId===drake.id);if(!gym)return;
+ for(const name of ['Kennedy','Serra Elizabeth']){const f=db.fighters.find(x=>x.name===name);if(f&&!hasActiveContract(f)){signFighterToGym(f,gym,'win-gym-founder',{salary:10000,cards:3,cut:10,detail:'Signed by Founder order after Win a Gym Tournament'});gym.treasury=(gym.treasury||50000)-20000;}}
+ drake.drakeSigningsDone=new Date().toISOString();wire('✍️ Kennedy and Serra Elizabeth signed to Drake Babineau Gym — $10,000 show / $10,000 win, 3 Fight Cards each, deducted from gym treasury. Marcus Payne stays Independent Pro. /gyms',{headline:true});saveDB();}
+
+function faWinOwnTick(now=Date.now()){try{purgeWinGymRerun();signKennedySerraDrake()}catch(e){console.error(e)}
  maybeScheduleWinOwnJan1();
  const st=faState(),t=st.tournament;
  if(st.phase===4&&t&&t.format==='round-robin'
