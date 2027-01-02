@@ -13968,7 +13968,7 @@ details.dash-fold>summary{font-family:var(--uvc-display);font-weight:900;letter-
 @media(min-width:900px){
  .quest-strip{flex-wrap:wrap;overflow:visible}
  .dash-rail,.jump-bar,.dash-jump{top:185px}
- .fighter-renders,.render-panel{position:static!important;max-height:none}
+ .fighter-renders{width:min(420px,100%)}.render-panel{position:static!important}.fighter-3d canvas{max-height:520px}.site-head{background:#050506!important}.quest-strip{background:#050506}
  .grid,.athlete-grid{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
  main,.wrap{max-width:1180px}
 }
