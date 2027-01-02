@@ -13550,7 +13550,7 @@ nav.topnav a.active{background:var(--v2-gold);color:#111}
 .fight-slide .slot{display:inline-block;padding:.3rem .8rem;background:var(--v2-gold);color:#111;transform:skewX(-12deg)}
 .fight-slide b{font-size:clamp(1.35rem,5vw,1.8rem);text-transform:uppercase;line-height:1.05}
 .fight-slide .vs-sm{width:58px;height:58px;border:3px solid #fff;clip-path:polygon(25% 0,75% 0,100% 25%,100% 75%,75% 100%,25% 100%,0 75%,0 25%);border-radius:0;background:linear-gradient(145deg,var(--v2-red),#8f0f2e)}
-.hero.dash{position:relative;overflow:hidden;border-radius:14px;border:2px solid rgba(255,198,26,.45);background:radial-gradient(620px 380px at 50% 0%,rgba(255,198,26,.28),transparent 62%),linear-gradient(115deg,rgba(255,59,31,.16),transparent 45%),linear-gradient(245deg,rgba(47,123,255,.16),transparent 45%),#0a0a12;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,28px 100%,0 calc(100% - 28px))}
+.hero.dash{position:relative;overflow:visible;border-radius:14px;border:2px solid rgba(255,198,26,.45);background:radial-gradient(620px 380px at 50% 0%,rgba(255,198,26,.28),transparent 62%),linear-gradient(115deg,rgba(255,59,31,.16),transparent 45%),linear-gradient(245deg,rgba(47,123,255,.16),transparent 45%),#0a0a12;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,28px 100%,0 calc(100% - 28px))}
 .fighter-name{font-family:"Arial Narrow",Inter,system-ui,sans-serif;font-size:clamp(2rem,8vw,3.4rem);font-weight:950;text-transform:uppercase;line-height:.95;text-shadow:0 2px 16px rgba(0,0,0,.45)}
 .grid>.card:nth-child(3n+1){border-top:5px solid var(--v2-gold)}
 .grid>.card:nth-child(3n+2){border-top:5px solid var(--v2-red)}
