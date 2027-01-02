@@ -3130,7 +3130,7 @@ function pressLiveHtml(user,me,opts={}){
   <div id="pressReplayStage" aria-live="polite"></div>`;}
  const lineupHtml=segs.map(s=>`<div class="slotrow press-sched-row"><span class="press-sched-name">${s.index+1}. ${esc(s.entry.fighter.name)} <span class="muted">vs ${esc(s.entry.opp.name)}</span></span><span class="press-sched-times">${s.status==='live'?'🔴 AT THE MIC':s.status==='done'?'✅ 3/3 answered':s.status==='partial'?'🎤 '+s.answered+'/3, mic closed':s.status==='skipped'?'⏭️ auto-skipped, no penalty':'🕐 '+pressFmtClock(s.start)+(s.checkedInAt?' · ✅ checked in':' · not checked in')}</span></div>`).join('');
  const transcript=show.transcript.slice(-40);
- return `<section class="card gold" id="press-live" style="border:2px solid #c8102e;${opts.full?'min-height:70vh':''}">
+ return `<section class="card gold"><h3>🎙️ Commissioner Announcement</h3><p>Men's Lightweight Division is locked from new applicants in Season 1. Current Lightweights stay. New fighters pick another division.</p></section><section class="card gold" id="press-live" style="border:2px solid #c8102e;${opts.full?'min-height:70vh':''}">
  ${stage}
  ${opts.full?'':'<p><a class="btn red" href="/callouts/press-live" style="width:100%;min-height:52px">📺 Watch the live press conference</a></p>'}
  <details class="fold" ${opts.full?'open':''}><summary>🎙️ Lineup (${segs.length} fighters, ${show.v2?'check-in order first, then non-check-ins':'card order'})</summary>${lineupHtml}</details>
@@ -34473,7 +34473,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    <form method="post" id="wizard" class="form">
    <div class="wizard-grid"><div>
    <label>Fighter name<input name="name" required placeholder="Your fighter name"></label>
-   <label>Division<select name="division" id="division">${DIVISIONS.map(d=>`<option>${d}</option>`).join('')}</select></label>
+   <label>Division<select name="division" id="division">${DIVISIONS.map(d=>d==="Men's Lightweight"?`<option disabled>${d} — 🔒 Locked Season 1</option>`:`<option>${d}</option>`).join('')}</select></label>
    <label>Style archetype<select name="style">${Object.keys(STYLES).map(s=>`<option>${s}</option>`).join('')}</select></label>
    ${hometownFieldsHtml({})}<label>Build<select name="build"><option>Slim</option><option selected>Athletic</option><option>Chunky</option></select></label>
    <div class="stepper-row"><span>Height</span><div class="stepper"><button type="button" data-step="-1">−</button><input type="hidden" name="height" id="height" value="70"><input id="heightDisplay" value="5'10&quot;" readonly aria-label="Height in feet and inches"><button type="button" data-step="1">+</button></div></div>
@@ -34491,7 +34491,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   }
   if(p==='/create-fighter'&&req.method==='POST'){
    if(fighterOf(user))return redirect(res,'/dashboard');
-   const b=await body(req),division=DIVISIONS.includes(b.division)?b.division:DIVISIONS[1],fr=FRAME[division];
+   const b=await body(req);if(b.division==="Men's Lightweight")return errPage(res,user,"Men's Lightweight is locked to new applicants in Season 1. Pick another division.",'/create-fighter');const division=DIVISIONS.includes(b.division)?b.division:DIVISIONS[0],fr=FRAME[division];
    const clamp=(v,[lo,hi])=>Math.max(lo,Math.min(hi,Math.round(+v||lo)));
    const height=clamp(b.height,fr.h),reach=clamp(b.reach,fr.r),weight=clamp(b.weight,fr.w);
    const style=STYLES[b.style]?b.style:'Hybrid/Counter';
