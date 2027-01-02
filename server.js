@@ -4992,8 +4992,8 @@ function faApplyAutoPlace(by){
 const WINOWN_JAN1_START_AT=Date.UTC(2027,0,2,1,0,0); /* Fri Jan 1, 2027 7:00 PM CT */
 const WINOWN_JAN1_PRESS_AT=Date.UTC(2027,0,2,2,0,0); /* Fri Jan 1, 2027 8:00 PM CT */
 /* Jay Jan 1 6:38 PM CT: expedite Swaggy to Independent Pro, 4-man Win a Gym */
-(function(){try{const f=db.fighters.find(x=>/swaggy/i.test(x.name||''));if(f&&!f.pro){f.pro=true;f.phase='Pro';f.independentPro=true;f.gymId=null;}}catch(e){}})();
-function faWinOwnEntrants(){try{const f=db.fighters.find(x=>/swaggy/i.test(x.name||''));if(f&&!f.pro){f.pro=true;f.phase='Pro';f.independentPro=true;f.gymId=null;}}catch(e){}
+(function(){try{const f=db.fighters.find(x=>/drake babineau|swaggy/i.test(x.name||''));if(f&&!f.pro){f.pro=true;f.phase='Pro';f.independentPro=true;f.gymId=null;}}catch(e){}})();
+function faWinOwnEntrants(){try{const f=db.fighters.find(x=>/drake babineau|swaggy/i.test(x.name||''));if(f&&!f.pro){f.pro=true;f.phase='Pro';f.independentPro=true;f.gymId=null;}}catch(e){}
  return faPool().filter(f=>!f.cpu&&!f.botPlaceholder&&isActiveServerMember(f))
   .sort((a,b)=>proRankSort(a,b)||((b.ovr||0)-(a.ovr||0))
    ||((b.proWins||0)-(a.proWins||0))||((a.proLosses||0)-(b.proLosses||0))||a.id-b.id);}
