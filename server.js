@@ -5273,8 +5273,7 @@ function faWinOwnTick(now=Date.now()){try{purgeWinGymRerun()}catch(e){console.er
  let ran=false,guard=0;
  while(guard++<10){
   const bt=t.bouts.find(x=>!x.result);if(!bt)break;
-  const due=bt.scheduledAt?Date.parse(bt.scheduledAt)
-   :(t.scheduledAt?Date.parse(t.scheduledAt)+t.bouts.indexOf(bt)*20*60e3:0);
+  const due=bt.scheduledAt?Date.parse(bt.scheduledAt):Date.now();
   if(!due||now<due)break;
   const r=faWinOwnRunNext('system-auto');
   if(r.error){audit('system','win-and-own auto-run blocked: '+r.error);saveDB();break;}
