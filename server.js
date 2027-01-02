@@ -5135,13 +5135,13 @@ function faWinOwnComplete(by){
  let gym=db.gyms.find(g=>!g.local&&g.ownerFighterId===winner.id);
  if(!gym){
   winner.winOwnGymAt=t.completedAt;winner.gymEligible=true;
-  gym=launchGymFromTemplate(winner,{name:winner.name+' Gym',gifted:true,
+  gym=newGymBlockedSeason1()?null:launchGymFromTemplate(winner,{name:winner.name+' Gym',gifted:true,
    specialty:GYM_SPECIALTIES.includes(winner.style)?winner.style:'Striking',
    detail:'Won the Win a Gym Tournament against the other unsigned leftovers',
    tail:'Tournament winner keys: roster cap 3 — the new owner may offer the other tournament entrants right from Free Agency. Losers stay unsigned until they accept a deal.'});
-  t.gymId=gym.id;}
- audit(by||'system','win-and-own-a-gym tournament complete: '+winner.name+' wins keys to '+gym.name);
- wire(`🔑🏆 WIN A GYM TOURNAMENT — ${winner.name} takes the tournament and the keys to ${gym.logo||'🏟️'} ${gym.name}! Owner plus two signed spots to fill. The other entrants stay unsigned free agents — the new owner may offer them first from /free-agency.`,{headline:true});
+  if(gym)t.gymId=gym.id;else t.gymDeferredSeason2=true;}
+ audit(by||'system','win-and-own-a-gym tournament complete: '+winner.name+(gym?' wins keys to '+gym.name:' — gym deferred to Season 2'));
+ wire(gym?`🔑🏆 WIN A GYM TOURNAMENT — ${winner.name} takes the tournament and the keys to ${gym.logo||'🏟️'} ${gym.name}! Owner plus two signed spots to fill. The other entrants stay unsigned free agents — the new owner may offer them first from /free-agency.`:`🔑🏆 WIN A GYM TOURNAMENT — ${winner.name} takes the tournament. No new gyms are established until Season 2, so keys are deferred.`,{headline:true});
  saveDB();
  faEnterPhase(5,by||'system','win-and-own tournament complete — auto-place review');
  return t;}
@@ -5287,7 +5287,7 @@ function faWinOwnTick(now=Date.now()){try{purgeWinGymRerun();signKennedySerraDra
   if(faState().phase!==4)break;}
  return ran;}
 
-function jan16Html(){return `<section class="card gold"><h3>🏆 Jan 16 — Titles Tournament + Gym Wars</h3><p><b>Launch <span data-local-time="2027-01-16T20:00:00Z">Sat, Jan 16, 2:00 PM CT</span></b> your device time shown.</p><p>Order: <b>1) Titles Tournament</b> live card first, top 4 of each division, #1 vs #4 and #2 vs #3 semis to champions. <b>2) Gym Wars</b> live card after, top 4 teams.</p><p>⚡ Energy drain transfers across every fight that day. Tournament carryover applies bout to bout, Titles into Gym Wars included. Same fixed recovery credit, no fresh reset between cards.</p></section>`;}
+function jan16Html(){return `<section class="card gold"><h3>🏆 Jan 16 — Titles Tournament + Gym Wars</h3><p><b>Launch <span data-local-time="2027-01-16T20:00:00Z">Sat, Jan 16, 2:00 PM CT</span></b> your device time shown.</p><p>Order: <b>1) Titles Tournament</b> live card first, top 4 of each division, #1 vs #4 and #2 vs #3 semis to champions. <b>2) Gym Wars</b> live card after, top 4 teams.</p><p>⚡ Energy drain transfers across every fight that day. Tournament carryover applies bout to bout, Titles into Gym Wars included. Same fixed recovery credit, no fresh reset between cards.</p>${jan16EventHtml()}</section>`;}
 
 function faWinOwnHtml(){
  if(Date.now()>=Date.parse('2027-01-02T03:51:00Z'))return''; /* archived Jan1 Jay */
@@ -5299,7 +5299,7 @@ function faWinOwnHtml(){
  <p>${t.entrants.map(e=>`<b>#${e.seed} ${esc(e.name)}</b> <span class="muted">${esc(e.division)} · ${e.ovr} OVR</span>`).join(' · ')}</p>
  ${t.bouts.map(bt=>{const cb=bt.carryoverBefore||{A:(t.carryover||{})[bt.aId]||null,B:(t.carryover||{})[bt.bId]||null};
   const started=bt.result||cb.A||cb.B;
-  return `<div class="slotrow"><span>${esc(bt.label)}${bt.scheduledAt?' · '+esc(fmtCT(Date.parse(bt.scheduledAt)))+' CT':''}: ${name(bt.aId)} vs ${name(bt.bId)}${started?'<br><span class="muted">⚡ '+esc(tournamentCarryoverText(db.fighters.find(f=>f.id===bt.aId)?.name||'A',cb.A))+'; '+esc(tournamentCarryoverText(db.fighters.find(f=>f.id===bt.bId)?.name||'B',cb.B))+'</span>':''}${bt.carryoverAfter?'<br><span class="muted">Next-bout drain: '+esc(tournamentCarryoverText(db.fighters.find(f=>f.id===bt.aId)?.name||'A',bt.carryoverAfter.A))+'; '+esc(tournamentCarryoverText(db.fighters.find(f=>f.id===bt.bId)?.name||'B',bt.carryoverAfter.B))+'</span>':''}</span><b>${bt.result?esc(bt.winnerId?name(bt.winnerId)+' · '+bt.method:'Draw · '+bt.method)+(bt.boutId?' <a class="btn" href="/replay/'+bt.boutId+'">▶ Watch in 3D</a>':''):'Not run yet'}</b></div>`;}).join('')}
+  return `<div class="slotrow"><span>${esc(bt.label)}${bt.scheduledAt?' · '+esc(fmtCT(Date.parse(bt.scheduledAt)))+' CT':''}: ${name(bt.aId)} vs ${name(bt.bId)}${started?'<br><span class="muted">⚡ '+esc(tournamentCarryoverText(db.fighters.find(f=>f.id===bt.aId)?.name||'A',cb.A))+'; '+esc(tournamentCarryoverText(db.fighters.find(f=>f.id===bt.bId)?.name||'B',cb.B))+'</span>':''}${bt.carryoverAfter?'<br><span class="muted">Next-bout drain: '+esc(tournamentCarryoverText(db.fighters.find(f=>f.id===bt.aId)?.name||'A',bt.carryoverAfter.A))+'; '+esc(tournamentCarryoverText(db.fighters.find(f=>f.id===bt.bId)?.name||'B',bt.carryoverAfter.B))+'</span>':''}</span><b>${bt.result?(spoilerHeld(bt)?'🔴 Watch window — result held':esc(bt.winnerId?name(bt.winnerId)+' · '+bt.method:'Draw · '+bt.method))+(bt.boutId?' <a class="btn" href="/replay/'+bt.boutId+'">▶ Watch in 3D</a>':''):'Not run yet'}</b></div>`;}).join('')}
  ${t.format==='round-robin'?`<p><b>Fair round robin:</b> everybody fights everybody — exactly <b>2 bouts each</b>, all <b>3 bouts run</b> even if the keys are clinched after bout 2. Bouts stage at 7:00 / 7:20 / 7:40 PM CT. At the first bell all three entrants are snapshotted <b>fresh (100 energy / 100 stamina)</b> with attributes, style and approach locked, and every bout sims from that snapshot — no scouting or training change between bouts can alter a later fight, and the 20- vs 40-minute clock gap gives <b>no rest advantage</b>. What does carry is performance, slightly: ${esc(TOURNAMENT_CARRYOVER_RULE)} Each entrant's drain into their next bout shows on the bout rows above. Tiebreak: <b>${esc(WINOWN_TIEBREAK)}</b>.</p>`:''}
  ${standings.length?`<p class="muted">Standings (${esc(WINOWN_TIEBREAK)}): ${standings.map(r=>esc(name(r.id))+' '+r.wins+'W-'+r.losses+'L-'+r.draws+'D · '+r.finishes+' fin'+(r.fastestFinishSec!=null?' · fastest '+r.fastestFinishSec+'s':'')+' · '+Math.round(r.damageDealt)+' dmg · '+r.sigLand+' sig · '+r.controlSec+'s ctrl').join(' · ')}</p>`:''}
  ${t.winnerId?`<p>🔑 <b>${name(t.winnerId)}</b> won the keys${t.gymId?' to <b>'+esc(db.gyms.find(g=>g.id===t.gymId)?.name||'their gym')+'</b>':''}.</p>`:''}
@@ -9248,7 +9248,7 @@ function maybeJayGymKeysBlazeSigning(){
   gym=launchGymFromTemplate(jay,{name:'Jay Spacely Gym',logo:'👑',color:'#f5c542',
    specialty:'Counter Fighting',founderKeys:true,
    detail:'Founder keys — league poll 5-0. Placeholder brand; Jay rebrands name, logo, color and specialty anytime from his dashboard.',
-   tail:'Roster spot is spoken for — Blaze Dabbington signs under his wing.'});}
+   tail:'Roster spot is spoken for — Blaze Dabbington signs under his wing.'});if(!gym)return false;}
  /* Expedite: Regional journey waived by founder call + league poll. */
  blaze.pro=true;blaze.proSince=blaze.proSince||now;
  blaze.proSource='Expedited to Pro — founder call, league poll 5-0 (Dec 26)';
@@ -9804,6 +9804,7 @@ function activateSponsorWars(reason,fighter){
    founder approves a paid/earned application. Seamless: treasury,
    roster, owner contract and Sponsor Wars activation in one step. */
 function launchGymFromTemplate(f,opts={}){
+ if(newGymBlockedSeason1()&&!opts.transfer){audit('system','new gym blocked Season 1: '+(f?.name||''));return null;}
  const templates=ensureGymTemplates();
  let tpl=templates.find(t=>t.key===opts.templateKey&&(t.status==='standby'||(t.status==='reserved'&&t.reservedForFighterId===f.id)))
    ||templates.find(t=>t.status==='standby')||null;
@@ -11879,6 +11880,7 @@ function spoilerSafeBoutHtml(kind,bt){
  if(!bt||!bt.result)return '';
  if(bt.cancelled)return `<p class="muted">${esc(bt.result)}</p>`;
  const rw=bt.rewards?`<p class="muted">💰 Rewards settled automatically at fight end${bt.rewards.viewerFxp?' · viewer FXP +'+bt.rewards.viewerFxp+' each corner':''}${bt.rewards.bonuses&&(bt.rewards.bonuses.A||bt.rewards.bonuses.B)?' · bonuses '+money(bt.rewards.bonuses.A||0)+' / '+money(bt.rewards.bonuses.B||0):''}${bt.rewards.fxpBets?' · FXP bets paid '+bt.rewards.fxpBets.paid:''}.</p>`:'';
+ if(spoilerHeld(bt))return `<p><b>🥊 Fight complete — no spoilers.</b> Result reveals after the watch window.</p>${watchButtonsHtml(kind,bt)}`;
  return `<p><b>🥊 Fight complete — no spoilers.</b></p>${watchButtonsHtml(kind,bt)}<details><summary>Reveal result</summary><p class="muted">${esc(bt.result)}</p>${rw}</details>`;}
 function runNextCardFight(card,opts={}){
  syncDynamicCardOrder(card,opts.kind||card.kind);
@@ -28370,8 +28372,8 @@ function gymTieHtml(tie){
  const name=id=>esc(db.fighters.find(f=>f.id===id)?.name||'TBA');
  return `<div class="card ${tie.winnerGymId?'gold':''}"><h3>${esc(tie.label)}</h3>
  <p><b>#${tie.seedA} ${esc(gA?.logo||'🏟️')} ${esc(gA?.name||'TBA')}</b> vs <b>#${tie.seedB} ${esc(gB?.logo||'🏟️')} ${esc(gB?.name||'TBA')}</b></p>
- ${tie.bouts.map(b=>`<div class="slotrow"><span>${esc(b.label)}: ${name(b.aId)} vs ${name(b.bId)}</span><b>${b.result?esc(b.winnerId?name(b.winnerId)+' · '+b.method:'Draw · '+b.method):'Not run yet'}</b></div>`).join('')}
- ${tie.winnerGymId?`<p>✅ <b>${esc(db.gyms.find(g=>g.id===tie.winnerGymId)?.name||'')}</b> takes the tie — ${esc(tie.tiebreak||'')}</p>`:'<p class="muted">Split 1-1? Combined scorecards decide (finish = +5), then star power, then seed.</p>'}
+ ${tie.bouts.map(b=>`<div class="slotrow"><span>${esc(b.label)}: ${name(b.aId)} vs ${name(b.bId)}</span><b>${b.result?(spoilerHeld(b)?'🔴 Watch window — result held':esc(b.winnerId?name(b.winnerId)+' · '+b.method:'Draw · '+b.method)):'Not run yet'}</b></div>`).join('')}
+ ${tie.winnerGymId&&!tie.bouts.some(b=>spoilerHeld(b))?`<p>✅ <b>${esc(db.gyms.find(g=>g.id===tie.winnerGymId)?.name||'')}</b> takes the tie — ${esc(tie.tiebreak||'')}</p>`:tie.winnerGymId?'<p class="muted">🔴 Tie decided — winner reveals after the watch window.</p>':'<p class="muted">Split 1-1? Combined scorecards decide (finish = +5), then star power, then seed.</p>'}
  </div>`;}
 
 /* ---------- Master redesign Batch C: fighters / rankings / gyms ----------
@@ -29624,6 +29626,261 @@ function jan16BracketPreview(){
  const divs=[...new Set(db.fighters.filter(f=>f.pro&&!f.retired&&!f.cpu).map(f=>f.division))];
  return divs.map(d=>({division:d,top4:db.fighters.filter(f=>f.pro&&!f.retired&&!f.cpu&&f.division===d).sort((a,b)=>(b.elo||0)-(a.elo||0)).slice(0,4).map(f=>f.name)}));
 }
+/* Jan 16 unattended event (Jay Jan 1): Titles top-4/division first,
+   Gym Wars top-4 teams after, ONE energy-drain chain across the
+   whole day, results spoiler-held on Card until watch window ends.
+   Builds itself Jan 16 12:00 PM CT (seeding lock), first bell
+   2:00 PM CT, bouts every 2 minutes in bracket order. */
+const JAN16_BUILD_AT=Date.parse('2027-01-16T18:00:00Z');
+const JAN16_LAUNCH_AT=Date.parse('2027-01-16T20:00:00Z');
+const JAN16_BOUT_MS=2*60000;
+function spoilerRevealAt(bt){
+ if(!bt)return 0;
+ if(bt.revealAt)return Date.parse(bt.revealAt)||0;
+ if(bt.liveEndsAt)return Date.parse(bt.liveEndsAt)||0;
+ if(bt.at)return Date.parse(bt.at)+55000;
+ return 0;}
+function spoilerHeld(bt,now=Date.now()){
+ return !!(bt&&bt.result&&!bt.cancelled&&now<spoilerRevealAt(bt));}
+function jan16SeedPairs(seeds){
+ if(!seeds||seeds.length<2)return[];
+ if(seeds.length>=4)return[[seeds[0],seeds[3]],[seeds[1],seeds[2]]];
+ if(seeds.length===3)return[[seeds[1],seeds[2]]];
+ return[];}
+function jan16TieWinner(tie){
+ /* pure: wins, then combined margin, then star, then seed */
+ let wA=0,wB=0,mA=0,mB=0;
+ for(const b of tie.bouts||[]){
+  if(b.winnerId===b.aId)wA++;else if(b.winnerId===b.bId)wB++;
+  mA+=b.marginA||0;mB+=b.marginB||0;}
+ if(wA!==wB)return{gymId:wA>wB?tie.gymAId:tie.gymBId,how:'team wins '+Math.max(wA,wB)+'-'+Math.min(wA,wB)};
+ if(mA!==mB)return{gymId:mA>mB?tie.gymAId:tie.gymBId,how:'split, combined scorecards '+(mA>0?'+':'')+mA+' vs '+(mB>0?'+':'')+mB};
+ if((tie.starA||0)!==(tie.starB||0))return{gymId:tie.starA>tie.starB?tie.gymAId:tie.gymBId,how:'split, scorecards even, star power '+tie.starA+' vs '+tie.starB};
+ return{gymId:tie.seedA<tie.seedB?tie.gymAId:tie.gymBId,how:'split, even, higher seed advances'};}
+function newGymBlockedSeason1(now=Date.now()){
+ try{return leagueScheduleInfo(now).season<=1;}catch(e){return (db.settings?.season||1)<=1;}}
+const NEW_GYM_S1_MSG='No new gyms are established until Season 2. Existing gyms, signings and key transfers stand.';
+function jan16Bout(ev,slot,phase,label,aId,bId,extra={}){
+ const A=db.fighters.find(f=>f.id===aId),B=db.fighters.find(f=>f.id===bId);
+ const bt={id:nid(),slot,phase,label,aId,bId,aName:A?.name||'TBA',bName:B?.name||'TBA',
+  division:extra.division||A?.division||null,gymAId:extra.gymAId||null,gymBId:extra.gymBId||null,
+  seedA:extra.seedA||null,seedB:extra.seedB||null,tieId:extra.tieId||null,role:extra.role||null,
+  scheduledAt:new Date(JAN16_LAUNCH_AT+slot*JAN16_BOUT_MS).toISOString(),
+  result:null,winnerId:null,method:null,boutId:null,at:null,revealAt:null,...extra.meta};
+ ev.bouts.push(bt);return bt;}
+function jan16TeamReps(rowA,rowB){
+ /* owner+signed, swapping in roster #3 only to avoid catchweight */
+ const pick=(row,oppReps,used)=>{
+  const roster=gymRoster(row.g).filter(f=>!used.has(f.id));
+  const team=gymTeam(row.g);
+  const pref=[team.owner,team.signed,...roster].filter(Boolean)
+   .filter((f,i,a)=>a.findIndex(x=>x.id===f.id)===i);
+  return pref.find(f=>oppReps.some(o=>o&&sameDivision(f,o)))||pref[0]||null;};
+ const tA=gymTeam(rowA.g),tB=gymTeam(rowB.g);
+ let a1=tA.owner,b1=tB.owner;
+ if(a1&&b1&&!sameDivision(a1,b1)){
+  const alt=pick(rowA,[b1],new Set());if(alt)a1=alt;}
+ let a2=pick(rowA,[tB.signed,b1],new Set([a1?.id]));
+ let b2=pick(rowB,[a2],new Set([b1?.id]));
+ if(a2&&b2&&!sameDivision(a2,b2)){
+  const altB=pick(rowB,[a2],new Set([b1?.id,b2.id]));
+  if(altB)b2=altB;
+  else{const altA=pick(rowA,[b2],new Set([a1?.id,a2.id]));if(altA)a2=altA;}}
+ return[{a:a1,b:b1,role:'owner',label:'Owner vs Owner'},
+        {a:a2,b:b2,role:'signed',label:'Signed vs Signed'}]
+  .filter(x=>x.a&&x.b&&x.a.id!==x.b.id);}
+function buildJan16Event(now=Date.now()){
+ if(db.jan16Event)return db.jan16Event;
+ const ev={id:nid(),status:'scheduled',builtAt:new Date(now).toISOString(),
+  launchAt:new Date(JAN16_LAUNCH_AT).toISOString(),bouts:[],titles:{},gymWars:null,
+  snapshots:{},carryover:{},champions:{},gymChampion:null,announcedAt:null};
+ /* Titles: top 4 eligible human Pros/division, 1v4 2v3.
+    Short division: one journeyman CPU fills (existing rule,
+    CPU can never be champion); 2 humans = direct final;
+    1 human = champion by walkover only vs CPU final;
+    0 = vacant, no bout. */
+ let slot=0;const finalSlots=[];
+ for(const division of DIVISIONS){
+  const eligible=db.fighters.filter(f=>bookingEligibleHuman(f)&&f.division===division).sort(proRankSort);
+  let seeds=eligible.slice(0,4).map((f,i)=>({seed:i+1,fighterId:f.id,name:f.name,cpu:false}));
+  if(seeds.length>=1&&seeds.length<4){
+   const cpu=createJourneymanCpu(division,1,ev.id);
+   seeds.push({seed:seeds.length+1,fighterId:cpu.id,name:cpu.name,cpu:true});}
+  const t={division,seeds,semiBoutIds:[],finalBoutId:null,championId:null,status:seeds.length?'semifinals':'vacant'};
+  ev.titles[division]=t;
+  if(seeds.length===2){finalSlots.push({t,a:seeds[0],b:seeds[1]});t.status='final';continue;}
+  for(const[a,b]of jan16SeedPairs(seeds)){
+   const bt=jan16Bout(ev,slot++,'titles-semi',division+' Title Semifinal · #'+a.seed+' vs #'+b.seed,
+    a.fighterId,b.fighterId,{division,seedA:a.seed,seedB:b.seed});
+   t.semiBoutIds.push(bt.id);}
+  if(seeds.length>=2)finalSlots.push({t});}
+ ev.titlesFinalBase=slot;
+ for(const f of finalSlots){
+  const bt=jan16Bout(ev,slot++,'titles-final',f.t.division+' Championship Final',
+   f.a?f.a.fighterId:null,f.b?f.b.fighterId:null,
+   {division:f.t.division,seedA:f.a?.seed||null,seedB:f.b?.seed||null});
+  bt.pendingFinalists=!f.a;f.t.finalBoutId=bt.id;}
+ /* Gym Wars: top 4 teams by gymStandings, semis then bronze+final */
+ const rows=gymStandings().filter(r=>r.team.complete).slice(0,4);
+ ev.gymWarsBase=slot;
+ if(rows.length===4){
+  const ties=[];
+  for(const[ia,ib]of[[0,3],[1,2]]){
+   const tie={id:nid(),label:'Gym Wars Semifinal · #'+(ia+1)+' vs #'+(ib+1),
+    gymAId:rows[ia].g.id,gymBId:rows[ib].g.id,seedA:ia+1,seedB:ib+1,
+    boutIds:[],winnerGymId:null,loserGymId:null,how:null,
+    starA:rows[ia].rep+rows[ia].fans/10,starB:rows[ib].rep+rows[ib].fans/10};
+   for(const rep of jan16TeamReps(rows[ia],rows[ib])){
+    const bt=jan16Bout(ev,slot++,'gym-semi',tie.label+' · '+rep.label,
+     rep.a.id,rep.b.id,{gymAId:tie.gymAId,gymBId:tie.gymBId,tieId:tie.id,role:rep.role});
+    tie.boutIds.push(bt.id);}
+   ties.push(tie);}
+  const bronze={id:nid(),label:'Gym Wars Bronze',gymAId:null,gymBId:null,seedA:null,seedB:null,boutIds:[],winnerGymId:null,loserGymId:null,how:null,starA:0,starB:0};
+  const final={id:nid(),label:'Gym Wars Final',gymAId:null,gymBId:null,seedA:null,seedB:null,boutIds:[],winnerGymId:null,loserGymId:null,how:null,starA:0,starB:0};
+  for(const tie of[bronze,final])for(let i=0;i<2;i++){
+   const bt=jan16Bout(ev,slot++,tie===final?'gym-final':'gym-bronze',tie.label,
+    null,null,{tieId:tie.id,role:i?'signed':'owner'});bt.pendingFinalists=true;tie.boutIds.push(bt.id);}
+  ev.gymWars={seeds:rows.map(r=>r.g.id),semis:ties,bronze,final};}
+ else ev.gymWars={seeds:rows.map(r=>r.g.id),semis:[],bronze:null,final:null,
+  note:'Fewer than 4 complete gyms at seeding lock — Gym Wars cannot seed.'};
+ for(const bt of ev.bouts)for(const id of[bt.aId,bt.bId]){
+  const f=id?db.fighters.find(x=>x.id===id):null;
+  if(f&&!ev.snapshots[id])ev.snapshots[id]=tournamentSnapshotFighter(f);}
+ db.jan16Event=ev;
+ audit('system','Jan 16 event built: '+ev.bouts.length+' bouts, Titles semis/finals then Gym Wars, launch '+ev.launchAt);
+ wire('🏆 JAN 16 IS SET — Titles Tournament top 4 every division first, Gym Wars top 4 teams after. First bell 2:00 PM CT. Energy drain carries across every fight that day. No spoilers: watch first, results reveal after the watch window. /card',{headline:true});
+ saveDB();return ev;}
+function jan16Advance(ev){
+ /* fill finals/bronze once feeders decided; names stay TBA in
+    HTML until feeder revealAt passes (spoiler hold) */
+ for(const t of Object.values(ev.titles||{})){
+  const fb=ev.bouts.find(b=>b.id===t.finalBoutId);
+  if(!fb||fb.result||!fb.pendingFinalists)continue;
+  const semis=t.semiBoutIds.map(id=>ev.bouts.find(b=>b.id===id));
+  if(!semis.every(b=>b&&b.result))continue;
+  const winners=semis.map(b=>b.winnerId||b.aId);
+  const bye=t.seeds.length===3?t.seeds[0]:null;
+  const ids=bye?[bye.fighterId,winners[0]]:winners;
+  fb.aId=ids[0];fb.bId=ids[1];
+  fb.aName=db.fighters.find(f=>f.id===ids[0])?.name||'TBA';
+  fb.bName=db.fighters.find(f=>f.id===ids[1])?.name||'TBA';
+  fb.seedA=t.seeds.find(e=>e.fighterId===ids[0])?.seed||null;
+  fb.seedB=t.seeds.find(e=>e.fighterId===ids[1])?.seed||null;
+  fb.pendingFinalists=false;
+  for(const id of ids){const f=db.fighters.find(x=>x.id===id);
+   if(f&&!ev.snapshots[id])ev.snapshots[id]=tournamentSnapshotFighter(f);}}
+ const gw=ev.gymWars;
+ if(gw&&gw.semis.length===2&&gw.semis.every(t=>t.winnerGymId)){
+  for(const[tie,src]of[[gw.bronze,'loserGymId'],[gw.final,'winnerGymId']]){
+   if(tie.gymAId)continue;
+   const rows=gw.semis.map(t=>gymStandings().find(r=>r.g.id===t[src]));
+   if(rows.some(r=>!r))continue;
+   tie.gymAId=rows[0].g.id;tie.gymBId=rows[1].g.id;
+   tie.seedA=gw.seeds.indexOf(tie.gymAId)+1;tie.seedB=gw.seeds.indexOf(tie.gymBId)+1;
+   tie.starA=rows[0].rep+rows[0].fans/10;tie.starB=rows[1].rep+rows[1].fans/10;
+   const reps=jan16TeamReps(rows[0],rows[1]);
+   tie.boutIds.forEach((bid,i)=>{
+    const bt=ev.bouts.find(b=>b.id===bid),rep=reps[i];
+    if(!bt||!rep)return;
+    bt.aId=rep.a.id;bt.bId=rep.b.id;bt.aName=rep.a.name;bt.bName=rep.b.name;
+    bt.gymAId=tie.gymAId;bt.gymBId=tie.gymBId;bt.division=rep.a.division;
+    bt.label=tie.label+' · '+rep.label;bt.pendingFinalists=false;
+    for(const f of[rep.a,rep.b])if(!ev.snapshots[f.id])ev.snapshots[f.id]=tournamentSnapshotFighter(f);});}}
+ if(ev.bouts.length&&ev.bouts.every(b=>b.result)&&ev.status!=='complete'){
+  ev.status='complete';ev.completedAt=new Date().toISOString();
+  wire('🏁 JAN 16 COMPLETE — Titles and Gym Wars decided. Watch the replays on /card, results reveal after each watch window.',{headline:true});}}
+function jan16Crown(ev,bt,winner){
+ const t=ev.titles[bt.division];if(!t||t.status==='complete')return;
+ t.status='complete';t.championId=winner&&!winner.cpu?winner.id:null;
+ db.championships=db.championships||[];
+ if(t.championId){
+  ev.champions[bt.division]=winner.id;
+  db.championships.push({id:nid(),division:bt.division,season:1,status:'crowned',
+   fighterId:winner.id,fighterName:winner.name,method:bt.method,inaugural:true,
+   at:new Date().toISOString(),source:'jan16-titles'});
+  addMilestone(winner,'division-champion','👑 Inaugural '+bt.division+' Champion',
+   'Won the Jan 16 Titles Tournament final'+(bt.method?' — '+bt.method:'')+'.');}
+ else db.championships.push({id:nid(),division:bt.division,season:1,status:'vacant',
+   fighterId:null,fighterName:null,winnerId:winner?.id||null,winnerName:winner?.name||null,
+   method:bt.method,reason:winner?'CPU won — title vacant':'Final drew — title vacant',
+   at:new Date().toISOString(),source:'jan16-titles'});}
+function runJan16Bout(ev,bt){
+ const A=db.fighters.find(f=>f.id===bt.aId),B=db.fighters.find(f=>f.id===bt.bId);
+ if(!A||!B){bt.result='Cancelled — fighter unavailable';bt.cancelled=true;bt.at=new Date().toISOString();return bt;}
+ if(!sameDivision(A,B)){bt.result='Cancelled — no catchweight';bt.cancelled=true;bt.at=new Date().toISOString();
+  audit('system','Jan16 bout cancelled cross-division '+A.name+' vs '+B.name);return bt;}
+ for(const f of[A,B])if(!ev.snapshots[f.id])ev.snapshots[f.id]=tournamentSnapshotFighter(f);
+ const carryBefore={A:ev.carryover[A.id]||null,B:ev.carryover[B.id]||null};
+ const simA=tournamentCloneWithCarryover(ev.snapshots[A.id],carryBefore.A);
+ const simB=tournamentCloneWithCarryover(ev.snapshots[B.id],carryBefore.B);
+ bt.carryoverBefore=carryBefore;
+ bt.energyAtBell={A:simA.energy,B:simB.energy};
+ bt.staminaAtBell={A:carryBefore.A?.startingStamina??100,B:carryBefore.B?.startingStamina??100};
+ const r=simBout(simA,simB,{title:bt.phase==='titles-final',
+  startStamina:[bt.staminaAtBell.A,bt.staminaAtBell.B]});
+ bt.carryoverAfter={A:tournamentCarryoverFromResult(r,0),B:tournamentCarryoverFromResult(r,1)};
+ ev.carryover[A.id]=bt.carryoverAfter.A;ev.carryover[B.id]=bt.carryoverAfter.B;
+ const winner=r.winner==='me'?A:r.winner==='opp'?B:null;
+ const kind=bt.phase.startsWith('titles')?'division-tournament':'gym-tournament';
+ const fightKey='jan16-'+bt.id+'-'+Date.now();
+ const purseA=contractSalary(simA)+(r.winner==='me'?contractSalary(simA):0);
+ const purseB=contractSalary(simB)+(r.winner==='opp'?contractSalary(simB):0);
+ cardSpoilerCtx={card:ev,kind,held:[]};
+ try{
+  recordBout(A,B.name,r,kind,purseA,{opponent:B,announce:false,fightKey,level:'pro',
+   recordClass:A.pro?'pro':'amateur',proRegional:!!A.pro!==!!B.pro,basePurse:purseA,bonusPurse:0,
+   parentCardId:'jan16-event'});
+  recordBout(B,A.name,mirroredResult(r),kind,purseB,{opponent:A,announce:false,fightKey,level:'pro',
+   recordClass:B.pro?'pro':'amateur',proRegional:!!A.pro!==!!B.pro,basePurse:purseB,bonusPurse:0,
+   parentCardId:'jan16-event'});
+  settleSponsorAppearance('jan16-event',[{fighter:A,purse:purseA},{fighter:B,purse:purseB}],'Jan 16');
+  awardGymSeasonPoints(A,B,r,{slot:bt.label},pairHeat(A.id,B.id,A.name,B.name));
+  bt.result=announceFightResult(A,B,r,kind,{level:'pro',recordClass:'pro',proRegional:!!A.pro!==!!B.pro});
+ }finally{bt.spoilerHeld=cardSpoilerCtx?cardSpoilerCtx.held:[];cardSpoilerCtx=null;}
+ bt.winnerId=winner?winner.id:null;
+ bt.method=r.method||(r.finish?r.finish.method:'Decision');
+ bt.finish=!!r.finish;bt.total=r.total;bt.scorecards=r.scorecards||null;
+ bt.marginA=r.finish?(r.winner==='me'?5:-5):((r.total?.[0]||0)-(r.total?.[1]||0));
+ bt.marginB=-bt.marginA;
+ bt.boutId=db.bouts.find(x=>x.fightKey===fightKey&&x.fighterId===A.id)?.id||null;
+ bt.at=new Date().toISOString();
+ bt.liveStartsAt=bt.at;bt.liveEndsAt=new Date(Date.parse(bt.at)+55000).toISOString();
+ bt.revealAt=bt.liveEndsAt;
+ spendEnergy(A,boutEnergyCost(r.endStamina?.[0]));spendEnergy(B,boutEnergyCost(r.endStamina?.[1]));
+ if(bt.phase==='titles-final')jan16Crown(ev,bt,winner);
+ if(bt.tieId){
+  const gw=ev.gymWars,tie=[...gw.semis,gw.bronze,gw.final].filter(Boolean).find(t=>t.id===bt.tieId);
+  if(tie&&tie.boutIds.every(id=>ev.bouts.find(b=>b.id===id)?.result)&&!tie.winnerGymId){
+   const dec=jan16TieWinner({...tie,bouts:tie.boutIds.map(id=>ev.bouts.find(b=>b.id===id))});
+   tie.winnerGymId=dec.gymId;tie.loserGymId=dec.gymId===tie.gymAId?tie.gymBId:tie.gymAId;tie.how=dec.how;
+   if(tie===gw.final)ev.gymChampion=tie.winnerGymId;}}
+ jan16Advance(ev);
+ wire('🥊 Jan 16 — '+bt.label+': '+A.name+' vs '+B.name+' is complete. No spoilers here. Watch on /card');
+ return bt;}
+function maybeJan16Event(now=Date.now()){
+ if(now>=JAN16_BUILD_AT&&!db.jan16Event)buildJan16Event(now);
+ const ev=db.jan16Event;if(!ev||ev.status==='complete')return false;
+ jan16Advance(ev);
+ const bt=ev.bouts.find(b=>!b.result&&!b.pendingFinalists&&b.aId&&b.bId);
+ if(!bt||now<Date.parse(bt.scheduledAt))return false;
+ ev.status='live';runJan16Bout(ev,bt);saveDB();return true;}
+function jan16EventHtml(){
+ const ev=db.jan16Event;
+ if(!ev){
+  const prev=jan16BracketPreview();
+  return `<p class="muted">Seeding locks Jan 16, 12:00 PM CT. Current top 4: ${prev.map(d=>esc(d.division)+': '+d.top4.map(esc).join(', ')).join(' · ')}</p>`;}
+ const now=Date.now();
+ const rows=ev.bouts.map(bt=>{
+  const held=spoilerHeld(bt,now);
+  const pending=bt.pendingFinalists||!bt.aId||((bt.phase.endsWith('final')||bt.phase==='gym-bronze')&&ev.bouts.some(x=>x.slot<bt.slot&&spoilerHeld(x,now)));
+  const names=pending?'TBA vs TBA':esc(bt.aName)+' vs '+esc(bt.bName);
+  const when=esc(fmtCT(Date.parse(bt.scheduledAt)));
+  const watch=bt.boutId?` <a class="btn small red" href="/replay/${bt.boutId}?mode=beginning">▶ Watch</a>`:'';
+  const state=!bt.result?'🕐 '+when:held?'🔴 Watch window — result held':esc(bt.result);
+  return `<div class="slotrow"><span>${esc(bt.label)}<br>${names}</span><b>${state}${watch}</b></div>`;}).join('');
+ return `<p class="muted">Status: <b>${esc(ev.status)}</b> · ${ev.bouts.filter(b=>b.result).length}/${ev.bouts.length} bouts run · results reveal after each watch window.</p>${rows}`;}
+
+
 
 function maybeRepairSaturdaySlugfestJan2Armed(){
  const card=db.card,bell=saturdayBellAt(2);
@@ -35194,6 +35451,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    if(!r.paid&&r.remaining)return errPage(res,user,`Treasury ${money(g.treasury)} cannot pay arrears ${money(r.remaining)} yet. Boosts stay suspended until cleared.`,'/dashboard');
    audit(user.email,'gym arrears paid '+g.name+' '+r.paid);await saveCritical();return redirect(res,'/dashboard');}
   if(p==='/apply-gym'&&req.method==='POST'){const f=fighterOf(user);if(!f)return redirect(res,'/create-fighter');
+   if(newGymBlockedSeason1())return errPage(res,user,NEW_GYM_S1_MSG,'/gyms');
    if(ownsGym(f))return errPage(res,user,'You already own a gym. One set of keys per fighter.','/gyms');
    if(!f.giftedGym&&!f.earlyGymAdoption&&(!f.gymEligible||(f.purse||0)<75000))return errPage(res,user,'Gym ownership gate is $75,000 earned purse money. Keep grinding.','/dashboard');
    const b=await body(req);
@@ -35792,6 +36050,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
      }else{a.status='declined';a.decidedAt=new Date().toISOString();audit(user.email,'declined pro '+f.name);}
    }
    if(p==='/admin/approve-gym'){
+     if(newGymBlockedSeason1())return errPage(res,user,NEW_GYM_S1_MSG,'/admin');
      const a=db.applications.find(x=>x.id===+b.id&&x.status==='pending');if(!a)return errPage(res,user,'Application not found.','/admin');
      const f=db.fighters.find(x=>x.id===a.fighterId);
      const gifted=!!(a.gifted||f?.giftedGym);
@@ -36198,6 +36457,6 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
   return send(res,404,layout('Not found',user,'<div class="card narrow"><h1>404</h1><p>That page tapped out.</p><a class="btn" href="/">Home</a></div>'));
  }catch(e){console.error(e);return send(res,500,layout('Error',user,'<div class="card narrow"><h1>Something broke</h1><p class="muted">Logged server-side. Try again.</p></div>'));}
 });
-initDB().then(()=>{migrateDB();try{clearInteractiveFightPvPBoot();}catch(e){console.error('fight pvp off boot',e.message);}try{renameCardLabelsBoot();}catch(e){console.error('card renames boot',e.message);}try{maybeBookExhibitionCardDec30();maybeScheduleExhibitionCardDec30Live();maybeBookBetaExhibitionDec31();maybeBookBetaExhibitionJan1();maybeBookSaturdaySneakPeekJan1();}catch(e){console.error('exhibition card boot',e.message);}try{maybeFixScheduleDstEpochs();}catch(e){console.error('schedule DST repair boot',e.message);}try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeRefundFlashTrainingCharges();}catch(e){console.error('flash training refund',e.message);}try{agJamesRepair();}catch(e){console.error('autograph james repair',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeCanonicalDomainUrls();}catch(e){console.error('canonical domain urls',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeRepairSaturdayJan2CalloutCard();maybeSeedAcceptedCalloutsFirst();maybeCompleteSaturdaySlugfestJan2();maybeActiveMemberSaturdayJan2Fix();maybeFillUnbookedProsSaturdayJan2();maybeRepairSaturdaySlugfestJan2Armed();maybeSeasonCardFillArm();}catch(e){console.error('callout seed first boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed boot',e.message);}try{maybeRestoreChadAccidentalWeightCut();}catch(e){console.error('chad weight restore',e.message);}try{maybeSilentChadDoubleTrainingCredits();}catch(e){console.error('chad double training credits',e.message);}try{maybeUnretireDylanWoodsOneTime();}catch(e){console.error('dylan unretire one-time',e.message);}try{maybeCloseFreeAgencyDec30();}catch(e){console.error('close free agency dec30',e.message);}try{faTick();if(backfillOfferPings())saveDB();}catch(e){console.error('free agency phases boot',e.message);}try{maybeMoveSerraElizabethIndependentFrenzy();}catch(e){console.error('serra elizabeth independent frenzy boot',e.message);}try{pressShowTick();}catch(e){console.error('press show boot',e.message);}try{maybeCrownMondayManiaChampions();}catch(e){console.error('mania champions crown boot',e.message);}try{if(archiveCompletedMondayMania())saveDB();}catch(e){console.error('mania archive boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeRecruitPlaceholderPros();}catch(e){console.error('recruit placeholders boot',e.message);}try{maybeRecruitWomensFlyweightDec30();}catch(e){console.error('womens flyweight four boot',e.message);}try{maybeEveryFighterWednesdayDec30();}catch(e){console.error('every fighter wednesday dec30 boot',e.message);}try{maybeSettleUnbookedProsOnNextCard();}catch(e){console.error('promotion card settle boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeRepairSaturdayJan2CalloutCard();maybeSeedAcceptedCalloutsFirst();maybeCompleteSaturdaySlugfestJan2();maybeActiveMemberSaturdayJan2Fix();maybeFillUnbookedProsSaturdayJan2();maybeRepairSaturdaySlugfestJan2Armed();maybeSeasonCardFillArm();}catch(e){console.error('callout seed first tick',e.message);}try{faTick();}catch(e){console.error('free agency phases tick',e.message);}try{pressShowTick();}catch(e){console.error('press show tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed',e.message);}try{if(archiveCompletedMondayMania())saveDB();}catch(e){console.error('mania archive tick',e.message);}try{maybeFixScheduleDstEpochs();}catch(e){console.error('schedule DST repair tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile tick',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}try{maybeSettleUnbookedProsOnNextCard();}catch(e){console.error('promotion card settle tick',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
+initDB().then(()=>{migrateDB();try{clearInteractiveFightPvPBoot();}catch(e){console.error('fight pvp off boot',e.message);}try{renameCardLabelsBoot();}catch(e){console.error('card renames boot',e.message);}try{maybeBookExhibitionCardDec30();maybeScheduleExhibitionCardDec30Live();maybeBookBetaExhibitionDec31();maybeBookBetaExhibitionJan1();maybeBookSaturdaySneakPeekJan1();}catch(e){console.error('exhibition card boot',e.message);}try{maybeFixScheduleDstEpochs();}catch(e){console.error('schedule DST repair boot',e.message);}try{maybeClearScreenshotLogos();}catch(e){console.error('screenshot logo clear',e.message);}try{maybeRestoreGymLogos();}catch(e){console.error('gym logo restore',e.message);}try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueAuctionPauseAnnouncement();}catch(e){console.error('auction pause announce',e.message);}try{maybeQueueAuctionRulesAnnouncement();}catch(e){console.error('auction rules announce',e.message);}try{maybeQueueAuctionOneBidAnnouncement();}catch(e){console.error('auction one-bid announce',e.message);}try{maybeQueueChristmasCardMovedAnnouncement();}catch(e){console.error('christmas card moved announce',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{maybeQueuePresserCalloutsAnnouncement();}catch(e){console.error('presser callouts announce',e.message);}try{maybeQueueWedSatAnnouncement();}catch(e){console.error('wed sat announce',e.message);}try{maybeQueueNoCatchweightAnnouncement();}catch(e){console.error('no catchweight announce',e.message);}try{maybeQueueGymSparringAnnouncement();}catch(e){console.error('gym sparring announce',e.message);}try{maybeQueueGymRolesAnnouncement();}catch(e){console.error('gym roles announce',e.message);}try{maybeQueueGymStructureAnnouncement();}catch(e){console.error('gym structure announce',e.message);}try{maybeQueueArchiveRankingsAnnouncement();}catch(e){console.error('archive rankings announce',e.message);}try{maybeQueueSplitRecordsAnnouncement();}catch(e){console.error('split records announce',e.message);}try{maybeQueueWeightCardResetAnnouncement();}catch(e){console.error('weight card reset announce',e.message);}try{maybeQueueChristmasTrainingAnnouncement();}catch(e){console.error('christmas training announce',e.message);}try{maybeCreditJayChristmasTraining();}catch(e){console.error('christmas 2.5x everyone credit',e.message);}try{maybeRefundFlashTrainingCharges();}catch(e){console.error('flash training refund',e.message);}try{agJamesRepair();}catch(e){console.error('autograph james repair',e.message);}try{maybeQueueCalloutResetAnnouncement();}catch(e){console.error('callout reset announce',e.message);}try{maybeQueueActionV8OfficialAnnouncement();}catch(e){console.error('action v8 official announce',e.message);}try{maybeQueueDopamineDeclutterAnnouncement();}catch(e){console.error('dopamine declutter announce',e.message);}try{maybeQueueSwipeFxpBetsAnnouncement();}catch(e){console.error('swipe fxp bets announce',e.message);}try{maybeQueueGymWarsAnnouncement();}catch(e){console.error('gym wars announce',e.message);}try{maybeQueueInfinityAnnouncement();}catch(e){console.error('uvc infinity announce',e.message);}try{maybeQueueWatchLiveAnnouncement();}catch(e){console.error('watch live announce',e.message);}try{maybeQueueGymLogoAnnouncement();}catch(e){console.error('gym logo announce',e.message);}try{maybeQueueSubmissionSpecialtyAnnouncement();}catch(e){console.error('submission specialty announce',e.message);}try{maybeQueueGymNameRolesBackdateAnnouncement();}catch(e){console.error('gym name roles backdate announce',e.message);}try{maybeGiftTrainingCreditConfusion();}catch(e){console.error('training credit gift',e.message);}try{maybeGiftEveryoneTrainingCredits();}catch(e){console.error('training credit everyone gift',e.message);}try{maybeAnnounceTrainingCreditExtraSession();}catch(e){console.error('training credit extra session announce',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeApplyRevisedSaturdayCard();}catch(e){console.error('revised saturday card',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeJayGymKeysBlazeSigning();}catch(e){console.error('jay keys blaze signing',e.message);}try{maybeCanonicalDomainUrls();}catch(e){console.error('canonical domain urls',e.message);}try{maybeStrikeFirstRebrand();}catch(e){console.error('strike first rebrand',e.message);}try{maybeStrikeFirstSponsor();}catch(e){console.error('strike first sponsor',e.message);}try{maybeSteveFreeGymUpgrade();}catch(e){console.error('steve free gym upgrade',e.message);}try{maybePlaceDavidMasonWager();}catch(e){console.error('david mason wager',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels post-keys',e.message);}try{maybeResetPracticeSparGift();}catch(e){console.error('practice spar reset gift',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeCalloutWindowsRule();}catch(e){console.error('callout windows rule',e.message);}try{maybeResetPredictionsGiftFxp();}catch(e){console.error('prediction reset gift',e.message);}try{maybeQueueFatigueTiersAnnouncement();}catch(e){console.error('fatigue tiers announce',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta boot',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance boot',e.message);}try{maybeRepairSaturdayJan2CalloutCard();maybeSeedAcceptedCalloutsFirst();maybeCompleteSaturdaySlugfestJan2();maybeActiveMemberSaturdayJan2Fix();maybeFillUnbookedProsSaturdayJan2();maybeRepairSaturdaySlugfestJan2Armed();maybeSeasonCardFillArm();maybeJan16Event();}catch(e){console.error('callout seed first boot',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution boot',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler boot',e.message);}try{maybeAnnounceStandardContracts();}catch(e){console.error('standard contracts announce',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed boot',e.message);}try{maybeRestoreChadAccidentalWeightCut();}catch(e){console.error('chad weight restore',e.message);}try{maybeSilentChadDoubleTrainingCredits();}catch(e){console.error('chad double training credits',e.message);}try{maybeUnretireDylanWoodsOneTime();}catch(e){console.error('dylan unretire one-time',e.message);}try{maybeCloseFreeAgencyDec30();}catch(e){console.error('close free agency dec30',e.message);}try{faTick();if(backfillOfferPings())saveDB();}catch(e){console.error('free agency phases boot',e.message);}try{maybeMoveSerraElizabethIndependentFrenzy();}catch(e){console.error('serra elizabeth independent frenzy boot',e.message);}try{pressShowTick();}catch(e){console.error('press show boot',e.message);}try{maybeCrownMondayManiaChampions();}catch(e){console.error('mania champions crown boot',e.message);}try{if(archiveCompletedMondayMania())saveDB();}catch(e){console.error('mania archive boot',e.message);}try{ensureMidweekCalloutCard();maybeAutoRunCards();}catch(e){console.error('auto card boot',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation boot',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking boot',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking boot',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle boot',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking boot',e.message);}try{maybeRecruitPlaceholderPros();}catch(e){console.error('recruit placeholders boot',e.message);}try{maybeRecruitWomensFlyweightDec30();}catch(e){console.error('womens flyweight four boot',e.message);}try{maybeEveryFighterWednesdayDec30();}catch(e){console.error('every fighter wednesday dec30 boot',e.message);}try{maybeSettleUnbookedProsOnNextCard();}catch(e){console.error('promotion card settle boot',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest boot',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile boot',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry boot',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync boot',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony boot',e.message);}setInterval(()=>{try{maybeAuctionResetResume();}catch(e){console.error('auction reset resume',e.message);}try{maybeQueueSeasonScheduleAnnouncement();}catch(e){console.error('season schedule announce',e.message);}try{settleChristmasViewerFxp();}catch(e){console.error('christmas viewer fxp',e.message);}try{maybeAdminTradeMasonSteveTee();}catch(e){console.error('admin trade mason steve tee',e.message);}try{maybeApplyDivisionChanges();}catch(e){console.error('division changes',e.message);}try{maybeAddMcBethSaturdayCatchUp();}catch(e){console.error('mcbeth saturday catchup',e.message);}try{maybeAddMasonDevonSaturdayLonelyPros();}catch(e){console.error('mason devon lonely pros',e.message);}try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore',e.message);}try{maybeBookWednesdayGrindWeek1();}catch(e){console.error('wednesday grind booking',e.message);}try{maybeEnforceRematch50();}catch(e){console.error('rematch 50',e.message);}try{maybeRelabelCardPlacements();}catch(e){console.error('card placement labels',e.message);}try{maybeStartLiveBeta();}catch(e){console.error('live beta',e.message);}try{maybeSyncCalloutModel();}catch(e){console.error('rankings standings callouts sync tick',e.message);}try{maybeRankingFairnessRebuild();}catch(e){console.error('ranking fairness rebuild tick',e.message);}try{maybeWrapCompletedCards();}catch(e){console.error('wrap advance tick',e.message);}try{maybeRepairSaturdayJan2CalloutCard();maybeSeedAcceptedCalloutsFirst();maybeCompleteSaturdaySlugfestJan2();maybeActiveMemberSaturdayJan2Fix();maybeFillUnbookedProsSaturdayJan2();maybeRepairSaturdaySlugfestJan2Armed();maybeSeasonCardFillArm();maybeJan16Event();}catch(e){console.error('callout seed first tick',e.message);}try{faTick();}catch(e){console.error('free agency phases tick',e.message);}try{pressShowTick();}catch(e){console.error('press show tick',e.message);}try{maybeSettleCompletedCardRep();}catch(e){console.error('rep distribution tick',e.message);}try{maybeRunBlazeLonelyProFiller();}catch(e){console.error('blaze lonely pro filler tick',e.message);}try{maybeReseedMondayManiaPlaceholder();}catch(e){console.error('mania placeholder reseed',e.message);}try{if(archiveCompletedMondayMania())saveDB();}catch(e){console.error('mania archive tick',e.message);}try{maybeFixScheduleDstEpochs();}catch(e){console.error('schedule DST repair tick',e.message);}try{maybeAutoRunCards();}catch(e){console.error('auto card',e.message);}try{maybeGraduateLordElvis();}catch(e){console.error('lord elvis graduation',e.message);}try{maybeBookSchaeferElvisWednesday();}catch(e){console.error('schaefer elvis booking',e.message);}try{maybeBookTeeBobbyWednesday();}catch(e){console.error('tee bobby booking',e.message);}try{maybeBotPlaceholderLifecycle();}catch(e){console.error('bot placeholder lifecycle',e.message);}try{maybeBookSpiderBotWednesday();}catch(e){console.error('spider bot booking',e.message);}try{maybeSundayDigest();}catch(e){console.error('sunday digest',e.message);}try{maybeReconcileContracts();}catch(e){console.error('contract reconcile tick',e.message);}try{maybeExpireRenewalWindows();}catch(e){console.error('renewal window expiry tick',e.message);}try{maybeSyncCornermen();}catch(e){console.error('cornerman sync tick',e.message);}try{maybeSettleUnbookedProsOnNextCard();}catch(e){console.error('promotion card settle tick',e.message);}try{maybeBadgeCeremony();}catch(e){console.error('badge ceremony tick',e.message);}},15000).unref();try{maybeSponsorMarket();}catch(e){console.error('sponsor market boot',e.message);}
 setInterval(()=>{try{maybeSponsorMarket();}catch(e){console.error('sponsor market tick',e.message);}},5000).unref();
 server.listen(PORT,()=>console.log(`UVC launch candidate listening on :${PORT} db=${dbKind()}`));});
