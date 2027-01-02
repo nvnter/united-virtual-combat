@@ -32765,12 +32765,12 @@ const server=http.createServer(async(req,res)=>{
    syncAllDynamicCardOrders();
    const cardView=url.searchParams.get('view');
    if(mondayManiaToday()&&cardView!=='wednesday'&&cardView!=='saturday'){
-    const html=freeAgencyDraftCardHtml(user)+mondayManiaMainHtml()+interactivePvPPanelHtml(user)
+    const html=freeAgencyDraftCardHtml(user)+faWinOwnHtml()+mondayManiaMainHtml()+interactivePvPPanelHtml(user)
      +mondayManiaPageHtml(user,req)
      +wednesdayPrescheduledHtml(user,true);saveDB();
     return send(res,200,layout('Monday Mania — Main Card Today',user,html,{path:'/monday-mania'}));}
    const primNext=primaryNextCard();
-   if(primNext){const html=freeAgencyDraftCardHtml(user)+interactivePvPPanelHtml(user)
+   if(primNext){const html=freeAgencyDraftCardHtml(user)+faWinOwnHtml()+interactivePvPPanelHtml(user)
      +nextCardPageHtml(user,primNext.card,primNext.kind,req);saveDB();
     return send(res,200,layout('Fight Card',user,html,{path:'/card',ogTitle:'UVC Fight Card — United Virtual Combat',ogDescription:'The next UVC fight card: main event, full card, venue trait, press conference, lock and first bell.',jsonLd:seoEventJsonLd()||undefined}));}
    try{maybeRestoreSaturdayCardWeek1();}catch(e){console.error('saturday restore card',e.message);}
@@ -32794,7 +32794,7 @@ const server=http.createServer(async(req,res)=>{
      return `<article class="fight-slide"><div class="boutrow"><span class="slot">${esc(bt.slot)}${bt.proRegional?' 🧭':''}</span><b>${esc(a?.name||bt.aName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'a'))}${bt.proRegional?' · Lonely Pro vs Regional':''}</span><span class="vs-sm">VS</span><b>${esc(b?.name||bt.bName||'TBA')}</b><br><span class="muted">${esc(cardCornerMeta(bt,'b'))}${esc(homeRegionTag(b,ensureCardLocation(card,'monday-mania')))}</span>${smokeBadgeHtml(pairHeat(bt.aId,bt.bId,a?.name,b?.name))}${bt.repOnLine?`<p class="sub-tight">⭐ ${bt.repOnLine} Rep on the line${bt.pressRepOnLine?' ('+bt.calloutRepOnLine+' callout + '+bt.pressRepOnLine+' press)':''}.</p>`:''}${pressBoutHtml(bt)}${bt.result?spoilerSafeBoutHtml('saturday',bt):watchButtonsHtml('saturday',bt)+predictHtml(a,b,user,'/card',card)}</div></article>`;}).join('')
      :empty('🥊','Card forming','Admin builds the card from rankings. Regional walk-ons book from your dashboard.','<p><a class="btn" href="/dashboard">Book a walk-on</a></p>');
    const schedInfo=leagueScheduleInfo();
-   return send(res,200,layout('Fight Card',user,freeAgencyDraftCardHtml(user)+interactivePvPPanelHtml(user)+`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1 class="card-headline">🔥 Saturday Slugfest<br>⚙️ Wednesday Wreckage</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
+   return send(res,200,layout('Fight Card',user,freeAgencyDraftCardHtml(user)+faWinOwnHtml()+interactivePvPPanelHtml(user)+`<div class="card hero-card"><p class="eyebrow">${esc(schedInfo.label)} · ${esc(card.status)}${card.scheduledAt?' · scheduled '+esc(fmtCT(Date.parse(card.scheduledAt))):''}</p><h1 class="card-headline">🔥 Saturday Slugfest<br>⚙️ Wednesday Wreckage</h1><p><b>${card.scheduledAt?'First bell '+esc(fmtCT(Date.parse(card.scheduledAt)))+' · approaches lock '+esc(fmtCT(Date.parse(card.scheduledAt)-2*3600e3)):'Next Saturday bell '+esc(fmtCT(nextSaturdayBell()))+' · approaches lock '+esc(fmtCT(nextSaturdayBell()-2*3600e3))}</b></p>
    ${cardLocationHtml(card,'saturday')}<p class="lead">Regional undercard opens. <b>Pros are the meat.</b> Records split <b>Pro / Regional</b>, both corners.</p>
    <div class="quick-actions"><a class="btn" href="/dashboard#training">🏋️ Train now</a><a class="btn ghost" href="/callouts">🎤 Callouts</a><a class="btn ghost" href="/schedule">🗓️ Schedule</a></div>
    <p>${livePresenceHtml('card:saturday','Saturday Slugfest together')}</p>
