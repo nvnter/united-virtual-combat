@@ -12417,7 +12417,7 @@ main{width:100%;max-width:1180px;margin:0 auto}
 .fighter-hero>*{min-width:0;max-width:100%}
 
 .fighter-renders{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;width:min(480px,100%);margin:0 auto}
-@media(min-width:900px){.hero.dash{grid-template-columns:minmax(340px,.95fr) minmax(0,1.35fr)}}
+@media(min-width:900px){.hero.dash{grid-template-columns:minmax(340px,.95fr) minmax(0,1.35fr);align-items:start}.fighter-hero{position:sticky;top:200px}}
 .fighter-3d{width:min(300px,86vw);margin:0 auto}.fighter-3d.hero-3d{width:100%}.command-id .fighter-3d{width:100%;max-width:480px;margin:0 auto}.vs-card .fighter-3d{width:100%;max-width:320px}.vs-card .fighter-3d canvas{aspect-ratio:4/5!important}.ceremony-fighter .fighter-3d{width:min(320px,86vw)}.replay-fighter .fighter-3d{width:min(200px,62vw)}.ag-art .fighter-3d{width:min(300px,84vw)}.render-panel .fighter-3d{width:100%}
 .render-panel{margin:0;min-width:0}
 .render-panel figcaption{font-size:.78rem;font-weight:800;letter-spacing:.14em;color:#f5c542;text-align:center;margin:0 0 .3rem}
