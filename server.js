@@ -5253,13 +5253,13 @@ function maybeScheduleWinOwnJan1(){
   +'; press opens 8:00 PM CT');
  saveDB();return true;}
 
-function purgeWinGymRerun(){const st=faState(),t=st.tournament;if(!t||t.purgedRerun)return;const ids=new Set(t.entrantIds);
+function purgeWinGymRerun(){const st=faState(),t=st.tournament;if(!t||t.purgedRerun2)return;const ids=new Set(t.entrantIds);
  const before=db.bouts.length;db.bouts=db.bouts.filter(b=>!(b.kind==='win-own-gym-tournament'&&ids.has(b.fighterId)));
  // reverse records roughly: recompute W/L from remaining bouts for entrants
  for(const id of ids){const f=db.fighters.find(x=>x.id===id);if(!f)continue;const mine=db.bouts.filter(b=>b.fighterId===id&&b.recordClass==='pro');
   f.proWins=mine.filter(b=>b.result==='win').length;f.proLosses=mine.filter(b=>b.result==='loss').length;f.proDraws=mine.filter(b=>b.result==='draw').length;}
- t.bouts=t.bouts.filter(b=>b.round===1).map(b=>({...b,result:null,winnerId:null,boutId:null,method:null,carryoverAfter:null,carryoverBefore:null,scheduledAt:new Date(Date.now()+5*60e3+t.bouts.indexOf(b)*20*60e3).toISOString()}));
- t.status='scheduled';t.winnerId=null;t.carryover={};t.purgedRerun=new Date().toISOString();
+ t.bouts=t.bouts.filter(b=>b.round===1).map(b=>({...b,result:null,winnerId:null,boutId:null,method:null,carryoverAfter:null,carryoverBefore:null,scheduledAt:new Date(Date.now()+t.bouts.indexOf(b)*2*60e3).toISOString()}));
+ t.status='scheduled';t.winnerId=null;t.carryover={};t.purgedRerun=new Date().toISOString();t.purgedRerun2=new Date().toISOString();
  wire('🔑 WIN A GYM TOURNAMENT RESET — first semi purged from the record. Rerunning live on the Card. /card',{headline:true});
  audit('jay','win gym purged rerun removed '+(before-db.bouts.length)+' bouts');saveDB();}
 
