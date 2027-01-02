@@ -5240,7 +5240,7 @@ function maybeScheduleWinOwnJan1(){
  const st=faState();
  if(st.phase!==4||!st.tournament)return false;
  const names=(st.tournament.entrants||[]).map(e=>e.name).sort().join('|');
- if(names!==['Kennedy','Marcus Payne','Serra Elizabeth'].sort().join('|'))return false;
+ if(!names.includes('Drake Babineau'))return false;
  if(st.tournament.status==='complete'||st.tournament.bouts.some(bt=>bt.result))return false;
  if(st.tournament.status==='scheduled'
   &&Date.parse(st.tournament.scheduledAt||0)===WINOWN_JAN1_START_AT)return false;
