@@ -2659,6 +2659,7 @@ function migrateBookedCalloutsToPress(){let moved=0;
   c.detail=note;}
  return moved;}
 function pressWindowOpen(c,now=Date.now()){
+ if(now>=Date.parse('2027-01-02T03:51:00Z')&&now<Date.parse('2027-01-03T02:00:00Z'))return false; /* Jay ended Jan1 press conference */
  if(!c||c.settledAt)return false;
  if(!c.bookedPress&&c.status!=='accepted')return false;
  const opens=pressOpensAt(c);if(opens&&now<opens)return false;
@@ -5289,6 +5290,7 @@ function faWinOwnTick(now=Date.now()){try{purgeWinGymRerun();signKennedySerraDra
 function jan16Html(){return `<section class="card gold"><h3>🏆 Jan 16 — Titles Tournament + Gym Wars</h3><p><b>Launch <span data-local-time="2027-01-16T20:00:00Z">Sat, Jan 16, 2:00 PM CT</span></b> your device time shown.</p><p>Order: <b>1) Titles Tournament</b> live card first, division brackets to champions. <b>2) Gym Wars</b> live card after.</p><p>⚡ Energy drain transfers across every fight that day. Tournament carryover applies bout to bout, Titles into Gym Wars included. Same fixed recovery credit, no fresh reset between cards.</p></section>`;}
 
 function faWinOwnHtml(){
+ if(Date.now()>=Date.parse('2027-01-02T03:51:00Z'))return''; /* archived Jan1 Jay */
  const t=faState().tournament;if(!t||!t.entrantIds?.length)return'';
  const name=id=>esc(db.fighters.find(f=>f.id===id)?.name||'TBA');
  const standings=t.format==='round-robin'?faWinOwnStandings(t):[];
