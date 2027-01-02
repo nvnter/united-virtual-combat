@@ -34515,7 +34515,7 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${esc(j.refresh_token)}</pre>
    const trainUsed=f.trainDay===today?f.trainCount||0:0,trainLeft=Math.max(0,3-trainUsed),trainExtraUsed=Math.max(0,trainUsed-3),gym=gymOf(f),myGym=db.gyms.find(g=>!g.local&&g.ownerFighterId===f.id)||null;
    const road=Math.min(100,Math.round((f.purse||0)/75000*100));const regWin=regionalWindow(),regUsed=f.lastRegionalDay===regWin.key;
    const journey=regionalJourney(f),proApp=(db.proApplications||[]).find(a=>a.fighterId===f.id&&a.status==='pending');
-   return send(res,200,layout('My Fighter',user,`${gymClaimStepsHtml(f)}${unseenCelebrationHtml(f)}${nextMoveHtml(user)}${contractOffersHtml(f)}${renewalWindowHtml(f)}${contractStatusHtml(f)}${gymKeysTransferHtml(f,true)}${independentBenefitsHtml(f)}${milestoneStripHtml(f)}
+   return send(res,200,layout('My Fighter',user,`${gymClaimStepsHtml(f)}${unseenCelebrationHtml(f)}${contractOffersHtml(f)}${renewalWindowHtml(f)}${gymKeysTransferHtml(f,true)}${independentBenefitsHtml(f)}${milestoneStripHtml(f)}
    <nav class="dash-rail" aria-label="Dashboard modules"><a href="#my-fighter">My Fighter</a><a href="#next-bout">Next Bout</a><a href="#training">Training</a><a href="#gym-road">Gym &amp; Contract</a><a href="#career">Career</a><a href="#studio">Studio</a><a href="#account">Account</a></nav>
    <section class="hero dash" id="my-fighter"><div class="fighter-hero">${fighterRendersHtml(f)}${ovrRing(f)}<b class="fighter-name">${esc(f.name)}</b><span class="fighter-meta">${esc(f.division)} · ${esc(f.style)}</span>
    <span class="fighter-meta muted">${Math.floor(f.height/12)}'${f.height%12}" · ${f.reach}" reach · ${f.weight} lb · ${esc(normalizeBuild(f.build))}</span></div>
